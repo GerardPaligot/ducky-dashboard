@@ -19,11 +19,13 @@ export const writtenRequest = z.strictObject({
   projectId: z.uuid(),
   title,
   text: goal,
+  // An idea to evaluate, which a project with a task list accepts too.
+  idea: z.literal(true).optional(),
 });
 
 export type WrittenRequest = z.infer<typeof writtenRequest>;
 
-export const written = writtenRequest.extend({
+export const written = writtenRequest.omit({ idea: true }).extend({
   // The main checkout of its project.
   sourceId: resourceId,
   createdAt: z.iso.datetime(),

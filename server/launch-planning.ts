@@ -41,6 +41,8 @@ export type Planning = {
   early?: EarlyStart;
   // Ducky starts it without a click.
   planned?: true;
+  // When the owner planned it alone.
+  plannedAt?: string;
   // The workflow that starts it, and the branch of its pull request. No task has to
   // link it yet, and one from another branch is refused.
   workflow?: string;
@@ -66,7 +68,9 @@ export type Planning = {
   fill?: (prompt: string) => string;
   // Gives the agent of a task the key to say how the task ended, and remembers the task.
   fillEnd?: (
-    task: Pick<Completion, "id" | "projectId" | "title"> & { taskId?: string },
+    task: Pick<Completion, "digest" | "id" | "projectId" | "title"> & {
+      taskId?: string;
+    },
     prompt: string,
   ) => string;
   // When the owner clicked.
@@ -122,6 +126,7 @@ export type HowDesigned = Pick<
   | "fillReview"
   | "gate"
   | "planned"
+  | "plannedAt"
   | "readyAt"
   | "rules"
 >;

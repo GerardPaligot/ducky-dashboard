@@ -53,8 +53,8 @@ The open work has the pull requests and each worktree without one, also of an ac
 
 `corrections` in `server/choices.ts` finds what the owner wrote to change the work of a bot, and `server/corrections.ts` says who can read it. [The lessons](lessons.md#the-corrections-of-the-owner) use them.
 
-`correctionKinds` in `shared/schema/choices.ts` has the kinds that count. When #243 brings **Not what I meant**, add its kind there. That line is missing until then.
+`correctionKinds` in `shared/schema/choices.ts` has the kinds that count. **Not what I meant** does not count yet. Its words have no kind, because `repliesIn` in `server/choices.ts` leaves out an event with `about`.
 
 ## An older release
 
-The kind `gardener`, the use `cleanup-finder`, a launch or a final check of a cleanup, and a rule that is a structure or a type raise the format of the database to 31. The tables and the start after merges do not.
+The kind `gardener`, the use `cleanup-finder`, a launch or a final check of a cleanup, and a rule that is a structure or a type raise the format of the database to 32. The tables and the start after merges do not.

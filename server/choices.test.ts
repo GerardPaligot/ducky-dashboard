@@ -251,6 +251,11 @@ test("The answers about a result and a refused plan count, without a title", () 
         requestId: uuid(52),
         text: "No.",
       },
+      // A correction of a goal answers no question.
+      {
+        ...{ kind: "sent", at: at(3), by: "you", about: "goal" },
+        ...{ requestId: uuid(53), text: "Only the small ones." },
+      },
       { kind: "over", at: at(4), reason: "Done." },
     ],
   } as unknown as Completion;
@@ -261,7 +266,7 @@ test("The answers about a result and a refused plan count, without a title", () 
   const isOpen = { ...completion, events: completion.events.slice(0, 2) };
   assert.deepEqual(made({ completions: [isOpen] }), []);
   // The owner took the recommendation as it was.
-  const [asked, sent, , over] = completion.events;
+  const [asked, sent, , , over] = completion.events;
   const same = { ...sent, text: "All of them." };
   const taken = {
     ...completion,
@@ -285,6 +290,47 @@ test("The answers about a result and a refused plan count, without a title", () 
       asked: "Do these steps?\nIt is faster.",
     },
   ]);
+});
+
+test("What the owner does with an evaluated idea counts, once for each click", () => {
+  const evaluated = {
+    ...{ kind: "evaluated", at: at(1), decision: "dont", reason: "Too slow." },
+    principles: { state: "against", note: "Offline first." },
+    goal: { state: "none", note: "No goal is about it." },
+    ...{ test: { state: "no", note: "840 ms." }, proofs: [], details: "All." },
+  };
+  const left = { kind: "left", at: at(2) };
+  const of = (...events: object[]) =>
+    made({
+      completions: [
+        { id: uuid(50), projectId, title: "A private title", events },
+      ] as unknown as Completion[],
+    });
+  const over = { kind: "over", at: at(3), reason: "Another agent." };
+  const chose = { ...over, chose: "start" };
+  const completed = (by: string) => ({ kind: "completed", at: at(3), by });
+  assert.deepEqual(of(evaluated, left), [
+    {
+      ...{ kind: "evaluation", said: "Leave the task open.", click: true },
+      asked:
+        "What happens with this idea?\nDon't: Too slow.\n\nPrinciples: Goes against one. Offline first.\n\nGoal: No goal. No goal is about it.\n\nTest: No. 840 ms.",
+    },
+  ]);
+  const said = (...events: object[]) => of(...events).map((c) => c.said);
+  assert.deepEqual(said(evaluated, left, chose), [
+    "Leave the task open.",
+    "Start the work.",
+  ]);
+  assert.deepEqual(said(evaluated, completed("you")), [
+    "Close the task without the work.",
+  ]);
+  for (const events of [
+    [evaluated],
+    [evaluated, over],
+    [evaluated, completed("elsewhere")],
+    [completed("you")],
+  ])
+    assert.deepEqual(said(...events), []);
 });
 
 const choice = (i: number, more: Partial<Made> = {}): Made => ({

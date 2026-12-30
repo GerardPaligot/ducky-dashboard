@@ -87,9 +87,12 @@ const testChecks = 29;
 // Until this format, no step of a plan started from code that was not merged yet.
 export const early = 30;
 
+// Until this format, no agent tested if an idea is worth it.
+export const ideas = 31;
+
 // Until this format, no bot looked at the whole project, and no rule was a structure or a
 // type.
-export const garden = 31;
+export const garden = 32;
 
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
@@ -126,6 +129,7 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "commit-reviewer": bugTests,
   "finding-matcher": bugTests,
   "test-checker": testChecks,
+  "idea-evaluator": ideas,
   "cleanup-finder": garden,
 };
 

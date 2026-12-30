@@ -3,6 +3,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { botUse } from "../../shared/schema/kinds.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
+import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { acceptedIn } from "../../shared/lessons.ts";
 import { taskLabel } from "../../shared/tasks.ts";
 import { counted } from "../lib/results.ts";
@@ -53,7 +54,9 @@ export function LaunchTitle({
                 ? "Do an accepted cleanup"
                 : "Write the accepted rules"
             : draft?.writes
-              ? "New work"
+              ? evaluatesIdea(draft.profile)
+                ? "Evaluate an idea"
+                : "New work"
               : from?.title}
       </Dialog.Title>
       <p className="place">

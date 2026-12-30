@@ -4,7 +4,7 @@ import { text } from "./basics.ts";
 // A decision of the owner, copied from the work where it was made.
 
 export const choiceKind = z.enum([
-  ...(["check", "block", "design", "completion"] as const),
+  ...(["check", "block", "design", "completion", "evaluation"] as const),
   ...(["plan", "rule", "question"] as const),
 ]);
 

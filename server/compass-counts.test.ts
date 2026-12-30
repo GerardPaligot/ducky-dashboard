@@ -17,6 +17,7 @@ const count = (
   written: Written[],
   names = ["Offline first", "One photo"],
   reports: Record<string, string[]> = {},
+  completions: object[] = [],
 ) =>
   countsOf(
     {
@@ -27,7 +28,7 @@ const count = (
           })),
       },
       designs: { all: () => [] },
-      completions: { list: () => [] },
+      completions: { list: () => completions },
       local: { reports: (id: string) => [{ principles: reports[id] }] },
     } as unknown as Parameters<typeof countsOf>[0],
     { written: () => written },
@@ -71,6 +72,23 @@ test("The names of a report count too, without a decision about them", () => {
   assert.deepEqual(
     principles.map((p) => p.named),
     [0, 1],
+  );
+  assert.equal(none, 1);
+});
+
+test("The evaluation of an idea counts once, for the principle that it names", () => {
+  const evaluation = (id: string, reason: string, note: string) => ({
+    ...{ id, projectId: "p" },
+    events: [{ kind: "evaluated", at: at(1), reason, principles: { note } }],
+  });
+  const { none, principles } = count({}, [], undefined, {}, [
+    evaluation("one", "No.", "It asks for it (principle: Offline first)."),
+    evaluation("two", "Yes. (principle: One photo)", "It fits."),
+    evaluation("three", "Yes. (no principle)", "None. (no principle)"),
+  ]);
+  assert.deepEqual(
+    principles.map((p) => p.named),
+    [1, 1],
   );
   assert.equal(none, 1);
 });

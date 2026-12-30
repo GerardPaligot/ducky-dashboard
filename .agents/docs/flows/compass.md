@@ -22,7 +22,7 @@ Two files of the repository say how the owner chooses and what success is. In th
 
 ## The decisions
 
-`collect` copies the decisions of the owner from the runs, the designs, the completions and the refused plans, once their work ended. A refused rule is never one of them: the agent gets it only in `onlyForQuestions`. Each row says why it counts or not in `server/choices.ts`. A decision of the Chief of Staff alone is never one of the owner.
+`collect` copies the decisions of the owner from the runs, the designs, the completions and the refused plans, once their work ended. A refused rule is never one of them: the agent gets it only in `onlyForQuestions`. Each row says why it counts or not in `server/choices.ts`. A decision of the Chief of Staff alone is never one of the owner. What the owner does after the [evaluation of an idea](completions.md#the-evaluation-of-an-idea) counts too (`evaluation`): they start the work, close the task or leave it open. The last one counts before the work ends. These are never kept aside, because the prompt of who builds the idea has the evaluation.
 
 | `use`        | Meaning                                                                 |
 | ------------ | ----------------------------------------------------------------------- |

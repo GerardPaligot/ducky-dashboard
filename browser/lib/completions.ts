@@ -12,6 +12,7 @@ const notices: Record<CompletionRequest["type"], string> = {
   send: "Your text goes to the agent soon",
   stop: "Check stopped",
   resume: "Ducky goes on with the result",
+  leave: "The task stays open",
 };
 
 // Changes how a task ends. The card shows `error`.

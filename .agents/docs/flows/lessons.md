@@ -53,4 +53,4 @@ It starts without a click, so it waits like a [planned agent](plans.md): `held` 
 
 ## An older release
 
-The use `lesson-finder` and the run of accepted rules raise the format of the database to 16. A rule that is a structure or a type raises it to 31. The tables do not, because an older release ignores them.
+The use `lesson-finder` and the run of accepted rules raise the format of the database to 16. A rule that is a structure or a type raises it to 32. The tables do not, because an older release ignores them.

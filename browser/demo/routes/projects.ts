@@ -62,7 +62,11 @@ export function tasksOf(project: DuckyProject) {
       ...(source.tracker === "asana" && source.id === "200" ? shortcuts : []),
     ];
   const parent = parentTasks.find((p) => p.id === source.id);
-  const children = tasks.filter((t) => parent?.children.includes(t.id));
+  const children = tasks.filter(
+    (t) =>
+      parent?.children.includes(t.id) ||
+      (isWritten(t.id) && inProject(t, project)),
+  );
   return parent?.id === "9001"
     ? children.toSpliced(1, 0, ...privacySubtasks)
     : children;

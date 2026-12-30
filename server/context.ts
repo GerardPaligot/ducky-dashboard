@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { type Git } from "./git.ts";
+import { noteOfIdea } from "./ideas.ts";
 import { jobsOf } from "../shared/bug-tests.ts";
 import { completionLaunches } from "../shared/completions.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
@@ -105,6 +106,10 @@ export function createContext(
     },
     compassNames: {
       value: (project: DuckyProject) => namesOf({ services, stores }, project),
+    },
+    ideaNote: {
+      value: (...asked: Parameters<NonNullable<Services["ideaNote"]>>) =>
+        noteOfIdea(stores, ...asked),
     },
   }) as Services;
   const without = () => {
@@ -310,7 +315,12 @@ export function createContext(
     settleLeaving(orchestrators, catalog, at);
     services.gate.follow(projects.list());
     trackProblems(projects, catalog, toolsOf, services.failures);
-    return withoutTalks({ ...catalog, agents: mark(catalog.agents, catalog) });
+    // A mark takes `reusable` away, which also says if a tool can send a message.
+    const agents = mark(catalog.agents, catalog).map((agent, i) => {
+      const { crowded, reusable } = catalog.agents[i];
+      return agent.chat ? { ...agent, hears: reusable || !!crowded } : agent;
+    });
+    return withoutTalks({ ...catalog, agents });
   };
   const asked = (tools: Orchestrator[]) => tools.filter((t) => isUsed(t.id));
   // Only what the tools and Git answer now. Every action uses it.

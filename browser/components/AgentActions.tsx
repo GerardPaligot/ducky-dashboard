@@ -34,7 +34,10 @@ export type Draft = {
   // The task to work on, when no address names it.
   task?: Task;
   prNumber?: number;
-  // New work for a project without a task list. The owner writes its title and its text.
+  // The project of the form, when another page can be on screen.
+  projectId?: string;
+  // New work for a project without a task list, or an idea. The owner writes its title and
+  // its text.
   writes?: true;
   // The plan that this form changes.
   plan?: Plan;

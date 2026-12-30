@@ -9,6 +9,7 @@ import {
   launchName,
   worktreeReasons,
 } from "../shared/launch.ts";
+import { beginsWork, evaluatesIdea } from "../shared/evaluations.ts";
 import { markerOf } from "../shared/marker.ts";
 import { partsAsked } from "../shared/parts.ts";
 import { linksTask } from "../shared/links.ts";
@@ -67,7 +68,7 @@ class NotShared extends NotStarted {
 // Starts the agent, or sends the message to the one that exists.
 export async function startAgent(
   launching: Launching,
-  { broken, data, pr, title }: Subject,
+  { broken, data, pr, taskDigest, title }: Subject,
   checked: CheckedPrompt,
   rechecks: ReturnType<typeof createRechecks>,
   chosen: { orchestrator: Orchestrator; ref: SourceRef; account?: string },
@@ -205,17 +206,28 @@ export async function startAgent(
       ? giveKinds(filled, request, { inDucky: !!(here ?? local), project, run })
       : filled;
     const ended = ends
-      ? planning.fillEnd!({ id: requestId, projectId, taskId, title }, ruled)
+      ? planning.fillEnd!(
+          {
+            ...{ id: requestId, projectId, taskId, title },
+            digest: evaluatesIdea(profile) ? taskDigest : undefined,
+          },
+          ruled,
+        )
       : ruled;
     // Not in the prompt that the owner approved, which stays valid when a file changes.
     const names = readsCompass(request)
       ? await services.compassNames?.(project)
       : undefined;
+    const idea =
+      taskId && taskDigest && beginsWork(request)
+        ? services.ideaNote?.({ projectId, taskId }, taskDigest)
+        : undefined;
     const input = {
       ...request,
       prompt: [
         applied?.fill?.(ended) ?? ended,
         ...(names ? [compassNames(names, request)] : []),
+        ...(idea ? [idea] : []),
       ]
         .filter(Boolean)
         .join("\n"),
@@ -421,6 +433,7 @@ export async function startAgent(
       askedAt: planning.askedAt,
       status: "uncertain",
       planned: planning.workflow ? undefined : planning.planned,
+      plannedAt: planning.workflow ? undefined : planning.plannedAt,
       workflow: planning.workflow,
       baseRevision: planning.baseRevision,
       // Only this review says on the page that it compared the change with it.

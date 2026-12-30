@@ -170,6 +170,7 @@ test("Each bot that chooses gets the files at a commit of the default branch, an
     ...(["auto", "custom", "review-fixer", "architect"] as const),
     ...(["project-chat", "project-lead", "task-lead"] as const),
     ...(["final-checker", "design-checker", "block-checker"] as const),
+    ...(["idea-evaluator"] as const),
   ]) {
     const said = names(profile);
     assert.ok(

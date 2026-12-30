@@ -89,6 +89,7 @@ let data = team.withFollowers({
   completions: ended.completions,
   errors: {},
   garden: { looks: [looked.look], cleanups: looked.cleanups, starts: [] },
+  goals: plants.goals,
   health,
   lessons: { list: learned.lessons, weekly: [] },
   limits: {

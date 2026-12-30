@@ -202,7 +202,8 @@ export function NewAgent(props: AgentProps) {
     if (broken) return repairUses.filter((use) => hasUse(kind, use));
     if (learned) return applyUses.filter((use) => hasUse(kind, use));
     if (wanted) return hasUse(kind, wanted) ? [wanted] : [];
-    const uses = usesHere(kind, project && number ? "pull" : "task", pr);
+    const place = !project ? "outside" : number ? "pull" : "task";
+    const uses = usesHere(kind, place, pr);
     return switched ? withoutDesign(uses) : uses;
   }
   const offered = botsOf(overview.bots, home?.sourceId).filter(
@@ -423,8 +424,7 @@ export function NewAgent(props: AgentProps) {
           : "This task is not in the project any more.",
     ],
     [unsafePR || lostPR, "The pull request changed or is unavailable."],
-    [work && !work.task.title, "Write a title."],
-    [work && !work.task.text, "Write what the agent does."],
+    [work?.missing, work?.missing],
     [!alone && chosen.stale, "Check your teammate first."],
     [
       home && (!profile || (!picked && !optional)),
@@ -630,6 +630,7 @@ export function NewAgent(props: AgentProps) {
         )}
         <LaunchNotes
           profile={profile}
+          request={request || undefined}
           agent={agent}
           unchecked={detail.isError ? () => void detail.refetch() : undefined}
           problem={(!unread && pullProblem) || undefined}

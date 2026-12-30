@@ -1,6 +1,7 @@
 // When the Chief of Staff asks the owner instead of deciding, and what it recommends then.
 // The final check, the answer to a blocked agent, the setting and the pages use these words.
 import { checkState, lastCheck } from "./final.ts";
+import { howToList } from "./ideas.ts";
 import { type AskReason, type Recommendation } from "./schema/checks.ts";
 import { type ShownRun } from "./schema/workflows.ts";
 
@@ -45,7 +46,7 @@ export const howToAsk = {
 export const askEarly = (place: string) =>
   [
     "If an answer can change your work and the choice is not yours, ask as soon as you know it, before you change a file that depends on it. To ask, end your turn with the question. Never wait for an answer inside your turn, also not with a tool that asks the user.",
-    "Ask everything that you know at that moment together, as a numbered list. For each question, write the choices, what each one changes, and which one you recommend.",
+    `Ask everything that you know at that moment together, as a numbered list. ${howToList}`,
     `Decide a small choice that is easy to change later yourself, and name it in ${place}.`,
   ].join("\n");
 

@@ -41,6 +41,15 @@ test("A chosen project gives a run its default branch, and never takes the task 
   assert.equal(args[args.indexOf("--base") + 1], "origin/trunk");
 });
 
+test("No run evaluates an idea, because nothing would keep its answer", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const [status, error] = await start(s, f.root, { profile: "idea-evaluator" });
+  assert.equal(status, 400);
+  assert.match(error, /from its project/);
+  assert.equal(f.state.writes.length, 0);
+});
+
 test("A chosen project needs an origin that Git can read, and a tool that it uses", async (t) => {
   const f = fixture();
   const s = await serve(t, f);
