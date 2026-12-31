@@ -64,7 +64,7 @@ if (
 const failures = createFailureLog();
 const limits = createLimits();
 const settings = openSettings(settingsFile(dbPath));
-const computers = openComputers(settings);
+const computers = openComputers(settings, undefined, undefined, failures.note);
 const disk = diskOf(diskHere, computers.disk);
 const git = gitOf(realGit, computers.git);
 const ways = openWays(settings, fromBefore, (names) =>

@@ -1,7 +1,7 @@
 import { Reason, ActButton } from "./ui.tsx";
 import { DoneButton, FinishedWork, TakeWork } from "./FinishedWork.tsx";
 import { ArrowUpRight, RotateCcw, Send } from "lucide-react";
-import { askingBlock } from "../../shared/blocked.ts";
+import { askingBlock, canCheckAgain } from "../../shared/blocked.ts";
 import { lastCheck } from "../../shared/final.ts";
 import { mergeRefusal } from "../../shared/merge.ts";
 import { progressOf } from "../../shared/progress.ts";
@@ -15,6 +15,7 @@ import {
 } from "../../shared/workflows-runs.ts";
 import { type useResultChange } from "../lib/completions.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { fixingOf, fixingText, queuedText } from "../lib/fixing.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { isOver } from "../lib/stage-path.ts";
 import { isLanded, type Subject } from "../lib/stage-subject.ts";
@@ -78,7 +79,12 @@ function Asked(props: Props) {
   if (asking)
     return (
       <>
-        <AgentAnswer {...{ id: run.id, asking, change, written, write }} />
+        <AgentAnswer
+          {...{ id: run.id, asking, change, written, write }}
+          checks={
+            canCheckAgain(asking.block, local) ? run.projectId : undefined
+          }
+        />
         {local?.unanswered && <Unanswered {...props} besides />}
       </>
     );
@@ -360,18 +366,27 @@ function Unanswered({
 
 function GoingOn({ run, see, subject }: Props) {
   const { botId, conflicts, state, steps } = run;
+  const { data } = useDucky();
+  const fixing = fixingOf(run, data);
   const step = "step" in state ? state.step : undefined;
   const here = steps.filter((s) => s.id === step);
   const reviews = here.filter((s) => s.review);
   const working = reviews.filter((s) => s.review === "working");
   const left = reviews.filter((s) => isOver(s.review));
   const by = step === "conflicts" ? conflicts?.by : here[0]?.by;
+  const fixer = steps.find((s) => s.id === "fix")?.by;
   const agent = subject.agents.find((a) => progressOf(a).kind === "working");
   const bot = useBotOf()(agent ?? { id: "" });
   const comments = step === "review" ? see("comments") : undefined;
   const unanswered =
     run.local?.open ??
     subject.prs.reduce((sum, pr) => sum + (pr.unresolved ?? 0), 0);
+  const corrections = fixing && (
+    <span>
+      <StepBot by={fixer === author ? botId : fixer} /> {fixingText(fixing)}.{" "}
+      {!!fixing.queued && queuedText(fixing) + ". "}
+    </span>
+  );
   return (
     <>
       {reviews.length ? (
@@ -383,6 +398,7 @@ function GoingOn({ run, see, subject }: Props) {
               <StepBot by={s.by} /> is working.{" "}
             </span>
           ))}
+          {corrections}
           {!!unanswered &&
             (unanswered === 1
               ? "1 comment is open."
@@ -390,7 +406,9 @@ function GoingOn({ run, see, subject }: Props) {
         </p>
       ) : (
         <p>
-          {agent ? (
+          {corrections ? (
+            corrections
+          ) : agent ? (
             <>{bot ? <BotTag bot={bot} /> : <b>{agent.title}</b>} is working.</>
           ) : (
             <StepBot by={by === author || step === "code" ? botId : by} />

@@ -1,16 +1,23 @@
 import { ArrowLeft, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { choiceOf } from "../../shared/blocked.ts";
 import { botsOf } from "../../shared/bots.ts";
+import { followersOf } from "../../shared/follow-sync.ts";
 import { type NamedTeam } from "../../shared/schema/team.ts";
+import { runsOnOf } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { factsOf } from "../lib/follow.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { counted } from "../lib/results.ts";
 import { teamProject } from "../lib/team.ts";
+import { setupKey } from "./BotState.tsx";
 import { Explain } from "./Explain.tsx";
 import { ProjectBots } from "./ProjectBots.tsx";
 import { ProjectWorkflow } from "./ProjectWorkflow.tsx";
+import { SetupsThere } from "./SetupsThere.tsx";
 import { TeamFollowers } from "./TeamProjects.tsx";
 import { WhoAnswers } from "./WhoAnswers.tsx";
+
+const listed = new Intl.ListFormat("en");
 
 // One team: its bots, its workflow and the projects that follow it.
 export function TeamPage({ team }: { team: NamedTeam }) {
@@ -47,6 +54,7 @@ export function TeamPage({ team }: { team: NamedTeam }) {
           </p>
           <ProjectBots project={project} />
           <ProjectWorkflow project={project} />
+          <OtherComputers team={team} />
         </>
       ) : (
         <>
@@ -67,6 +75,36 @@ export function TeamPage({ team }: { team: NamedTeam }) {
       )}
       <TeamFollowers team={team} />
     </>
+  );
+}
+
+// Whether the bots of the team can start where its projects run.
+function OtherComputers({ team }: { team: NamedTeam }) {
+  const { data } = useDucky();
+  const followers = followersOf(data, team.id, factsOf(data));
+  const places = followers.map((f) => runsOnOf(data, f.sourceId));
+  // Only those that are on, because nothing starts on another one.
+  const computers = (data.computers ?? [])
+    .map((c) => c.id)
+    .filter((id) => !places.length || places.includes(id));
+  if (!computers.length) return null;
+  const setups = Map.groupBy(botsOf(data.bots, team.id), setupKey);
+  return (
+    <section aria-label="Other computers">
+      <h2>Other computers</h2>
+      <ul className="panel setups-there">
+        {[...setups].map(([key, bots]) => (
+          <li key={key}>
+            <b>{listed.format(bots.map((b) => b.name))}</b>
+            <SetupsThere
+              {...{ settings: bots[0].settings, computers }}
+              // The reason can name only one.
+              bot={bots.length === 1 ? bots[0].id : undefined}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

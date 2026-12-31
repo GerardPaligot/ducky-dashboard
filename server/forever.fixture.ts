@@ -21,7 +21,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Talk } from "../shared/schema/talks.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { showRun } from "../shared/workflows-runs.ts";
-import { followedBy, stepsAfter } from "../shared/workflows-steps.ts";
+import { canShare, followedBy, stepsAfter } from "../shared/workflows-steps.ts";
 import {
   commits,
   firstCommits,
@@ -110,8 +110,6 @@ export type World = {
 
 const start = Date.parse("2026-01-01T00:00:00.000Z");
 export const runId = uuid(200);
-// The launches in the worktree of the task.
-const inTree = [runId, uuid(230), uuid(231)];
 const branch = launchBranch(runId);
 const earlierId = uuid(300);
 const url = "https://github.com/example/app/pull/7";
@@ -365,7 +363,7 @@ export const stores = strict<Stores>("stores", {
 
 export const catalog = () =>
   catalogOf(world, {
-    ...{ disk, git, inTree, isAway: other.isAway, silent: other.silent },
+    ...{ disk, git, isAway: other.isAway, silent: other.silent },
     repository: project().repository,
   });
 
@@ -512,7 +510,8 @@ export const setAgent = (id: string, more: Partial<Row>) =>
     ),
   });
 
-const works = (row: Row) => ["running", "waiting"].includes(row.status);
+const works = (row?: Row) =>
+  !!row && ["running", "waiting"].includes(row.status);
 
 const refused = (status: number, error: string) => ({
   ...{ status, body: { error } },
@@ -538,6 +537,27 @@ export const outside: Outside = {
     const known = twice(requestId);
     if (known) return known;
     const target = agentOf(existingAgentId);
+    const inTree = world.launches.some(
+      (l) =>
+        l.workspaceId === tree &&
+        l.agentId !== existingAgentId &&
+        works(agentOf(l.agentId)),
+    );
+    // What the author gets about the findings in Ducky.
+    if (existingAgentId && how.local && !how.blocked) {
+      const { broken } = world;
+      if (inTree)
+        set({
+          broken: [
+            ...broken,
+            "The author got a message while a reviewer worked in its folder.",
+          ],
+        });
+      if (works(target))
+        set({
+          broken: [...world.broken, "The author got two messages at once."],
+        });
+    }
     if (existingAgentId && (!target || (works(target) && !how.blocked?.reply)))
       return refused(
         502,
@@ -562,6 +582,13 @@ export const outside: Outside = {
     saveLaunch(record);
     how.fill?.(request.prompt);
     const agentId = existingAgentId ?? "agent-" + requestId;
+    // As the real start, it shares the folder of the author only while that is free.
+    const shares =
+      !!how.local &&
+      !existingAgentId &&
+      canShare(request) &&
+      !inTree &&
+      revision === world.head;
     if (existingAgentId) tell(existingAgentId, requestId);
     else
       set({
@@ -582,7 +609,10 @@ export const outside: Outside = {
       });
     const started: Assignment = {
       ...{ ...record, status: "started" },
-      ...(!existingAgentId && { agentId, workspaceId: root }),
+      ...(!existingAgentId && {
+        ...{ agentId, workspaceId: shares ? tree : root },
+        ...(shares && { worktreeId: tree }),
+      }),
     };
     saveLaunch(started);
     return {

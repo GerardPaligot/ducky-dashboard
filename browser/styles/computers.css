@@ -54,6 +54,48 @@
 .computer-checks small {
   display: block;
 }
+.stand-ins {
+  margin-top: 14px;
+}
+.stand-ins h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.stand-ins li {
+  padding: 12px 0;
+  border-top: 1px solid var(--stroke);
+}
+.stand-ins li:last-child {
+  padding-bottom: 0;
+}
+.stand-ins b {
+  font-weight: 500;
+}
+.setups-there {
+  display: grid;
+  gap: 12px;
+}
+.stand-ins li small {
+  display: block;
+}
+.stand-ins label {
+  margin-top: 4px;
+}
+.stand-ins select {
+  min-width: 0;
+  max-width: 100%;
+}
+.setups-there {
+  padding: 14px 18px;
+}
+.setups-there small {
+  margin-top: 3px;
+  font-size: 12px;
+}
+.setups-there small:not(.waiting) {
+  color: var(--mid);
+}
 .agent-place {
   color: var(--dim);
   font-size: 12px;

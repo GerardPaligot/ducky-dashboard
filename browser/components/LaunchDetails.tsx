@@ -14,7 +14,9 @@ import {
 } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { worktreeOffer } from "../../shared/schema/worktrees.ts";
+import { whereName } from "../lib/computers.ts";
 import { read } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { AgentFields, type AgentChoice } from "./AgentFields.tsx";
 import { type BotChoice } from "./BotChoice.tsx";
 import { CommentsOption } from "./Commenter.tsx";
@@ -125,7 +127,7 @@ const named = (name: string, [first, ...rest]: Part[]) => [
 // The setup in a few words, and what differs from the one of the bot.
 function setupParts(choice: AgentChoice, bot?: BotChoice): Part[] {
   const { orchestrator, provider, model, reasoning } = choice.value;
-  const { account } = choice.accounts;
+  const { account, picked } = choice.accounts;
   const settings = (bot?.live ?? bot?.picked)?.settings;
   return [
     {
@@ -136,7 +138,10 @@ function setupParts(choice: AgentChoice, bot?: BotChoice): Part[] {
       text: toolName({ orchestrator, provider }),
       changed: settings && provider !== settings.provider,
     },
-    ...(account && settings?.account && account.id !== settings.account
+    // On another computer, the same account can have another ID.
+    ...(account &&
+    settings?.account &&
+    (choice.computer ? picked : account.id !== settings.account)
       ? [{ text: account.name, changed: true }]
       : []),
     {
@@ -152,16 +157,24 @@ function setupParts(choice: AgentChoice, bot?: BotChoice): Part[] {
 // The account of a start, under its field.
 export function ChosenAccount({
   choice: {
-    accounts: { account, orchestrator, provider, query },
+    accounts: { account, orchestrator, picked, provider, query },
     computer,
     value,
   },
 }: {
   choice: AgentChoice;
 }) {
+  const { data } = useDucky();
   if (!account) return null;
+  const state = picked ? undefined : query.data?.there?.state;
   return (
     <>
+      {state === "allowed" && (
+        <small>Allowed in place of the account of this bot.</small>
+      )}
+      {state === "usual" && (
+        <small>The usual account of {whereName(data, computer)}.</small>
+      )}
       {/* With only one, there is no field that names it. */}
       {query.data?.accounts.length === 1 && !account.unlisted && (
         <small className="wrap-anywhere">Account · {account.name}</small>

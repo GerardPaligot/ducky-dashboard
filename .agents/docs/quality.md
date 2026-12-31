@@ -42,7 +42,7 @@ CI runs every test, every proof, the types, the build, the format, the lengths a
    Conflicts that come while CI runs change nothing: the command still waits for the result.
 
 4. **If CI fails**, read the log and run only what failed. If that passes on the Mac or the cause is not clear, run everything: `npm run check -- all` and `npm run proof`. Fix the cause, run the short check, push and wait again. After two pushes that did not make CI pass, stop and say what fails.
-5. **If CI cannot run**, or gives no result, run everything on the Mac and say so. This happens when the computer of CI is off, or when GitHub does not answer. It is not for a pull request with conflicts: see step 3.
+5. **If CI cannot run**, or gives no result, run everything on the Mac and say so. This happens when GitHub does not answer. It is not for a pull request with conflicts: see step 3.
 
 Push again only if you already have the permission to push to this branch. If you have no permission to push, end with the short check and say that CI did not run.
 
@@ -96,12 +96,11 @@ A failure gives the shortest story that leads to the problem, from the start of 
 
 ### Where CI runs
 
-CI runs on an Ubuntu computer of the owner, with three runners that have the label `ducky-ci`. They use no minutes of GitHub. Each runner does one job at a time, so a second pull request waits for the first.
+CI runs on the machines of GitHub, which are free for a public repository. The tests and the proofs are divided in six parts each, and every part has its own machine. A new test file or proof goes to one of them by itself.
 
-- **The computer must be on.** A job waits for it, and fails after 24 hours. To see the runners: `gh api "repos/{owner}/{repo}/actions/runners" --jq '.runners[] | .name + " " + .status'`.
-- **To use the machines of GitHub**, which count minutes, the owner runs `gh variable set CI_RUNNER --body ubuntu-24.04`. To return: `gh variable delete CI_RUNNER`. A run that already waits keeps its place: cancel it, then run it again.
-- **To install the runners again**, copy `deploy/ci-runner.sh` to the computer and run `sudo bash ci-runner.sh <owner/name> <token>` there. This gives a token for one hour: `gh api -X POST "repos/{owner}/{repo}/actions/runners/registration-token" --jq .token`.
-- **Keep this repository private.** CI runs the code of a pull request on that computer. Its account has no admin rights and cannot read the home folder of the owner.
+- **A machine of GitHub is slower than the Mac.** So a file can take 360 seconds there. Then it is stopped and named.
+- **Never add a runner on a computer of the owner.** Anybody can open a pull request, and change what its CI runs. `deploy/ci-runner.sh` is only for a private repository.
+- **CI of somebody outside** waits until the owner approves it on the pull request. Read its changes first, also those of `.github/`.
 
 ### The short check
 

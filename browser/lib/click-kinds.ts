@@ -32,6 +32,7 @@ import { type Action } from "../../shared/schema/runs.ts";
 import { type PauseRequest } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type SplitRequest } from "../../shared/schema/splits.ts";
+import { type StandInRequest } from "../../shared/schema/stand-ins.ts";
 import { type StarRequest } from "../../shared/schema/stars.ts";
 import { type TalkStart } from "../../shared/schema/talks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
@@ -92,6 +93,7 @@ export type Requests = {
   runsOn: RunsOnRequest;
   account: AccountDefault;
   taskPlace: { tracker: string; id: string };
+  standIn: StandInRequest;
   verdict: ResultsRequest;
 };
 
@@ -389,6 +391,12 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     isChoice: always,
     own: ({ orchestrator, provider }) =>
       readOwn(["accounts", orchestrator, provider]),
+  },
+  standIn: {
+    path: "/api/stand-ins",
+    isChoice: always,
+    settle: () => void refreshAccounts(),
+    own: ({ computer }) => readOwn(["stand-ins", computer]),
   },
   taskPlace: {
     path: "/api/task-places",

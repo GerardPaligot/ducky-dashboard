@@ -159,11 +159,12 @@ export async function startRun(
         )
       : undefined;
   const account = await chooseAccount(
-    services.tools,
+    services,
     orchestrator,
     projects,
     current.home,
     { ...run, computer },
+    { bot: bots.list().find(({ id }) => id === run.bot?.id)?.name },
   );
   if (typeof account !== "string") return account;
   const lacks = await lacksSkills(

@@ -41,6 +41,18 @@ export class RepositoryRenamed extends Error {
 export const said = (error: unknown) =>
   error instanceof Error && "stderr" in error ? String(error.stderr) : "";
 
+// A command that reached its own time limit, here or on another computer. The helper there
+// gives no signal for one that catches it and ends with a code of its own.
+export function ranTooLong(error: unknown) {
+  const { code, killed } = (error ?? {}) as {
+    code?: unknown;
+    killed?: boolean;
+  };
+  return (
+    (!!killed && typeof code !== "string") || /timed? ?out/i.test(said(error))
+  );
+}
+
 export function reasonOf(error: unknown, service: Service): Reason {
   if (error instanceof LimitReached) return "limit";
   const { code, killed, signal } = (error ?? {}) as {

@@ -9,6 +9,7 @@ import {
   formProblem,
   nameOf,
   placesOf,
+  placeText,
   runsOnOf,
   toolsAt,
   whereName,
@@ -52,6 +53,26 @@ const data = {
     },
   ],
 } as unknown as Snapshot;
+
+test("An agent says where it is, and that its computer is slow", () => {
+  const readAt = new Date(Date.now() - 3 * 60_000).toISOString();
+  const slowly = (slow: { readAt?: string }) => ({
+    ...data,
+    computers: data.computers!.map((c) => ({ ...c, slow })),
+  });
+  assert.deepEqual(
+    [
+      placeText(data, undefined),
+      placeText(data, ready),
+      placeText(slowly({ readAt }), ready),
+      placeText(slowly({}), ready),
+    ],
+    [
+      ...[undefined, "On Shed"],
+      ...["On Shed · slow, list from 3m ago", "On Shed · slow"],
+    ],
+  );
+});
 
 test("A computer has its name, also when it is off, and this Mac has none", () => {
   assert.deepEqual(

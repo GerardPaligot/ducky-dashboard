@@ -20,7 +20,13 @@ export interface Inventory {
   busy: Busy[];
 }
 
-export type Away = { computer: ComputerId; at?: string; reason: string };
+export type Away = {
+  computer: ComputerId;
+  at?: string;
+  reason: string;
+  // It is only late. With `at`, its last agents are among the others.
+  slow?: true;
+};
 
 // A folder where an agent works. Without an ID, the tool cannot tell which one.
 export type Busy = { path: string; agentId?: string };

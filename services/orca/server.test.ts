@@ -605,7 +605,7 @@ test("Each tool lists its accounts for a provider under its own names", async (t
     {
       id: "system",
       name: "System default (work@example.com)",
-      usable: true,
+      ...{ usable: true, usual: true },
     },
     { id: "personal", name: "Personal (me@example.com)", usable: true },
     { id: "one", name: "two@example.com · One", usable: true },

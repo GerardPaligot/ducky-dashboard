@@ -244,6 +244,10 @@ export const shownLocal = z.object({
   ...findingCounts.shape,
   commit: commitId.optional(),
   sends: z.array(z.uuid()),
+  // In the last message, without an answer. Only during the review and the corrections.
+  correcting: count.default(0),
+  // Without an answer, and in no message yet. Only once there was a message.
+  queued: count.default(0),
   // Who fixes the findings ended without an answer to all of them, so the owner sends
   // them again or opens the pull request anyway.
   unanswered: z.literal(true).optional(),

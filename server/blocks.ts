@@ -6,6 +6,7 @@ import {
   answererOf,
   blockPath,
   blockState,
+  canCheckAgain,
   chiefOf,
   noChief,
   openBlock,
@@ -17,12 +18,14 @@ import {
   questionLimit,
   type Block,
   type BlockedStep,
+  type NothingLeft,
   type Unblocking,
 } from "../shared/schema/blocks.ts";
-import { reasonLimit } from "../shared/schema/checks.ts";
+import { reasonLimit, type CheckEvent } from "../shared/schema/checks.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
+import { resumedState } from "../shared/workflows-runs.ts";
 import { mergesItself } from "../shared/workflows-deciders.ts";
 import { blockedNames } from "../shared/workflows-words.ts";
 import { type BlockKey } from "./access.ts";
@@ -156,6 +159,68 @@ export const howToUnblock = {
   ],
 };
 
+// The same, with the other answer that this blocked agent can get.
+export function howFor(ducky: Context, { runId }: BlockKey) {
+  const run = workAt(ducky, runId);
+  const block = run && openBlock(run)?.block;
+  return block && canCheckAgain(block, run.next.local)
+    ? {
+        ...howToUnblock,
+        nothingLeft: {
+          send: { nothingLeft: "<why nothing is left to do>" },
+          about:
+            "Instead of the answers, when the agent did what the final check asked for, or when nothing of it is left to do. Ducky starts a new final check of the same commit, and the agent gets nothing.",
+        },
+      }
+    : howToUnblock;
+}
+
+// What a new check of the same commit changes about the workflow. As with Resume, the owner
+// looked at it.
+export function checkedAgain({ unsure }: Run): Partial<Run> {
+  const others = unsure?.filter((step) => step !== "final");
+  return {
+    ...{ state: resumedState("final"), seen: undefined },
+    // CI can run again for the same commit, and has its whole time again.
+    seenHead: undefined,
+    unsure: others?.length ? others : undefined,
+  };
+}
+
+// The blocked agent has nothing left to do, so a new final check of the same commit follows.
+// Both change at once, so that a crash starts it once. False when something else happened.
+export function checkAgain(
+  stores: Pick<Stores, "designs" | "projects" | "workflows">,
+  id: string,
+  block: Block,
+  by: "lead" | "you",
+  { talk, text }: { talk?: true; text?: string } = {},
+) {
+  const run = stores.workflows.run(id);
+  const last = run && lastCheck(run);
+  if (!last) return false;
+  const at = new Date().toISOString();
+  const event: CheckEvent =
+    by === "you"
+      ? { kind: "again", at, unchanged: true, talk, text }
+      : // This one counts for the limit of the checks in a row.
+        { kind: "outdated", at, unchanged: true };
+  const over = { kind: "over", at, how: "on", check: by } as const;
+  return changeBlock(
+    stores,
+    id,
+    block,
+    { ...block, events: [...block.events, over] },
+    {
+      ...(by === "you" && { ...checkedAgain(run), restored: undefined }),
+      checks: [
+        ...run.checks!.slice(0, -1),
+        { ...last, events: [...last.events, event] },
+      ],
+    },
+  );
+}
+
 const over = () =>
   refuse(401, "This look is over, so its answer changes nothing. Stop here.");
 
@@ -184,15 +249,18 @@ async function isAlive(ducky: Context, { blockId }: BlockKey) {
 export async function receiveAnswer(
   ducky: Context,
   key: BlockKey,
-  value: Unblocking,
+  value: Unblocking | NothingLeft,
 ): Promise<Answer> {
+  const settles = "nothingLeft" in value ? value.nothingLeft : undefined;
+  const answers = "answers" in value ? value.answers : undefined;
   // The first answer counts. The same one again is a retry after a lost response.
   const known = () => {
     const known = workAt(ducky, key.runId)?.blocks?.find(
       (b) => b.id === key.blockId,
-    )?.answer;
-    if (!known) return;
-    return isDeepStrictEqual(known.answers, value.answers)
+    );
+    if (!known?.answer && !known?.nothingLeft) return;
+    return known.nothingLeft?.reason === settles &&
+      isDeepStrictEqual(known.answer?.answers, answers)
       ? ok()
       : refuse(409, "Ducky already has another answer of this look.");
   };
@@ -205,32 +273,61 @@ export async function receiveAnswer(
   const found = waitingFor(ducky, key);
   if (!found) return over();
   const { asked } = found.block;
+  const at = new Date().toISOString();
+  if (settles !== undefined) {
+    if (!canCheckAgain(found.block, found.run.next.local))
+      return refuse(
+        409,
+        "Only an agent that got the work back from a final check can have nothing left to do. Send `answers` instead.",
+      );
+    changeBlock(ducky, key.runId, found.block, {
+      ...found.block,
+      nothingLeft: { at, reason: settles },
+    });
+    return ok();
+  }
   // Each question waits for its own answer there.
-  if (asked && asked.questions.length !== value.answers.length)
+  if (asked && asked.questions.length !== answers!.length)
     return refuse(
       400,
       `This agent asked ${asked.questions.length} questions, in \`questions\`. Give one answer for each, in that order.`,
     );
-  const answer = { at: new Date().toISOString(), ...value };
+  const answer = { at, answers: answers! };
   changeBlock(ducky, key.runId, found.block, { ...found.block, answer });
   return ok();
 }
 
 // What became of a blocked agent, for an agent that reads it.
-export const historyOf = ({ answer, at, events, said, step, why }: Block) => ({
+export const historyOf = ({
+  answer,
+  at,
+  events,
+  nothingLeft,
+  said,
+  step,
+  why,
+}: Block) => ({
   at,
   step: blockedNames[step],
   why,
   agentSaid: said,
   chiefOfStaff: answer?.answers,
+  nothingLeftToDo: nothingLeft?.reason,
   then: events.map((event) => ({
     what:
       event.kind === "over"
-        ? event.how
+        ? event.check
+          ? "a new final check of the same commit"
+          : event.how
         : event.kind === "sent" && event.unsent
           ? "not sent"
           : event.kind,
-    by: event.kind === "sent" ? event.by : undefined,
+    by:
+      event.kind === "sent"
+        ? event.by
+        : event.kind === "over"
+          ? event.check
+          : undefined,
     askedInTheConversation: event.kind === "sent" ? event.talk : undefined,
     message: event.kind === "sent" ? event.text : undefined,
     // The words of the owner, one for each answer of the Chief of Staff.
@@ -271,7 +368,7 @@ export async function describeBlock(
       )
         .filter((b) => blockState(b).kind !== "looking")
         .map(historyOf),
-      how: howToUnblock,
+      how: howFor(ducky, key),
       only: `This key opens ${blockPath} and nothing else.`,
     }),
   );

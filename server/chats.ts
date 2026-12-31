@@ -495,7 +495,8 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   });
   if (hidden) return refuse(409, hidden.reason);
   const account = await chooseAccount(
-    ...([services.tools, orchestrator, projects, sourceId, there] as const),
+    ...([services, orchestrator, projects, sourceId, there] as const),
+    { bot: teammate.name },
   );
   if (typeof account !== "string") return account;
   const lacks = await lacksSkills(

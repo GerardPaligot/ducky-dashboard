@@ -61,6 +61,7 @@ const workflows: WordsOf<Requests["workflow"]> = {
   resume: resuming,
   done: finishing,
   recheck: asking,
+  nothingLeft: asking,
   review: asking,
   anyway: words("Continuing…", "Goes on", "The workflow does not go on"),
   save: choice,
@@ -193,6 +194,7 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
   clone: () => words("Cloning…", "Cloned", "The project was not cloned"),
   runsOn: () => choice,
   account: () => choice,
+  standIn: () => choice,
   taskPlace: () => choice,
   verdict: () => choice,
 };

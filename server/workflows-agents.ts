@@ -44,7 +44,8 @@ export function createTurns(services: Services, stores: Stores) {
     if (away)
       return {
         ...{ kind: "working", unread: true },
-        ...{ away: away.computer, note: away.reason },
+        ...(!away.slow && { away: away.computer }),
+        note: away.reason,
       };
     if (silent(catalog, orchestrator))
       return {

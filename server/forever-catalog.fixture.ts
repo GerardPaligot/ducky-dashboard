@@ -8,18 +8,23 @@ import { type Catalog } from "./orchestrators/index.ts";
 type Known = {
   disk: Disk;
   git: Git;
-  // The launches in the worktree of the task.
-  inTree: string[];
   isAway: () => boolean;
   repository: string;
   silent: () => Catalog["away"];
 };
 
 export const catalogOf = (
-  { agents, now, outage }: Pick<World, "agents" | "now" | "outage">,
-  { disk, git, inTree, isAway, repository, silent: away }: Known,
+  {
+    agents,
+    launches,
+    now,
+    outage,
+  }: Pick<World, "agents" | "launches" | "now" | "outage">,
+  { disk, git, isAway, repository, silent: away }: Known,
 ) => {
   const silent = outage === "tool";
+  const folderOf = (id?: string) =>
+    launches.find((l) => l.requestId === id)?.workspaceId ?? root;
   const paths = [root, tree].map(
     (path) =>
       [
@@ -41,11 +46,8 @@ export const catalogOf = (
                 canStop: true,
                 canOpen: true,
               },
-              cwd: inTree.includes(row.launchId!) ? tree : root,
-              workspace: {
-                id: inTree.includes(row.launchId!) ? tree : root,
-                name: "",
-              },
+              cwd: folderOf(row.launchId),
+              workspace: { id: folderOf(row.launchId), name: "" },
             }),
           ),
     ...{ working: [], absent: [], older: [], ambiguous: new Set() },

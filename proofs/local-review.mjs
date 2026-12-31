@@ -233,6 +233,29 @@ await proveDemo(async (demo) => {
   assert.equal(await items.locator("img, a, strong").count(), 0);
   assert.equal(await button("Send again").count(), 0);
   await views("in-review", dialog, found);
+  // Another reviewer still works, and the author already corrects. Both have their line.
+  await now.getByText("Tuner is working.").waitFor();
+  await now
+    .getByText(
+      "Drummer corrects 1 finding. 1 more finding waits until its turn ends.",
+    )
+    .waitFor();
+  await openLine("Steps");
+  const lines = dialog.locator(".run-steps li");
+  const slow = lines.filter({ hasText: "Tuner" });
+  await slow.getByText("Working", { exact: true }).waitFor();
+  const fixing = lines.filter({ hasText: "Corrects 1 finding" });
+  await fixing.getByText("Now", { exact: true }).waitFor();
+  await fixing.getByText("1 more finding waits until its turn ends").waitFor();
+  // Each one has its time.
+  const times = now.locator(".card-times");
+  await times.getByText("Tuner", { exact: true }).waitFor();
+  await times.getByText("Drummer", { exact: true }).waitFor();
+  assert.equal(await times.locator(".step-time").count(), 2);
+  // Its agent is at work, so no row says that it is unavailable.
+  const agents = await openLine("Agents");
+  assert.equal(await agents.getByText(/unavailable/i).count(), 0);
+  await views("both-at-work", dialog, fixing);
   await visit("projects/songs/tasks");
   await rows
     .filter({ hasText: "Show the chords above the words" })
@@ -431,6 +454,58 @@ await prove(async (demo) => {
   await found.getByText("removes the texts 90 days after").waitFor();
   await found.getByText("Fixed", { exact: true }).waitFor();
   await shot("removed");
+
+  // The card and the steps say the same about the corrections, wherever these are.
+  const [message, writer] = [crypto.randomUUID(), "writer"];
+  const correct = (step, status, counted) => {
+    show({
+      state: { kind: "waiting", step },
+      local: { ...run.local, sends: [message], ...counted },
+      steps: [
+        code,
+        { ...first, review: step === "review" ? "working" : "done" },
+        { id: "fix", requestId: message, by: "author" },
+      ],
+    });
+    const agents = [
+      {
+        ...{ ...scoped.agents[0], id: writer, unread: false },
+        status: status ?? "done",
+      },
+    ];
+    const launch = {
+      ...{ requestId: message, projectId, workflow: id, status: "started" },
+      ...{ profile: "findings-fixer", existingAgentId: writer },
+      ...{ orchestrator: "paseo", provider: "codex", createdAt: at },
+    };
+    const assignments = status ? [launch] : [];
+    for (const data of [synthetic, scoped])
+      Object.assign(data, { agents, assignments, prs: [] });
+  };
+  const says = async (card, label, ...lines) => {
+    await page.reload();
+    await now.getByText(card).waitFor();
+    await openLine("Steps");
+    const step = dialog
+      .locator(".run-steps li")
+      .filter({ hasText: "Fix the findings" });
+    await step.getByText(label, { exact: true }).waitFor();
+    for (const text of lines) await step.getByText(text).waitFor();
+  };
+  correct("review", undefined, { correcting: 1, queued: 0 });
+  const [unsent, silent] = ["has not started to correct", "has not answered"];
+  await says(unsent + " 1 finding.", "Waiting to start", unsent);
+  await shot("not-started");
+  correct("review", "done", { correcting: 1, queued: 1 });
+  const waits = "1 more finding waits";
+  await says(silent + " 1 finding. " + waits, "No answer yet", silent, waits);
+  await shot("no-answer");
+  // Every reviewer ended, and the first message still has its turn.
+  correct("fix", "running", { correcting: 2, queued: 2 });
+  const later = "2 more findings wait until its turn ends";
+  const corrects = "corrects 2 findings";
+  await says(corrects + ". " + later, "Now", corrects, later);
+  await shot("later-findings");
   await narrow();
   assert(await fits(dialog));
 });

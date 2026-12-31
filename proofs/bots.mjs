@@ -686,3 +686,41 @@ await prove(async (tools) => {
   assert.equal(server.posts[0][1].account, "personal");
   assert.equal(server.posts[0][1].bot.id, coder.id);
 });
+
+// A bot whose account another computer does not have.
+await proveDemo(async (demo) => {
+  const { page, base, map, dialog, button, field, shot, narrow, wide } = demo;
+  await page.goto(base + "/?demo#projects/lighthouse/team");
+  const row = map.locator(".row.bot").filter({ hasText: "Keeper" });
+  await row.click();
+  await button("Change").click();
+  await dialog.getByText("Studio: the same account").waitFor();
+  await dialog.getByText("Old laptop: does not answer").waitFor();
+  await dialog.getByLabel("Provider").selectOption("codex");
+  const problem =
+    "Paseo does not say whose the Codex account of Keeper is, so Ducky cannot find it on Studio.";
+  const mine = "Account of this Mac · Codex";
+  await dialog.getByText("Studio: " + problem).waitFor();
+  await dialog.getByText(mine).waitFor();
+  // A problem does not look like the lines without one.
+  const colorOf = (text) =>
+    dialog
+      .locator("small")
+      .filter({ hasText: text })
+      .evaluate((it) => getComputedStyle(it).color);
+  assert.notEqual(await colorOf(problem), await colorOf("Old laptop:"));
+  // The account of a bot is always one of this Mac.
+  assert.equal(await dialog.getByText("Codex (Studio)").count(), 0);
+  await dialog.getByText(mine).scrollIntoViewIfNeeded();
+  await shot("missing-there");
+  await narrow();
+  assert(await demo.fits(dialog));
+  await dialog.getByText(mine).scrollIntoViewIfNeeded();
+  await shot("missing-there-phone");
+  await wide();
+  await button("Save bot").click();
+  await dialog.waitFor({ state: "hidden" });
+  await row.getByText(problem).waitFor();
+  await row.getByText(mine).waitFor();
+  await areaViewsOf(demo)("missing-state", row);
+});

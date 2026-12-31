@@ -152,6 +152,8 @@ await proveDemo(async (demo) => {
   await item("Remove from Ducky").click();
   await button("Confirm removal").click();
   await dialog.waitFor({ state: "hidden" });
+  // The dialog can close before the list is read again.
+  await more("Browser").waitFor({ state: "detached" });
   assert.deepEqual((await names()).slice(0, 2), ["notes", "recipes"]);
   assert.equal(await count.innerText(), "11");
 

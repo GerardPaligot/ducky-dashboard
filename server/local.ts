@@ -7,15 +7,23 @@ import {
   readyCommit,
   secretNote,
   unansweredIn,
+  unsentIn,
 } from "../shared/local.ts";
 import { type Early } from "../shared/schema/early.ts";
 import { type LocalFinding, type LocalWork } from "../shared/schema/local.ts";
+import {
+  type ApprovedLaunch,
+  type Assignment,
+} from "../shared/schema/launch.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
+import { canShare } from "../shared/workflows-steps.ts";
+import { inside } from "./cleanup-git.ts";
 import { followStack, isOpening, type StackFacts } from "./early-stacks.ts";
 import { type Below, byHand, endOf, type Update } from "./early-updates.ts";
 import { authorWorks } from "./final.ts";
 import { type Git } from "./git.ts";
 import {
+  type Catalog,
   defaultBranch,
   noDefaultBranch,
   forkHere,
@@ -90,12 +98,6 @@ const anywayNote = (facts: Facts) => `You can ${anyway(facts)}.`;
 export const failedNote = (reason: string, facts: Facts) =>
   `${reason} Send again, or ${anyway(facts)}.`;
 
-// The findings that nobody was asked to fix yet.
-export function unsentIn({ local = {} }: Run, findings: LocalFinding[]) {
-  const sent = new Set((local.sends ?? []).flatMap((s) => s.findings));
-  return unansweredIn(findings, local).filter((f) => !sent.has(f.id));
-}
-
 const countOf = (list: LocalFinding[]) =>
   list.length === 1 ? "1 finding has" : `${list.length} findings have`;
 
@@ -146,6 +148,60 @@ function toCommit(run: Run, facts: Facts): Decision {
     : blockedAt(step, turn, wait(step, ready.reason, true));
 }
 
+// Whether a reviewer works in the folder of the author, or will once it starts. An unknown
+// place counts as that folder. On another computer, both sides have the same prefix.
+export function worksInFolder(
+  approved: Pick<ApprovedLaunch, "profile" | "prompt">,
+  // The launch of the reviewer, and not a later message to it.
+  record: Assignment | undefined,
+  author: Assignment | undefined,
+  { agents, working }: Pick<Catalog, "agents" | "working">,
+): boolean {
+  const home = author?.workspaceId;
+  if (!home) return true;
+  if (!record) return canShare(approved);
+  if (record.worktreeId === home || record.workspaceId === home) return true;
+  const agent = agents.find(
+    (a) => a.id === record.agentId || a.launchId === record.requestId,
+  );
+  return (
+    !!agent &&
+    (agent.workspace?.id === home ||
+      working.some((w) => w.agentId === agent.id && inside(w.path, home)))
+  );
+}
+
+// Whether the author can get a message while a reviewer still works or did not start.
+export function correctsNow(run: Run, { reviewed, reviews, turns }: Facts) {
+  const goesOn = ({ turn }: Review) => turn.kind === "none" || isAtWork(turn);
+  return (
+    !!run.local?.commit &&
+    !(run.late && !reviewed) &&
+    reviews.some(goesOn) &&
+    !isAtWork(turns.fix) &&
+    reviewing(run, reviews.filter(isStarted))?.kind !== "stopped" &&
+    !reviews.some((r) => r.inFolder && goesOn(r))
+  );
+}
+
+// What happens while a reviewer still works, did not start, or failed.
+function whileReviewing(run: Run, facts: Facts, held?: Next): Decision {
+  const step = "review";
+  if (held?.kind === "stopped")
+    return isAtWork(facts.turns.fix)
+      ? wait(step, `${held.reason} The task stops once the corrections end.`)
+      : held;
+  if (correctsNow(run, facts)) {
+    // Anything else comes again once every reviewer ended.
+    const next = toFix(run, facts);
+    if (next?.kind === "local" && next.step === "fix")
+      return { ...next, during: true };
+  }
+  return held && facts.reviews.every(isStarted)
+    ? held
+    : { kind: "local", step };
+}
+
 // Every reviewer reads the same commit, and sends what it found once.
 function toReview(run: Run, facts: Facts): Decision | undefined {
   const { local, reviewed, reviews } = facts;
@@ -160,16 +216,16 @@ function toReview(run: Run, facts: Facts): Decision | undefined {
     if (ready.commit !== run.local!.commit)
       return { kind: "committed", work: ready };
   }
-  const held = reviewing(run, reviews.filter(isStarted));
+  let held = reviewing(run, reviews.filter(isStarted));
+  if (!held && reviews.every(isStarted)) return;
   if (held?.kind === "stopped") {
     const first = reviews.find(
       ({ turn }) => turn.kind === "lost" && !turn.hidden,
     );
-    return first?.silent === "done"
-      ? { ...held, blocked: step, launch: first.requestId }
-      : held;
+    if (first?.silent === "done")
+      held = { ...held, blocked: step, launch: first.requestId };
   }
-  return reviews.every(isStarted) ? held : { kind: "local", step };
+  return whileReviewing(run, facts, held);
 }
 
 // Every finding needs an answer. Ducky asks for each one once by itself.
@@ -210,7 +266,7 @@ function toFix(run: Run, facts: Facts): Decision | undefined {
   if (last?.failed && fix.kind === "none" && missing.length)
     return wait(step, failedNote(last.failed, facts), true);
   const next = last && fix.kind === "none" ? missing : [];
-  const send = next.length ? next : unsentIn(run, findings);
+  const send = [...next, ...unsentIn(run.local, findings)];
   if (!send.length) return;
   const nobody = !run.next.fix
     ? "Nobody fixes them in this project."

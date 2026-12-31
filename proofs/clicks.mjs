@@ -382,15 +382,18 @@ const failures = prove(async (proof) => {
   assert.equal(posts.length, 4);
 });
 
-// What a page hears from another tab of its browser, whose action does not end.
+// What a page hears from another tab of its browser, whose action does not end. As a real
+// tab, it has the lock before it says so. Else the page can find it free, and drop the click.
 const tell = (page, ...clicks) =>
-  page.evaluate((clicks) => {
+  page.evaluate(async (clicks) => {
     const line = new BroadcastChannel("ducky.live.clicks");
     for (const click of clicks) {
-      navigator.locks.request(
-        "ducky." + click.on[0],
-        () => new Promise(() => {}),
-      );
+      await new Promise((held) => {
+        navigator.locks.request("ducky." + click.on[0], () => {
+          held();
+          return new Promise(() => {});
+        });
+      });
       line.postMessage({ type: "click", click });
     }
   }, clicks);

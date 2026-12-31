@@ -1,5 +1,5 @@
 import { endTask } from "./written.ts";
-import { askingBlock } from "../../../shared/blocked.ts";
+import { askingBlock, canCheckAgain } from "../../../shared/blocked.ts";
 import { workflowProblem } from "../../../shared/edits.ts";
 import {
   lastCheck,
@@ -89,6 +89,12 @@ function check(request: WorkflowRequest) {
     }
     if (request.type === "answer") {
       if (askingBlock(run)?.block.id !== request.block)
+        throw new Refusal(409, "This workflow changed. Check it again.");
+      return;
+    }
+    if (request.type === "nothingLeft") {
+      const block = askingBlock(run)?.block;
+      if (block?.id !== request.block || !canCheckAgain(block, run.local))
         throw new Refusal(409, "This workflow changed. Check it again.");
       return;
     }
@@ -496,7 +502,8 @@ export const workflows: Route[] = [
         endTask(read().workflows?.runs.find((r) => r.id === value.id)?.taskId);
       if (value.type === "answer") setTimeout(workAgain, soon, value.id);
       if (value.type === "reply") setTimeout(pushAgain, soon, value.id);
-      if (value.type === "recheck") setTimeout(checkAgain, soon, value.id);
+      if (value.type === "recheck" || value.type === "nothingLeft")
+        setTimeout(checkAgain, soon, value.id);
     },
   },
 ];

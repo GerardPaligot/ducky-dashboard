@@ -13,7 +13,14 @@ import {
   row,
   verdictOf,
 } from "../final.fixture.ts";
-import { found, inFix, inReview, local, type Local } from "../local.fixture.ts";
+import {
+  found,
+  inFix,
+  inReview,
+  local,
+  type Local,
+  slow,
+} from "../local.fixture.ts";
 import { reasonOf, uuid, type World } from "../workflows.fixture.ts";
 import { backupFolder, backUp, restore } from "./backups.ts";
 
@@ -140,6 +147,22 @@ test("A reviewer that started again since the copy is known after a restore", as
   await goOn(l);
   assert.deepEqual(starts(l), [4, 2]);
   assert.equal((await l.panel()).reviews.length, 2);
+});
+
+test("A restore before the first message still takes the review of who works, and sends all of it once", async (t) => {
+  const l = await inReview(t, slow());
+  await l.reviews(list);
+  backUp(l.dbPath, copy);
+  await goBack(l);
+  await check(l);
+  assert.equal(await l.at(), "stopped review");
+  assert.match(await reasonOf(l), /^Ducky was restored from a copy/);
+  assert.deepEqual(starts(l), [3, 1]);
+  await l.reviews([found("It is slow.")], 1);
+  await goOn(l);
+  assert.deepEqual([...starts(l), await l.at()], [3, 2, "waiting fix"]);
+  const { body } = await l.reads(l.fixKey(), fixesPath);
+  assert.equal(body.findings.length, 2);
 });
 
 test("The texts of a task that ended before a restore go away too", async (t) => {

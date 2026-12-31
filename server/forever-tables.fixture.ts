@@ -23,6 +23,8 @@ const kind = <const K extends Record<string, Omit<Kind, "name">>>(kinds: K) =>
 
 const one = { reviewers: 1, fix: "author" } as const;
 
+const slow = { ...one, reviewers: 2, local: "opens", slow: true } as const;
+
 export const kinds = kind({
   "no reviewer": {},
   "a pull request by hand": { opensByHand: true },
@@ -38,6 +40,8 @@ export const kinds = kind({
   "reviewed in Ducky": { ...one, local: "opens" },
   "reviewed in Ducky, with answers": { ...one, local: "opens", answers: true },
   "on another computer": { ...one, local: "opens", elsewhere: true },
+  "a slow reviewer in Ducky": slow,
+  "a slow reviewer on another computer": { ...slow, elsewhere: true },
   "stays on this Mac": { ...one, local: "stays" },
   "an early start": {
     ...one,
@@ -62,6 +66,8 @@ export const mostOf: Partial<Record<KindName, Limits>> = {
   "conflicts for the author": { wrong: 1, acts: 0 },
   "conflicts for a bot": { wrong: 3, acts: 0 },
   "answers to blocked agents": { wrong: 4, acts: 0 },
+  "a slow reviewer in Ducky": { wrong: 0, acts: 0 },
+  "a slow reviewer on another computer": { wrong: 0, acts: 0 },
   "an early start": { wrong: 1, acts: 0 },
   "merged by you, with answers": { wrong: 1, acts: 2 },
   "merged by Ducky": { wrong: 2, acts: 0 },
@@ -299,6 +305,8 @@ export const requests = covers<WorkflowRequest["type"]>()({
   },
   reply: { by: ["merged by you"], event: "writes to the author" },
   answer: { by: ["answers to blocked agents"], event: "answers the agent" },
+  // It takes two things that go wrong, and that search is long.
+  nothingLeft: left("forever.test.ts plays it"),
   tried: { by: ["merged by you, with answers"], event: "tried it" },
   recheck: { by: ["merged by you"], event: "wants another check" },
   resend: { by: ["reviewed in Ducky"], event: "sends the findings again" },
@@ -307,8 +315,24 @@ export const requests = covers<WorkflowRequest["type"]>()({
   replaced: { by: ["reviewed in Ducky"], event: "replaced the secret" },
 } satisfies Record<WorkflowRequest["type"], Told | { left: string }>);
 
+// The author corrects the first findings while the other reviewer still works.
+const overlaps = {
+  "a message during the review": {
+    by: ["a slow reviewer in Ducky", "a slow reviewer on another computer"],
+    seen: ({ agents, launches, run }) =>
+      launches.some(
+        (l) => l.requestId === run.local?.sends?.at(-1)?.requestId,
+      ) &&
+      agents.some(
+        (a) =>
+          a.status === "running" &&
+          run.next.review?.some((r) => r.requestId === a.job),
+      ),
+  },
+} satisfies Record<string, Line>;
+
 // The lines that a kind has to reach, by the name of their table.
 export const lines = {
   ...{ steps, blockedSteps, decisions, checkEvents, blockEvents },
-  ...{ choices, requests, turns, verdicts, waits },
+  ...{ choices, overlaps, requests, turns, verdicts, waits },
 } as Record<string, Record<string, Line | Told | { left: string }>>;

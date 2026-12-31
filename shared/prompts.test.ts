@@ -25,7 +25,7 @@ const before: Record<string, string> = {
   "conflict-fixer": "2661f2cf1f34764f",
   custom: "ece999da9807b661",
   "final-checker": "86b76d00427c13e0",
-  "final-fixer": "9d8484cf1f782cfc",
+  "final-fixer": "9ba1c1375b321cc9",
   "findings-fixer": "0f23c738a6873be7",
   investigator: "43c5a74ef22df23a",
   opinion: "405c845dba278927",
@@ -50,7 +50,7 @@ const added = {
 
 // The uses that unblock an agent of a plan.
 const unblocking = {
-  "block-checker": "e23aafd6efe81ced",
+  "block-checker": "9b6f04299caa87b7",
   "block-fixer": "95f3c9f9b3dfc2c3",
 };
 
@@ -125,9 +125,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing` and `splitting`.
 const everything = {
-  "GitHub Issues": "59ba4171adfa0451",
-  "Asana project": "e1c6fea04d0293cf",
-  "Asana parent task": "2d073bfd056bb347",
+  "GitHub Issues": "8c6d4049aec4799d",
+  "Asana project": "64135e3d6fc2dd13",
+  "Asana parent task": "a4013af7d063979e",
 };
 
 test("Every message stays the same for each kind of task list", () => {
@@ -151,7 +151,7 @@ test("Every message stays the same for Claude", () => {
   const known = [...messages(lists[0], "claude")].filter(
     ([name]) => !(name.split(",")[0] in splitting),
   );
-  assert.equal(digest(known), "70a0013b75af151a");
+  assert.equal(digest(known), "3d0475582d3bac91");
 });
 
 // The uses that only read what others did.

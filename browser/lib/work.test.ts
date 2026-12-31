@@ -85,6 +85,7 @@ const agent: Agent = {
   prRepository: "example/tools",
   taskLinks: [{ taskId: "42", via: "request" }],
 };
+const bare = { ...countFindings([]), sends: [], correcting: 0, queued: 0 };
 const checkout = pr("example/checkout", "99");
 const tools = pr("example/tools", "42");
 const data: Snapshot = {
@@ -850,7 +851,7 @@ test("A review in Ducky that waits for the owner needs attention once", () => {
         ],
       },
     }).map(({ entry }) => key(entry));
-  const local = { ...countFindings([]), sends: [], unanswered: true as const };
+  const local = { ...bare, unanswered: true as const };
   assert.deepEqual(keys({ local }), ["Workflow:" + id]);
   assert.ok(!keys({ local, dismissed: true }).includes("Workflow:" + id));
   // On GitHub, the agent that did not answer says it.
@@ -1304,10 +1305,9 @@ test("The place of the reviews and the answers of the owner about them show at o
   const changed = withWorkflow(chosen, { type: "place", ...github });
   assert.deepEqual(changed.places, [github]);
 
-  const all = { ...countFindings([]), found: 2, fixed: 1, open: 1, secrets: 1 };
   const run: ShownRun = {
     ...{ id, projectId: "one", taskId: "1", title: "", createdAt: "" },
-    ...{ steps: [], local: { ...all, sends: [], unanswered: true } },
+    ...{ steps: [], local: { ...bare, open: 1, secrets: 1, unanswered: true } },
     state: { kind: "waiting", step: "fix", note: "No answer.", you: true },
   };
   const after = (request: WorkflowRequest) =>

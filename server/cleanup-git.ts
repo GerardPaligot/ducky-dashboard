@@ -18,7 +18,7 @@ import {
   isMissing,
   readText,
 } from "./computers/disk.ts";
-import { isAway } from "./computers/away.ts";
+import { isAway, isSlow } from "./computers/away.ts";
 import { homeOf } from "./located.ts";
 import { type Git } from "./git.ts";
 import { uncheckedTools } from "./messages.ts";
@@ -150,7 +150,10 @@ export async function findRepositories(
       } catch (error) {
         // Nothing there can be inside a worktree of another computer.
         if (computer && isAway(error))
-          return void silent.set(computer, "Its computer does not answer.");
+          return void silent.set(
+            computer,
+            `Its computer ${isSlow(error) ? "was too slow" : "does not answer"}.`,
+          );
         if (!(await isGone(disk, id).catch(() => false)))
           unlisted.push({ name, computer });
         if (enabled)

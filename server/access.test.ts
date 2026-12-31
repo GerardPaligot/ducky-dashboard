@@ -330,6 +330,7 @@ test("Only these routes have rules of their own", async (t) => {
       "GET /api/talk": "talk",
       "GET /api/talk/answers/:agent": "talk",
       "POST /api/talk": "talk",
+      "POST /api/stand-ins": "mac",
       "POST /api/update/repository": "mac",
       "POST /api/workflows/folder": "mac",
       "POST /api/pair": "newcomer",

@@ -8,6 +8,7 @@ import * as designs from "./forever-designs.fixture.ts";
 import * as designEvents from "./forever-designs-events.fixture.ts";
 import {
   explore,
+  play,
   settle,
   storyOf,
   type Limits,
@@ -69,17 +70,20 @@ function proveCrashes<W extends Known>(
     limits,
     placeOf,
     asks,
+    last,
   }: {
     rules: Rules<W>;
-    start: () => void;
+    start: () => unknown;
     limits: Limits;
     placeOf: (world: W) => string;
     // Whether the owner has to act, or it is over.
     asks: (world: W) => boolean;
+    // Without it, nobody asks the owner yet.
+    last?: string;
   },
 ) {
   test(`A crash after each change ends as without it: ${name}`, async (t) => {
-    start();
+    await start();
     const { nodes } = await explore(rules, limits);
     const picked = pick(nodes, placeOf);
     const failures = new Set<string>();
@@ -118,6 +122,11 @@ function proveCrashes<W extends Known>(
           rules.pass(10);
           await settle(rules, story);
         }
+        const event = rules.eventsOf().find((e) => e.name === last);
+        if (event && shows() !== end && !asks(rules.now())) {
+          await event.run();
+          await settle(rules, story);
+        }
         const now = rules.now();
         const crash = `${story()} → a crash after ${k} of ${changes} changes`;
         for (const what of now.broken) failures.add(`${crash}: ${what}`);
@@ -132,11 +141,20 @@ function proveCrashes<W extends Known>(
   });
 }
 
-const ofWorkflow = (name: KindName, limits: Limits) =>
-  proveCrashes(name, {
+// The stories go on after these words.
+const ofWorkflow = (
+  name: KindName,
+  { last, ...limits }: Limits & { last?: string },
+  ...words: string[]
+) =>
+  proveCrashes([name, words.at(-1)].filter(Boolean).join(", "), {
+    last,
     ...{
       rules: workflowRules,
-      start: () => void begin({ name, ...kinds[name] }),
+      async start() {
+        begin({ name, ...kinds[name] });
+        if (words.length) await play(workflowRules, ...words);
+      },
     },
     limits,
     // Its author works in the first two steps, and both say the same on a plan.
@@ -151,6 +169,19 @@ ofWorkflow("everything on", { wrong: 0, acts: 0 });
 ofWorkflow("merged by Ducky", few);
 ofWorkflow("an early start", { wrong: 0, acts: 0 });
 ofWorkflow("reviewed in Ducky", few);
+// The owner is asked about a lost message once the slow reviewer ended.
+ofWorkflow("a slow reviewer in Ducky", {
+  ...few,
+  last: "the reviewer 2 finds nothing",
+});
+// The Chief of Staff then looks, and can say that nothing is left to do.
+ofWorkflow(
+  "merged by you, with answers",
+  { wrong: 0, acts: 0 },
+  ...["the task, ends with nothing", "the author writes the code"],
+  ...["opens the pull request", "CI passes", "sends the work back"],
+  "who got the work back ends with nothing",
+);
 
 proveCrashes("a design", {
   rules: designEvents.rules,

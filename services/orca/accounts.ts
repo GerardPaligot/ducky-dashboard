@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { ownerOf } from "../../server/account-owner.ts";
+import { type KnownAccount } from "../../server/orchestrators/index.ts";
 import { type Quota, type QuotaWindow } from "../../shared/schema/quotas.ts";
+import { type Provider } from "../../shared/schema/tools.ts";
 
 export const accountState = z.object({
   accounts: z.array(
@@ -8,6 +11,9 @@ export const accountState = z.object({
       email: z.string(),
       displayName: z.string().nullish(),
       organizationName: z.string().nullish(),
+      organizationUuid: z.string().nullish(),
+      // The organization of Codex.
+      providerAccountId: z.string().nullish(),
       workspaceLabel: z.string().nullish(),
       needsSignIn: z.boolean().optional(),
     }),
@@ -15,10 +21,15 @@ export const accountState = z.object({
   activeAccountId: z.string().nullable(),
   // Claude Code.
   systemDefaultEmail: z.string().nullish(),
+  systemDefaultOrganizationUuid: z.string().nullish(),
   systemDefaultNeedsSignIn: z.string().optional(),
   // Codex.
   systemDefault: z
-    .object({ authKind: z.string(), email: z.string().nullish() })
+    .object({
+      authKind: z.string(),
+      email: z.string().nullish(),
+      providerAccountId: z.string().nullish(),
+    })
     .optional(),
 });
 
@@ -115,25 +126,32 @@ function quotaOf(reading: Reading): Omit<Quota, "orchestrator">[] {
 }
 
 // The provider's own sign-in, outside the accounts that Orca manages.
-const system = "system";
+export const system = "system";
 
 const named = (name: string | null | undefined, email: string) =>
   name && name !== email ? `${name} (${email})` : email;
 
-export function describeAccounts(state: z.infer<typeof accountState>) {
+export function describeAccounts(
+  provider: Provider,
+  state: z.infer<typeof accountState>,
+) {
   const active = state.activeAccountId ?? system;
   const managed = state.accounts.map((a) => ({
     id: a.id,
     name: named(a.displayName, a.email),
     usable: !a.needsSignIn,
-    owner: a.organizationName || a.workspaceLabel || a.id.slice(0, 8),
+    owner: ownerOf(
+      ...([provider, a.email] as const),
+      a.organizationUuid ?? a.providerAccountId,
+    ),
+    group: a.organizationName || a.workspaceLabel || a.id.slice(0, 8),
   }));
   // One email can hold several subscriptions.
-  const accounts = managed.map(({ owner, ...a }) => ({
+  const accounts: KnownAccount[] = managed.map(({ group, ...a }) => ({
     ...a,
     name:
       managed.filter((b) => b.name === a.name).length > 1
-        ? `${a.name} · ${owner}`
+        ? `${a.name} · ${group}`
         : a.name,
   }));
   const codex = state.systemDefault;
@@ -149,8 +167,18 @@ export function describeAccounts(state: z.infer<typeof accountState>) {
       id: system,
       name: email ? `System default (${email})` : "System default",
       usable: signedIn,
+      owner: ownerOf(
+        ...([provider, email] as const),
+        codex ? codex.providerAccountId : state.systemDefaultOrganizationUuid,
+      ),
     });
-  return { active, accounts };
+  return {
+    active,
+    accounts: accounts.map((a) => ({
+      ...a,
+      ...(a.id === active && { usual: true as const }),
+    })),
+  };
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

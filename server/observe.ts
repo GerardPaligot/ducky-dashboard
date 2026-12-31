@@ -4,6 +4,7 @@ import { compare } from "./activity.ts";
 import { type Context } from "./context.ts";
 import { messageFor, type WentBack } from "./push.ts";
 import { forgetTexts } from "./reviews.ts";
+import { waits } from "./sources/cache.ts";
 
 // Finds what changed since the last time, and tells the paired devices.
 export async function observe(ducky: Context) {
@@ -72,39 +73,31 @@ export async function observe(ducky: Context) {
   const known = started();
   // Before any start, which can depend on it.
   await Promise.all([quotaReader.ready(), services.tools?.ready()]);
-  await services.unclear
-    ?.settle()
-    .catch(() =>
-      process.stderr.write("Ducky could not look for an agent elsewhere.\n"),
-    );
+  // These can start something, so they wait longer for a slow computer.
+  const patiently = <T>(check: () => T) => waits.run({ patient: true }, check);
+  await patiently(() => services.unclear?.settle())?.catch(() =>
+    process.stderr.write("Ducky could not look for an agent elsewhere.\n"),
+  );
   // First, so that a step starts in the check that sees the merge it waits for. It sees
   // what the workflows do below at the next check.
-  await roadmapEngine
-    .tick(listed)
-    .catch(() =>
-      process.stderr.write("Ducky could not check the plans of the leads.\n"),
-    );
-  await splitEngine
-    .tick(listed)
-    .catch(() =>
-      process.stderr.write("Ducky could not check the split tasks.\n"),
-    );
+  await patiently(() => roadmapEngine.tick(listed)).catch(() =>
+    process.stderr.write("Ducky could not check the plans of the leads.\n"),
+  );
+  await patiently(() => splitEngine.tick(listed)).catch(() =>
+    process.stderr.write("Ducky could not check the split tasks.\n"),
+  );
   // Before the snapshot, so that what it starts or stops is in this refresh. A source
   // that fails below must not hold it back either.
-  await planner
-    .tick(listed)
-    .catch(() =>
-      process.stderr.write("Ducky could not check the planned agents.\n"),
-    );
+  await patiently(() => planner.tick(listed)).catch(() =>
+    process.stderr.write("Ducky could not check the planned agents.\n"),
+  );
   // Before the workflows, which wait while a design comes back.
-  await approvalEngine
-    .tick(listed)
-    .catch(() => process.stderr.write("Ducky could not check the designs.\n"));
-  await workflowEngine
-    .tick(listed)
-    .catch(() =>
-      process.stderr.write("Ducky could not check the workflows.\n"),
-    );
+  await patiently(() => approvalEngine.tick(listed)).catch(() =>
+    process.stderr.write("Ducky could not check the designs.\n"),
+  );
+  await patiently(() => workflowEngine.tick(listed)).catch(() =>
+    process.stderr.write("Ducky could not check the workflows.\n"),
+  );
   // After the workflows, which can end a key.
   await ducky
     .removeEndedKeys(ducky, listed)

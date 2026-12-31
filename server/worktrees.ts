@@ -1,4 +1,3 @@
-import { sep } from "node:path";
 import {
   canFixFeedback,
   isLaunchBranch,
@@ -10,6 +9,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { inside } from "./cleanup-git.ts";
 import { type Git } from "./git.ts";
 import { uncheckedTools } from "./messages.ts";
 import {
@@ -40,8 +40,7 @@ export function busy(
       id,
     ) ||
     catalog.working.some(
-      ({ path, agentId }) =>
-        counts(agentId) && (path === id || path.startsWith(id + sep)),
+      ({ path, agentId }) => counts(agentId) && inside(path, id),
     )
   );
 }

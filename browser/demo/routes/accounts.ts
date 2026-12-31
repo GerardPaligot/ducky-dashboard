@@ -7,7 +7,7 @@ import {
   type Provider,
 } from "../../../shared/schema/tools.ts";
 import { goneTool } from "../../../shared/tool-names.ts";
-import { accountsThere } from "../data/computers.ts";
+import { accountsOn, findOn } from "../accounts-there.ts";
 import { known } from "../data/accounts.ts";
 import { android } from "../data/projects.ts";
 import { tools } from "../data/tools.ts";
@@ -32,8 +32,24 @@ export const accounts: Route[] = [
     answer({ query }): AccountChoices {
       const orchestrator = query.get("orchestrator") as OrchestratorId;
       const provider = query.get("provider") as Provider;
-      if (query.get("computer"))
-        return { accounts: accountsThere, preferred: accountsThere[0].id };
+      const computer = query.get("computer");
+      if (computer) {
+        const ref = { orchestrator, provider };
+        const accounts = accountsOn(ref);
+        const mine = query.get("account");
+        const found = mine
+          ? findOn(computer, { ...ref, account: mine }, query.get("bot"))
+          : undefined;
+        const { problem, state } = found?.answer ?? {};
+        return {
+          accounts,
+          preferred: accounts.find((a) => a.usual)?.id,
+          there:
+            state && state !== "away"
+              ? { state, problem, account: found?.account?.id }
+              : undefined,
+        };
+      }
       const tool = tools[orchestrator].find((t) => t.id === provider);
       if (!tool || tool.problem)
         throw new Refusal(

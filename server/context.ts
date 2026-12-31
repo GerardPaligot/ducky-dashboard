@@ -209,6 +209,7 @@ export function createContext(
     stores,
     (ref, where) => services.tools?.missing(ref, where),
     given.computers?.nameOf,
+    (ref, where) => !!services.tools?.lacksAccount(ref, where),
   );
   // What the reads of the background need to know after each change of the projects.
   function followServices() {
@@ -228,6 +229,7 @@ export function createContext(
   const checks =
     given.checks ?? (given.computers && createChecks(given.computers));
   services.checks = checks;
+  services.standIns = stores.standIns;
   // The answers of the tools are never from before, because something was just added.
   const clones =
     checks && createClones(services, projects, checks, () => everyTool());

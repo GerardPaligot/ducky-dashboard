@@ -15,7 +15,7 @@ import {
   type DuckyProject,
   type SourceProject,
 } from "../../../shared/schema/projects.ts";
-import { type Tool } from "../../../shared/schema/tools.ts";
+import { type Provider, type Tool } from "../../../shared/schema/tools.ts";
 import { withServices } from "../../../shared/services.ts";
 import { ago } from "./basics.ts";
 import { type SampleFolder, work } from "./folders.ts";
@@ -54,11 +54,34 @@ export const computers: ShownComputer[] = [
 ];
 
 // Its own tools and accounts, never those of the Mac.
-export const toolsThere: Tool[] = [{ id: "claude", name: "Claude" }];
-
-export const accountsThere: Account[] = [
-  { id: "claude-studio", name: "Claude (Studio)", usable: true },
+export const toolsThere: Tool[] = [
+  { id: "claude", name: "Claude" },
+  { id: "codex", name: "Codex" },
 ];
+
+export const accountsThere: Record<Provider, Account[]> = {
+  claude: [
+    {
+      ...{ id: "claude-studio", name: "Claude (Studio)" },
+      ...{ usable: true, usual: true },
+    },
+    { id: "claude-shared", name: "Claude (Shared)", usable: true },
+  ],
+  codex: [
+    {
+      ...{ id: "codex-studio", name: "Codex (Studio)" },
+      ...{ usable: true, usual: true },
+    },
+  ],
+};
+
+// The one of Paseo on the Mac that is also there, by its ID on the Mac.
+export const sameThere: Record<string, string> = { claude: "claude-studio" };
+
+// The ones that the owner allowed in place of another, until the page is loaded again.
+export const allowedThere: Record<string, string> = {
+  "claude-personal": "claude-shared",
+};
 
 export const homeThere = "/work/home";
 

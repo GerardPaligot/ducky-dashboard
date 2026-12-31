@@ -18,10 +18,10 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 3. `server/computers/git.ts` sends each question to the Git of its computer. Its table has a line for each question, so a new one does not compile without it.
 4. `createOrcaAt` and `createPaseoAt` are the adapters for one computer. `server/orchestrators/together.ts` makes one tool of them.
 5. What another computer says can be a trap. `placeOn` and the list of a folder refuse `.` and `..`, and `diskOf` refuses a path without a computer that is not absolute, because `join` can take the name away.
-6. A computer that does not answer throws `ComputerAway`. Never turn it into "not there", because Ducky would then delete or repeat work. The pages read the last inventory from `computerStates`, and an action never does.
+6. A computer that does not answer throws `ComputerAway`. Never turn it into "not there", because Ducky would then delete or repeat work. The pages read the last inventory from `computerStates`, and an action never does. One that is only late throws `ComputerSlow`: `isAway` is true for both, and `isSlow` only for this one. `server/computers/tool-states.ts` decides for each tool. A late one is slow for 2 minutes, then silent. One that fails is silent at once.
 7. After a lost connection, a question is refused and never asked again by itself.
 
-The log has the state and the number of the computer in the list, never a name, an address or a path.
+`server/computers/slow-log.ts` writes the lines of the log about a slow computer, with its number in the list, and never a name, an address or a path. These get one: a list of agents that is late, a question at the limit of the connection or of a page, and a command that the helper stopped at its own limit. A command on this Mac, such as each one of Orca, gets none of its own. A late answer gets a second line. A lost connection or a stopped command gives none. The small question that measures SSH is `ping`, which the helper answers outside its pools, and the time that Ducky itself was busy is not in it.
 
 ## The keys
 
@@ -30,17 +30,28 @@ The log has the state and the number of the computer in the list, never a name, 
 ## Starts and waits
 
 - `slots.held` looks at the computer first. When it is away, the queue has `computer`, and it holds back nobody else. A full one has `by: "mac"` and `full`.
+- A slow list never sets `awaySince`, and the last list is enough to go on. A start there waits only for the next check.
 - The time that a computer is away does not count for a limit. Each new wait goes in the [tables of the tests](../quality.md#how-to-add-a-state).
 - `awaySince` in the snapshot says since when the computer, or one of its tools, does not answer. **Needs you** and the waits read the same thing. A computer that SSH cannot reach is not asked in another way either.
 - A start that lost its answer is `uncertain`. `server/unclear.ts` waits 5 minutes, then reads the agents, the worktrees and the branches there. Only when nothing of it is there does it release the ID, and the next check starts it once. On the Mac, the owner looks. A message is never sent again.
-- `lacksSkills` in `server/elsewhere.ts` looks for the skills of a start there. `skillsIn` in `server/computers/skills.ts` reads the files, for Paseo and for Orca, because no agent tool lists the skills of another computer. A plugin counts only if the settings of the account or of the project turn it on. `settingsThere` in `services/orca/settings.ts` finds the folder of an account that Orca manages. A failed read or a lost connection gives 502, which is never a problem of a step. What was read but has another format, and a skill of a plugin of Codex, is "unknown": the start goes on, with a note in the log.
-- Orca refuses some commands for another computer, such as `account` and `skills installed`. `services/orca/skills.test.ts` has their list, and fails if Ducky sends one there.
-- The accounts of the Mac do not count there. `usualThere` in `server/launch-accounts.ts` chooses the usual one when a bot has an account that is only on the Mac.
+- `lacksSkills` in `server/elsewhere.ts` looks for the skills of a start there. `skillsIn` in `server/computers/skills.ts` reads the files, for Paseo and for Orca, because no agent tool lists the skills of another computer. A plugin counts only if the settings of the account or of the project turn it on. `settingsThere` in `services/orca/settings.ts` finds the folder of the account that the start will use, because each account that Orca manages has its own. A failed read or a lost connection gives 502, which is never a problem of a step. What was read but has another format, and a skill of a plugin of Codex, is "unknown": the start goes on, with a note in the log.
+- Orca refuses some commands for another computer, such as `account` and `skills installed`. `services/orca/skills.test.ts` has their list, and fails if Ducky sends one through the pairing.
+
+## The account there
+
+- `server/accounts-there.ts` is the only code that decides which account is used there. `findThere` has the rules: the same `owner`, then the one that the owner allowed, else nothing starts. An account that its tool does not list uses the usual one there.
+- `owner` is a hash of the email and the organization, from `ownerOf`. Claude and Codex have none without an organization, because one email can be in several. It is in `KnownAccount` only, and no answer to the page has it. The adapters read it: Orca from its list, Paseo from its diagnostic, which says none for Codex.
+- An account that the owner chose there is `computer-1a2b3c4d_<ID>`, as an agent. A plain ID is one of the Mac. `accountOn` builds it.
+- `standIns` in SQLite has the allowed ones, with both owners. A row counts only while both are the same, because `system` can become another person.
+- Orca does not answer `account` commands through a pairing. `services/orca/command.ts` runs its command there through SSH, and only when both reach the same `runtimeId`.
+- A refusal gives `error` without a name, and `account` with the ID on the Mac. `AccountReason` in the page adds the name, because a reason can reach a prompt or the log.
+- What waits has `queue.tool.account`, and its card says **Account missing**. `server/tools.ts` keeps the reason for 5 minutes, then the next check looks again. A list that could not be read is no missing account: it gives no card, and the next check asks again.
+- A form asks `GET /api/accounts` with `account` and shows `there`. It never takes another account by itself. `GET /api/setups` answers for a bot that is not started, with the model too.
 
 ## Computers, checks and clones
 
 - `settings.json` has the computers, because their names and addresses are personal. Only `GET /api/computers` gives the SSH name, and never to a paired device.
-- `server/computers/check.ts` has one line for each check, with its help. A service adds its own with `elsewhere` in its adapter. The checks run again before the first start of each connection.
+- `server/computers/check.ts` has one line for each check, with its help. A service adds its own with `elsewhere` in its adapter, and a `Refusal` of it takes the place of the usual help. The checks run again before the first start of each connection.
 - `server/computers/clone.ts` clones into a folder beside the last one, then renames it. Each step can be done again. A checkout is saved only once each tool there has the folder. For Orca, this also proves that SSH and Orca reach the same computer.
 - A computer or one of its tools cannot be turned off while work needs it (`held.ts`).
 

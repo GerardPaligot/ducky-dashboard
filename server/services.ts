@@ -13,6 +13,7 @@ import { type Records } from "./records.ts";
 import { type FailureLog } from "./sources/problems.ts";
 import { type Sources } from "./sources/sources.ts";
 import { openProjects } from "./storage/projects.ts";
+import { type StandIns } from "./storage/stand-ins.ts";
 import { type ToolReader } from "./tools.ts";
 import { type Updates } from "./updates.ts";
 
@@ -45,6 +46,8 @@ export interface Services extends Sources {
   ways?: () => Record<string, Way>;
   // The tools that each orchestrator can start. The context adds it.
   tools?: ToolReader;
+  // The accounts that the owner allowed on another computer. The context adds it.
+  standIns?: StandIns;
   // Absent when this server is not the live release.
   updates?: Updates;
   // The two names of the branch of a launch. The context adds it.
