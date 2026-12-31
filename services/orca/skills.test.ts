@@ -315,6 +315,7 @@ test("Ducky sends the Orca of another computer nothing that Orca refuses from he
     Exclude<keyof Orchestrator, "id" | "namesAtStart">,
     () => unknown
   > = {
+    glance: () => tool.glance(),
     inventory: () => tool.inventory(),
     tools: () => tool.tools(),
     accounts: () => tool.accounts("claude"),

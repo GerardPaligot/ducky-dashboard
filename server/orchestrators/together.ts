@@ -111,6 +111,11 @@ export function onComputer(
       const found = await tool.inventory();
       return found && placed(computer, found);
     },
+    glance: async () =>
+      flat(await tool.glance(), (g) => ({
+        ...g,
+        id: agentOn(computer, g.id),
+      })),
     tools: () => tool.tools(),
     accounts: (provider) => tool.accounts(provider),
     models: (provider, account) => tool.models(provider, account),
@@ -428,6 +433,7 @@ export function together(
   return {
     id: tool,
     inventory: (_late, only) => inventory(only),
+    glance: async (computer) => at(computer).glance(),
     // These three can be asked of a computer that is off, which rejects.
     tools: async (computer) => at(computer).tools(),
     accounts: async (provider, computer) => at(computer).accounts(provider),

@@ -65,7 +65,8 @@ import { hiddenIn } from "./linked.ts";
 import { countHere, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
-import { heardBy, silent, toTalk } from "./slots.ts";
+import { silent } from "./slots.ts";
+import { heardBy, toTalk } from "./slots-rules.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createTalking } from "./talking.ts";
 import { readTitles } from "./titles.ts";
@@ -672,11 +673,11 @@ export function createCompletions(
 
   // Whether somebody completed the task on its own page.
   const lastAsked = new Map<string, number>();
-  async function wasCompleted(value: Completion) {
+  async function wasCompleted(value: Completion, read = recent) {
     if (Date.now() - (lastAsked.get(value.id) ?? 0) < askedEvery) return false;
     lastAsked.set(value.id, Date.now());
     // The lists have most of the tasks, so many results cost no request each.
-    const listed = (await recent().catch(() => undefined))?.tasks.find(
+    const listed = (await read().catch(() => undefined))?.tasks.find(
       (t) => t.id === value.taskId,
     );
     if (listed) return !!listed.completed;
@@ -941,7 +942,7 @@ export function createCompletions(
   }
 
   // Somebody can complete the task on its own page, or begin it again.
-  async function look(id: string) {
+  async function look(id: string, read = recent) {
     const value = completions.get(id);
     const project = projects.list().find((p) => p.id === value?.projectId);
     if (!value || !project || !rests(value) || value.restored) return;
@@ -949,10 +950,16 @@ export function createCompletions(
     if (await wasAnswered(value))
       return void note(value, { kind: "answered", at: now() });
     if (pausedReason(project, "tasks")) return;
-    if (await wasCompleted(value)) complete(value, outside(value));
+    if (await wasCompleted(value, read)) complete(value, outside(value));
   }
 
-  async function goOn(id: string, catalog: Catalog, checkedAt: number) {
+  async function goOn(
+    id: string,
+    catalog: Catalog,
+    checkedAt: number,
+    // What the check of one work reads in place of what the pages share.
+    read = recent,
+  ) {
     const value = completions.get(id);
     const record = projects.assignment(id);
     const project = projects.list().find((p) => p.id === value?.projectId);
@@ -983,13 +990,13 @@ export function createCompletions(
         : send(value, state, record, catalog, checkedAt);
     }
     if (clicked(value) && ["approved", "closing"].includes(state.kind)) {
-      const busy = await whyBusy(value, project, catalog);
+      const busy = await whyBusy(value, project, catalog, read);
       return busy
         ? hold(value, busy.hold, busy.yours)
         : close(value, project, checkedAt);
     }
     // The issue can be closed by a request whose answer was lost, which `close` finds.
-    if (state.kind !== "closing" && (await wasCompleted(value)))
+    if (state.kind !== "closing" && (await wasCompleted(value, read)))
       return void complete(value, outside(value));
     if (state.kind === "back") {
       // Its agent only proposed the sub tasks, so the owner decides what comes next.
@@ -1026,7 +1033,7 @@ export function createCompletions(
     }
     if (!["finished", "complete", "closing"].includes(state.kind)) return;
     if (!(await leftNothing(value, catalog))) return;
-    const busy = await whyBusy(value, project, catalog);
+    const busy = await whyBusy(value, project, catalog, read);
     if (busy) return hold(value, busy.hold, busy.yours);
     if (state.kind === "finished") {
       const bot = checkerOf(project);

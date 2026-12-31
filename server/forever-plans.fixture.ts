@@ -17,7 +17,7 @@ import * as team from "./forever-team.fixture.ts";
 import { type Directory } from "./orchestrators/index.ts";
 import { heldOf, queue, ranked, withHold } from "./plans-hold.ts";
 import { createStepCheck, wait, type Verdict } from "./plans-steps.ts";
-import { heldUntil } from "./slots.ts";
+import { heldUntil } from "./slots-rules.ts";
 import { createAnswers } from "./roadmaps-answers.ts";
 import { createFollowing } from "./roadmaps-follow.ts";
 import { createPreparing } from "./roadmaps-prepare.ts";
@@ -240,7 +240,7 @@ const readOutcomes = (_: string, items: (string | number)[]) =>
 const services = strict<Services>("services", {
   computers: base.services.computers,
   unclear: undefined,
-  limits: { held: () => undefined },
+  limits: { held: () => undefined, level: () => "normal" },
   readOutcomes,
 });
 

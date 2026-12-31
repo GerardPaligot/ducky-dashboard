@@ -160,6 +160,14 @@ export function closeWorld() {
   syncBuiltinESMExports();
 }
 
+const savePublication = (sent: Publication) =>
+  set({
+    publications: [
+      ...world.publications.filter((p) => p.requestId !== sent.requestId),
+      sent,
+    ],
+  });
+
 // What the engine asks for and the world does not have, so that nothing is answered by
 // accident.
 export const strict = <T>(name: string, has: object) =>
@@ -251,6 +259,7 @@ export const stores = strict<Stores>("stores", {
     confirm: saveLaunch,
     publication: (id: string) => byId(world.publications, id),
     publications: () => world.publications,
+    savePublication,
     allPublications: () => world.publications,
     lastPublications: () => [...world.publications],
     preferredAccount: () => "codex",
@@ -420,7 +429,7 @@ export const services = strict<Services>("services", {
   git,
   computers: other.computers,
   unclear: undefined,
-  limits: { held: () => undefined },
+  limits: { held: () => undefined, level: () => "normal" },
   ways: undefined,
   updates: undefined,
   compassNames: undefined,
@@ -639,17 +648,10 @@ export const outside: Outside = {
       ...{ status: "uncertain", createdAt: at() },
       previousUpdate: target.updatedAt,
     };
-    const save = (sent: Publication) =>
-      set({
-        publications: [
-          ...world.publications.filter((p) => p.requestId !== requestId),
-          sent,
-        ],
-      });
-    save(record);
+    savePublication(record);
     tell(agentId, requestId);
     const publication: Publication = { ...record, status: "started" };
-    save(publication);
+    savePublication(publication);
     return { status: 200, body: { publication, accountChanged: undefined } };
   },
 };

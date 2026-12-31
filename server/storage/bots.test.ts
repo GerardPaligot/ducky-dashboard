@@ -44,6 +44,7 @@ async function start(t: TestContext, dbPath: string) {
     orchestrators: [
       {
         id: "paseo",
+        glance: async () => [],
         inventory: async () => ({
           projects: [checkout, other].map((root) => ({
             root,

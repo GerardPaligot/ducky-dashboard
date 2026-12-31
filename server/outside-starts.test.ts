@@ -277,6 +277,8 @@ const cases = {
     expects: "at work",
     async scene(t) {
       const e = await investigating(t);
+      // Between the answer and the check of each minute, which this is about.
+      e.byMinute();
       await e.ends(finished);
       // The same for its conversation, one look later.
       await e.observe();

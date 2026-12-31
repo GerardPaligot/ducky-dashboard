@@ -193,6 +193,8 @@ Every page, phone and minute check shares one refresh:
 3. The changes and the new state are saved together in SQLite, so a restart repeats nothing.
 4. `server/push.ts` sends them to the devices that asked. The page shows them in **Since you left**, using times kept in the browser.
 
+The check of each minute finds everything alone. Between two, `server/small-look.ts` asks a tool every 5 seconds for the short list of its agents (`glance`), only while an agent that something waits for is at work. An agent that ended, failed or waits, and an answer that an agent sent with its key, ask `server/signals.ts` for a check of one work. That check takes the same lock as the one of each minute (`workflow <id>`, and the one of the design), lists the agents again and asks Git about its own project only. It skips nothing that decides a start, and only it can lead to one. After an end, signals checks what waits for the free place, in the order of the queue. A list that is older than the one that last checked a work is not used for it. Merging and the closing of a task stay with the check of each minute. A test of what happens between an answer and that check calls `byMinute` of `createDucky`.
+
 ## The other flows
 
 `flows/` has one file for each. Read the one that you change.

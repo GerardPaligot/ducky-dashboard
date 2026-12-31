@@ -21,6 +21,7 @@ import {
   type SourceRef,
   type FoundRecord,
 } from "../../server/orchestrators/index.ts";
+import { glanceState } from "../../server/orchestrators/glance.ts";
 import { type Inventory } from "../../server/orchestrators/inventory.ts";
 import {
   type FoundSkill,
@@ -317,6 +318,11 @@ export function createOrcaAt(
   const usable = (w: z.infer<typeof worktreeList>["worktrees"][number]) =>
     w.hostId === "local" && !w.isArchived && w.workspaceKind === "git";
 
+  const idOf = (agent: z.infer<typeof agentRow>) =>
+    agent.orcaSessionId ?? agent.paneKey;
+  const timeOf = ({ updatedAt }: z.infer<typeof agentRow>) =>
+    new Date(updatedAt).toISOString();
+
   async function inventory(): Promise<Inventory> {
     const [worktrees, sessions] = await Promise.all([
       listWorktrees(),
@@ -358,7 +364,7 @@ export function createOrcaAt(
       })),
       agents: owned.flatMap((w) =>
         (w.agents ?? []).map((agent) => {
-          const id = agent.orcaSessionId ?? agent.paneKey;
+          const id = idOf(agent);
           const title =
             agent.conversationName ||
             agent.displayName ||
@@ -372,7 +378,7 @@ export function createOrcaAt(
               ? title.slice(0, -1).replace(/\d+$/, "")
               : title,
             provider: agent.agentType,
-            updatedAt: new Date(agent.updatedAt).toISOString(),
+            updatedAt: timeOf(agent),
             cwd: w.path,
             path: w.path,
             status,
@@ -432,6 +438,14 @@ export function createOrcaAt(
 
   return {
     id: "orca",
+    glance: async () =>
+      (await listWorktrees()).worktrees.filter(usable).flatMap((w) =>
+        (w.agents ?? []).map((agent) => ({
+          id: idOf(agent),
+          state: glanceState(statusOf(agent)),
+          updatedAt: timeOf(agent),
+        })),
+      ),
     inventory: () =>
       inventory().catch((error) => {
         if (notInstalled(error)) return null;

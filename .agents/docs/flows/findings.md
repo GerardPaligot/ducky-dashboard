@@ -9,7 +9,7 @@ This is about the comments on GitHub. The findings of a [review in Ducky](review
    - Nothing else knows about secrets. An open comment holds back every [merge without a click](merge.md#without-a-click), and `fixIn` in `services/github/findings.ts` still reads the commit, so the [results](results.md) count the finding as fixed.
 4. The request ID comes from the commit, the open comments and the previous send, not from the page. So every device that shows the same comments sends the same request, and the second one gets the first answer.
 5. A send has the turn of its pull request, then the one of the worktree. The server checks the review, the other agents that fix this pull request, the last send, the author and the comments again just before the message leaves, also after a wait for Orca. A send that is not confirmed blocks the next one until its agent works.
-6. The launch keeps the comments that it sent, and how many answers each had. The page compares them with the threads of now. The agent can end before GitHub shows its answers, so Ducky waits two minutes before it says that nothing happened. It then saves `ended`, so later work of the agent does not look like the send.
+6. The launch keeps the comments that it sent, and how many answers each had. The page compares them with the threads of now. The agent can end before GitHub shows its answers, so Ducky waits two minutes before it says that nothing happened. A workflow does not wait when `server/shown-work.ts` sees what the agent did: for a review, each comment of its report, and for a correction, its commit and an answer to each comment. It then saves `ended`, so later work of the agent does not look like the send.
 
 ## Improvements on GitHub
 

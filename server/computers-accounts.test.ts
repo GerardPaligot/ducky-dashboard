@@ -8,7 +8,7 @@ import { accountOn, agentOn } from "../shared/places.ts";
 import { chatJob, chatPrompt } from "../shared/chat.ts";
 import { globalPrompt } from "../shared/launch.ts";
 import { waitingForTool } from "../shared/waiting.ts";
-import { heardBy } from "./slots.ts";
+import { heardBy } from "./slots-rules.ts";
 import { usualTools } from "./services.fixture.ts";
 import { farWorld } from "./computers/world.fixture.ts";
 import { uuid } from "./workflows.fixture.ts";

@@ -2,7 +2,7 @@ import { sep } from "node:path";
 import { chiefOf, openBlock } from "../shared/blocked.ts";
 import { bugTestUses, jobsOf } from "../shared/bug-tests.ts";
 import { isOver } from "../shared/completions.ts";
-import { askOf, checkState, lastCheck } from "../shared/final.ts";
+import { checkState, lastCheck } from "../shared/final.ts";
 import { fixOf } from "../shared/improvements.ts";
 import { gardenerOf } from "../shared/garden.ts";
 import { learnerOf } from "../shared/lessons.ts";
@@ -13,12 +13,7 @@ import {
   type Place,
   runningOn,
 } from "../shared/limits.ts";
-import {
-  accountOn,
-  type ComputerId,
-  computerOf,
-  idOf,
-} from "../shared/places.ts";
+import { type ComputerId } from "../shared/places.ts";
 import { pausedNote } from "../shared/plans.ts";
 import { openChoice } from "../shared/reviewer-choice.ts";
 import { overQuota, quotaNote, quotaOf } from "../shared/quotas.ts";
@@ -28,7 +23,6 @@ import {
 } from "../shared/schema/launch.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Bot } from "../shared/schema/bots.ts";
-import { type Check } from "../shared/schema/checks.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import { type Queue } from "../shared/schema/limits.ts";
@@ -36,7 +30,6 @@ import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type OrchestratorId, type ToolRef } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { talkJob } from "../shared/talks.ts";
-import { isSuspended } from "../shared/waiting.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
 import { reviewersOfRun } from "../shared/workflows-runs.ts";
 import { chiefFor, launchAt } from "./blocks.ts";
@@ -45,9 +38,10 @@ import { awayFrom, hiddenIn } from "./linked.ts";
 import { runsOn } from "./located.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
+import { type Work } from "./signals.ts";
+import { reviewerAsked, thereOf } from "./slots-rules.ts";
 import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
-import { type Listener } from "./talking.ts";
 import { usualAccount, type Where } from "./tools.ts";
 import { worksOf } from "./works.ts";
 
@@ -59,9 +53,9 @@ const isWorking = ({ status }: Catalog["agents"][number]) =>
 
 // A message of Open PR, in the shape of the other messages to an agent.
 export const askedIn = (code: Assignment, sent: Publication): Assignment => {
-  const { requestId, agentId, previousUpdate, createdAt, status } = sent;
+  const { requestId, agentId, previousUpdate, createdAt, status, shown } = sent;
   return {
-    ...{ ...code, requestId, previousUpdate, createdAt, status },
+    ...{ ...code, requestId, previousUpdate, createdAt, status, shown },
     ...{ agentId: undefined, existingAgentId: agentId, planned: undefined },
   };
 };
@@ -128,11 +122,6 @@ export const withOwner = <T extends NonNullable<Launcher>>(
     ? { ...launcher, byOwner: true }
     : launcher;
 
-// The account of an agent, with its computer in front. Its ID there can be the one of another
-// account of this Mac.
-const thereOf = (agentId: string, account: string | undefined) =>
-  account && accountOn(computerOf(agentId), idOf(account));
-
 // The blocked agent, which keeps its account. Undefined for the one that wrote the code, as
 // for its other messages.
 export function answeredBy(
@@ -149,23 +138,6 @@ export function answeredBy(
     account: thereOf(agentId, projects.agentAccount(agentId) ?? account),
   };
 }
-
-// The conversation of a task, which keeps the account that it started with.
-export const heardBy = (
-  { agentId, launch }: Listener,
-  projects: Projects,
-): Launcher => ({
-  ...{ orchestrator: launch.orchestrator, provider: launch.provider! },
-  model: launch.model,
-  account: thereOf(agentId, projects.agentAccount(agentId) ?? launch.account),
-});
-
-// What makes a launch a message to that conversation, which keeps its account and its model.
-export const toTalk = ({ agentId, launch }: Listener) => ({
-  ...{ existingAgentId: agentId, orchestrator: launch.orchestrator },
-  provider: launch.provider!,
-  ...{ account: undefined, model: undefined, reasoning: undefined },
-});
 
 // A bot that starts, which the reason of a missing account names.
 const asLauncher = (bot: Bot | undefined): Launcher =>
@@ -260,32 +232,11 @@ export function toStart(
   }
 }
 
-// The reviewer that a final check asked for a proof. What the owner wrote goes to who fixes
-// the work.
-export const reviewerAsked = (
-  { next }: Pick<Run, "next">,
-  check: Check,
-  { text }: { text?: string },
-) => {
-  const id = text === undefined ? askOf(check)?.reviewer : undefined;
-  return id ? next.review?.find((r) => r.requestId === id) : undefined;
-};
-
 // Without a bot, the step is a message to the agent that wrote the code.
 export const launcherOf = (step: Launcher) => (step?.bot ? step : undefined);
 
 // Why a start waits now: for its computer, for its tool, for its account, or for a place.
 export type Held = Omit<Queue, "since"> & { note: string };
-
-// Until when an account that was almost used, a missing tool or a silent computer held it
-// back.
-export const heldUntil = (
-  {
-    heldUntil,
-    state,
-  }: { heldUntil?: string; state: Parameters<typeof isSuspended>[0] },
-  now: number,
-) => (isSuspended(state) ? now : Date.parse(heldUntil ?? "") || 0);
 
 // The places of the agents that Ducky starts without a click. The plans and the
 // workflows share them.
@@ -595,6 +546,7 @@ export function createSlots(
           ? [
               {
                 ...{ ...state.queue, id, createdAt, of: request.projectId },
+                work: { kind: "plan", id } as const,
                 at: request.computer,
                 count: countOf(
                   id,
@@ -613,7 +565,8 @@ export function createSlots(
       const id = build.requestId;
       const at = build.computer;
       const count = countOf(id, projectId, [toStartIn(design)], at);
-      return [{ ...hold.queue, id, createdAt, count, of: projectId, at }];
+      const work: Work = { kind: "design", id: design.id };
+      return [{ ...hold.queue, id, createdAt, count, of: projectId, at, work }];
     });
     const running = runs.flatMap((run) => {
       const { createdAt, dismissed, id, projectId, state } = run;
@@ -624,7 +577,10 @@ export function createSlots(
         toStart(run, { bots, projects, workflows }),
         at,
       );
-      return [{ ...state.queue, id, createdAt, count, of: projectId, at }];
+      const work: Work = { kind: "workflow", id };
+      return [
+        { ...state.queue, id, createdAt, count, of: projectId, at, work },
+      ];
     });
     const learning = [
       ...lessons.list().map((l) => ({ ...l, botOf: learnerOf })),
@@ -650,7 +606,10 @@ export function createSlots(
         if (!sent || !hold?.queue || restored || projects.assignment(sent))
           return [];
         const at = projects.assignment(id)?.computer;
-        return [{ ...hold.queue, id, createdAt, count: 1, of: projectId, at }];
+        const work: Work = { kind: "workflow", id };
+        return [
+          { ...hold.queue, id, createdAt, count: 1, of: projectId, at, work },
+        ];
       });
     // Each test starts one agent at a time, so that no work waits behind all of them.
     const testing = bugTests
@@ -691,6 +650,32 @@ export function createSlots(
 
   return {
     away,
+    // Everything that waited for a place, in the order of the queue. `work` is undefined for
+    // a lesson, a look of the Gardener and a test on known bugs.
+    queued(catalog: Catalog) {
+      const known = waiting(
+        ...([works(), catalog, checkoutsOf()] as const),
+        ...([createOver(), createBotNames()] as const),
+      );
+      return known.flatMap((row) =>
+        row.by
+          ? {
+              work: ("work" in row ? row.work : undefined) as Work | undefined,
+              computer: row.at,
+              projectId: row.of,
+            }
+          : [],
+      );
+    },
+    // Whether this computer can take one more agent.
+    hasPlace(catalog: Catalog, computer: ComputerId | undefined) {
+      const most = runningOn(limits.get(), computer);
+      const taken = [...placesOf(catalog, works()).values()];
+      return (
+        most === "none" ||
+        taken.filter((place) => place.computer === computer).length < most
+      );
+    },
     // How many agents of a checkout can still start without a click.
     free(catalog: Catalog, sourceId: string): number | "no limit" {
       const known = limits.get();

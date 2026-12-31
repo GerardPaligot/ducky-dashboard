@@ -2,6 +2,7 @@ import { needsLook } from "../shared/workflows-runs.ts";
 import { runItem } from "../shared/workflows-words.ts";
 import { compare } from "./activity.ts";
 import { type Context } from "./context.ts";
+import { type Catalog } from "./orchestrators/index.ts";
 import { messageFor, type WentBack } from "./push.ts";
 import { forgetTexts } from "./reviews.ts";
 import { waits } from "./sources/cache.ts";
@@ -69,7 +70,10 @@ export async function observe(ducky: Context) {
           (record as { projectId?: string }).projectId,
         ]),
     );
-  const listed = ducky.listedOnce();
+  const shared = ducky.listedOnce();
+  // The list of this check, which the small look then learns from.
+  let catalog: Catalog | undefined;
+  const listed = async () => (catalog = await shared());
   const known = started();
   // Before any start, which can depend on it.
   await Promise.all([quotaReader.ready(), services.tools?.ready()]);
@@ -164,10 +168,10 @@ export async function observe(ducky: Context) {
   }
   const update = services.updates?.lastRun();
   // This version may not stay. What is new now still is when the update ended.
-  if (update?.active && update.step === "restart") return;
+  if (update?.active && update.step === "restart") return catalog;
   const failedAt = update?.wentBack ? update.at : before?.update;
   activity.save({ ...seen, update: failedAt }, found);
-  if (!ducky.publicOrigin) return;
+  if (!ducky.publicOrigin) return catalog;
   const back: WentBack | undefined =
     failedAt === before?.update
       ? undefined
@@ -191,4 +195,5 @@ export async function observe(ducky: Context) {
       }
     }),
   );
+  return catalog;
 }

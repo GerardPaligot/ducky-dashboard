@@ -275,6 +275,8 @@ for (const [name, happen] of [
 ] as const)
   test(`Nothing is sent when the agent ${name} meanwhile`, async (t) => {
     const l = await looking(t);
+    // Between the answer and the check of each minute, which this is about.
+    l.w.byMinute();
     await answer(l.w);
     happen(l);
     await l.w.observe();
@@ -341,6 +343,8 @@ for (const [name, change, said] of [
 ] as const)
   test(`Nothing is sent once ${name}, also when it is written`, async (t) => {
     const l = await looking(t);
+    // Between the answer and the check of each minute, which this is about.
+    l.w.byMinute();
     await answer(l.w);
     await change(l);
     await l.look();

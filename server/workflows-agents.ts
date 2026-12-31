@@ -81,7 +81,7 @@ export function createTurns(services: Services, stores: Stores) {
     if (status === "failed")
       return { kind: "lost", reason: "The agent failed.", failed: true };
     const end = Math.max(Date.parse(createdAt), Date.parse(updatedAt));
-    const rested = hasRested(end);
+    const rested = hasRested(end, record.shown);
     const completed = await services.orchestrators
       .find((o) => o.id === orchestrator)!
       .completed(id)
@@ -89,7 +89,8 @@ export function createTurns(services: Services, stores: Stores) {
     if (completed === null)
       return {
         kind: "unsure",
-        rested,
+        // Nobody is sure that it ended, so what was seen of its work does not count.
+        rested: hasRested(end),
         note: `${tool} cannot tell if the agent finished or was stopped.`,
       };
     if (completed) return { kind: "done", rested };

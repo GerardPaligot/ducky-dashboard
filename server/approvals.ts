@@ -38,11 +38,13 @@ import {
   workOf,
 } from "./overdue.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
-import { heardBy, toTalk, type Launcher } from "./slots.ts";
+import { type Launcher } from "./slots.ts";
+import { heardBy, toTalk } from "./slots-rules.ts";
 import { type Stores } from "./storage/index.ts";
 import { isAtWork } from "./turns.ts";
 import { type Next } from "./workflows-types.ts";
 import { type createWorkflows } from "./workflows.ts";
+import { type ListedFor } from "./workflows-check.ts";
 import { alone } from "./worktrees.ts";
 
 // How long a start or a message can meet only errors before the owner decides.
@@ -541,44 +543,66 @@ export function createApprovals(
     }
   }
 
+  const known = () => {
+    const linked = projects.list();
+    return designs
+      .latest()
+      .filter(
+        ({ checks, id, projectId }) =>
+          checks &&
+          linked.some((p) => p.id === projectId) &&
+          projects.assignment(id),
+      );
+  };
+
+  // When the list was asked for that the last check of each design used.
+  const used = new Map<string, number>();
+  // Its conversation and its builder belong to the workflow.
+  const locked = <T>({ build, taskId }: Design, work: () => Promise<T>) =>
+    alone("design " + taskId, () => alone("workflow " + build.requestId, work));
+
+  async function checkOne(id: string, catalog: Catalog) {
+    const design = designs.get(id);
+    if (!design || (used.get(id) ?? 0) > catalog.at) return;
+    used.set(id, catalog.at);
+    // Its time does not count as one in which a start fails.
+    const paused = pausedReason(
+      projects.list().find((p) => p.id === design.projectId)!,
+      "code",
+      "tasks",
+    );
+    if (!paused) return advance(id, catalog);
+    if (!decisionOn(design, projects))
+      designs.change(id, { hold: { note: paused } });
+  }
+
   return {
     // Each design that Ducky can continue without a click. One from before the Chief of
     // Staff could approve has no `checks`.
     async tick(listed: Directory) {
-      const linked = projects.list();
-      const known = designs
-        .latest()
-        .filter(
-          ({ checks, id, projectId }) =>
-            checks &&
-            linked.some((p) => p.id === projectId) &&
-            projects.assignment(id),
-        );
-      const open = await Promise.all(known.map(isOpen));
-      const list = known.filter((_, i) => open[i]);
+      const all = known();
+      const open = await Promise.all(all.map(isOpen));
+      const list = all.filter((_, i) => open[i]);
       if (!list.length) return;
       const catalog = await listed();
       await linkedAgents(catalog);
       await Promise.all(
-        list.map(({ build, id, projectId, taskId }) =>
-          alone("design " + taskId, () =>
-            // Its conversation and its builder belong to the workflow.
-            alone("workflow " + build.requestId, async () => {
-              const design = designs.get(id);
-              if (!design) return;
-              // Its time does not count as one in which a start fails.
-              const paused = pausedReason(
-                linked.find((p) => p.id === projectId)!,
-                "code",
-                "tasks",
-              );
-              if (!paused) return advance(id, catalog);
-              if (!decisionOn(design, projects))
-                designs.change(id, { hold: { note: paused } });
-            }),
-          ).catch(() => {}),
+        list.map((design) =>
+          locked(design, () => checkOne(design.id, catalog)).catch(() => {}),
         ),
       );
+    },
+    // Only this design, for a signal.
+    async check(id: string, listedFor: ListedFor) {
+      const design = known().find((d) => d.id === id);
+      if (!design) return;
+      return locked(design, async () => {
+        if (!(await isOpen(design))) return;
+        const catalog = await listedFor(design.projectId);
+        await linkedAgents(catalog);
+        await checkOne(id, catalog);
+        return catalog;
+      });
     },
   };
 }

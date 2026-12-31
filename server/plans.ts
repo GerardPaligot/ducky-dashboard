@@ -46,7 +46,7 @@ import {
   type Directory,
 } from "./orchestrators/index.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
-import { heldOf, queue, ranked, unconfirmed, withHold } from "./plans-hold.ts";
+import { heldOf, newState, queue, unconfirmed } from "./plans-hold.ts";
 import {
   createStepCheck,
   createWholeCheck,
@@ -56,7 +56,8 @@ import {
 } from "./plans-steps.ts";
 import { errorIn } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
-import { heldUntil, silent, type Held, type Slots } from "./slots.ts";
+import { silent, type Held, type Slots } from "./slots.ts";
+import { heldUntil } from "./slots-rules.ts";
 import { NotThere, Withheld } from "./sources/roles.ts";
 import { atMost } from "./sources/cache.ts";
 import { aloneAt, createStarts, howReviewed, type Start } from "./starts.ts";
@@ -68,6 +69,7 @@ import { type Roadmaps } from "./storage/roadmaps.ts";
 import { type Splits } from "./storage/splits.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { createWalks } from "./walks.ts";
+import { type ListedFor } from "./workflows-check.ts";
 import { alone } from "./worktrees.ts";
 import { type Located } from "./linked.ts";
 
@@ -410,11 +412,10 @@ export function createPlanner(
     else if (unclear === "wait") {
       const known = starts.get(id);
       const note = "The start was not confirmed, so Ducky looks for its agent.";
-      if (known?.state.kind === "waiting")
-        starts.setState(
-          id,
-          withHold(known, ranked(known, { kind: "waiting", note })),
-        );
+      const next =
+        known?.state.kind === "waiting" &&
+        newState(known, { kind: "waiting", note });
+      if (next) starts.setState(id, next);
     } else starts.setState(id, unconfirmed(record, request.orchestrator));
     return true;
   }
@@ -682,6 +683,13 @@ export function createPlanner(
   const turn = <T>(id: string, work: () => Promise<T>) =>
     alone("plan " + id, work);
 
+  async function checkOne(id: string, catalog: Catalog) {
+    const plan = starts.get(id);
+    if (!plan || settle(plan) || plan.state.kind !== "waiting") return;
+    const next = newState(plan, await advance(plan, catalog));
+    if (next) starts.setState(id, next);
+  }
+
   async function create({
     request,
     always,
@@ -868,20 +876,19 @@ export function createPlanner(
       const catalog = await listed();
       slots.settle(catalog);
       await Promise.all(
-        list.map(({ id }) =>
-          turn(id, async () => {
-            const plan = starts.get(id);
-            if (!plan || settle(plan) || plan.state.kind !== "waiting") return;
-            const verdict = await advance(plan, catalog);
-            if (!verdict || verdict.kind === "ready") return;
-            const next = withHold(plan, ranked(plan, verdict));
-            // Each write of a step writes its whole plan again.
-            if (JSON.stringify(next) !== JSON.stringify(plan.state))
-              starts.setState(id, next);
-          }),
-        ),
+        list.map(({ id }) => turn(id, () => checkOne(id, catalog))),
       );
     },
+    // Only this plan, for a signal.
+    check: (id: string, listedFor: ListedFor) =>
+      turn(id, async () => {
+        const plan = starts.get(id);
+        if (!plan) return;
+        const catalog = await listedFor(plan.request.projectId);
+        slots.settle(catalog);
+        await checkOne(id, catalog);
+        return catalog;
+      }),
     async handle(value: PlanRequest) {
       const askedAt = new Date().toISOString();
       switch (value.type) {

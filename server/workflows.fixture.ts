@@ -33,6 +33,7 @@ import {
   type LaunchInput,
   type Orchestrator,
 } from "./orchestrators/index.ts";
+import { shortList } from "./glance.fixture.ts";
 import {
   type Inventory,
   type InventoryAgent,
@@ -233,7 +234,7 @@ export async function world(
     // Ducky cannot answer. A permission without an entry. An error is a tool that is silent.
     asking: {} as Record<string, Asking | "unreadable" | Error>,
     // How often Ducky asked for the agents, for what one waits and for how one ended.
-    calls: { inventory: 0, asking: 0, completed: 0 },
+    calls: { glance: 0, inventory: 0, asking: 0, completed: 0 },
     // The answers that Paseo took, and whether the agents go on after one.
     replies: [] as { id: string; asked: string; answers: string[] }[],
     deaf: false,
@@ -281,6 +282,7 @@ export async function world(
   };
   const create = (id: OrchestratorId): Orchestrator => ({
     id,
+    glance: () => shortList(state, id),
     async inventory() {
       state.calls.inventory++;
       if (state.down.includes(id)) throw Error("private");
@@ -539,7 +541,7 @@ export async function world(
   };
 
   async function serve() {
-    const { local, noted, observe } = createDucky(
+    const { local, look, noted, observe, byMinute } = createDucky(
       services,
       "https://ducky.example.com",
     );
@@ -554,7 +556,7 @@ export async function world(
     return {
       origin,
       csrf: csrf!,
-      ...{ noted, observe },
+      ...{ look, noted, observe, byMinute },
       read,
       async post(path: string, body: unknown) {
         const response = await fetch(origin + "/api/" + path, {
@@ -641,8 +643,8 @@ export async function world(
         refuse(false);
       };
     },
-    observe: () => ducky.observe(),
-    noted: () => ducky.noted(),
+    ...{ glances: () => ducky.look(), observe: () => ducky.observe() },
+    ...{ noted: () => ducky.noted(), byMinute: () => ducky.byMinute() },
     read: () => ducky.read(),
     post: (path: string, body: unknown) => ducky.post(path, body),
     get: (path: string) => ducky.get(path),

@@ -51,6 +51,7 @@ export async function written(
     by = "lead",
     byYou,
     heal,
+    byMinute,
     pull,
     settings,
     tool,
@@ -59,6 +60,8 @@ export async function written(
     byYou?: true;
     // The project also has a bot that fixes CI.
     heal?: true;
+    // Only the check of each minute runs, also after an answer.
+    byMinute?: true;
     pull?: Partial<PR>;
     settings?: Partial<Workflow>;
     tool?: OrchestratorId;
@@ -69,6 +72,7 @@ export async function written(
     { ...automatic, review: undefined, final: lead, ...settings },
     tool,
   );
+  if (byMinute) w.byMinute();
   w.sql("INSERT INTO merges VALUES (?,?)", "example/app", "squash");
   if (by === "lead") await setMerger(w, by);
   if (heal) {

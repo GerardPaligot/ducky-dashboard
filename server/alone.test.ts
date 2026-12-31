@@ -223,6 +223,8 @@ test("A restart keeps the work and still sees its merge", async (t) => {
 
 test("The final check reads the work without a pull request, and sends it back", async (t) => {
   const w = await aloneWorld(t, { settings: { final: lead } });
+  // Between the answer and the check of each minute, which this is about.
+  w.byMinute();
   const l = await w.start();
   await l.writes();
   const first = await l.commits();

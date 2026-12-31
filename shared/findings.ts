@@ -132,7 +132,8 @@ function resultOf(
     open.length === live.length &&
     !answered.some((t) => t.more);
   // An agent can rest for a moment before it answers.
-  if (unchanged && !hasRested(end)) return { state: "working", agentId };
+  if (unchanged && !hasRested(end, send.shown))
+    return { state: "working", agentId };
   // The message says not to repeat an answer from before the send.
   const nothing = unchanged && answered.length < open.length;
   return {

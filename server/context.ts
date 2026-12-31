@@ -105,6 +105,7 @@ import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { usedTools } from "./used-tools.ts";
 import { createWorkflows } from "./workflows.ts";
 import { homeOf, rootAt, rootsOf } from "./located.ts";
+import { listedIn } from "./signals.ts";
 
 // What the routes share.
 export function createContext(
@@ -354,7 +355,9 @@ export function createContext(
     );
     settleLeaving(orchestrators, catalog, at);
     services.gate.follow(projects.list());
-    trackProblems(projects, catalog, toolsOf, services.failures);
+    // Without `saved`, what Git said about the other folders is old.
+    if (saved || !again)
+      trackProblems(projects, catalog, toolsOf, services.failures);
     // A mark takes `reusable` away, which also says if a tool can send a message.
     const agents = mark(catalog.agents, catalog).map((agent, i) => {
       const { crowded, reusable } = catalog.agents[i];
@@ -372,6 +375,9 @@ export function createContext(
   // Also the tools that no project uses. The owner chooses among them, and an agent can
   // work there.
   const everyTool = () => directory("every");
+  const listedFor = listedIn(projects, (again) =>
+    read(asked(services.orchestrators), undefined, again),
+  );
   const kept = keepInventories(
     services.orchestrators,
     services.failures,
@@ -701,6 +707,8 @@ export function createContext(
     keyFiles,
     removeEndedKeys: createKeyCleaner(),
     directory,
+    listedFor,
+    records,
     everyTool,
     followServices,
     // One list for the parts of a check, until something changes.

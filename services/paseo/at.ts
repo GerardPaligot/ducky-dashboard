@@ -30,6 +30,7 @@ import {
   type SourceRef,
   type FoundRecord,
 } from "../../server/orchestrators/index.ts";
+import { glanceState } from "../../server/orchestrators/glance.ts";
 import { type Inventory } from "../../server/orchestrators/inventory.ts";
 
 // Paseo on one computer, with the paths and the IDs as that computer has them.
@@ -554,6 +555,19 @@ export function createPaseoAt({
 
   return {
     id: "paseo",
+    // Without the attention files, a permission can look like rest. The check that follows
+    // reads the full list, which corrects it.
+    async glance() {
+      return z
+        .array(row)
+        .parse(await run(["ls", "--global", "--background", "--json"]))
+        .filter((a) => !a.archivedAt)
+        .map((a) => ({
+          id: a.id,
+          state: glanceState(statusOf(a, undefined)),
+          updatedAt: a.updatedAt,
+        }));
+    },
     inventory: () =>
       inventory().catch((error) => {
         if (notInstalled(error)) return null;

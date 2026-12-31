@@ -21,7 +21,7 @@ import { type Hidden } from "./linked.ts";
 import { merge, NotYet } from "./merge.ts";
 import { Refusal } from "./refusal.ts";
 import { type Services } from "./services.ts";
-import { heldUntil } from "./slots.ts";
+import { heldUntil } from "./slots-rules.ts";
 import { type Stores } from "./storage/index.ts";
 import { canGoOn } from "./turns.ts";
 import { alone } from "./worktrees.ts";

@@ -100,6 +100,7 @@ async function world(
   };
   const tool = (id: "orca" | "paseo"): Orchestrator => ({
     id,
+    glance: async () => [],
     async inventory() {
       if (state[id] === "fails") throw Error("private");
       if (state[id] === "absent") return null;
