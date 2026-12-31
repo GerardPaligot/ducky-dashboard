@@ -92,6 +92,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findJudge: ducky.findJudge,
         findComparison: ducky.findComparison,
         findSplit: ducky.findSplit,
+        findStarter: ducky.findStarter,
         findTalk: ducky.findTalk,
         findReview: ducky.findReview,
         findFix: ducky.findFix,
@@ -140,6 +141,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         judge,
         compare: admitted.compare,
         split: admitted.split,
+        starter: admitted.starter,
         userAgent: req.headers["user-agent"],
         remember: (token) => res.setHeader("Set-Cookie", signedIn(token)),
       };

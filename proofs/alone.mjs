@@ -276,6 +276,8 @@ const designed = proveDemo(async (demo) => {
   const kinds = await kind.locator("option").allTextContents();
   assert(kinds.length > 9);
   for (const label of kinds) {
+    // Its form says it in its own fields.
+    if (label === "A job of your own") continue;
     await kind.selectOption({ label });
     const uses = dialog.getByRole("list", { name: `What ${label} means` });
     const text = await uses.innerText();

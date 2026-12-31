@@ -62,8 +62,10 @@ const table: Record<KindId, Uses> = {
     own: [
       ...(["project-lead", "task-lead", "final-checker"] as const),
       ...(["block-checker", "design-checker", "result-checker"] as const),
+      "start-chooser",
     ],
   },
+  "own-job": { own: ["own-reader", "own-writer"] },
 };
 
 for (const { id, name, task, pull, own } of kinds)
@@ -90,6 +92,7 @@ const firstNames: Record<KindId, string> = {
   challenger: "Gatekeeper",
   assistant: "Researcher",
   chief: "Chief of Staff",
+  "own-job": "Specialist",
 };
 
 test("Each kind has its own first name, which is the name of no other kind", () => {

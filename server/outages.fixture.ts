@@ -1,5 +1,6 @@
 // For `outages.test.ts`: four scenes, with the agents that propose something for a project,
 // and what the services answer.
+import { ownWorld, reader } from "./own-bots.fixture.ts";
 import assert from "node:assert/strict";
 import { type TestContext } from "node:test";
 import { questionOf } from "../services/github/github.fixture.ts";
@@ -119,6 +120,29 @@ export async function inGarden(t: TestContext): Promise<Scene> {
       [gardenPath, gardenPath, key],
       ["/api/tools", "/api/tools?orchestrator=paseo"],
       everything,
+    ],
+  };
+}
+
+// A bot of the owner started once, and the Chief of Staff answers a try.
+export async function withOwnJobs(t: TestContext): Promise<Scene> {
+  const o = await ownWorld(t);
+  o.newTask();
+  await o.look();
+  const { body } = await o.own({
+    ...{ type: "try", projectId: o.w.project.id, name: "Mine" },
+    ...{ when: "A new task comes in.", on: "task", writes: false },
+  });
+  assert.ok(body.id, JSON.stringify(body));
+  return {
+    w: o.w,
+    asked: [
+      ["/api/own-bots", "/api/own-bots?bot=" + reader],
+      [
+        "/api/own-bots/skills",
+        "/api/own-bots/skills?project=" + o.w.project.id,
+      ],
+      ["/api/own-bots/try", "/api/own-bots/try?id=" + body.id],
     ],
   };
 }

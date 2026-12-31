@@ -50,6 +50,8 @@ function workOf({ id }: Agent, { assignments = [] }: Snapshot) {
     return "Learns from the reviews";
   if (own.some((a) => a.profile === "cleanup-finder"))
     return "Looks for what to clean";
+  if (own.some((a) => a.profile === "start-chooser"))
+    return "Chooses which bots start";
   if (own.some((a) => a.profile.startsWith("compass-")))
     return "Works on the principles";
 }

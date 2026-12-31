@@ -17,6 +17,7 @@ import {
   FollowAgain,
   standingOf,
 } from "../components/Following.tsx";
+import { OwnBot } from "../components/OwnBot.tsx";
 import { Progress } from "../components/Progress.tsx";
 import { useBotChange } from "../lib/bots.ts";
 import { leftBehind } from "../lib/chats.ts";
@@ -34,6 +35,7 @@ import {
 import { designs, hasSteps } from "../../shared/designs.ts";
 import { wayOf } from "../../shared/follow.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
+import { isOwnBot } from "../../shared/own-bots.ts";
 import { usesOf } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { botsAt, triggers, workflowOf } from "../../shared/workflows-bots.ts";
@@ -165,7 +167,7 @@ function Details({
   });
   return (
     <>
-      <Uses kind={bot.kind} stays={stays} />
+      {!isOwnBot(bot) && <Uses kind={bot.kind} stays={stays} />}
       <BotState key={setupKey(bot)} bot={bot} project={project} />
       {standing && (
         <>
@@ -177,6 +179,7 @@ function Details({
           )}
         </>
       )}
+      {isOwnBot(bot) && <OwnBot {...{ bot, project }} />}
       {posts && <CommenterNote {...commenting} />}
       {!talkOf(bot) ? (
         <p className="muted">{concurrency}</p>
@@ -284,7 +287,7 @@ function Details({
       )}
       {bot.instructions.trim() && (
         <>
-          <h3>Instructions</h3>
+          <h3>{isOwnBot(bot) ? "What it does" : "Instructions"}</h3>
           <pre>{bot.instructions}</pre>
         </>
       )}

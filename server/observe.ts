@@ -26,6 +26,10 @@ export async function observe(ducky: Context) {
     lessonEngine,
     lessons,
     overview,
+    ownBots,
+    ownEvents,
+    ownQuestions,
+    ownStarts,
     planner,
     plans,
     projects,
@@ -57,6 +61,8 @@ export async function observe(ducky: Context) {
         designs.latest(),
         garden.looks.list(),
         lessons.list(),
+        ownBots.questions.open(),
+        ownBots.starts.open(),
         plans.list(),
         projects.unattended(),
         roadmaps.list(),
@@ -85,6 +91,13 @@ export async function observe(ducky: Context) {
   );
   await patiently(() => splitEngine.tick(listed)).catch(() =>
     process.stderr.write("Ducky could not check the split tasks.\n"),
+  );
+  // Just before the planned agents, which start what these two decide.
+  await patiently(() => ownQuestions.tick()).catch(() =>
+    process.stderr.write("Ducky could not check which bots start.\n"),
+  );
+  await patiently(() => ownStarts.tick(listed)).catch(() =>
+    process.stderr.write("Ducky could not check the starts of the bots.\n"),
   );
   // Before the snapshot, so that what it starts or stops is in this refresh. A source
   // that fails below must not hold it back either.
@@ -142,6 +155,9 @@ export async function observe(ducky: Context) {
   let data = await overview.recent();
   // This refresh may have found lists that expired. The news is in the new ones.
   if (await services.arrived()) data = await overview.next();
+  await ownEvents
+    .noteEvents(data)
+    .catch(() => process.stderr.write("Ducky could not note what happened.\n"));
   const before = activity.seen();
   const { seen, found } = await compare(
     before,

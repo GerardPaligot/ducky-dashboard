@@ -142,7 +142,8 @@ export function launchFor(
   }: {
     // Whether it has the final check, and whether the owner merges it anyway.
     final?: Parameters<typeof stepsAfter>[1]["ids"]["final"] | false;
-    known?: ApprovedLaunch;
+    known?: Pick<ApprovedLaunch, "requestId"> &
+      Partial<Pick<ApprovedLaunch, "designer" | "workflow">>;
     // The text of its task, when only Ducky has it.
     tasks?: Task[];
     // Whether it can start from code that is not merged yet.

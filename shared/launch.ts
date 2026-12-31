@@ -25,6 +25,7 @@ import { markerOf } from "./marker.ts";
 import { partsFor, removalRule } from "./parts.ts";
 import { hereIn, type ComputerId } from "./places.ts";
 import { commentRule } from "./outside.ts";
+import { ownMethod } from "./own-prompts.ts";
 import { afterPush } from "./publish.ts";
 import { type Account, type AccountChoices } from "./schema/accounts.ts";
 import { type Agent } from "./schema/agents.ts";
@@ -603,7 +604,8 @@ export function launchPrompt(
       inTalk ||
       alone ||
       evaluatesIdea(request.profile) ||
-      preparesSplit(request.profile)
+      preparesSplit(request.profile) ||
+      request.profile === "own-reader"
         ? readTask(taskId, data.tasks)
         : taskInstruction(taskId, data.tasks)),
     worktreeId && `This worktree is shared with other agents. ${onBranch}`,
@@ -682,6 +684,7 @@ export function launchPrompt(
               ),
             evaluatesIdea(request.profile) && ideaMethod,
             splitMethodOf(request.profile),
+            ownMethod(request.profile),
             methodOf(request, sourceId, code),
             documentationMethod(request.profile, code),
             securityMethod(request.profile, comments?.audience, code, computer),

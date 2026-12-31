@@ -150,7 +150,12 @@ export async function launch(
       {
         planned: planning.planned,
         // Its prompt is not compared with the one of now.
-        kept: !!(planning.workflow || planning.asApproved || planning.split),
+        kept: !!(
+          planning.workflow ||
+          planning.asApproved ||
+          planning.split ||
+          planning.own
+        ),
       },
     );
     if (lacking) return lacking;

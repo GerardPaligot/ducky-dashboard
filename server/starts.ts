@@ -4,6 +4,7 @@ import {
   type Plan,
   type PlanState,
 } from "../shared/schema/plans.ts";
+import { type OwnStart } from "../shared/schema/own-bots.ts";
 import { type Corrects } from "../shared/schema/finding-kinds.ts";
 import { type Chooser } from "../shared/schema/reviewer-choice.ts";
 import { type ReviewRule } from "../shared/schema/rules.ts";
@@ -13,6 +14,9 @@ import { createWalks } from "./walks.ts";
 // The steps that a step of a plan or of a split waits for. It says which ones, and `roadmap`
 // is the ID of either.
 export type StepCondition = { type: "steps"; roadmap: string; step: string };
+
+// Of a bot with a job of the owner. What it starts for happened already.
+export type OwnCondition = { type: "own" };
 
 // One start that needs no click any more.
 export type Start = Pick<
@@ -28,7 +32,7 @@ export type Start = Pick<
 > & {
   // One that is planned alone can also wait for its owner.
   state: PlanState;
-  condition: Condition | StepCondition;
+  condition: Condition | StepCondition | OwnCondition;
   // The owner asked for it again, so its prompt stays as approved.
   asApproved?: true;
   // For a step: when its reviewers are needed, as the owner approved it.
@@ -39,6 +43,8 @@ export type Start = Pick<
   idleSince?: string;
   // For a step of a split. Ducky wrote its prompt.
   split?: true;
+  // For a bot with a job of the owner. Ducky wrote its prompt too.
+  own?: true;
 };
 
 // What was approved about the reviewers, for the launch.
@@ -54,14 +60,18 @@ export const howReviewed = ({
 
 // When the owner planned it, for one that is alone.
 export const aloneAt = ({ condition, createdAt }: Start) =>
-  condition.type === "steps" ? undefined : createdAt;
+  condition.type === "steps" || condition.type === "own"
+    ? undefined
+    : createdAt;
 
-// The agents that the owner planned alone, and the steps of the plans and of the splits that
-// did not start. The planner starts all of them in the same way.
+// The agents that the owner planned alone, the steps of the plans and of the splits that did not
+// start, and the starts of the bots with a job of the owner. The planner starts all of them in
+// the same way.
 export function createStarts({
+  ownBots,
   plans,
   ...stores
-}: Pick<Stores, "plans" | "roadmaps" | "splits">) {
+}: Pick<Stores, "ownBots" | "plans" | "roadmaps" | "splits">) {
   const walks = createWalks(stores);
   const steps = () =>
     walks.list().flatMap(({ due, id: roadmap, movedAt = "", split, steps }) =>
@@ -94,8 +104,30 @@ export function createStarts({
               ],
       ),
     );
+  const toOwn = ({
+    aloneOn,
+    createdAt,
+    id,
+    plannedAt = createdAt,
+    request,
+    state,
+  }: OwnStart): Start[] =>
+    request && state.kind === "planned"
+      ? [
+          {
+            ...{ id, request, createdAt: plannedAt, state: state.plan },
+            ...{ condition: { type: "own" }, own: true, afterOthers: true },
+            taskIds: aloneOn ? [aloneOn] : undefined,
+          },
+        ]
+      : [];
+  const own = () => ownBots.starts.open().flatMap(toOwn);
+  const ownOf = (id: string) => {
+    const start = ownBots.starts.get(id);
+    return start && toOwn(start).at(0);
+  };
   const get = (id: string): Start | undefined =>
-    plans.get(id) ?? steps().find((s) => s.id === id);
+    plans.get(id) ?? ownOf(id) ?? steps().find((s) => s.id === id);
   // The one that starts this agent first. With a design, that is the designer.
   const startedBy = (requestId: string): Start | undefined =>
     get(requestId) ??
@@ -106,16 +138,18 @@ export function createStarts({
   const holderOf = (id: string) =>
     walks.list().find((r) => r.steps.some((s) => s.launch.requestId === id));
   return {
-    list: (): Start[] => [...plans.list(), ...steps()],
+    list: (): Start[] => [...plans.list(), ...steps(), ...own()],
     get,
     startedBy,
     setState(id: string, state: PlanState) {
+      if (ownOf(id)) return ownBots.planned(id, state);
       const holder = holderOf(id);
       if (holder) walks.changeStep(holder.id, id, { state });
       else plans.setState(id, state);
     },
     // A plan that started is over. A step goes on in its plan or its split.
     started(id: string) {
+      if (ownOf(id)) return ownBots.started(id);
       const holder = holderOf(id);
       if (holder)
         walks.changeStep(holder.id, id, { state: { kind: "working" } });

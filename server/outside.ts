@@ -37,6 +37,21 @@ export function createOutside({
   services: Pick<Services, "readOrigin">;
   stores: Pick<Stores, "outside" | "projects" | "workflows" | "written">;
 }) {
+  type Work = ReturnType<typeof written.get>;
+
+  // The task that this one comes from. Work that Ducky wrote can be about other work that it
+  // wrote, and only the last one can be from outside.
+  function behind(id: string, next: (work: Work) => string | undefined) {
+    const passed = new Set<string>();
+    let last = id;
+    for (let one: string | undefined = id; one && !passed.has(one);) {
+      passed.add(one);
+      last = one;
+      one = next(written.get(one));
+    }
+    return last;
+  }
+
   // What wanted to start and waits for the confirmation. Planned work asks again after a
   // restart, so nothing keeps it.
   const asked = new Map<
@@ -79,18 +94,19 @@ export function createOutside({
   async function pass(about: About, agentId?: string) {
     if ("none" in about) return [];
     const found = await Promise.all(
-      about.taskIds.map(async (taskId) => ({
-        taskId,
-        origin: await read(taskId).catch(() => {
+      about.taskIds.map(async (given) => {
+        const taskId = behind(given, (work) => work?.about);
+        const origin = await read(taskId).catch(() => {
           throw new NotStarted(
             "Ducky could not read who wrote this task. Nothing was started.",
             true,
           );
-        }),
-      })),
+        });
+        return { given, taskId, origin };
+      }),
     );
-    return found.flatMap(({ origin, taskId }) => {
-      if (!origin || (agentId && worksOn(agentId, taskId))) return [];
+    return found.flatMap(({ given, origin, taskId }) => {
+      if (!origin || (agentId && worksOn(agentId, given))) return [];
       const confirmed = confirmedOf(taskId, origin);
       if (confirmed) {
         asked.delete(taskId);
@@ -232,8 +248,11 @@ export function createOutside({
     },
     // Why only a click of the owner merges or closes these tasks, also after a confirmation.
     async whyClick(taskIds: string[]) {
-      // A sub task comes from the text of its whole task.
-      const ids = taskIds.map((id) => written.get(id)?.parent ?? id);
+      // A sub task comes from the text of its whole task, and the work of a bot from the task
+      // that it is about.
+      const ids = taskIds.map((id) =>
+        behind(id, (work) => work?.parent ?? work?.about),
+      );
       const found = await Promise.all([...new Set(ids)].map(read)).catch(() => {
         throw new NotYet(
           502,

@@ -128,6 +128,13 @@ const chats: WordsOf<Requests["chat"]> = {
   name: words("Renaming…", "Renamed", "The conversation was not renamed"),
 };
 
+const ownBots: WordsOf<Requests["ownBot"]> = {
+  pause: choice,
+  start: words("Starting…", "Starts soon", "The bot did not start"),
+  allow: words("Starting…", "Starts soon", "The bot did not start"),
+  refuse: words("Saving…", "Not started", "It was not saved"),
+};
+
 const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
   merge: () => words("Merging…", "Merged", "The merge failed"),
   action: ({ type }) =>
@@ -162,6 +169,7 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
         : saving,
   garden: ({ type }) =>
     type === "look" ? launching : type === "starts" ? choice : saving,
+  ownBot: ({ type }) => ownBots[type],
   chat: ({ type }) => chats[type],
   // Its answer also comes when its tool did not confirm the start.
   talk: () => ({ ...talking, done: "The conversation starts" }),

@@ -200,7 +200,9 @@ test("Only a Guardian asks for the copy of a release that knows no use about sec
   const ducky = await start(t, dbPath);
   enable(dbPath, checkout);
   const others = kinds
-    .filter(({ id }) => !["guardian", "designer", "gardener"].includes(id))
+    .filter(
+      ({ id }) => !["guardian", "designer", "gardener", "own-job"].includes(id),
+    )
     .map(({ id, name }) => reviewer({ name, kind: id, comments: false }));
   assert.equal(await ducky.save(...others), 200);
   assert.match(databaseFormat(dbPath), /"user_version":14/);

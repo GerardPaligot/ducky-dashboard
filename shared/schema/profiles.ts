@@ -579,6 +579,43 @@ export const profiles = [
     shares: false,
   },
   {
+    id: "own-reader",
+    label: "Do its own job, only reading",
+    use: "Do its own job, only reading",
+    description: "Do the job that the owner wrote. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    fork: "reads",
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    id: "own-writer",
+    label: "Do its own job, with code",
+    use: "Do its own job, with code",
+    description: "Do the job that the owner wrote, and verify the result.",
+    requiresPR: false,
+    edits: true,
+    fork: "writes",
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    id: "start-chooser",
+    label: "Choose which bots start",
+    use: "Choose which bots start",
+    description:
+      "Compare what happened with the sentence of each bot, and say which ones start. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    fork: "reads",
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
     // No bot has it any more. Older launches and plans do, and so does the message of a
     // plan of the project.
     id: "custom",

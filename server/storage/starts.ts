@@ -37,6 +37,7 @@ import {
   knowsUse,
   longWaits,
   mostWaits,
+  ownBots as ownFormat,
   raiseForLaunch,
   raiseFormat,
   splits as splitFormat,
@@ -46,6 +47,7 @@ import { setPaused } from "./plans.ts";
 import { readSplit, splitLaunches } from "./splits.ts";
 import { takeBranches } from "./starts-branches.ts";
 import { takeLocal, takeLocalIds } from "./starts-local.ts";
+import { plannedOwn, takeOwnBots } from "./starts-own.ts";
 import { has, insert, liveRuns, recordOf, type Row } from "./starts-rows.ts";
 
 // The launches and the messages. They are the only proof that a step started.
@@ -515,7 +517,8 @@ function hold(db: DatabaseSync) {
     runs.length ||
     plansOf(db).length ||
     roadmapsOf(db).some((r) => r.state.kind === "running") ||
-    splitsOf(db).some(isOpenSplit)
+    splitsOf(db).some(isOpenSplit) ||
+    plannedOwn(db).length
   )
     pause(db);
 }
@@ -557,10 +560,13 @@ function takeMoves(db: DatabaseSync, theirs: DatabaseSync, id: string) {
 function takeWritten(db: DatabaseSync, theirs: DatabaseSync) {
   if (!has(db, "writtenWorks") || !has(theirs, "writtenWorks")) return;
   for (const row of theirs.prepare("SELECT * FROM writtenWorks").all()) {
-    const { parent } = written.parse(recordOf(row));
+    const { about, parent } = written.parse(recordOf(row));
+    // The same for the work of a bot with a job of the owner.
+    if (about && !has(db, "ownStarts")) continue;
     // An older release cannot read a sub task.
     if (parent && !has(db, "splits")) continue;
     if (parent) raiseFormat(db, splitFormat);
+    if (about) raiseFormat(db, ownFormat);
     insert(db, "writtenWorks", row, "OR REPLACE");
   }
 }
@@ -579,6 +585,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   };
   const format = formatOf(db);
   takeWritten(db, theirs);
+  const own = takeOwnBots(db, theirs);
   // Its steps stay as in the copy, because the release that goes live wrote them there. It
   // may not know every blocked agent, or their launches.
   const findRun = (id: string) => {
@@ -604,6 +611,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ]),
     ...designs.map((d) => d.build),
     ...splitsOf(db).flatMap(splitLaunches),
+    ...plannedOwn(db).flatMap(({ request }) => request ?? []),
   ];
   const steps = [
     ...runs.map(({ early, id, improved, next, local }) =>
@@ -617,6 +625,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ...designs.map((d) => idsOfDesign(d, format)),
     takeTalks(db, theirs),
     takeCompletions(db, theirs),
+    own,
   ].flat();
   takeBranches(db, theirs);
   // Of the other launches, an older release may not know the use or the project.

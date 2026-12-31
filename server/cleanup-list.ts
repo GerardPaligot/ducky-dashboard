@@ -49,6 +49,7 @@ export type Ducky = Pick<
   | "directory"
   | "kept"
   | "linkedAgents"
+  | "ownBots"
   | "plans"
   | "progress"
   | "projects"

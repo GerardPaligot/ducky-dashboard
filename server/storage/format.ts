@@ -109,6 +109,9 @@ export const computers = 36;
 // Until this format, no task became a few sub tasks.
 export const splits = 37;
 
+// Until this format, the owner could not write the job of a bot.
+export const ownBots = 38;
+
 // What older releases can read. It is a fact about them, not a list of the tools.
 const olderTools = ["claude", "codex"];
 const olderOption = /^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/;
@@ -165,6 +168,9 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "cleanup-finder": garden,
   "task-researcher": splits,
   "task-splitter": splits,
+  "own-reader": ownBots,
+  "own-writer": ownBots,
+  "start-chooser": ownBots,
 };
 
 // The same for each kind, without those that came with the kinds.
@@ -172,6 +178,7 @@ const kindsSince: Partial<Record<KindId, number>> = {
   guardian: security,
   designer: screens,
   gardener: garden,
+  "own-job": ownBots,
 };
 
 export const raiseForBot = (
