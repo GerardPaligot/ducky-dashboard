@@ -9,7 +9,6 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -20,8 +19,6 @@ import {
 } from "../../shared/schema/updates.ts";
 
 export const updateLabel = "local.ducky.update";
-export const servicePlist = (label: string) =>
-  join(homedir(), "Library", "LaunchAgents", label + ".plist");
 
 // "current" is the live release. "previous" is the one a rollback returns to.
 export function linked(folder: string, name: "current" | "previous") {

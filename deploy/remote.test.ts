@@ -27,6 +27,16 @@ const files = ["compose.yaml", "gateway.conf", "offline.html"];
 const template = (name: string) =>
   readFileSync(join(root, "deploy/gateway", name), "utf8");
 
+// Linux refuses the command, but its rules for the values are the same everywhere. So there,
+// the command believes that it is on a Mac.
+const asMac =
+  process.platform === "linux"
+    ? [
+        "--import",
+        `data:text/javascript,Object.defineProperty(process,"platform",{value:"darwin"})`,
+      ]
+    : [];
+
 function world() {
   const home = folder("remote");
   // Outside the home, to see what is written in each.
@@ -41,7 +51,7 @@ function world() {
       assert.notEqual(home, homedir());
       const { status, stderr, stdout } = spawnSync(
         process.execPath,
-        [script, ...args],
+        [...asMac, script, ...args],
         { env: { ...env, HOME: home }, encoding: "utf8" },
       );
       return { status, out: stdout, err: stderr };
