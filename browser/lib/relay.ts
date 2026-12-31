@@ -16,7 +16,7 @@ export const states: Record<
   off: { tone: "idle", label: "Off" },
   connecting: { tone: "running", label: "Connecting…" },
   ready: { tone: "passed", label: "Answers" },
-  away: { tone: "failed", label: "Does not answer" },
+  away: { tone: "waiting", label: "Does not answer" },
   unreadable: { tone: "failed", label: "Off" },
 };
 
@@ -28,7 +28,7 @@ export const helps: Record<RelayReason, string> = {
     "The certificate of its web server is not valid for this address, or is too old. Correct it there.",
   refused:
     "It does not know this Ducky. Add this line to the settings of the relay, then start it again.",
-  full: "It has no free place. End other connections, or give it more in its settings.",
+  full: "Its web server answers, but not the relay. Check that the relay runs, and that the web server forwards to it.",
   other:
     "Something else answers at this address. Check that the web server forwards WebSocket to the relay.",
 };

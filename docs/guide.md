@@ -40,7 +40,7 @@ Put these in `.env`, then run `npm run setup`. Variables set in the shell win. A
 
 Without this file, Ducky uses its defaults. For Asana, that is the public command. A Ducky that you installed before `npm run setup` existed returns to the launcher of that time. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
 
-Beside the database, `projects-relay.json` holds the address of your [relay](#reach-your-computers-through-a-relay), the key of this Ducky for it, and the paired computers with their keys. Only your account can read it. If Ducky cannot read this file, the relay is off, everything else works, and nothing overwrites it. Correct it, or move it away and restart Ducky. You then need the new line for the relay, and pair each computer again.
+Beside the database, `projects-relay.json` holds the address of your [relay](#reach-your-computers-through-a-relay), the key of this Ducky, and the paired computers with their keys. Only your account can read it. If Ducky cannot read this file, the relay is off, everything else works, and nothing overwrites it. Correct it, or move it away and restart Ducky. You then need the new line for the relay, and pair each computer again.
 
 ## Connect your tools
 
@@ -2332,7 +2332,7 @@ You need a server with a public name, a certificate for HTTPS, and a web server 
 
 1. In [Settings](http://127.0.0.1:4179/#settings), find **Relay**, enter the address that it will have, such as `https://relay.example.com`, and choose **Use this relay**. The address has no path.
 2. Copy the folder `relay` of Ducky to the server. Copy its `example.env` to `.env`.
-3. Put the line `RELAY_ALLOW` of your Ducky in `.env`. **Settings** shows it once a relay answers that it does not know this Ducky. So you can start the relay with the invented line first, copy yours, and start it again. For several Duckys, separate their addresses with commas. This line is not a secret. Others are refused.
+3. Put the line `RELAY_ALLOW` of your Ducky in `.env`. **Settings** shows it once a relay answers that it does not know this Ducky. So you can start the relay with the invented line first, copy yours, and start it again. For several Duckys, separate their addresses with commas. This line is not a secret. Others are refused. It is another one for each address of a relay, so a former relay cannot take the place of your Ducky on the next one.
 4. Start it with `docker compose up -d --build`. It listens on `127.0.0.1:8080` of the server. Without Docker, use Node.js 24.22 or later: `npm ci --omit=dev`, then `node --env-file=.env index.ts`, with `RELAY_HOST=127.0.0.1`.
 5. Forward the address to `127.0.0.1:8080` over HTTPS, with WebSocket and with the header `Authorization`. The web server must not close a quiet connection in less than 20 seconds.
 
@@ -2359,7 +2359,9 @@ It prints a link that works once, for ten minutes. A new link or a restart of Du
 
 **Settings** then shows the computer with its name, what it does, and when it was last there. A new one says **New** for a day. If you do not know it, remove it. At most 32 computers are paired.
 
-**To remove a computer**, choose **Remove**. Its connection ends at once, and it cannot come back without a new link. If you change the address of the relay, pair the computers again: each one keeps the address of its link.
+**To remove a computer**, choose **Remove**. Its connection ends at once, and it cannot come back without a new link. If you change the address of the relay, put its new line in `.env` and pair the computers again: each one keeps the address of its link.
+
+**If somebody broke into the server of the relay**, they cannot read what passed, but they can have the key that your Ducky shows to this relay. To renew it, choose **Turn off**, move `projects-relay.json` away from beside the database and restart Ducky. Then choose the relay again, put the new line in `.env` in place of the old one, and pair each computer again.
 
 ### When the relay does not answer
 
@@ -2368,7 +2370,7 @@ It prints a link that works once, for ten minutes. A new link or a restart of Du
 - **It cannot be reached.** Check that the relay runs, that its address is right, and that your Mac is on the network. A network that lets only a proxy through does not work.
 - **The certificate is not valid.** Correct it on the web server.
 - **It does not know this Ducky.** Copy the line that Settings shows to `.env`, then start the relay again.
-- **It is full.** Give it more in `.env`, or end other connections.
+- **Its web server answers, but not the relay.** Check that the relay runs, and that the web server forwards to it. A relay that is full refuses only computers, never your Ducky.
 - **Something else answers.** The web server does not forward WebSocket, or the address is of another program.
 
 ### Do without a relay

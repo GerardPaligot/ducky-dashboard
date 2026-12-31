@@ -52,7 +52,8 @@ export const relayAnswer = z.object({
   csrf: z.string(),
   // Absent without a relay.
   url: relayUrl.optional(),
-  // The line for the settings of the relay.
+  // The line for the settings of the relay, which is another one for each address. Empty
+  // without a relay.
   allow: z.string(),
   state: z.enum(["off", "connecting", "ready", "away", "unreadable"]),
   since: z.iso.datetime().optional(),

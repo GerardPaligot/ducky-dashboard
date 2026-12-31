@@ -1,9 +1,17 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { createServer as createSecure } from "node:https";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import { listen, connected, openWorld, until } from "./dishonest.fixture.ts";
+import { paths } from "../../relay/wire.ts";
+import {
+  certificate,
+  connected,
+  listen,
+  openWorld,
+  until,
+} from "./dishonest.fixture.ts";
 import { createRetry } from "./retry.ts";
 import { listenFor, usualTimes } from "./times.ts";
 import { NotOpen, openTunnel } from "./tunnel.ts";
@@ -104,8 +112,8 @@ test("Each failure of the relay has its reason", async (t) => {
   // Without a listener for it, Node gives such a request to the usual one.
   const url = "http://127.0.0.1:" + (await listen(server));
   t.after(() => server.close());
-  const reason = async (to = url) => {
-    const { result } = openTunnel({ url: to, path: "/", token: "x" }, 200);
+  const reason = async (to = url, path = paths.ducky) => {
+    const { result } = openTunnel({ url: to, path, token: "x" }, 200);
     return result.then(
       () => "none",
       (error) => (error as NotOpen).reason,
@@ -113,7 +121,8 @@ test("Each failure of the relay has its reason", async (t) => {
   };
   for (const [code, expected] of [
     [401, "refused"],
-    [404, "refused"],
+    // The relay gives a Ducky 401, so this is not a relay.
+    [404, "other"],
     [503, "full"],
     [502, "unreachable"],
     [200, "other"],
@@ -121,10 +130,37 @@ test("Each failure of the relay has its reason", async (t) => {
     status = code;
     assert.equal(await reason(), expected, String(code));
   }
+  status = 404;
+  assert.equal(await reason(url, paths.call + "x"), "refused");
   assert.equal(await reason("http://127.0.0.1:1"), "unreachable");
   const silent = createServer(() => {});
   const port = await listen(silent);
   t.after(() => silent.closeAllConnections());
   t.after(() => silent.close());
   assert.equal(await reason("http://127.0.0.1:" + port), "unreachable");
+});
+
+test("A relay with a wrong certificate gets no key, also when the checks are off", async (t) => {
+  const asked: string[] = [];
+  const server = createSecure(certificate, (request, response) => {
+    asked.push(request.url!);
+    response.writeHead(401).end();
+  });
+  const url = "https://127.0.0.1:" + (await listen(server));
+  const name = "NODE_TLS_REJECT_UNAUTHORIZED";
+  const before = process.env[name];
+  t.after(() => {
+    if (before === undefined) delete process.env[name];
+    else process.env[name] = before;
+    server.close();
+  });
+  for (const value of [undefined, "0"]) {
+    if (value) process.env[name] = value;
+    else delete process.env[name];
+    const to = { url, path: paths.ducky, token: "x" };
+    await assert.rejects(openTunnel(to, 2_000).result, {
+      reason: "certificate",
+    });
+  }
+  assert.deepEqual(asked, []);
 });

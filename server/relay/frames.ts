@@ -74,6 +74,8 @@ export function framesOf(
     read: () => void socket.resume(),
     write(chunk: Buffer, _, done) {
       if (isOver) return done(Error("This connection is over."));
+      // An empty frame would be a heartbeat.
+      if (!chunk.length) return done();
       socket.cork();
       for (let at = 0; at < chunk.length; at += messageLimit) {
         const part = chunk.subarray(at, at + messageLimit);

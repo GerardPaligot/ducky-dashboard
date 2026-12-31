@@ -11,6 +11,7 @@ Paired computers reach Ducky through a small program on a server of the owner. D
 | Who                            | What stops them                                                                                                                                                                |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | The relay                      | Sees addresses, times, sizes and which pairing connects. A message that is changed, repeated, moved or missing ends the connection. Without the key, it can play neither side. |
+| A former relay                 | Each address of a relay gets another key, made from the saved one. The key of one opens no other.                                                                              |
 | Somebody on the network        | The same, and HTTPS around it. Each connection has fresh keys, so a key found later opens no old recording.                                                                    |
 | A computer that was removed    | Its connection ends, its key is deleted, and no saved TLS session is accepted.                                                                                                 |
 | A bot with its own key         | The service refuses this key for every action on pairings.                                                                                                                     |
@@ -55,7 +56,7 @@ type Checked = {
 
 `ducky pair` asks for a link. Its secret is the key of one TLS connection, in which Ducky says its name and the kind, and the computer sends the key that it made. Ducky saves the pairing and ends the link in one step without a wait, so two computers cannot both use it. The door of the link stays open on the relay until the computer has its answer, because the relay ends the calls of a door that is gone.
 
-The pairings are in `projects-relay.json` beside the database and not in it, so a restored backup never brings a removed computer back.
+The pairings are in `projects-relay.json` beside the database and not in it, so a restored backup never brings a removed computer back. The key in it goes to no relay. `keyFor` in `store.ts` makes one for each address, so `RELAY_ALLOW` changes with the address.
 
 ## Tests
 

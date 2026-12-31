@@ -85,12 +85,14 @@ await prove(async (demo) => {
   const helps = {
     unreachable: /Check that the relay runs/,
     certificate: /certificate of its web server/,
-    full: /no free place/,
+    full: /web server answers, but not the relay/,
     other: /forwards WebSocket/,
     refused: /does not know this Ducky/,
   };
   const pairing = {
-    ...{ id: "a".repeat(22), name: "Studio", kind: "run", isHere: false },
+    ...{ id: "a".repeat(22), kind: "run", isHere: false },
+    // As long as a name can be.
+    name: "Studio of the workshop on the first floor".slice(0, 40),
     pairedAt: new Date().toISOString(),
   };
   for (const [reason, help] of Object.entries(helps)) {
@@ -105,6 +107,15 @@ await prove(async (demo) => {
   }
   await area.getByText("Runs agents · Never there yet").waitFor();
   await area.getByText("New", { exact: true }).waitFor();
+  // At 390 px, the long name leaves **New** in its row.
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(
+    await area.getByText("New", { exact: true }).evaluate((mark) => {
+      const place = mark.getBoundingClientRect();
+      const row = mark.parentElement.getBoundingClientRect();
+      return place.right <= row.right + 1 && place.bottom <= row.bottom + 1;
+    }),
+  );
   await views("refused", area);
   await button("Copy the line").click();
   await page.getByText("The line for the relay is copied.").waitFor();
@@ -112,7 +123,7 @@ await prove(async (demo) => {
 
   const error = "This computer is refused now, but Ducky could not save it.";
   refusal = { status: 500, json: { error } };
-  await button("Remove Studio").click();
+  await button("Remove " + pairing.name).click();
   await area.getByText(error).waitFor();
   assert.deepEqual(posts.at(-1), { id: pairing.id });
 
@@ -122,6 +133,13 @@ await prove(async (demo) => {
   });
   assert.equal(await area.getByRole("textbox").count(), 0);
   await views("unreadable", area);
+  // Nothing changes there by itself, so the page stops asking.
+  let asked = 0;
+  page.on("request", ({ url }) => {
+    if (url().endsWith("/api/relay")) asked++;
+  });
+  await page.waitForTimeout(6_000);
+  assert.equal(asked, 0);
 });
 
 // A paired phone asks nothing about it.

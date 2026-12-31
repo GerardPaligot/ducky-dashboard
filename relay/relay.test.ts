@@ -180,6 +180,22 @@ test("A full relay refuses a call, and an allowed Ducky still connects", async (
   await r.pair(d, two);
 });
 
+test("Connections that ask nothing have a limit too", async (t) => {
+  const r = await start(t, { RELAY_CONNECTIONS: "4" });
+  let dropped = 0;
+  r.relay.server.on("drop", () => dropped++);
+  const { port } = r.relay.server.address() as AddressInfo;
+  const all = Array.from({ length: 105 }, () => connect(port, "127.0.0.1"));
+  t.after(() => all.forEach((socket) => socket.destroy()));
+  for (const socket of all) socket.on("error", () => {});
+  const end = Date.now() + 5_000;
+  while (r.sockets.length + dropped < all.length && Date.now() < end)
+    await wait(10);
+  // 4, and 100 more for those that are refused.
+  assert.equal(dropped, 1);
+  assert.equal(r.sockets.length, 104);
+});
+
 test("Each Ducky has its own limit of calls", async (t) => {
   const r = await start(t, { RELAY_CALLS: "1" });
   const d = await r.ducky();

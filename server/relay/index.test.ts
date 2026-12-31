@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { connect, type ConnectionOptions } from "node:tls";
 import { folder } from "../../testing/folder.ts";
-import { paths } from "../../relay/wire.ts";
+import { hashOf, paths } from "../../relay/wire.ts";
 import {
   callWith,
   connected,
@@ -195,6 +195,50 @@ test("Ducky checks 8 calls at the same time at most", async (t) => {
   assert.equal(answers.length, 8);
 });
 
+test("The key of one relay is not that of another, and the saved one stays here", async (t) => {
+  const world = await openWorld(t);
+  const { key } = JSON.parse(
+    readFileSync(world.dbPath.replace(".sqlite", "-relay.json"), "utf8"),
+  ).relay;
+  const shown = () =>
+    world.dishonest.headers
+      .filter((h) => h.startsWith(paths.ducky))
+      .map((h) => /Bearer ([\w-]+)/.exec(h)![1])
+      .at(-1)!;
+  const first = shown();
+  assert.equal(hashOf(first), world.address);
+  assert.notEqual(first, key);
+  // The same place under another address is another relay, which knows only the first key.
+  world.ducky().use(world.dishonest.origin.replace("127.0.0.1", "localhost"));
+  await until(() => world.ducky().look().reason === "refused");
+  assert.notEqual(shown(), first);
+  assert.ok(!world.dishonest.headers.join().includes(key));
+});
+
+test("A computer whose key is being checked stops with its relay", async (t) => {
+  for (const url of [null, "http://127.0.0.1:1"]) {
+    const world = await openWorld(t);
+    const saved = await world.pair();
+    const { found } = world.listen();
+    let isStopped = false;
+    // The message that proves that the computer has the key begins with this record of TLS.
+    // It passes, and the relay hears later that Ducky left.
+    world.dishonest.change = ({ data, side, toward }) => {
+      if (side === "call" && toward === "relay" && data[0] === 20) {
+        world.ducky().use(url);
+        isStopped = true;
+      }
+      return [data];
+    };
+    const there = world.stay(saved);
+    await until(() => isStopped);
+    await wait(200);
+    assert.deepEqual(found, []);
+    assert.equal(world.ducky().look().pairings[0].isHere, false);
+    there.me.close();
+  }
+});
+
 test("Without an address, Ducky opens no connection", async (t) => {
   const world = await openWorld(t);
   const { computer, ducky } = await connected(world);
@@ -277,6 +321,14 @@ test("The notes and the last time say nothing private", async (t) => {
 test("Without a database, everything stays in memory", () => {
   const relay = openRelay({ note: () => {} });
   assert.equal(relay.look().state, "off");
-  assert.match(relay.look().allow, /^RELAY_ALLOW=[\w-]{43}$/);
+  const allowAt = (url: string) => {
+    relay.use(url);
+    return relay.look().allow;
+  };
+  assert.equal(relay.look().allow, "");
+  const one = allowAt("http://127.0.0.1:1");
+  assert.match(one, /^RELAY_ALLOW=[\w-]{43}$/);
+  assert.notEqual(allowAt("http://127.0.0.1:2"), one);
+  assert.equal(allowAt("http://127.0.0.1:1"), one);
   relay.close();
 });

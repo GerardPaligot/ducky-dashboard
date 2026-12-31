@@ -56,6 +56,8 @@ services/           One folder for each service: Asana, GitHub, Paseo, Orca
   index.ts            The list of them
   contract.ts         What each role needs
 shared/             Schemas, prompts and link rules used by both sides
+relay/              The program on a server that joins Ducky and the paired computers
+command/            The `ducky` command
 proofs/             Browser checks with sample data, one file for each topic
 evals/              Answers of a real agent to invented work, run by hand
 deploy/             Mac services, releases and access from other devices

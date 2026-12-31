@@ -161,6 +161,7 @@ export async function openWorld(
   const open = () =>
     openRelay({ dbPath, note: (text) => void notes.push(text), times });
   let ducky = open();
+  ducky.use(dishonest.origin);
   const [, address] = ducky.look().allow.split("=");
   const world = {
     ...{ dbPath, dishonest, notes, address },
@@ -221,7 +222,6 @@ export async function openWorld(
     await real?.close();
   });
   await world.startRelay();
-  ducky.use(dishonest.origin);
   await world.ready();
   return world;
 }

@@ -93,3 +93,16 @@ test("A frame that is too long ends the connection", async () => {
   assert.equal(await ended, "lost");
   assert.ok(stream.destroyed);
 });
+
+test("An empty text is written too, and the next one after it", async () => {
+  const times = { beat: 1000, look: 1000, silent: 1000, goodbye: 100 };
+  const [inside, other] = duplexPair();
+  const [raw] = duplexPair();
+  const { cut, stream } = framesOf(inside, raw, times);
+  let isWritten = false;
+  stream.write("", () => (isWritten = true));
+  stream.write("a");
+  await until(() => isWritten);
+  assert.equal((await read(other, 5)).toString("hex"), "0000000161");
+  cut("closed");
+});

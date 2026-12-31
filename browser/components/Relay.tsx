@@ -9,6 +9,10 @@ import { since } from "../lib/work.ts";
 import { Explain } from "./Explain.tsx";
 import { Status } from "./ui.tsx";
 
+// Without one, nothing changes by itself.
+const hasRelay = ({ state }: RelayAnswer) =>
+  state !== "off" && state !== "unreadable";
+
 type Pairing = RelayAnswer["pairings"][number];
 
 function Paired({
@@ -41,13 +45,21 @@ function Paired({
   );
 }
 
-function RelayState({ relay }: { relay: RelayAnswer }) {
+function RelayCard({
+  relay,
+  turnOff,
+  off,
+}: {
+  relay: RelayAnswer;
+  turnOff: () => void;
+  off: boolean;
+}) {
   const copy = useCopy("The line for the relay is copied.");
   const { state, reason, allow, url } = relay;
   const { tone, label } = states[state];
   return (
-    <>
-      <p className="relay-state">
+    <div className="setting computer relay">
+      <div className="line">
         <b>{url}</b>
         <Status tone={tone}>
           {label}
@@ -55,22 +67,25 @@ function RelayState({ relay }: { relay: RelayAnswer }) {
             <> · since {since(relay.since)}</>
           )}
         </Status>
-      </p>
+      </div>
       {state === "away" && reason && (
-        <p className="muted" role="status">
-          {helps[reason]}
-        </p>
+        <small role="status">{helps[reason]}</small>
       )}
       {state === "away" && reason === "refused" && (
-        <p className="relay-line">
+        <div className="relay-line">
           <code>{allow}</code>
           <button className="secondary" onClick={() => copy(allow)}>
             <Copy />
             Copy the line
           </button>
-        </p>
+        </div>
       )}
-    </>
+      <div className="flex justify-end mt-4">
+        <button className="secondary" disabled={off} onClick={turnOff}>
+          Turn off
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -84,7 +99,7 @@ function ChooseRelay({
   const [url, setUrl] = useState("");
   return (
     <form
-      className="relay-form"
+      className="setting computer"
       onSubmit={(e) => {
         e.preventDefault();
         use(url.trim().replace(/\/$/, ""));
@@ -101,9 +116,11 @@ function ChooseRelay({
           onChange={(e) => setUrl(e.target.value)}
         />
       </label>
-      <button className="primary" disabled={off || !url.trim()}>
-        Use this relay
-      </button>
+      <div className="flex justify-end mt-4">
+        <button className="primary" disabled={off || !url.trim()}>
+          Use this relay
+        </button>
+      </div>
     </form>
   );
 }
@@ -111,8 +128,10 @@ function ChooseRelay({
 function Content() {
   const { data, isFetched, refetch } = useQuery({
     queryKey: ["relay"],
-    refetchInterval: 5000,
     queryFn: ({ signal }) => read("/api/relay", relayAnswer, { signal }),
+    // Only this page turns it on, and its file is read once, at the start of Ducky.
+    refetchInterval: ({ state: { data } }) =>
+      data && !hasRelay(data) ? false : 5000,
   });
   const use = useMutation({
     mutationFn: (url: string | null) => send("/api/relay", { url }),
@@ -144,28 +163,25 @@ function Content() {
           <p className="muted">
             No relay. Your computers reach Ducky as before.
           </p>
-          <ChooseRelay use={use.mutate} off={use.isPending} />
-        </>
-      ) : (
-        <>
-          <RelayState relay={data} />
-          <div className="flex justify-end mt-3">
-            <button
-              className="secondary"
-              disabled={use.isPending}
-              onClick={() => use.mutate(null)}
-            >
-              Turn off
-            </button>
+          <div className="panel computers">
+            <ChooseRelay use={use.mutate} off={use.isPending} />
           </div>
         </>
+      ) : (
+        <div className="panel computers">
+          <RelayCard
+            relay={data}
+            turnOff={() => use.mutate(null)}
+            off={use.isPending}
+          />
+        </div>
       )}
       {failure && (
         <p role="alert" className="failed">
           {failure.message}
         </p>
       )}
-      {(pairings.length > 0 || !["off", "unreadable"].includes(state)) && (
+      {(pairings.length > 0 || hasRelay(data)) && (
         <ul className="panel relay-paired" aria-label="Paired computers">
           {pairings.map((pairing) => (
             <Paired

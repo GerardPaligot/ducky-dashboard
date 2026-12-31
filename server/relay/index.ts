@@ -12,7 +12,7 @@ import { linkOf } from "./link.ts";
 import { readLine, request, writeLine } from "./pairing.ts";
 import { createRetry } from "./retry.ts";
 import { identityOf, secureAsDucky } from "./secure.ts";
-import { openStore, pairingsLimit, type Pairing } from "./store.ts";
+import { keyFor, openStore, pairingsLimit, type Pairing } from "./store.ts";
 import { listenFor, usualTimes, type Times } from "./times.ts";
 import { NotOpen, openSocket, openTunnel } from "./tunnel.ts";
 
@@ -67,6 +67,10 @@ export function openRelay({
   let shown: Pick<RelayAnswer, "state" | "since" | "reason"> = {
     state: store.isReadable ? "off" : "unreadable",
   };
+
+  const keyAt = (url: string) => keyFor(store.now().key, url);
+  // How the relay there knows this Ducky.
+  const addressAt = (url: string) => hashOf(keyAt(url));
 
   const pairingOf = (id: string) =>
     store.now().pairings.find((p) => p.id === id);
@@ -185,8 +189,7 @@ export function openRelay({
   async function answer(url: string, call: string, isStopped: () => boolean) {
     if (unchecked >= uncheckedLimit) return;
     unchecked++;
-    const { key } = store.now();
-    const to = { url, path: paths.answer + call, token: key };
+    const to = { url, path: paths.answer + call, token: keyAt(url) };
     const tunnel = openTunnel(to, times.attempt);
     const limit = setTimeout(tunnel.cut, times.check);
     try {
@@ -259,9 +262,8 @@ export function openRelay({
     }
 
     function attempt() {
-      const { key } = store.now();
       const socket = openSocket(
-        { url, path: paths.ducky, token: key },
+        { url, path: paths.ducky, token: keyAt(url) },
         times.attempt,
         opened,
       );
@@ -306,16 +308,19 @@ export function openRelay({
 
   begin();
   return {
-    look: (): Omit<RelayAnswer, "csrf"> => ({
-      url: store.now().url,
-      allow: "RELAY_ALLOW=" + store.address,
-      ...shown,
-      // One that the disk still has can be removed again.
-      pairings: [...store.now().pairings, ...store.unsaved()].map((p) => ({
-        ...{ id: p.id, name: p.name, kind: p.kind },
-        ...{ pairedAt: p.pairedAt, lastAt: p.lastAt, isHere: here.has(p.id) },
-      })),
-    }),
+    look(): Omit<RelayAnswer, "csrf"> {
+      const { url, pairings } = store.now();
+      return {
+        url,
+        allow: url ? "RELAY_ALLOW=" + addressAt(url) : "",
+        ...shown,
+        // One that the disk still has can be removed again.
+        pairings: [...pairings, ...store.unsaved()].map((p) => ({
+          ...{ id: p.id, name: p.name, kind: p.kind },
+          ...{ pairedAt: p.pairedAt, lastAt: p.lastAt, isHere: here.has(p.id) },
+        })),
+      };
+    },
     // Without an address, there is no relay any more. The pairings stay.
     use(url: string | null) {
       needFile();
@@ -342,9 +347,8 @@ export function openRelay({
         timer: setTimeout(endOffer, times.link),
       };
       control?.sendDoors();
-      const { address } = store;
       return {
-        link: linkOf({ ...offer, url, address }),
+        link: linkOf({ ...offer, url, address: addressAt(url) }),
         expiresAt: new Date(expiresAt).toISOString(),
       };
     },

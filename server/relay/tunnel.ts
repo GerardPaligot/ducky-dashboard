@@ -1,6 +1,6 @@
 import { Duplex } from "node:stream";
 import { WebSocket } from "ws";
-import { messageLimit, passTo } from "../../relay/wire.ts";
+import { messageLimit, passTo, paths } from "../../relay/wire.ts";
 import { type RelayReason } from "../../shared/schema/relay.ts";
 
 // Why the relay did not let one in.
@@ -12,11 +12,19 @@ export class NotOpen extends Error {
   }
 }
 
-// A web server in front of the relay gives the last two when the relay does not run.
+// A web server in front of the relay gives the last two when the relay does not run. Some
+// give 503 then, which the relay itself gives only to a computer.
 const byStatus: Record<number, RelayReason> = {
-  ...{ 401: "refused", 404: "refused", 503: "full" },
+  ...{ 401: "refused", 503: "full" },
   ...{ 502: "unreachable", 504: "unreachable" },
 };
+
+// The relay answers 404 to a computer that it does not know, and 401 to a Ducky. So a Ducky
+// that gets 404 called something else.
+const refusalOf = (status: number, path: string): RelayReason =>
+  status === 404 && path.startsWith(paths.call)
+    ? "refused"
+    : (byStatus[status] ?? "other");
 
 function reasonOf(error: NodeJS.ErrnoException): RelayReason {
   const { code = "", message } = error;
@@ -48,7 +56,7 @@ export function openSocket<T>(
   const result = new Promise<T>((resolve, reject) => {
     ws.on("open", () => resolve(opened(ws)));
     ws.on("unexpected-response", (request, { statusCode = 0 }) => {
-      reject(new NotOpen(byStatus[statusCode] ?? "other"));
+      reject(new NotOpen(refusalOf(statusCode, path)));
       request.destroy();
     });
     // The listener stays, because an error without one would stop Ducky.

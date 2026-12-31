@@ -52,15 +52,25 @@ async function openDirect() {
   return socket;
 }
 
+async function freePort() {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, "close");
+  return port;
+}
+
 async function openThroughRelay() {
   const dbPath = joinPath(folder("measure"), "projects.sqlite");
   const ducky = openRelay({ dbPath, note: () => {} });
+  const port = await freePort();
+  // Its address is part of the key, so it comes first.
+  ducky.use("http://127.0.0.1:" + port);
   const [, address] = ducky.look().allow.split("=");
   const relay = createRelay(readSettings({ RELAY_ALLOW: address }), () => {});
-  relay.server.listen(0, "127.0.0.1");
+  relay.server.listen(port, "127.0.0.1");
   await once(relay.server, "listening");
-  const { port } = relay.server.address() as AddressInfo;
-  ducky.use("http://127.0.0.1:" + port);
   while (ducky.look().state !== "ready") await wait(10);
   ducky.listen("use", ({ stream }) => answer(stream));
   const saved = await join(ducky.offer("use").link, {
