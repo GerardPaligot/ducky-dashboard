@@ -1,3 +1,4 @@
+import { withPlaces, type Harnesses } from "./harness.ts";
 import { workId } from "../services/none/index.ts";
 import { hasCode, repositoryList } from "./tasks.ts";
 import { designs, formatOf } from "./designs.ts";
@@ -152,32 +153,36 @@ export function formatExcess(
     settings: Pick<Bot["settings"], "provider" | "orchestrator">;
   },
   repository: string,
+  // Those after a change that is not saved yet.
+  places?: Harnesses,
 ) {
   const profile = usesOf(kind).find(designs);
   if (!profile) return 0;
   const projectId = "";
   const list = repositoryList();
-  const prompt = launchPrompt(
-    {
-      ...{ requestId: "", projectId, profile, instructions: "" },
-      taskId: hasCode({ repository })
-        ? list.idIn(repository, 1000000)
-        : workId("00000000-0000-4000-8000-000000000000"),
-      provider: settings.provider,
-      orchestrator: settings.orchestrator,
-      bot: { id: "", instructions },
-      design: { kind: "write", format: formatOf({ format }) },
-      includeRelated: false,
-    },
-    {
-      ...{ agents: [], errors: {}, prs: [], tasks: [] },
-      projects: [
-        withServices({
-          ...{ id: projectId, sourceId, workspaceId: "", name: "" },
-          ...{ workspaceName: "", tasks: list.source, repository },
-        }),
-      ],
-    },
-  );
+  const write = () =>
+    launchPrompt(
+      {
+        ...{ requestId: "", projectId, profile, instructions: "" },
+        taskId: hasCode({ repository })
+          ? list.idIn(repository, 1000000)
+          : workId("00000000-0000-4000-8000-000000000000"),
+        provider: settings.provider,
+        orchestrator: settings.orchestrator,
+        bot: { id: "", instructions },
+        design: { kind: "write", format: formatOf({ format }) },
+        includeRelated: false,
+      },
+      {
+        ...{ agents: [], errors: {}, prs: [], tasks: [] },
+        projects: [
+          withServices({
+            ...{ id: projectId, sourceId, workspaceId: "", name: "" },
+            ...{ workspaceName: "", tasks: list.source, repository },
+          }),
+        ],
+      },
+    );
+  const prompt = places ? withPlaces(places, write) : write();
   return Math.max(0, prompt.length - promptLimit.project);
 }

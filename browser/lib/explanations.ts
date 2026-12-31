@@ -182,6 +182,11 @@ export const explanations = {
     text: "This is for each project of this team that made no choice of its own. A project without a Chief of Staff stays on You.",
     chapter: "let-the-chief-of-staff-answer-a-blocked-agent",
   },
+  harness: {
+    name: "the harness",
+    text: "What a bot starts with when it writes the code, designs, challenges or improves performance. Both tools use the same names of skills. Without a plugin or a skill, a bot has Ducky's instructions.",
+    chapter: "choose-how-the-bots-work",
+  },
   lessons: {
     name: "the rules from the reviews",
     text: `An agent reads the comments of the bots on the last ${mostPulls} merged pull requests, and your corrections. It proposes rules for mistakes in ${cameBack} pull requests or ${correctedTwice} corrections, or one with Never again. You decide about each one.`,

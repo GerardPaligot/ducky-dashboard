@@ -1,4 +1,4 @@
-import { chosenIn, harnessOf } from "./harness.ts";
+import { chosenIn, harnessOf, type Harnesses } from "./harness.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 import { type Provider } from "./schema/tools.ts";
 
@@ -19,8 +19,9 @@ export function openingOf(
   profile: ProfileId,
   provider: Provider,
   sourceId: string,
+  harnesses?: Harnesses,
 ): Opening {
-  const chosen = chosenIn(harnessOf(sourceId), profile, provider);
+  const chosen = chosenIn(harnessOf(sourceId, harnesses), profile, provider);
   const mark = marks.get(provider);
   if (!chosen || !mark) return { kind: "none" };
   const { note, plugin, skill } = chosen;

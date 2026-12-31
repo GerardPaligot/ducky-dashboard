@@ -1,11 +1,13 @@
-import { type ComputerId } from "../../shared/places.ts";
-import { type AgentChoice } from "./AgentFields.tsx";
 import { useQueries } from "@tanstack/react-query";
-import { chosenIn, harnessOf, useOf } from "../../shared/harness.ts";
+import { chosenIn, harnessOf } from "../../shared/harness.ts";
+import { type ComputerId } from "../../shared/places.ts";
 import { type NextSteps } from "../../shared/schema/launch.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { agentSteps } from "../../shared/workflows-runs.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { checkQuery, type Checked } from "../lib/harness.ts";
 import { pluginStates } from "../lib/missingTools.ts";
-import { useDucky } from "../lib/ducky.ts";
+import { type AgentChoice } from "./AgentFields.tsx";
 
 type Start = Omit<Checked, "computer" | "sourceId">;
 
@@ -13,10 +15,18 @@ type Agent =
   | false
   | undefined
   | {
+      name?: string;
       // Absent until the form is filled.
       start?: Start | false;
       choice: Pick<AgentChoice, "accounts" | "blocked">;
     };
+
+// The skill of a start. Without one, nothing has to be checked.
+const skillOf = (
+  { profile, provider }: Pick<Start, "profile" | "provider">,
+  sourceId: string,
+  data: Snapshot,
+) => chosenIn(harnessOf(sourceId, data), profile, provider);
 
 // The plugins of the agents that a form starts now. A missing one keeps the button off.
 export function useSkills({
@@ -34,16 +44,20 @@ export function useSkills({
   // They start later, so a plugin that is missing now stops nothing here.
   later?: NextSteps;
 }) {
-  const asked = [designer, worker].flatMap((agent) =>
-    sourceId && agent && agent.start && !agent.choice.blocked
+  const { data } = useDucky();
+  const asked = [designer, worker].flatMap((agent) => {
+    if (!sourceId || !agent || !agent.start || agent.choice.blocked) return [];
+    const { choice, name = "The agent", start } = agent;
+    const chosen = skillOf(start, sourceId, data);
+    return chosen
       ? [
           {
-            start: { ...agent.start, computer, sourceId },
-            account: agent.choice.accounts.account?.name,
+            ...{ chosen, name, start: { ...start, computer, sourceId } },
+            account: choice.accounts.account?.name,
           },
         ]
-      : [],
-  );
+      : [];
+  });
   const answers = useQueries({
     queries: asked.map(({ start }) => checkQuery(start)),
   });
@@ -51,51 +65,68 @@ export function useSkills({
   const problems = lines.flatMap(({ answer: { data } }) =>
     data && data.state !== "ready" ? [pluginStates[data.state] + "."] : [],
   );
-  return { lines, problem: problems.at(0), later, sourceId, computer };
+  // With a design, two agents start.
+  const isNamed = !!designer;
+  return {
+    ...{ computer, isNamed, later, lines, sourceId },
+    problem: problems.at(0),
+  };
 }
 
 // What each of them starts with, and why it cannot start.
 export function SkillNotes({
   computer,
+  isNamed,
   later,
   lines,
   sourceId,
 }: ReturnType<typeof useSkills>) {
-  const { data } = useDucky();
-  const notes = lines.map(({ account, answer, start }) => {
-    const { profile, provider, sourceId } = start;
-    const chosen = chosenIn(harnessOf(sourceId, data), profile, provider);
+  // Two agents can miss the same plugin.
+  const reasons = new Map<string, typeof lines>();
+  for (const line of lines) {
+    const { account, answer } = line;
     const wrong = answer.data?.state !== "ready" && answer.data;
     const reason = wrong ? wrong.reason : answer.error?.message;
-    // Ducky's instructions need no word here.
-    if (!chosen && !reason) return null;
-    return (
-      <div key={profile} className="skill-note">
-        {chosen && (
-          <small className="block muted">
-            Starts with the skill {chosen.plugin}:{chosen.skill}.
-          </small>
-        )}
-        {reason && (
-          <p role="alert" className="waiting">
-            {reason}
-            {account && ` Account: ${account}.`}{" "}
-            <button
-              type="button"
-              className="inline-action"
-              disabled={answer.isFetching}
-              onClick={() => void answer.refetch()}
-            >
-              {answer.isFetching ? "Checking…" : "Check again"}
-            </button>
-          </p>
-        )}
-      </div>
-    );
-  });
+    if (!reason) continue;
+    const text = reason + (account ? ` Account: ${account}.` : "");
+    reasons.set(text, [...(reasons.get(text) ?? []), line]);
+  }
   return (
     <>
-      {notes}
+      {lines.length > 0 && (
+        <div className="skill-note">
+          {lines.map(({ chosen, name, start }) => (
+            <small key={start.profile} className="block muted">
+              {isNamed ? `${name} starts` : "Starts"} with the skill{" "}
+              {chosen.plugin}:{chosen.skill}.
+              {start.profile === "challenger" &&
+                " It can start other reviewers, which uses more of your subscriptions."}
+            </small>
+          ))}
+          {[...reasons].map(([reason, all]) => {
+            const isFetching = all.some(({ answer }) => answer.isFetching);
+            const names = new Intl.ListFormat("en").format(
+              all.map(({ name }) => name),
+            );
+            return (
+              <p key={reason} role="alert" className="waiting">
+                {isNamed && `${names} cannot start. `}
+                {reason}{" "}
+                <button
+                  type="button"
+                  className="inline-action"
+                  disabled={isFetching}
+                  onClick={() => {
+                    for (const { answer } of all) void answer.refetch();
+                  }}
+                >
+                  {isFetching ? "Checking…" : "Check again"}
+                </button>
+              </p>
+            );
+          })}
+        </div>
+      )}
       {sourceId && <LaterSkills {...{ computer, sourceId, steps: later }} />}
     </>
   );
@@ -109,11 +140,9 @@ function LaterSkills({
   steps?: NextSteps;
 } & Pick<Checked, "computer" | "sourceId">) {
   const { data } = useDucky();
-  const { conflicts, final, fix, review = [], update } = steps ?? {};
-  const later = [
-    ...[...review, fix, conflicts, update?.fixer],
-    ...[final?.check, final?.findings, final?.ci],
-  ].flatMap((step) => (step?.bot && useOf(step.profile) ? [step] : []));
+  const later = agentSteps(steps ?? {}).filter(
+    (step) => step.bot && skillOf(step, sourceId, data),
+  );
   const answers = useQueries({
     queries: later.map((step) => checkQuery({ ...step, computer, sourceId })),
   });

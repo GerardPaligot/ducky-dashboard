@@ -22,6 +22,20 @@ export const setHarnesses = (how: () => Harnesses) => {
   read = how;
 };
 
+// What it reads now, for a caller that asks many times.
+export const readHarnesses = () => read();
+
+// Runs this with the harnesses of other places, such as those after a change that is not saved.
+export function withPlaces<T>(places: Harnesses, run: () => T): T {
+  const before = read;
+  read = () => places;
+  try {
+    return run();
+  } finally {
+    read = before;
+  }
+}
+
 const ducky: Harness = { kind: "ducky" };
 
 // The one of a project or of a team: its own, else the one of the team that it follows, else the

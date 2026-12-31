@@ -189,9 +189,14 @@ export function sync(
   return next;
 }
 
-export function checkFormat(bot: Bot, sourceId: string, facts: Facts) {
+export function checkFormat(
+  bot: Bot,
+  sourceId: string,
+  facts: Facts,
+  places: Places,
+) {
   const repository = facts.repositoryOf(sourceId);
-  const excess = repository ? formatExcess(bot, repository) : 0;
+  const excess = repository ? formatExcess(bot, repository, places) : 0;
   if (excess)
     throw new Stop(
       `The format of the design of ${bot.name} is ${excess} characters too long for ${facts.nameOf(sourceId)}. Shorten it.`,
@@ -208,6 +213,6 @@ export function check(places: Places, sourceId: string, facts: Facts) {
       throw new Stop(
         `${facts.nameOf(sourceId)} has two bots with the name ${bot.name}. Change one of the names first.`,
       );
-    checkFormat(bot, sourceId, facts);
+    checkFormat(bot, sourceId, facts, places);
   }
 }

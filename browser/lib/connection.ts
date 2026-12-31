@@ -1,6 +1,5 @@
 import { type z } from "zod";
 import { setWays } from "../../services/ways.ts";
-import { setHarnesses } from "../../shared/harness.ts";
 import { setToolNames } from "../../shared/tool-names.ts";
 import { accountRef, type AccountRef } from "../../shared/schema/quotas.ts";
 import { snapshot } from "../../shared/schema/snapshot.ts";
@@ -130,7 +129,6 @@ export async function readSnapshot(signal: AbortSignal, now: boolean) {
   // Before the page writes a prompt.
   setWays(data.ways ?? {});
   setToolNames(data.toolNames ?? {});
-  setHarnesses(() => data);
   return data;
 }
 

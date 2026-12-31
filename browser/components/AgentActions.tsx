@@ -60,7 +60,7 @@ export const feedback = `The agent reads the latest PR comments and applies vali
 // does it.
 const reviewButtons: { use: ProfileId; label: string; always?: true }[] = [
   { use: "reviewer", label: "Review PR", always: true },
-  { use: "challenger", label: "Interrogate", always: true },
+  { use: "challenger", label: "Challenge PR", always: true },
   { use: "perf-reviewer", label: "Review performance" },
   { use: "architecture-reviewer", label: "Review architecture" },
   { use: "simplifier", label: "Simplify PR" },

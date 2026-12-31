@@ -109,10 +109,11 @@ await proveDemo(async (demo) => {
     .waitFor();
   // Returns once the form shows the review of this PR and what it costs.
   async function interrogate(number) {
-    await button("Interrogate").first().click();
+    await button("Challenge PR").first().click();
     if (await button("Create a bot").count()) await addBot();
     await chosen("Challenger").waitFor();
-    await dialog.getByText(/at least two more reviewers/).waitFor();
+    // Without a skill, it is one agent.
+    assert.equal(await dialog.getByText(/other reviewers/).count(), 0);
     const text = await readPrompt();
     assert(text.includes("/pull/" + number + " at " + "a".repeat(40)));
     assert.match(
@@ -148,7 +149,7 @@ await proveDemo(async (demo) => {
     .allInnerTexts();
   assert.deepEqual(names, [
     "Review PR",
-    "Interrogate",
+    "Challenge PR",
     "Review performance",
     "Review architecture",
     "Simplify PR",
@@ -198,7 +199,7 @@ await proveDemo(async (demo) => {
   assert.equal(await posting.count(), 0);
   await button("Cancel").click();
   await narrow();
-  await button("Interrogate").first().scrollIntoViewIfNeeded();
+  await button("Challenge PR").first().scrollIntoViewIfNeeded();
   await shot("task-reviews-mobile");
   await interrogate(8431);
   assert(await fits(dialog));

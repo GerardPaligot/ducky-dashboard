@@ -23,6 +23,7 @@ import {
 } from "../lib/harness.ts";
 import { isTeam } from "../lib/team.ts";
 import { Choose } from "./Choose.tsx";
+import { Explain } from "./Explain.tsx";
 
 type Kind = "same" | Harness["kind"];
 
@@ -64,15 +65,14 @@ export function HarnessSetting({ project }: { project: DuckyProject }) {
   const names = changed.map((id) => folderName(data, id));
   return (
     <section aria-label="Harness">
-      <h2>Harness</h2>
+      <span className="name-about">
+        <h2>Harness</h2>
+        <Explain of="harness" />
+      </span>
       <div className="panel line-content alone harness">
-        <p>
-          What a bot starts with when it writes the code, designs, challenges or
-          improves performance.
-        </p>
         <fieldset disabled={change.isPending}>
           <Choose
-            name="Harness"
+            name="Bots start with"
             options={[
               ...(inTeam
                 ? []
@@ -226,10 +226,6 @@ function Custom({
           </div>
         );
       })}
-      <small>
-        Both tools use the same names of skills. Without a plugin or a skill, a
-        bot has Ducky's instructions.
-      </small>
     </>
   );
 }

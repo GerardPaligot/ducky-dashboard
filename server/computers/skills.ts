@@ -8,7 +8,7 @@ import {
   codexSkill,
   namedFolders,
 } from "./codex-plugins.ts";
-import { type Disk, hasOne, isMissing, textIn } from "./disk.ts";
+import { type Disk, entriesIn, foldersIn, hasOne, textIn } from "./disk.ts";
 
 // The skills of an agent tool in the folders of a computer. No orchestrator lists those of
 // another computer.
@@ -168,10 +168,7 @@ export async function skillsIn(
 async function skillsUnder(disk: Disk, folders: string[]) {
   const lists = await Promise.all(
     folders.map(async (folder) => {
-      const entries = await entriesIn(disk, folder);
-      const names = entries
-        .filter(({ kind }) => kind === "folder" || kind === "link")
-        .map(({ name }) => name);
+      const names = await foldersIn(disk, folder);
       const found = await disk.infos(
         names.map((name) => join(folder, name, "SKILL.md")),
         { follow: true },
@@ -182,11 +179,29 @@ async function skillsUnder(disk: Disk, folders: string[]) {
   return lists.flat();
 }
 
-const entriesIn = (disk: Disk, folder: string) =>
-  disk.list(folder).catch((error) => {
-    if (isMissing(error)) return [];
-    throw error;
-  });
+// The folders that a plugin of Claude Code names. Each one has skills, or is a skill itself.
+// Undefined when nobody can read what it says about itself.
+async function namedIn(disk: Disk, folder: string) {
+  const text = await textIn(disk, join(folder, ".claude-plugin/plugin.json"));
+  if (text === undefined) return [];
+  try {
+    const { skills } = manifest.parse(JSON.parse(text));
+    return skills.map((path) => join(folder, path));
+  } catch {
+    return undefined;
+  }
+}
+
+// Those of these folders that are a skill.
+async function themselves(disk: Disk, folders: string[]) {
+  const found = await disk.infos(
+    folders.map((folder) => join(folder, "SKILL.md")),
+    { follow: true },
+  );
+  return folders
+    .filter((_, i) => !("code" in found[i]))
+    .map((f) => basename(f));
+}
 
 export type InstalledPlugin = { name: string; skills: string[] };
 
@@ -209,14 +224,17 @@ export async function installedPlugins(
     found
       .filter(({ folders, on }) => on && folders.length)
       .map(async ({ folders, id }) => {
-        const named =
-          provider === "codex"
-            ? await Promise.all(folders.map((f) => namedFolders(disk, f)))
-            : [];
-        const skills = await skillsUnder(disk, [
-          ...folders.map((folder) => join(folder, "skills")),
-          ...named.flatMap((list) => list ?? []),
-        ]);
+        const namesOf = provider === "codex" ? namedFolders : namedIn;
+        const named = (
+          await Promise.all(folders.map((folder) => namesOf(disk, folder)))
+        ).flatMap((list) => list ?? []);
+        const skills = [
+          ...(await skillsUnder(disk, [
+            ...folders.map((folder) => join(folder, "skills")),
+            ...named,
+          ])),
+          ...(await themselves(disk, named)),
+        ];
         const commands =
           provider === "claude"
             ? await Promise.all(

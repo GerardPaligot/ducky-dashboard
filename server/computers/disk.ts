@@ -110,20 +110,38 @@ export async function isGone(disk: Disk, place: string) {
 
 // The text of a file that can also be a link. Few are one, so only that one costs a question
 // more.
-export async function readText(disk: Disk, place: string) {
-  const { bytes } = await disk.read(place).catch(async (error) => {
+export async function readText(
+  disk: Disk,
+  place: string,
+  // At most so many bytes.
+  how?: { limit: number },
+) {
+  const { bytes } = await disk.read(place, how).catch(async (error) => {
     if (codeOf(error) !== "ELOOP") throw error;
-    return disk.read(await disk.real(place));
+    return disk.read(await disk.real(place), how);
   });
   return bytes.toString("utf8");
 }
 
 // The same, or undefined when it is not there.
-export const textIn = (disk: Disk, place: string) =>
-  readText(disk, place).catch((error) => {
+export const textIn = (disk: Disk, place: string, how?: { limit: number }) =>
+  readText(disk, place, how).catch((error) => {
     if (isMissing(error)) return;
     throw error;
   });
+
+// What is in a folder. Nothing when it is not there.
+export const entriesIn = (disk: Disk, place: string) =>
+  disk.list(place).catch((error): Entry[] => {
+    if (isMissing(error)) return [];
+    throw error;
+  });
+
+// The names of the folders in it. A link can lead to one.
+export const foldersIn = async (disk: Disk, place: string) =>
+  (await entriesIn(disk, place))
+    .filter(({ kind }) => kind === "folder" || kind === "link")
+    .map(({ name }) => name);
 
 // Whether one of these files is there. Rejects when nobody can tell.
 export async function hasOne(disk: Disk, files: string[]) {

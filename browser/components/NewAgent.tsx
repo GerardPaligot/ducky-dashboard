@@ -387,10 +387,12 @@ export function NewAgent(props: AgentProps) {
     overview.bots,
     design.on ? designPrompt : undefined,
   );
+  const { designer } = design;
   const skills = useSkills({
     ...{ ...at.where, sourceId: home?.sourceId ?? from.id },
-    designer: design.on && { start: designing, ...design.designer },
-    worker: !reuse && (picked || !home) && { start: profile && common, choice },
+    designer: design.on && { ...designer, start: designing },
+    worker: !reuse &&
+      (picked || !home) && { ...chosen, choice, start: profile && common },
     later: next.steps,
   });
   const required =
@@ -612,6 +614,7 @@ export function NewAgent(props: AgentProps) {
             })}
           />
         )}
+        <SkillNotes {...skills} />
         {design.offered && (
           <DesignStep
             step={design}
@@ -619,7 +622,6 @@ export function NewAgent(props: AgentProps) {
             create={() => leaveTo("designer")}
           />
         )}
-        <SkillNotes {...skills} />
         <RefineFirst refine={refine} create={() => leaveTo("refine")} />
         {next.offered ? (
           <Team {...{ accepted, author, next }} on={at.name} />

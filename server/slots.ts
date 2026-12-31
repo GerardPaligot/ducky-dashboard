@@ -11,13 +11,14 @@ import {
   type Place,
   runningOn,
 } from "../shared/limits.ts";
+import { type Harnesses, readHarnesses } from "../shared/harness.ts";
 import { type ComputerId } from "../shared/places.ts";
 import { pausedNote } from "../shared/plans.ts";
 import { overQuota, quotaNote, quotaOf } from "../shared/quotas.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type Publication } from "../shared/schema/publish.ts";
-import { type MissingPlugin, type Queue } from "../shared/schema/limits.ts";
+import { type Queue } from "../shared/schema/limits.ts";
 import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type OrchestratorId, type ToolRef } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
@@ -38,7 +39,7 @@ import {
   type Launcher,
 } from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
-import { usualAccount, type Where } from "./tools.ts";
+import { type Lack, usualAccount, type Where } from "./tools.ts";
 import { worksOf } from "./works.ts";
 
 export const silent = (catalog: Catalog, tool: OrchestratorId) =>
@@ -143,14 +144,9 @@ export function createSlots(
     | "workflows"
   >,
   // Why this tool cannot start now.
-  missing: (ref: ToolRef, where: Where) => string | undefined = () => undefined,
+  missing: (ref: ToolRef, where: Where) => Lack | undefined = () => undefined,
   // What the owner calls another computer.
   nameOf: (computer: ComputerId) => string = () => "another computer",
-  // Whether `missing` is about the account of the start.
-  lacksAccount: (ref: ToolRef, where: Where) => boolean = () => false,
-  // The plugin that `missing` is about.
-  lacksPlugin: (ref: ToolRef, where: Where) => MissingPlugin | undefined = () =>
-    undefined,
 ) {
   const starts = createStarts({ plans, roadmaps, splits });
   const works = () => worksOf({ designs, projects, workflows });
@@ -292,12 +288,16 @@ export function createSlots(
     );
   }
 
-  // The name of a bot, for one check. The list of the bots is read once, and only if a start
-  // has one.
-  function createBotNames() {
+  // The bots and the harnesses, for one check. Each list is read once, and only if a start
+  // needs it.
+  function createLists() {
     let all: ReturnType<typeof bots.list> | undefined;
-    return (id: string | undefined) =>
-      id && (all ??= bots.list()).find((b) => b.id === id)?.name;
+    let harnesses: Harnesses | undefined;
+    return {
+      botName: (id: string | undefined) =>
+        id && (all ??= bots.list()).find((b) => b.id === id)?.name,
+      harnesses: () => (harnesses ??= readHarnesses()),
+    };
   }
 
   // The tool of this start, when it is missing. For a message, the one of its agent.
@@ -306,7 +306,7 @@ export function createSlots(
     launcher: Launcher,
     computer: ComputerId | undefined,
     sourceId: string | undefined,
-    botNames: ReturnType<typeof createBotNames>,
+    lists: ReturnType<typeof createLists>,
   ) {
     const { orchestrator, provider } =
       launcher ?? projects.assignment(owner) ?? {};
@@ -318,19 +318,21 @@ export function createSlots(
     const where = {
       ...{ computer, profile: launcher?.profile, sourceId, account },
       // Only the reasons of another computer have it.
-      bot: computer && botNames(bot),
-      skill: skillOf(launcher, sourceId),
+      bot: computer && lists.botName(bot),
+      skill: skillOf(launcher, sourceId, lists.harnesses),
+      // Another harness changes nothing for what is not compared.
+      kept: !launcher?.compared,
     };
-    const note = missing(tool, where);
-    if (note === undefined) return;
-    const plugin = lacksPlugin(tool, where);
+    const lacks = missing(tool, where);
+    if (!lacks) return;
+    const { plugin, reason } = lacks;
     return {
       tool: {
         ...{ ...tool, ...(computer && { computer }) },
-        ...(lacksAccount(tool, where) && { account, ...(bot && { bot }) }),
+        ...(lacks.account && { account, ...(bot && { bot }) }),
         ...(plugin && { plugin }),
       },
-      note,
+      note: reason,
     };
   }
 
@@ -386,7 +388,7 @@ export function createSlots(
     catalog: Catalog,
     checkouts: ReturnType<typeof checkoutsOf>,
     over: ReturnType<typeof createOver>,
-    botNames: ReturnType<typeof createBotNames>,
+    lists: ReturnType<typeof createLists>,
   ) {
     const countOf = (
       owner: string,
@@ -398,7 +400,7 @@ export function createSlots(
         (launcher) =>
           !missingFor(
             ...([owner, launcher, computer] as const),
-            ...([checkouts.get(projectId), botNames] as const),
+            ...([checkouts.get(projectId), lists] as const),
           ) &&
           !over(
             accountOf(
@@ -568,9 +570,9 @@ export function createSlots(
       const silent = away(catalog, computer, tool);
       if (silent) return silent;
       if (plans.paused()) return { by: "switch", note: pausedNote };
-      const botNames = createBotNames();
+      const lists = createLists();
       const gone = missingFor(
-        ...([owner, launcher, computer, sourceId, botNames] as const),
+        ...([owner, launcher, computer, sourceId, lists] as const),
       );
       if (gone) return gone;
       const over = createOver();
@@ -587,7 +589,7 @@ export function createSlots(
       // Each read parses every run that is kept.
       const runs = works();
       const places = placesOf(catalog, runs, id);
-      const queue = waiting(runs, catalog, checkouts, over, botNames);
+      const queue = waiting(runs, catalog, checkouts, over, lists);
       const own = queue.findIndex((w) => w.id === owner);
       // With its own record, it already passed those that waited longer. Only its tool
       // makes it wait now.

@@ -50,8 +50,8 @@ export async function lacksSkills(
     tasks,
   }: Pick<DuckyProject, "sourceId"> &
     Partial<Pick<DuckyProject, "tasks">> & { root: string },
-  // A planned start tries again.
-  planned = false,
+  // A planned start tries again. What starts as it was approved keeps its harness.
+  { kept, planned }: { kept?: boolean; planned?: boolean } = {},
 ) {
   const { computer, orchestrator, profile, prompt, provider } = request;
   if (!services.tools) return;
@@ -62,7 +62,7 @@ export async function lacksSkills(
     const lacks = await services.tools.lacking(
       { orchestrator, provider, account },
       {
-        ...{ computer, profile, root, skills, sourceId },
+        ...{ computer, kept, profile, root, skills, sourceId },
         skill: skillIn(prompt),
         account: request.account ?? usualAccount,
       },

@@ -23,10 +23,9 @@ export function otherComputer(now: () => Known) {
   const ask = () => {
     if (isAway()) throw new ComputerAway(computer);
   };
-  const lacksPlugin = (_: ToolRef, { profile }: Where) =>
-    now().outage === "plugin" && profile
-      ? { name: "workbench", skill: "build", why: "missing" as const }
-      : undefined;
+  const plugin = {
+    ...{ name: "workbench", skill: "build", why: "missing" as const },
+  };
   return {
     // The computer of the work, when that is not this Mac.
     elsewhere,
@@ -46,10 +45,10 @@ export function otherComputer(now: () => Known) {
     // What `createSlots` asks: the plugin of the harness is missing for each agent that starts,
     // and not for a message to one that works already.
     plugin: [
-      (tool: ToolRef, where: Where) =>
-        lacksPlugin(tool, where) && "The plugin is missing.",
-      ...([undefined, undefined] as const),
-      lacksPlugin,
+      (_: ToolRef, { profile }: Where) =>
+        now().outage === "plugin" && profile
+          ? { reason: "The plugin is missing.", plugin }
+          : undefined,
     ] as const,
     // Its folder has the same path there.
     checkouts: () =>

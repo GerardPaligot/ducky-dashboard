@@ -118,6 +118,31 @@ test("A plugin that is on needs its folder and the skill", async () => {
   assert.equal(await w.find("plan"), "there");
 });
 
+test("A table inside the one of a plugin says nothing about its switch", async () => {
+  const inside = `[plugins."bench@market".mcp_servers.docs]\nenabled = false`;
+  assert.equal(await installed(`${table}\n${inside}`).find(), "there");
+  assert.equal(await installed(inside).find(), "there");
+  assert.equal(
+    await installed(`${table}\nenabled = false\n${inside}`).find(),
+    "off",
+  );
+  const list = `[[plugins."bench@market".hooks]]\nenabled = false`;
+  assert.equal(await installed(`${table}\n${list}`).find(), "there");
+});
+
+test("A file of a project that is too long says nothing, and none takes long to read", async () => {
+  const w = installed(table);
+  w.project("# " + "a".repeat(512 * 1024));
+  assert.equal(await w.find(), "unknown");
+  w.project("# " + "a".repeat(1024));
+  assert.equal(await w.find(), "there");
+  const start = performance.now();
+  for (const part of ['"a" ', "'a' ", 'x = ["a",\n', 'x = "\\"', "[", '"""a'])
+    switchesIn("x = [" + part.repeat((400 * 1024) / part.length));
+  // Each one took minutes when a quote copied the rest.
+  assert.ok(performance.now() - start < 5000);
+});
+
 test("Another way to name the plugins is never a missing plugin", async () => {
   for (const config of [
     'plugins = { "bench@market" = { enabled = true } }',
@@ -125,7 +150,6 @@ test("Another way to name the plugins is never a missing plugin", async () => {
     'plugins."bench@market".enabled = true',
     "[plugins]",
     `${table}\nenabled = "yes"`,
-    `[plugins."bench@market".more]\nenabled = true`,
     `[[plugins]]\nname = "bench"`,
     "features = { plugins = false }",
     "features.plugins = false",
@@ -185,6 +209,30 @@ test("A name with a path never leaves the folder of the plugins", async () => {
   );
   const args = [diskHere, w.settings, plugins, "bench", "build"] as const;
   assert.equal(await codexSkill(...args), "missing");
+});
+
+test("The list of Claude Code has the skills of each folder that a plugin names", async () => {
+  const home = folder("home");
+  const at = join(home, "cache");
+  const write = (path: string, value: unknown) => {
+    mkdirSync(dirname(join(home, path)), { recursive: true });
+    writeFileSync(join(home, path), JSON.stringify(value));
+  };
+  const id = "bench@market";
+  write(".claude/plugins/installed_plugins.json", {
+    plugins: { [id]: [{ installPath: at }] },
+  });
+  write(".claude/settings.json", { enabledPlugins: { [id]: true } });
+  const about = "cache/.claude-plugin/plugin.json";
+  write(about, { skills: ["./more", "./one/draw"] });
+  for (const path of ["skills/plan", "more/build", "one/draw", "one/other"])
+    write(`cache/${path}/SKILL.md`, "Do it.");
+  const skills = async () =>
+    (await installedPlugins(diskHere, home, "claude"))![0].skills;
+  assert.deepEqual(await skills(), ["build", "draw", "plan"]);
+  // The usual folder is still there when nobody can read what it says.
+  write(about, { skills: 1 });
+  assert.deepEqual(await skills(), ["plan"]);
 });
 
 test("The list has only the plugins that are on, with all their skills", async () => {

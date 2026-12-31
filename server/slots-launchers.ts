@@ -8,7 +8,7 @@ import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type Check } from "../shared/schema/checks.ts";
-import { skillIn } from "../shared/harness.ts";
+import { type Harnesses, skillIn } from "../shared/harness.ts";
 import { openingOf } from "../shared/skills.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { reviewersOfRun } from "../shared/workflows-runs.ts";
@@ -205,10 +205,20 @@ export const comparedIn = ({
 
 // The skill of the harness that a start waits for. Once the owner changed the harness, nothing
 // waits for the old one: the start goes on, and the comparison of its prompt asks the owner.
-export function skillOf(launcher: Launcher, sourceId = "") {
+export function skillOf(
+  launcher: Launcher,
+  sourceId = "",
+  // Read only when a prompt has a skill.
+  harnesses?: () => Harnesses,
+) {
   const skill = skillIn(launcher?.prompt);
   if (!skill || !launcher?.compared || !launcher.profile) return skill;
-  const now = openingOf(launcher.profile, launcher.provider, sourceId);
+  const now = openingOf(
+    launcher.profile,
+    launcher.provider,
+    sourceId,
+    harnesses?.(),
+  );
   return now.kind === "skill" && now.text.slice(1) === skill
     ? skill
     : undefined;

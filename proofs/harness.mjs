@@ -141,6 +141,20 @@ const waits = proveDemo(async (demo) => {
   );
   await reason.scrollIntoViewIfNeeded();
   await views("form");
+  // With a design, two agents start, and each line names its own.
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    location.hash = "projects/letters/tasks/example%2Fletters%2341";
+  });
+  await newAgent.click();
+  await demo.pickBot("Writer");
+  await dialog.getByRole("switch", { name: "Start with a design" }).check();
+  await dialog
+    .getByText(/^Writer starts with the skill workbench:build\./)
+    .waitFor();
+  await dialog.getByText(/Writer cannot start\. Claude does not/).waitFor();
+  await dialog.locator(".skill-note").scrollIntoViewIfNeeded();
+  await views("form-design");
   await narrow();
   assert(await fits(dialog));
   await wide();

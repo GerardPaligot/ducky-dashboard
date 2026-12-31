@@ -192,6 +192,8 @@ export const GoesOn = ({ queue }: { queue?: Queue }) =>
     <AccountReason wanted={{ ...queue.tool, account: queue.tool.account }}>
       It goes on by itself once the account can be used there.{" "}
     </AccountReason>
+  ) : queue?.tool?.plugin ? (
+    <>It goes on by itself once the plugin is there. </>
   ) : queue?.tool ? (
     <>It goes on by itself once the tool is back. </>
   ) : queue?.computer ? (

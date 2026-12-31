@@ -126,12 +126,6 @@ export function LaunchNotes({
       {evaluated && (
         <p>Your teammate gets the answer of the evaluation of this idea.</p>
       )}
-      {profile === "challenger" && (
-        <p>
-          This starts at least two more reviewers, by default one Codex and one
-          Claude. It uses more of both subscriptions than Review PR.
-        </p>
-      )}
     </>
   );
 }

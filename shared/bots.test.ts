@@ -2,6 +2,8 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { folderRepository } from "../services/none/index.ts";
+import { workbench } from "./harness.fixture.ts";
+import { readHarnesses, type Harnesses } from "./harness.ts";
 import { botOf, botProblem, formatExcess, sameBot } from "./bots.ts";
 import { launchStarts } from "./cleared.ts";
 import { defaultFormat } from "./designs.ts";
@@ -93,6 +95,23 @@ test("A folder without a code service also has room for a format", () => {
     );
   assert.equal(excess(1), 0);
   assert.ok(excess(promptLimit.project) > 0);
+});
+
+test("A format is measured with the harness of the places that it goes to", () => {
+  const designer = bot("one", { kind: "architect" });
+  const excess = (places?: Harnesses) =>
+    formatExcess(
+      { ...designer, format: "a".repeat(promptLimit.project) },
+      "example/app",
+      places,
+    );
+  const before = readHarnesses();
+  const next = {
+    harnesses: [{ place: designer.sourceId, harness: workbench }],
+  };
+  assert.notEqual(excess(next), excess());
+  assert.equal(excess({}), excess());
+  assert.deepEqual(readHarnesses(), before);
 });
 
 test("A format says by how many characters the prompt is too long", () => {

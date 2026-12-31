@@ -24,6 +24,10 @@ const off =
 const gone =
   "Codex does not have the plugin workbench for this account. Install it, or change the harness.";
 
+// Another harness changes nothing for what starts as it was approved.
+const kept =
+  "Codex does not have the plugin workbench for this account. Install it.";
+
 const ducky = { kind: "ducky" } as const;
 
 async function start(t: TestContext) {
@@ -252,7 +256,7 @@ test("The builder of an approved design keeps the harness of its approval", asyn
   await save(ducky);
   plugin.found = "missing";
   const refused = await s.approve();
-  assert.deepEqual([refused.status, refused.body.error], [409, gone]);
+  assert.deepEqual([refused.status, refused.body.error], [409, kept]);
   assert.deepEqual(s.builds(), []);
   plugin.found = "there";
   assert.equal((await s.approve()).status, 200);
@@ -271,7 +275,7 @@ test("A design that the Chief of Staff approved waits for the plugin of its buil
   await look(s);
   await look(s);
   assert.deepEqual(s.builds(), []);
-  assert.equal((await s.one()).note, gone);
+  assert.equal((await s.one()).note, kept);
   assert.deepEqual(
     (await cards(s)).map((plugin) => plugin?.name),
     ["workbench"],

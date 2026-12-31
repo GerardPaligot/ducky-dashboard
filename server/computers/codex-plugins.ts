@@ -1,7 +1,7 @@
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { type FoundSkill } from "../orchestrators/tools.ts";
-import { type Disk, hasOne, isMissing, textIn } from "./disk.ts";
+import { type Disk, foldersIn, hasOne, textIn } from "./disk.ts";
 
 // The plugins of Codex, from its files. Its own command can hang, and can miss a plugin that
 // Codex loads. Node has no reader for TOML, so this reads only what says if a plugin is on, and
@@ -10,6 +10,8 @@ import { type Disk, hasOne, isMissing, textIn } from "./disk.ts";
 const bare = /^[A-Za-z0-9_-]+/;
 const quoted = /^"(?:[^"\\\n]|\\.)*"/;
 const literal = /^'[^'\n]*'/;
+const quotedHere = /"(?:[^"\\\n]|\\.)*"/y;
+const literalHere = /'[^'\n]*'/y;
 
 const partOf = (text: string) =>
   [bare, quoted, literal].map((form) => form.exec(text)?.[0]).find((p) => p);
@@ -45,10 +47,12 @@ function statementsIn(text: string) {
   const found: string[] = [];
   let now = "";
   let depth = 0;
+  let isValue = false;
   const end = () => {
     if (now.trim()) found.push(now.trim());
     now = "";
     depth = 0;
+    isValue = false;
   };
   for (let at = 0; at < text.length;) {
     const rest = text.slice(at, at + 3);
@@ -65,10 +69,17 @@ function statementsIn(text: string) {
       continue;
     }
     if (char === '"' || char === "'") {
-      const line = /^[^\n]*/.exec(text.slice(at))![0];
-      const part = (char === '"' ? quoted : literal).exec(line)?.[0] ?? line;
-      now += part;
-      at += part.length;
+      // From here, without a copy of the rest: a project can have a long file.
+      const form = char === '"' ? quotedHere : literalHere;
+      form.lastIndex = at;
+      const line = text.indexOf("\n", at);
+      const end = form.test(text)
+        ? form.lastIndex
+        : line < 0
+          ? text.length
+          : line;
+      now += text.slice(at, end);
+      at = end;
       continue;
     }
     if (char === "#") {
@@ -78,11 +89,12 @@ function statementsIn(text: string) {
     }
     if (char === "\n") {
       // Only a value goes on. The brackets of a table end on its line.
-      if (depth > 0 && now.includes("=")) now += " ";
+      if (depth > 0 && isValue) now += " ";
       else end();
     } else {
       if ("[{".includes(char)) depth += 1;
       if ("]}".includes(char)) depth -= 1;
+      if (char === "=") isValue = true;
       now += char;
     }
     at += 1;
@@ -100,8 +112,11 @@ function isEscaped(text: string, at: number) {
 // Whether a value has this key in a table of its own.
 const namesPlugins = (value: string) =>
   /(?<![\w-])(?:plugins|"plugins"|'plugins')\s*[.=]/.test(
-    // A text is no key.
-    value.replace(/("(?:[^"\\]|\\.)*"|'[^']*')(?!\s*[.=])/g, '""'),
+    // A text is no key. One without an end goes to the end, so that nothing is read twice.
+    value.replace(
+      /(?:"(?:[^"\\]|\\.)*(?:"|$)|'[^']*(?:'|$))(\s*[.=])?/g,
+      (whole, key?: string) => (key ? whole : '""'),
+    ),
   );
 
 type Switches = {
@@ -134,7 +149,9 @@ export function switchesIn(text: string): Switches | undefined {
       const closes = header.rest === (isList ? "]]" : "]");
       if (!table.includes("plugins") && closes) continue;
       const [first, id] = table;
-      if (isList || !closes || first !== "plugins" || table.length !== 2)
+      // A table in the one of a plugin has other settings of it, such as its MCP servers.
+      const isInside = table.length > 2;
+      if (first !== "plugins" || !id || !closes || (isList && !isInside))
         return;
       if (!plugins.has(id)) plugins.set(id, undefined);
       continue;
@@ -146,6 +163,7 @@ export function switchesIn(text: string): Switches | undefined {
     }
     const value = key.rest.slice(1).trim();
     const path = key.path.join(".");
+    if (table[0] === "plugins" && table.length > 2) continue;
     if (table[0] === "plugins" && path === "enabled") {
       if (!onOff.has(value)) return;
       plugins.set(table[1], onOff.get(value));
@@ -163,18 +181,10 @@ const manifest = z.object({
     .default([]),
 });
 
-// The folders in a folder. None when it is not there.
-const foldersIn = async (disk: Disk, place: string) =>
-  (
-    await disk.list(place).catch((error) => {
-      if (isMissing(error)) return [];
-      throw error;
-    })
-  )
-    .filter(({ kind }) => kind === "folder" || kind === "link")
-    .map(({ name }) => join(place, name));
-
 const cacheIn = (settings: string) => join(settings, "plugins/cache");
+
+// A longer file of settings says nothing that Ducky can tell.
+const longest = 512 * 1024;
 
 // An account got it from a place that has its own switch, which no file says.
 const fromAccount = ".codex-remote-plugin-install.json";
@@ -190,9 +200,11 @@ export async function codexPlugins(
 ): Promise<CodexPlugin[] | undefined> {
   const texts = await Promise.all(
     [settings, ...(root ? [join(root, ".codex")] : [])].map((folder) =>
-      textIn(disk, join(folder, "config.toml")),
+      textIn(disk, join(folder, "config.toml"), { limit: longest + 1 }),
     ),
   );
+  // Whoever writes in the project can make this file long.
+  if (texts.some((text) => text && Buffer.byteLength(text) > longest)) return;
   const files = texts.map((text) => switchesIn(text ?? ""));
   const known = files.filter((file) => file !== undefined);
   if (known.length < files.length) return;
@@ -208,12 +220,15 @@ export async function codexPlugins(
         on: all && (said?.plugins.get(id) ?? true),
         versions:
           at > 0 && isFolderName(name) && isFolderName(market)
-            ? await foldersIn(disk, join(cacheIn(settings), market, name))
+            ? await versionsIn(disk, join(cacheIn(settings), market, name))
             : [],
       };
     }),
   );
 }
+
+const versionsIn = async (disk: Disk, plugin: string) =>
+  (await foldersIn(disk, plugin)).map((version) => join(plugin, version));
 
 const isFolderName = (name: string) =>
   !!name && !name.includes("/") && !["..", "."].includes(name);
@@ -260,7 +275,9 @@ export async function codexSkill(
   const known = plugins.filter(({ id }) => id.startsWith(plugin + "@"));
   if (!known.length) {
     const markets = await foldersIn(disk, cacheIn(settings));
-    const marks = markets.map((market) => join(market, plugin, fromAccount));
+    const marks = markets.map((market) =>
+      join(cacheIn(settings), market, plugin, fromAccount),
+    );
     return marks.length && (await hasOne(disk, marks)) ? "unknown" : "missing";
   }
   const on = known.filter((p) => p.on);

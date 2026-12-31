@@ -210,7 +210,7 @@ function changeHere(
   else if (edit.request.type === "rename") throw new Stop(changedMeanwhile);
   else
     for (const bot of edit.request.bots) {
-      checkFormat(bot, sourceId, facts);
+      checkFormat(bot, sourceId, facts, places);
       link = linkedAs(link, bot.id, "own");
       if (more !== undefined) link = withMore(link, bot.id, more);
     }

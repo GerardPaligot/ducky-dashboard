@@ -52,6 +52,7 @@ Four uses have a method: `auto`, `architect`, `challenger` and `perf-improver`. 
 - `/api/harness/check` answers the form, but each start checks again. `lacksSkills` in `server/elsewhere.ts` checks the skill of the prompt, on this computer too.
 - A start without a click waits in `missingFor` in `server/slots.ts`, the one place of this wait. Its state has `queue.tool.plugin`. Never put the plugin in `queue.tool.account`, which says that the account itself is missing.
 - A planned start has `compared`: its prompt is compared with the one of now. If the harness changed, it does not wait for the old plugin. The comparison stops it and asks the owner.
+- What starts as it was approved, such as a step of a workflow or the builder of a design, has `kept`. Its reason does not say to change the harness, because that does nothing for it.
 - An error or a slow answer never gives a card, because nothing says that the plugin is missing. A manifest that Ducky cannot understand gives one, and nothing starts.
 - `server/computers/skills.ts` reads the plugins of Claude Code, and `server/computers/codex-plugins.ts` those of Codex. Both only read files. `npm run plugins` tries them with the real accounts of a computer, writes nothing, and prints only **found**, **missing** or **not checked**. Run it on each computer after a change there.
 - `server/storage/harnesses.ts` makes the table at the first start, and gives an installation that was used before the plugin that it always had. An older release ignores the table.

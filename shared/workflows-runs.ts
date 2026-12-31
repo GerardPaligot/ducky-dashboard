@@ -113,20 +113,24 @@ const showStack = ({
   ...(approvalLost && { approvalLost: true as const }),
 });
 
-// The bots of approved steps, each one once.
-export function botsOfSteps({
+// The approved steps that can have a bot.
+export function agentSteps({
   conflicts,
   final,
   fix,
   review = [],
   update,
-}: NextSteps): string[] {
-  const steps = [
+}: NextSteps) {
+  return [
     ...[...review, fix, update?.fixer, conflicts],
     ...[final?.check, final?.findings, final?.ci],
-  ];
-  return [...new Set(steps.flatMap((step) => step?.bot?.id ?? []))];
+  ].flatMap((step) => step ?? []);
 }
+
+// Their bots, each one once.
+export const botsOfSteps = (next: NextSteps): string[] => [
+  ...new Set(agentSteps(next).flatMap(({ bot }) => bot?.id ?? [])),
+];
 
 export function showRun(
   {
