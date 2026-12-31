@@ -4,6 +4,7 @@
 import { type Agent } from "./schema/agents.ts";
 import { instructionLimit } from "./schema/launch.ts";
 import { orchestratorNames } from "./schema/tools.ts";
+import { providerOf } from "./tool-names.ts";
 
 // How an agent writes a list of questions, so that a short answer is enough. `askEarly` in
 // `shared/asking.ts` says it too, and imports it from here to avoid a cycle.
@@ -44,16 +45,18 @@ export const ideaLimit = instructionLimit.project - heading.length;
 
 // Why an open conversation cannot get a message now. The page says it before a click, and
 // the server checks it again.
-export function notNow({
-  hears,
-  orchestrator,
-  status,
-}: Pick<Agent, "hears" | "orchestrator" | "status">) {
+export function notNow(
+  agent: Pick<
+    Agent,
+    "hears" | "orchestrator" | "provider" | "status" | "unknownTool"
+  >,
+) {
+  const { hears, orchestrator, status } = agent;
   const tool = orchestratorNames[orchestrator];
   if (status === "running")
     return `This teammate works now. Wait until it finishes in ${tool}, then send your message.`;
   if (status === "waiting")
     return `This teammate waits for you in ${tool}. Answer it there, then send your message.`;
-  if (hears === false)
+  if (hears === false || !providerOf(agent))
     return `${tool} cannot send a message to this conversation. Write it there.`;
 }

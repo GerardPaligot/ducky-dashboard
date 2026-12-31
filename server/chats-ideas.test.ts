@@ -198,6 +198,25 @@ test("A tool that hides the project does not say that the conversation is gone",
   assert.deepEqual(f.state.writes, []);
 });
 
+test("The page knows which idle conversation gets nothing, before the owner writes", async (t) => {
+  const { w, f, chat, change } = await open(t);
+  const reason =
+    "Paseo cannot send a message to this conversation. Write it there.";
+  const says = async () =>
+    notNow((await w.read()).agents.find((a) => a.chat === w.linked.id)!);
+  assert.equal(await says(), undefined);
+  // In the background, or with a tool that Ducky does not know.
+  for (const more of [{ background: true }, { provider: "" }]) {
+    change({ background: false, provider: "codex", ...more } as Partial<Row>);
+    assert.equal(await says(), reason);
+    assert.deepEqual(await refusal(w, askOf(w, chat)), [
+      409,
+      reason + " Ducky sent nothing.",
+    ]);
+  }
+  assert.deepEqual(f.state.writes, []);
+});
+
 test("Orca sends nothing to a terminal", async (t) => {
   const f = fixture();
   f.orca.rows[0].agents.push(f.orcaAgent("chat"));
