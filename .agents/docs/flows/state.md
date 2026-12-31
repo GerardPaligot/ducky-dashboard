@@ -1,0 +1,41 @@
+# What needs the owner and where each task is, as answers
+
+Three addresses say in words what the page shows. A script, or a conversation that the owner has with an agent, can read them without knowing a rule. They only read, and they have the strict access rules: this Mac or a paired device, never the key of a bot.
+
+| Address                          | What it answers                                                                                                                                      |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/needs?project=<id>`    | What needs the owner. Without `project`, the panel **Needs you**                                                                                     |
+| `GET /api/work?project=<id>`     | The open tasks of each project, in the order of its page, and those that none has                                                                    |
+| `GET /api/work/<task>?project=…` | One task: also its needs, its steps, its agents and its last report. The ID of the task is one part of the address, so `/` is `%2F` and `#` is `%23` |
+
+## Where it is
+
+1. `server/state.ts` finds what Ducky saved. It is the only file that knows where: `overview.last()`, `projectView(id).last()`, and the database for the history of one task. It never starts a refresh or waits for one, and never counts as an open page.
+2. `shared/state/answers.ts` makes the answers with the rules of the page: `needs`, `queue`, `pageOf` and `stageOf`. The demo uses it too. `Saved` is what it gets.
+3. `shared/state/missing.ts` says what did not answer.
+4. `shared/schema/state.ts` has the fields. The route sends nothing else, so no folder, account or name of a colleague leaves.
+
+A list gives `queue` once to `stageOf`, in `queued`, and asks for `short`, which leaves the lines out. `shared/state/answers.test.ts` compares each answer with the way of the page. It has a line for each kind of need, and a new kind does not compile without one.
+
+## The fields that every answer has
+
+- `readAt` and `age` are about the oldest part, so the answer is never older than it says. A project has its own too.
+- `complete` is false while `missing` has a line. Then an empty list does not mean that nothing needs the owner.
+- `missing` has the `source`, its `name`, the `reason`, and `projectId` when it is about one project. A failure that only the page of a project knows is in the answers that read this page, not in `/api/needs` without a project.
+- `behind` is there when something changed since. The next refresh has it.
+
+## The fields to know
+
+- `needs`: `count` is the number of the panel. An item of several projects is there once, with all of them in `projects`. `outside` has what no project has, and it is not in the count. A pull request of a project that only waits for a review is in neither, as in the [panel](needs.md).
+- `work`: `listed` is false for a project whose page nobody opened, so Ducky never read its list. Its tasks are then only those of the owner.
+- `state` has the label, the tone and the text of the card. `path` and `next` are absent when Ducky would have to guess.
+- `waits.you` says who the step waits for: the owner, or something else.
+
+## The refusals
+
+| Status | When                                                                                            |
+| ------ | ----------------------------------------------------------------------------------------------- |
+| 404    | The project is not in Ducky, or no saved list has the task                                      |
+| 409    | Ducky has not read anything yet, or the task is in several projects. Then `projects` names them |
+
+A project that is linked but not available is not a refusal: its reason is in `missing`.
