@@ -2,7 +2,7 @@
 // they decide. The proposal goes on waiting in Ducky.
 import { compassLabels } from "./compass.ts";
 import { cleanupNames } from "./garden.ts";
-import { howNames, pullsOf, quoted } from "./lessons.ts";
+import { howNames, pullsOf, quoted, sameWords } from "./lessons.ts";
 import {
   compassLimits,
   type CompassKind,
@@ -11,6 +11,7 @@ import {
 import { type GardenCleanup } from "./schema/garden.ts";
 import { instructionLimit } from "./schema/launch.ts";
 import { type LessonRule } from "./schema/lessons.ts";
+import { type RuleToday } from "./schema/rule-parts.ts";
 
 export type Proposal =
   | { kind: "cleanup"; value: GardenCleanup }
@@ -70,19 +71,57 @@ const cleanupFields = ({
   ["Its proof", enforced?.proof],
 ];
 
+// The rule of the project that a proposal changes or removes, as its dialog shows it.
+const todayFields = ({
+  before,
+  how,
+  quote,
+  since,
+  text,
+}: RuleToday): Field[] => [
+  ["Way today", howNames[how]],
+  ["Its words in that file today", sameWords(quote, text) ? "" : quote],
+  [
+    "Pull requests where the mistake came back",
+    `${since.count} of ${since.of}`,
+  ],
+  [
+    "Pull requests with the mistake before the rule",
+    before.of ? `${before.count} of ${before.of}` : "No number",
+  ],
+];
+
+const changeFields = (today: RuleToday, misses?: string): Field[] => [
+  ["Rule today that it takes the place of", today.text],
+  ["File today", today.file],
+  ...todayFields(today),
+  ["What it does not see today", misses],
+];
+
+const followed = "a rule of the project that Ducky follows";
+
 const ruleFields = (rule: LessonRule): Field[] =>
   rule.type === "remove"
     ? [
-        ["Kind of proposal", "Remove a rule of the project"],
+        [
+          "Kind of proposal",
+          rule.today ? `Remove ${followed}` : "Remove a rule of the project",
+        ],
         ["Rule", rule.text],
         ["File", rule.file],
+        // Its text and its file are those of today.
+        ...(rule.today ? todayFields(rule.today) : []),
         ["Why", rule.reason],
       ]
     : [
-        ["Kind of proposal", "Add a rule to the project"],
+        [
+          "Kind of proposal",
+          rule.today ? `Change ${followed}` : "Add a rule to the project",
+        ],
         ["Rule", rule.text],
         ["File", rule.file],
         ["Way", howNames[rule.how]],
+        ...(rule.today ? changeFields(rule.today, rule.misses) : []),
         ["Why no check or test can do it", rule.why],
         // Only how many there are. A reviewer did not write to this agent.
         ["Comments of reviewers about it", rule.comments.length],

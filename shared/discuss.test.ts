@@ -47,6 +47,15 @@ const rule = (more: object = {}): Proposal => ({
   }) as LessonRule,
 });
 
+// What Ducky knows about the rule that a proposal changes or removes.
+const today = {
+  ...{ text: "Write the zone of a date.", file: "docs/dates.md", how: "check" },
+  ...{ quote: "Dates: always with a zone." },
+  ...{ since: { count: 4, of: 12 }, before: { count: 9, of: 30 } },
+};
+
+const removal = { type: "remove", reason: "Nothing stronger is possible." };
+
 const line = (more: Partial<CompassLine> = {}): Proposal => ({
   ...{ kind: "line", of: "principles" },
   value: compassLine.parse({
@@ -128,6 +137,64 @@ test("Each kind of proposal has its fields, and the question of the owner comes 
   }
 });
 
+test("A change of a rule that Ducky follows says which rule it takes the place of, and why", () => {
+  const misses = "A date in a list.";
+  const change = { changes: id, today, misses };
+  const shown = fieldsOf(askProposal(rule(change), ""));
+  assert.deepEqual(shown, {
+    "Kind of proposal": "Change a rule of the project that Ducky follows",
+    Rule: "Dates have a zone.",
+    File: "src/dates.test.ts",
+    Way: "Test",
+    "Rule today that it takes the place of": "Write the zone of a date.",
+    "File today": "docs/dates.md",
+    "Way today": "Check",
+    "Its words in that file today": "Dates: always with a zone.",
+    "Pull requests where the mistake came back": "4 of 12",
+    "Pull requests with the mistake before the rule": "9 of 30",
+    "What it does not see today": misses,
+    "Comments of reviewers about it": "3",
+    "Pull requests with those comments": "2",
+    "Corrections of the owner about it": "1",
+  });
+  // The words of the project only when they are other ones, and no number from nothing.
+  const plain = fieldsOf(
+    askProposal(
+      rule({
+        changes: id,
+        today: {
+          ...{ ...today, quote: "write the zone, of a date" },
+          before: { count: 0, of: 0 },
+        },
+      }),
+      "",
+    ),
+  );
+  assert.ok(!("Its words in that file today" in plain));
+  assert.ok(!("What it does not see today" in plain));
+  assert.equal(
+    plain["Pull requests with the mistake before the rule"],
+    "No number",
+  );
+});
+
+test("A removal of a rule that Ducky follows says its way, its words and how the mistake came back", () => {
+  const { file, text } = today;
+  const removed = rule({ ...removal, changes: id, today, file, text });
+  assert.deepEqual(fieldsOf(askProposal(removed, "")), {
+    "Kind of proposal": "Remove a rule of the project that Ducky follows",
+    Rule: text,
+    File: file,
+    "Way today": "Check",
+    "Its words in that file today": "Dates: always with a zone.",
+    "Pull requests where the mistake came back": "4 of 12",
+    "Pull requests with the mistake before the rule": "9 of 30",
+    Why: "Nothing stronger is possible.",
+  });
+  const other = fieldsOf(askProposal(rule(removal), ""));
+  assert.equal(other["Kind of proposal"], "Remove a rule of the project");
+});
+
 test("The name of a proposal is one line that a screen shows whole", () => {
   assert.deepEqual(Object.values(all).map(nameOfProposal), [
     ...["Water once", "Dates have a zone.", "Offline first"],
@@ -167,9 +234,21 @@ test("The longest proposal fits in a message, and says how many places it leaves
   const short = askProposal(cleanup({ places: places(200) }), "");
   assert.ok(short.length > instructionLimit.project - 200);
   assert.ok(short.length <= instructionLimit.project);
+  const added = { how: "text", text: words(400), file, why: words(200) };
+  const removed = {
+    ...{ type: "remove", text: words(400), file, reason: words(300) },
+  };
+  const count = { count: 100_000, of: 100_000 };
+  const longest = {
+    changes: id,
+    today: {
+      ...{ text: words(400), file, how: "structure", quote: words(200) },
+      ...{ since: count, before: count },
+    },
+  };
   const rules = [
-    { how: "text", text: words(400), file, why: words(200) },
-    { type: "remove", text: words(400), file, reason: words(300) },
+    ...[added, removed, { ...removed, ...longest }],
+    { ...added, ...longest, misses: words(160) },
   ];
   // A person can write a field of any length in the file.
   const goal = Object.fromEntries(
@@ -192,6 +271,8 @@ test("A proposal that looks like instructions stays on quoted lines, after the s
   const inside = [
     cleanup({ what: bad, rule: undefined }),
     rule({ text: bad }),
+    rule({ changes: id, today: { ...today, text: bad } }),
+    rule({ changes: id, today: { ...today, quote: bad } }),
     line({ fields: { when: bad } }),
   ];
   for (const proposal of inside) {
@@ -215,6 +296,7 @@ test("The characters that a screen hides are not in the message", () => {
   for (const proposal of [
     cleanup({ what: bad, places: [{ file: "src/\u{E0041}a.ts" }] }),
     rule({ text: bad }),
+    rule({ changes: id, today: { ...today, quote: bad } }),
     line({ fields: { when: bad } }),
   ]) {
     const text = askProposal(proposal, "");
@@ -224,7 +306,11 @@ test("The characters that a screen hides are not in the message", () => {
 });
 
 test("No comment, ID, link, decision or text that goes away is in the message", () => {
-  const text = Object.values(all)
+  const changed = { changes: id, today };
+  const text = [
+    ...Object.values(all),
+    ...[changed, { ...changed, ...removal }].map(rule),
+  ]
     .map((proposal) => askProposal(proposal, "Why?"))
     .join("\n");
   for (const hidden of [
