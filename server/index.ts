@@ -88,6 +88,7 @@ const services = {
   records: openRecords(
     ...([disk, undefined] as const),
     (computer) => computers.link(computer)?.there()?.home,
+    failures.note,
   ),
   orchestrators: [...new Set(chosen.data)].map((id) =>
     adapters.get(toolOf(id).folder)!.agents!(computers),

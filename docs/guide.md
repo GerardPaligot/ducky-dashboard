@@ -111,7 +111,7 @@ The rest can stay unknown:
 - **The accounts.** If Orca does not list the accounts of a tool, Ducky uses the active one and says so.
 - **The models.** Without a list of models, the agent starts with the default model of the tool.
 - **The use of the account.** **Settings** then says **Unknown**, and [nothing waits for this account](#wait-for-an-account-that-is-almost-used).
-- **The cost.** Ducky can only read the records of Claude and Codex. The cost of another tool is [**Unknown**](#when-something-is-missing), and a total with it is not complete.
+- **The cost.** Ducky can only read the records of Claude, Codex and Antigravity. The cost of another tool is [**Unknown**](#when-something-is-missing), and a total with it is not complete.
 
 Some uses start with a dstack skill, such as **Write the code**. A tool that does not have these skills cannot do them. The form says it and does not start. You can still save the bot, and give it a use without a skill.
 
@@ -2431,11 +2431,11 @@ The context is everything that an agent sends to its model with one request: its
 - **An agent of a task** shows its largest context and how many times it was compacted, such as **Largest context 231K · Compacted 2 times**. A compaction that you ask for counts too.
 - **Context of each bot**, in the **Costs** of a project, compares the bots for the same days as the cost. **Usual largest context** is the median of its agents: half of them had a smaller one. **Compactions for each agent** is an average, so **0.5** means one compaction for two agents. **<0.1** means very few, but not none.
 - **An agent that another agent started** has its own context, so it does not change these numbers.
-- **Unknown** means that no record says it. It does not mean zero. Ducky counts the compactions since an update. It reads the old records once more for that, but a record that is gone cannot be counted. An unknown number of an agent has no part in the numbers of its bot.
+- **Unknown** means that no record says it. It does not mean zero. Antigravity does not say its compactions, so their number is always **Unknown**. Ducky counts the compactions since an update. It reads the old records once more for that, but a record that is gone cannot be counted. An unknown number of an agent has no part in the numbers of its bot.
 
 ### What is counted
 
-Ducky reads the records that Claude and Codex keep on your Mac. It cannot read those of another tool, so its cost is **Unknown**. It stores the numbers and never the text, so a cost stays after the agent and its worktree are gone.
+Ducky reads the records that Claude, Codex and Antigravity keep on your Mac. It changes nothing there. It cannot read those of another tool, so its cost is **Unknown**. It stores the numbers and never the text, so a cost stays after the agent and its worktree are gone.
 
 - It counts the agents that Ducky started or sent a message to, and the agents that they started themselves.
 - An agent that worked on several tasks counts once. What it used belongs to the task of the last message that Ducky sent to it.
@@ -2446,6 +2446,8 @@ Ducky reads the records that Claude and Codex keep on your Mac. It cannot read t
 
 - **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it, or because Ducky does not know the records of this [tool](#choose-a-tool). It does not mean that the agent was free. The cost for each result also says it when Ducky read the tokens, but does not know the price of the model.
 - **No known price** means that Ducky read the tokens, but does not know the price of the model. The amount appears when an update of Ducky adds the price.
+- **No price for sample-1: 120,000 tokens** names each model without a known price, with its tokens. It is under the agent, and under the total of a task, of a project and of a bot. **At its speed** means that Ducky knows the price of the model, but not at the speed that the agent used. **A model without a name** means that the record does not say which model it was.
+- **Another format.** An update of Antigravity can change its records. Ducky checks that their numbers agree before it uses them. If they do not, it counts nothing new and guesses nothing. What it read before stays, and the total is not complete. The log of Ducky then says once that it does not know the format, with the version of Antigravity.
 - **Not complete** means that one of these is missing in a total or in an average. A real total is higher. A real average can be higher or lower, because it leaves out the tasks without a known amount. A total also says it while Paseo or Orca does not answer. An agent without a known amount has no part in the bars. The cost of a bot, of a step, of a result or of one of the most expensive tasks says **At least** instead.
 
 The history from before this version can be incomplete. Ducky reads the records that are still there, but Orca forgets an agent when its worktree is removed. So all the agents of an old task can be **Unknown**, and then its total is too. From now on, Ducky reads the records every minute, and what it read once stays.

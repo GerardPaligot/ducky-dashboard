@@ -7,6 +7,7 @@ import {
   isUnknown,
   moneyText,
   tokensText,
+  unpricedText,
 } from "../lib/costs.ts";
 import {
   type AgentCost,
@@ -35,6 +36,15 @@ export function CostBot({ botId }: { botId?: string }) {
   const bot = data.bots?.find((b) => b.id === botId);
   return bot ? <BotTag bot={bot} /> : deleted;
 }
+
+// The models without a price in a cost, below what it says.
+export const Unpriced = ({ cost }: { cost?: Cost }) =>
+  cost &&
+  unpricedText(cost).map((line) => (
+    <p className="muted" key={line}>
+      {line}
+    </p>
+  ));
 
 // What the page says while it has no cost to show.
 export function CostState({
@@ -85,6 +95,8 @@ const AgentLine = ({
         {work.length > 0 && <small>{work.join(" · ")}</small>}
         <small>{contextText(context)}</small>
         {isUnknown(cost) && <small>Ducky could not read its record.</small>}
+        {cost &&
+          unpricedText(cost).map((line) => <small key={line}>{line}</small>)}
       </span>
       <Amount cost={cost} />
     </li>
@@ -163,6 +175,7 @@ function Costs({ total, agents }: Costs) {
       ) : (
         <>
           {total.partial && <p className="waiting">{incomplete}</p>}
+          <Unpriced cost={total} />
           <p className="muted">{estimate}</p>
         </>
       )}

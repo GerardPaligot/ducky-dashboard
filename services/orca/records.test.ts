@@ -18,7 +18,7 @@ function orca(rows: Record<string, unknown> = {}) {
       ...[id, typeof record === "string" ? record : JSON.stringify(record)],
     );
   const tool = createOrca(() => Promise.reject(Error("No command")), home);
-  return { db, records: async (...ids: string[]) => tool.records!(ids) };
+  return { db, home, records: async (...ids: string[]) => tool.records!(ids) };
 }
 
 const record = (provider: string, handles: object[], path?: string) => ({
@@ -57,6 +57,25 @@ test("Orca says where each agent keeps its conversations, or that it does not kn
       ...{ ...r, sessions: ["t1"] },
     })),
   ]);
+});
+
+test("Only an agent of Antigravity can have its conversations in the data of Orca", async (t) => {
+  const o = orca({
+    one: record("antigravity", [{ nativeId: "n1" }]),
+    two: record("codex", [{ threadId: "t1" }]),
+    // It has no conversation yet, so nobody can read it.
+    new: record("antigravity", []),
+  });
+  t.after(() => o.db.close());
+  const found = await o.records("one", "two", "new");
+  assert.deepEqual(
+    found.map((r) => [r.agentId, "unread" in r || (r.also ?? "none")]),
+    [
+      ["new", true],
+      ["one", ["agy-sessions", "antigravity-chat"].map((n) => join(o.home, n))],
+      ["two", "none"],
+    ],
+  );
 });
 
 test("A record of Orca with another format is not read, and a new database is a failure", async (t) => {

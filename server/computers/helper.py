@@ -6,6 +6,7 @@ import errno
 import json
 import os
 import queue
+import re
 import shutil
 import signal
 import socket
@@ -358,6 +359,69 @@ def query(args, _):
         raise Failed("ESQLITE")
 
 
+def database_at(path):
+    """The size and the time of the file and of its log, if the log has something, and if its
+    index is there."""
+    found = os.stat(path)
+    stamp = [(found.st_size, found.st_mtime_ns)]
+    log = 0
+    try:
+        found = os.stat(path + b"-wal")
+        log = found.st_size
+        stamp.append((found.st_size, found.st_mtime_ns))
+    except FileNotFoundError:
+        pass
+    return stamp, log > 0, os.path.exists(path + b"-shm")
+
+
+def is_busy(error):
+    code = getattr(error, "sqlite_errorcode", None)
+    if code is not None:
+        return code & 0xFF in (5, 6)
+    # Python has the code since 3.11.
+    return "locked" in str(error)
+
+
+def rows(args, _):
+    try:
+        import sqlite3
+        from urllib.parse import quote
+    except ImportError:
+        raise Failed("ENOSQLITE")
+    if not re.match(r"\s*(SELECT|WITH)\b", args["sql"], re.IGNORECASE):
+        raise Failed("EPERM")
+    path = os.path.realpath(raw(args["path"]))
+    before, log, index = database_at(path)
+    # To open it would make the index.
+    if log and not index:
+        raise Failed("EBUSY")
+    # A normal open for reading makes two files, and `immutable` makes none.
+    how = "?mode=ro" if log else "?immutable=1"
+    found, failed = None, "ESQLITE"
+    try:
+        base = sqlite3.connect("file:" + quote(path) + how, uri=True, timeout=0)
+        try:
+            base.row_factory = sqlite3.Row
+            found = [
+                {
+                    key: None if isinstance(row[key], bytes) else row[key]
+                    for key in row.keys()
+                }
+                for row in base.execute(args["sql"], args.get("values") or [])
+            ]
+        finally:
+            base.close()
+    except sqlite3.Error as error:
+        # Its text can have a path.
+        if is_busy(error):
+            failed = "EBUSY"
+    if (found is None or not log) and database_at(path)[0] != before:
+        raise Failed("EBUSY")
+    if found is None:
+        raise Failed(failed)
+    return found
+
+
 def private(folder):
     try:
         os.mkdir(folder, 0o700)
@@ -476,6 +540,7 @@ ops = {
     "rename": rename,
     "remove": remove,
     "query": query,
+    "rows": rows,
     "listen": listen,
 }
 
