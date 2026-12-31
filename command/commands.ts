@@ -1,4 +1,5 @@
 import { linkAnswer, relayKind } from "../shared/schema/relay.ts";
+import { join, leave, partsHere } from "./join.ts";
 import { Failed, type Service } from "./service.ts";
 
 type Command = {
@@ -40,6 +41,23 @@ export const commands: Command[] = [
       );
       return `${link}\n\nIt works once, until ${clock(expiresAt)}. Who has it can pair in place of your computer, so send it in a private way, and never open it in a browser.`;
     },
+  },
+  {
+    name: "join",
+    usage: "ducky join [link]",
+    about:
+      "Lets the Ducky of the link run agents on this computer. Without a link, it installs the service of a paired computer again.",
+    example: "ducky join '<the link of ducky pair run>'",
+    changes: true,
+    run: (args) => join(args, partsHere()),
+  },
+  {
+    name: "leave",
+    usage: "ducky leave",
+    about: "Ends what ducky join began on this computer.",
+    example: "ducky leave",
+    changes: true,
+    run: (args) => leave(args, partsHere()),
   },
 ];
 

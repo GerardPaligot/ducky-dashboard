@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 // Before it loads anything of Ducky.
 if (process.env.RUNNER_ENVIRONMENT !== "github-hosted")
@@ -17,7 +17,11 @@ const { startJob } = await import("../server/updates.ts");
 const { linux, placeOf } = await import("./linux.fixture.ts");
 const { until } = await import("./release.fixture.ts");
 const { manager } = await import("./service.mjs");
-const { newcomer, pretend } = await import("./setup.fixture.ts");
+const { inTerminal } = await import("../command/terminal.fixture.ts");
+const { createRelay } = await import("../relay/relay.ts");
+const { readSettings } = await import("../relay/settings.ts");
+const { openRelay } = await import("../server/relay/index.ts");
+const { freePort, newcomer, pretend } = await import("./setup.fixture.ts");
 
 const home = homedir();
 const label = "local.ducky.server";
@@ -71,6 +75,84 @@ async function shows(f: Awaited<ReturnType<typeof world>>, version: string) {
   }
   assert.equal(shown, version);
 }
+
+// Without the commands that `testing/setup.ts` refuses.
+const path = process.env
+  .PATH!.split(":")
+  .filter((folder) => !/\/no-[^/]+$/.test(folder))
+  .join(":");
+const joinedLabel = "local.ducky.computer";
+const joinedPort = join(home, "relay-port.json");
+
+// An invented Ducky and its relay, on a port that the next phase uses again.
+async function openDucky(t: TestContext, port: number) {
+  const folder = join(home, "invented");
+  fs.mkdirSync(folder, { recursive: true });
+  const ducky = openRelay({
+    ...{ dbPath: join(folder, "projects.sqlite"), note() {} },
+  });
+  ducky.use("http://127.0.0.1:" + port);
+  const [, address] = ducky.look().allow.split("=");
+  const relay = createRelay(readSettings({ RELAY_ALLOW: address }), () => {});
+  relay.server.listen(port, "127.0.0.1");
+  t.after(async () => {
+    ducky.close();
+    await relay.close();
+  });
+  return {
+    ducky,
+    async sees(isHere: boolean) {
+      const now = () => ducky.look().pairings.some((p) => p.isHere);
+      for (const end = Date.now() + 60_000; Date.now() < end;) {
+        if (now() === isHere) return;
+        await new Promise((done) => setTimeout(done, 200));
+      }
+      const log = join(home, ".ducky-computer/log.txt");
+      assert.equal(now(), isHere, fs.readFileSync(log, "utf8"));
+    },
+  };
+}
+
+const terminalEnv = () => {
+  process.env.PATH = path;
+  const { HOME, XDG_RUNTIME_DIR } = process.env;
+  return { HOME, XDG_RUNTIME_DIR, PATH: path, SHELL: "/bin/bash" };
+};
+
+if (process.env.DUCKY_PHASE === "install")
+  test("A computer joins a Ducky in a terminal", async (t) => {
+    const env = terminalEnv();
+    const port = await freePort();
+    fs.writeFileSync(joinedPort, JSON.stringify(port));
+    const { ducky, sees } = await openDucky(t, port);
+    for (const end = Date.now() + 30_000; ducky.look().state !== "ready";) {
+      assert.ok(Date.now() < end, "The relay did not answer.");
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    const { code, said } = await inTerminal(
+      ["join", ducky.offer("run").link],
+      env,
+    );
+    assert.equal(code, 0, said);
+    await sees(true);
+    assert.equal(modeOf(manager!.fileOf(joinedLabel)), 0o600);
+  });
+else
+  test("A computer that joined comes back after a restart, and leaves", async (t) => {
+    const env = terminalEnv();
+    const port = JSON.parse(fs.readFileSync(joinedPort, "utf8"));
+    const { sees } = await openDucky(t, port);
+    // Nobody signed in, and nobody started it.
+    await sees(true);
+    const { code, said } = await inTerminal(["leave"], env);
+    assert.equal(code, 0, said);
+    await sees(false);
+    assert.equal(await manager!.state(joinedLabel), undefined);
+    const left = fs
+      .readdirSync(units, { recursive: true })
+      .filter((name) => String(name).includes(joinedLabel));
+    assert.deepEqual(left, []);
+  });
 
 // What an agent is for the server: a program that must outlive it.
 const startsChild = `

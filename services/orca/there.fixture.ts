@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { failure } from "../../server/computers/disk.ts";
@@ -13,13 +14,21 @@ export function install(there: Pretend, path: string, leadsTo?: string) {
 
 export const command = "/account/.local/bin/orca-ide";
 export const folderOfOrca = "/account/.config/orca";
-export const runtimeId = "the-paired-orca";
 
-// The command of Orca there, with its accounts.
-export function orcaThere(there: Pretend, path = command) {
+type Answer = (args: string[]) => unknown;
+
+// The command of Orca there, with its accounts. `answer` says the rest.
+export function orcaThere(
+  there: Pretend,
+  path = command,
+  answer: Answer = () => ({}),
+  folder = folderOfOrca,
+) {
   install(there, path);
   const state = {
-    runtimeId,
+    answer,
+    // Whether its app runs.
+    reachable: true,
     accounts: [] as Record<string, unknown>[],
     active: null as string | null,
     own: {} as Record<string, unknown>,
@@ -28,15 +37,18 @@ export function orcaThere(there: Pretend, path = command) {
     unlisted: ["sample"],
     asked: [] as string[][],
   };
-  there.programs[path] = ({ argv, set }) => {
-    if (set?.ORCA_USER_DATA_PATH !== folderOfOrca) throw failure("EPERM");
-    const args = argv.slice(1, -1);
+  there.programs[path] = async ({ argv, set }) => {
+    if (set?.ORCA_USER_DATA_PATH !== folder) throw failure("EPERM");
+    // Each command is for the Orca there, except those that Orca always asks there.
+    const isOwn = ["account", "environment"].includes(argv[1]);
+    const tail = [...(isOwn ? [] : ["--environment", "local"]), "--json"];
+    assert.deepEqual(argv.slice(-tail.length), tail);
+    const args = argv.slice(1, -tail.length);
     state.asked.push(args);
-    const answer = (result: unknown) => ({
-      ...{ ok: true, result, _meta: { runtimeId: state.runtimeId } },
-    });
+    const answer = (result: unknown) => ({ ok: true, result });
     if (args[0] === "status")
-      return answer({ runtime: { runtimeId: state.runtimeId } });
+      return answer({ runtime: { reachable: state.reachable } });
+    if (args[0] !== "account") return answer(await state.answer(args));
     const after = (name: string) => args[args.indexOf(name) + 1];
     if (state.unlisted.includes(after("--agent")))
       throw Object.assign(Error("refused"), {

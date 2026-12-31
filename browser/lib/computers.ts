@@ -8,6 +8,7 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
+import { isTeamId } from "../../shared/schema/team.ts";
 import { usesTool } from "../../shared/services.ts";
 import { ago, projectProblem, toolsOf } from "./work.ts";
 
@@ -53,6 +54,20 @@ export const runsOnOf = (
   { checkouts }: Pick<Snapshot, "checkouts">,
   sourceId: string | undefined,
 ) => checkouts?.find((c) => c.home === sourceId && c.runs)?.computer;
+
+// Where the accounts of a tool are for a bot. Undefined when the tool is on this Mac.
+export function accountsOf(
+  data: Pick<Snapshot, "checkouts" | "computers" | "notHere">,
+  sourceId: string,
+  tool: OrchestratorId,
+): ComputerId | undefined {
+  if (!data.notHere?.includes(tool)) return;
+  // A team runs nowhere by itself.
+  return isTeamId(sourceId)
+    ? data.computers?.find((c) => c.state === "ready" && c.tools.includes(tool))
+        ?.id
+    : runsOnOf(data, sourceId);
+}
 
 // "this Mac", or the name of the computer where the project runs.
 export const placeName = (

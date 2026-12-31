@@ -10,6 +10,8 @@ import { globalPrompt } from "../shared/launch.ts";
 import { waitingForTool } from "../shared/waiting.ts";
 import { heardBy } from "./slots.ts";
 import { usualTools } from "./services.fixture.ts";
+import { teamId } from "../shared/schema/team.ts";
+import { all, bot, clicked, followed, saving, send } from "./team.fixture.ts";
 import { farWorld } from "./computers/world.fixture.ts";
 import { uuid } from "./workflows.fixture.ts";
 
@@ -400,4 +402,22 @@ test("A skill that one account has there says nothing about another account", as
   // And the other way round.
   await f.start(alone(f, { taskId: f.w.addTask() }));
   assert.deepEqual(f.state.used, ["far-id", "far-id"]);
+});
+
+test("An account of another computer reaches the bots of the projects there, and no others", async (t) => {
+  const { w, other } = await followed(t);
+  const f = await farWorld(t, {}, "paseo", { w });
+  f.state.accounts = right;
+  const before = await bot(w, teamId, "Bot 1");
+  const account = accountOn(f.computer, "usual");
+  const next = { ...before, settings: { ...before.settings, account } };
+  const request = all(saving(next));
+  // The page cannot know that a project cannot use it, so the owner looks once more.
+  const first = await send(w, clicked(await w.read(), request));
+  const { seen } = first.body.confirm;
+  assert.ok((await send(w, { ...request, seen })).body.saved);
+  const accountAt = async (sourceId: string) =>
+    (await bot(w, sourceId, "Bot 1")).settings.account;
+  assert.equal(await accountAt(w.root), account);
+  assert.equal(await accountAt(other), before.settings.account);
 });

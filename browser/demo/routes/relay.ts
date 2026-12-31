@@ -5,6 +5,9 @@ import { Refusal, type Call, type Route } from "../route.ts";
 // Until the page is loaded again.
 let now = sample;
 
+// The computers that joined to run agents.
+export const joined = () => now.pairings.filter((p) => p.kind === "run");
+
 function use({ value: { url } }: Call<{ url: string | null }>) {
   if (url && !relayUrl.safeParse(url).success)
     throw new Refusal(

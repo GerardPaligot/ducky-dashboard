@@ -1,11 +1,13 @@
+import { basename } from "node:path";
 import { agentServices, codeServices } from "../../services/index.ts";
-import { type ComputerId } from "../../shared/places.ts";
+import { computerOf, pathOf, type ComputerId } from "../../shared/places.ts";
 import {
   type CheckItem,
   type ComputerList,
   pairingOf,
   type SavedComputer,
   toolsOn,
+  wayName,
 } from "../../shared/schema/computers.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { adapters } from "../adapters.ts";
@@ -13,11 +15,13 @@ import { program } from "../git.ts";
 import { waits } from "../sources/cache.ts";
 import { notInstalled } from "../orchestrators/index.ts";
 import { Refusal } from "../refusal.ts";
+import { type Projects } from "../services.ts";
 import { type Adapter } from "../sources/roles.ts";
 import { ranTooLong } from "../sources/problems.ts";
 import { ComputerAway, isAway, isSlow } from "./away.ts";
+import { codeOf } from "./disk.ts";
 import { type Computers } from "./index.ts";
-import { type Link } from "./link.ts";
+import { type Link, settled } from "./link.ts";
 import { askAccount, canAsk } from "./sign-in.ts";
 import { noAnswer, reasonText } from "./words.ts";
 
@@ -34,14 +38,6 @@ type Check = {
 
 type Item = CheckItem & Pick<Check, "code" | "tool">;
 
-// The first connection takes a moment, with the login shell there.
-async function settled(link: Link) {
-  link.again();
-  for (let i = 0; i < 300 && link.state().kind === "connecting"; i++)
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  return link.state();
-}
-
 // A command that reached its own limit, or one of several. That says nothing about what is
 // missing there.
 const isLate = (error: unknown): boolean =>
@@ -49,12 +45,56 @@ const isLate = (error: unknown): boolean =>
     ? error.errors.some(isLate)
     : ranTooLong(error);
 
+// The folders of the projects of Ducky on a computer, without its name.
+export const foldersIn =
+  ({ checkouts, list }: Pick<Projects, "checkouts" | "list">) =>
+  (computer: ComputerId) =>
+    [
+      ...checkouts().map((c) => c.root),
+      // A project that is only there has no checkout of its own.
+      ...list().map((p) => p.sourceId),
+    ]
+      .filter((place) => computerOf(place) === computer)
+      .map(pathOf);
+
 export function createChecks(
   computers: Computers,
   parts: ReadonlyMap<string, Pick<Adapter, "elsewhere">> = adapters,
+  foldersOn: (computer: ComputerId) => string[] = () => [],
 ) {
   const partOf = (service: { folder: string }) =>
     parts.get(service.folder)?.elsewhere;
+
+  // macOS asks on its screen before a program can read some folders, or refuses it.
+  function foldersOf({ id, name }: SavedComputer, link: Link): Check[] {
+    const folders = foldersOn(id);
+    if (link.there()!.platform !== "darwin" || !folders.length) return [];
+    const look = async (folder: string) => {
+      try {
+        await link.disk.list(folder);
+      } catch (error) {
+        // Else it would count as a problem of the connection.
+        if (isSlow(error))
+          throw new Refusal(
+            409,
+            `macOS can be waiting for an answer on the screen of ${name}. Answer there, then check again.`,
+          );
+        if (["EPERM", "EACCES"].includes(codeOf(error) ?? ""))
+          throw new Refusal(
+            409,
+            `macOS keeps Ducky out of ${basename(folder)}. On ${name}, move the project out of Documents, Desktop, Downloads and iCloud Drive, or allow node under Full Disk Access in System Settings.`,
+          );
+        throw error;
+      }
+    };
+    return [
+      {
+        what: "Folders",
+        help: `Ducky cannot read the folder of a project on ${name}. Check that it is still there.`,
+        run: () => Promise.all(folders.map(look)),
+      },
+    ];
+  }
 
   function checksOf(saved: SavedComputer, link: Link): Check[] {
     const { name } = saved;
@@ -94,25 +134,28 @@ export function createChecks(
         help: `Ducky cannot read the home folder of ${name}. Check its permissions there.`,
         run: () => disk.list(link.there()!.home),
       },
+      ...foldersOf(saved, link),
     ];
   }
 
   // The first two decide whether the others can be asked at all.
-  function connection(name: string, link: Link): Item[] {
+  function connection(saved: SavedComputer, link: Link): Item[] {
+    const { name } = saved;
+    const way = wayName(saved);
     const { kind, reason } = link.state();
     const help = reasonText(name, reason);
     if (kind === "missing")
       return [
-        { what: "SSH", ok: true },
+        { what: way, ok: true },
         { what: "Python 3", ok: false, help },
       ];
-    if (kind !== "ready") return [{ what: "SSH", ok: false, help }];
-    return ["SSH", "Python 3"].map((what) => ({ what, ok: true }));
+    if (kind !== "ready") return [{ what: way, ok: false, help }];
+    return [way, "Python 3"].map((what) => ({ what, ok: true }));
   }
 
   async function ask(saved: SavedComputer, link: Link): Promise<Item[]> {
     await settled(link);
-    const first = connection(saved.name, link);
+    const first = connection(saved, link);
     if (link.state().kind !== "ready") return first;
     try {
       const rest = await Promise.all(
@@ -136,7 +179,7 @@ export function createChecks(
       const help = isSlow(error)
         ? `${noAnswer(saved.name, error)} Check again.`
         : reasonText(saved.name, undefined);
-      return [{ what: "SSH", ok: false, help }];
+      return [{ what: wayName(saved), ok: false, help }];
     }
   }
 

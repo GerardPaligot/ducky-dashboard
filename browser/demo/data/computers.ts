@@ -21,7 +21,8 @@ import { ago } from "./basics.ts";
 import { type SampleFolder, work } from "./folders.ts";
 import { task } from "./roadmaps.ts";
 
-// The project of this file runs on the first one. The second one does not answer.
+// The project of this file runs on the first one. The second one does not answer. The last one
+// joined with a link, and is off.
 const desktop = "computer-0a1b2c3d";
 const laptop = "computer-4e5f6a7b";
 
@@ -38,7 +39,14 @@ export const saved: ComputerList["computers"] = [
     ...{ paseo: true, state: "away" },
     reason: "Old laptop cannot be reached. It is off, or not on the network.",
   },
+  {
+    ...{ id: "computer-8c9d0e1f", name: "Mac mini", on: false, paseo: true },
+    ...{ pairing: "sample-pairing-mini00", state: "off" },
+  },
 ];
+
+// The pairing that leads to the first one. Every other one leads to another computer.
+export const pairingThere = "sample-pairing-studio0";
 
 export const pairings: ComputerList["pairings"] = [
   { id: "sample-pairing", name: "Garage" },

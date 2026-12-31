@@ -10,15 +10,20 @@ import { type Orchestrator } from "../../server/orchestrators/index.ts";
 import { NotStarted } from "../../server/refusal.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { orcaOn } from "./server.ts";
-import { orcaThere, runtimeId } from "./there.fixture.ts";
+import { orcaThere } from "./there.fixture.ts";
 
-function world(answer: (args: string[]) => unknown = () => ({})) {
+// `here` is the Orca of this Mac.
+function world(
+  answer: (args: string[]) => unknown = () => ({}),
+  { here = () => {}, isPaired = true } = {},
+) {
   const there = pretend();
-  const asked: { args: string[]; environment?: string }[] = [];
+  const asked: string[][] = [];
+  const orca = orcaThere(there, undefined, answer);
   const raw = (name: string) =>
-    orcaOn(there.link, "pairing", name, async (args, environment) => {
-      asked.push({ args, environment });
-      return answer(args);
+    orcaOn(there.link, isPaired ? "pairing" : undefined, name, async (args) => {
+      asked.push(args);
+      return here();
     });
   const place = there.computer + ":/srv/app";
   const agent = {
@@ -26,7 +31,13 @@ function world(answer: (args: string[]) => unknown = () => ({})) {
     workspace: { id: place, name: "App" },
   } as Agent;
   return {
-    ...{ agent, asked, there, tool: onComputer(raw("Linux"), there.computer) },
+    ...{
+      agent,
+      asked,
+      orca,
+      there,
+      tool: onComputer(raw("Linux"), there.computer),
+    },
     // The adapter that Ducky makes when the owner renames the computer.
     again: (name: string) => onComputer(raw(name), there.computer),
   };
@@ -46,18 +57,17 @@ const running = (sessionId: string) => ({
   outcome: { kind: "structured", sessionId },
 });
 
-// The Orca there, with two accounts. Its pairing starts each agent on the active one.
+// The Orca there, with two accounts. It starts each agent on the active one.
 function accounts() {
   const used: (string | null)[] = [];
   const events = { during: undefined as (() => void) | undefined };
-  const w = world(async (args) => {
-    if (args[0] === "status") return { runtime: { runtimeId } };
+  const w = world(async () => {
     await sleep(5);
     used.push(orca.active);
     events.during?.();
     return running("agent-" + used.length);
   });
-  const orca = orcaThere(w.there);
+  const { orca } = w;
   orca.accounts = [one, two];
   const workspace = w.there.computer + ":/srv/app";
   return {
@@ -67,7 +77,7 @@ function accounts() {
   };
 }
 
-test("The accounts there come from the Orca there, and a start goes through the pairing", async () => {
+test("The accounts there and the starts are those of the Orca there, and no other one is asked", async () => {
   const { asked, orca, start, there, tool, used } = accounts();
   orca.own = {
     ...{ systemDefaultEmail: "me@example.com" },
@@ -86,11 +96,9 @@ test("The accounts there come from the Orca there, and a start goes through the 
   const { account } = await start(tool, "one");
   assert.deepEqual([account, used], ["one", ["one"]]);
   assert.ok(orca.asked.some((args) => args[1] === "select"));
-  for (const { args, environment } of asked) {
-    assert.notEqual(args[0], "account");
-    assert.equal(environment, "pairing");
+  assert.deepEqual(asked, []);
+  for (const args of orca.asked)
     assert.ok(!args.join(" ").includes(there.computer));
-  }
   // Orca lists the accounts of some tools only.
   assert.deepEqual(await tool.accounts("sample"), [
     {
@@ -131,18 +139,16 @@ test("An account that Orca did not select there starts nothing, and one that cha
 
 test("The Orca of this Mac opens an agent of another computer, or says where it is", async () => {
   let works = true;
-  const { agent, asked, there, tool } = world(() => {
+  const here = () => {
     if (!works) throw Error("private");
-  });
+  };
+  const { agent, asked, there, tool } = world(undefined, { here });
   await tool.open!(agent);
   assert.deepEqual(asked, [
-    {
-      args: [
-        ...["open", "--new-window", "path:/srv/app"],
-        ...["--host", "runtime:pairing"],
-      ],
-      environment: undefined,
-    },
+    [
+      ...["open", "--new-window", "path:/srv/app"],
+      ...["--host", "runtime:pairing"],
+    ],
   ]);
   works = false;
   await assert.rejects(tool.open!(agent), {
@@ -152,6 +158,10 @@ test("The Orca of this Mac opens an agent of another computer, or says where it 
     message: "Orca cannot show this file from here. Open it in Orca on Linux.",
   });
   assert.equal(asked.length, 2);
+  // Without a pairing, it asks nobody.
+  const alone = world(undefined, { isPaired: false });
+  await assert.rejects(alone.tool.open!(alone.agent), /Orca cannot show this/);
+  assert.deepEqual([alone.asked, alone.orca.asked], [[], []]);
 });
 
 test("What an agent did there is unknown without its record, never nothing", async () => {

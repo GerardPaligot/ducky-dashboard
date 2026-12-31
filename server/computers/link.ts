@@ -17,7 +17,8 @@ import {
   reportSlow,
   type SlowQuestion,
 } from "./slow-log.ts";
-import { helper, reasonIn, startSsh, type Child, type Reason } from "./ssh.ts";
+import { helper, type Child, type Reason } from "./ssh.ts";
+import { joinedLeast, type Way } from "./way.ts";
 
 // One connection to another computer, with the helper of Ducky at its end. Everything here has
 // paths without the name of the computer.
@@ -34,6 +35,8 @@ const hello = z.object({
   home: z.string().startsWith("/"),
   platform: z.string(),
   path: z.string(),
+  // Whether Ducky used this account under the ID of this computer before.
+  knows: z.boolean().default(false),
 });
 
 const listening = z.object({ socket: z.string(), keys: z.string() });
@@ -75,6 +78,21 @@ export type Events = {
   slow?(question: SlowQuestion): void;
 };
 
+// The first connection takes a moment, with the login shell there. A computer that joined needs
+// one too, to call again after the last connection.
+export async function settled(link: Link) {
+  link.again();
+  const start = Date.now();
+  const isSoon = () => {
+    const { kind, reason } = link.state();
+    const most =
+      kind === "connecting" ? 30_000 : reason === "asleep" ? 15_000 : 0;
+    return Date.now() - start < most;
+  };
+  while (isSoon()) await new Promise((resolve) => setTimeout(resolve, 100));
+  return link.state();
+}
+
 export type Ask = (
   op: string,
   args: Record<string, unknown>,
@@ -87,6 +105,9 @@ const answer = z.union([
   z.object({ open: z.number() }),
   z.object({ conn: z.number(), data: z.string() }),
   z.object({ end: z.number() }),
+  // The service of a joined computer says these two.
+  z.object({ joined: z.number() }),
+  z.object({ exit: z.number().nullable() }),
 ]);
 
 const mostConnections = 16;
@@ -127,10 +148,11 @@ const ran = z.object({
 
 export function createLink(
   computer: ComputerId,
-  ssh: string,
+  way: Way,
   events: Events,
-  start: (ssh: string) => Child = startSsh,
   times = defaults,
+  // Only asks which computer it is, and changes nothing there.
+  isTrial = false,
 ): Link {
   let state: LinkState = {
     kind: "connecting",
@@ -272,7 +294,7 @@ export function createLink(
     events.connected(stream);
   }
 
-  function hear(line: string) {
+  function hear(line: string, lost: (reason: Reason) => void) {
     let value: unknown;
     try {
       value = JSON.parse(line);
@@ -282,7 +304,10 @@ export function createLink(
     }
     const { data } = answer.safeParse(value);
     if (!data) return;
-    if ("open" in data) open(data.open);
+    if ("joined" in data) {
+      if (data.joined < joinedLeast) lost("old");
+    } else if ("exit" in data) lost(data.exit === 127 ? "python" : "silent");
+    else if ("open" in data) open(data.open);
     else if ("conn" in data)
       streams.get(data.conn)?.push(Buffer.from(data.data, "base64"));
     else if ("end" in data) streams.get(data.end)?.push(null);
@@ -324,13 +349,18 @@ export function createLink(
         times.retries[Math.min(tries++, times.retries.length - 1)];
       retry = setTimeout(connect, seconds * 1000);
       retry.unref();
-      become(reason === "python" ? "missing" : "away", reason);
+      // One that lacks something still lacks it while it is not connected.
+      if (reason === "asleep" && state.kind === "missing") return;
+      become(
+        reason === "python" || reason === "old" ? "missing" : "away",
+        reason,
+      );
     };
     const slow = setTimeout(() => lost("silent"), times.begins);
-    const child = start(ssh);
+    const child = way.open();
     current = { child, lost };
     child.on("error", () => lost("ssh"));
-    child.on("close", (code) => lost(reasonIn(code, said)));
+    child.on("close", (code) => lost(way.reason(code, said)));
     // It can end at any moment, and `close` says so.
     child.stdin.on("error", () => {});
     child.stderr.on("data", (data: Buffer) => {
@@ -346,7 +376,8 @@ export function createLink(
       size += first.length;
       if (size > longest) return lost("silent");
       for (const piece of rest) {
-        hear(parts.join(""));
+        hear(parts.join(""), lost);
+        if (isLost) return;
         parts = [piece];
         size = piece.length;
       }
@@ -354,8 +385,10 @@ export function createLink(
     send = (message) => void (isLost || child.stdin.write(lineOf(message)));
     child.stdin.write(lineOf(helper()));
     void (async () => {
-      const said = hello.parse(await question("hello", {}));
-      const where = listening.parse(await question("listen", { computer }));
+      const said = hello.parse(await question("hello", { computer }));
+      const where = isTrial
+        ? { socket: "", keys: "" }
+        : listening.parse(await question("listen", { computer }));
       if (isLost) return;
       clearTimeout(slow);
       there = { ...said, ...where };
@@ -364,6 +397,13 @@ export function createLink(
     })().catch(() => lost("silent"));
   }
   connect();
+
+  const again = () => {
+    if (closed || state.kind === "ready") return;
+    tries = 0;
+    connect();
+  };
+  const deafen = way.listen?.(again);
 
   const run: Run = async ({ signal, stdin, timeout, ...command }) => {
     const start = Date.now();
@@ -403,14 +443,10 @@ export function createLink(
     rename: async (from, to) => void (await ask("rename", { from, to })),
     state: () => state,
     there: () => there,
-    pulse,
-    again() {
-      if (closed || state.kind === "ready") return;
-      tries = 0;
-      connect();
-    },
+    ...{ pulse, again },
     close() {
       closed = true;
+      deafen?.();
       clearTimeout(retry);
       // The helper then lets a running command end, and stops.
       current?.child.stdin.end();

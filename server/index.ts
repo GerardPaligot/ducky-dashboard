@@ -12,7 +12,8 @@ import { dbPath } from "./config.ts";
 import { diskOf } from "./computers/disk-there.ts";
 import { diskHere } from "./computers/disk.ts";
 import { gitOf } from "./computers/git.ts";
-import { openComputers } from "./computers/index.ts";
+import { openComputers, openLink } from "./computers/index.ts";
+import { openJoined } from "./computers/joined.ts";
 import { realGit } from "./git.ts";
 import { createDucky } from "./server.ts";
 import { sendPush } from "./push.ts";
@@ -66,7 +67,11 @@ if (
 const failures = createFailureLog();
 const limits = createLimits();
 const settings = openSettings(settingsFile(dbPath));
-const computers = openComputers(settings, undefined, undefined, failures.note);
+const relay = openRelay({ dbPath, note: failures.note });
+const computers = openComputers(
+  ...([settings, openLink(openJoined(relay).way), undefined] as const),
+  failures.note,
+);
 const disk = diskOf(diskHere, computers.disk);
 const git = gitOf(realGit, computers.git);
 const ways = openWays(settings, fromBefore, (names) =>
@@ -86,7 +91,7 @@ const isLinux = process.platform === "linux";
 const read = guard(createCommands({ start, ...ways }), failures, limits);
 const services = {
   ...createSources(read, failures, limits, settings),
-  ...{ computers, disk, git },
+  ...{ computers, disk, git, relay },
   ways: ways.shown,
   failures,
   shared: true,
@@ -98,7 +103,6 @@ const services = {
     failures.note,
   ),
   orchestrators: tools.map(({ adapter }) => adapter.agents!(computers)),
-  relay: openRelay({ dbPath, note: failures.note }),
   sendPush,
   openFolder: isLinux
     ? undefined

@@ -1,9 +1,16 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { z } from "zod";
+import { computerId } from "../shared/places.ts";
 import { type FolderCheck, type FolderList } from "../shared/schema/folders.ts";
-import { type ComputerList } from "../shared/schema/computers.ts";
+import {
+  computerName,
+  noSsh,
+  sshName,
+  type ComputerList,
+} from "../shared/schema/computers.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { withoutList } from "../shared/tasks.ts";
 import { orcaElsewhere } from "../services/orca/server.ts";
@@ -11,13 +18,14 @@ import { createChecks } from "./computers/check.ts";
 import { type Context } from "./context.ts";
 import { type Answer, type Call } from "./route.ts";
 import { computers as routes } from "./routes/computers.ts";
+import { joinedLinux } from "./computers/pretend.fixture.ts";
 import { farWorld } from "./computers/world.fixture.ts";
 
 // Projects that are on several computers, and the choice where each one runs.
 
 type Far = Awaited<ReturnType<typeof farWorld>>;
 
-const change = (f: Far, more: object) =>
+const change = (f: Far, more: object = {}) =>
   f.w.post("computers", {
     ...{ id: f.computer, name: "The Linux computer", ssh: "linux" },
     ...{ on: true, orca: "pairing", paseo: true },
@@ -280,4 +288,185 @@ test("a paired device learns no SSH name, and gets no pairing", async (t) => {
   const phone = await ask({ id: "one", token: "two" });
   assert.deepEqual(phone.pairings, []);
   assert.ok(!JSON.stringify(phone).includes('"ssh"'));
+});
+
+// A computer that joined, and never had SSH. The page has no SSH name to send for it.
+const joinedChange = (f: Far, more: object = {}) =>
+  f.w.post("computers", {
+    ...{ id: f.computer, name: joinedLinux.name, on: true, paseo: true },
+    ...{ orca: joinedLinux.orca, pairing: joinedLinux.pairing },
+    ...more,
+  });
+
+// With a task that works there.
+async function working(t: TestContext, how: { isJoined?: boolean } = {}) {
+  const f = await farWorld(t, {}, "paseo", how);
+  const request = await f.start(f.onIt());
+  await f.w.observe();
+  const saved = () => f.computers.saved()[0];
+  return {
+    ...{ f, request, saved },
+    async refuses(answer: ReturnType<typeof change>, says: RegExp) {
+      const before = saved();
+      const { body, status } = await answer;
+      assert.equal(status, 409, JSON.stringify(body));
+      assert.match(body.error, says);
+      assert.deepEqual(saved(), before);
+    },
+    async accepts(answer: ReturnType<typeof change>) {
+      const { body, status } = await answer;
+      assert.equal(status, 200, JSON.stringify(body));
+      assert.equal(saved().id, f.computer);
+      const { assignments, checkouts } = await f.w.read();
+      assert.deepEqual(
+        checkouts!.map((c) => [c.computer, c.runs]),
+        [[f.computer, true]],
+      );
+      assert.ok(assignments!.some((a) => a.requestId === request.requestId));
+    },
+  };
+}
+
+test("a joined computer can be turned off with work, and one with SSH cannot", async (t) => {
+  const joined = await working(t, { isJoined: true });
+  await joined.accepts(joinedChange(joined.f, { on: false }));
+  assert.equal(joined.saved().on, false);
+  // Its tool stays, also while it is off.
+  const lacks = { on: false, paseo: undefined };
+  await joined.refuses(
+    joinedChange(joined.f, lacks),
+    /still has work of Ducky/,
+  );
+  await joined.accepts(joinedChange(joined.f));
+  // Off and without its tool, in one request.
+  await joined.refuses(
+    joinedChange(joined.f, lacks),
+    /still has work of Ducky/,
+  );
+  assert.equal(joined.saved().on, true);
+});
+
+test("a joined computer without an SSH name gets another name, on and off", async (t) => {
+  const { accepts, f, saved } = await working(t, { isJoined: true });
+  const isSame = (name: string, on: boolean) =>
+    assert.deepEqual(saved(), { ...joinedLinux, name, on });
+  await accepts(joinedChange(f, { name: "First" }));
+  isSame("First", true);
+  await accepts(joinedChange(f, { name: "First", on: false }));
+  await accepts(joinedChange(f, { name: "Second", on: false }));
+  isSame("Second", false);
+  const { computers } = (await f.w.get("computers")).body as ComputerList;
+  assert.deepEqual(
+    [computers[0].ssh, computers[0].pairing],
+    [undefined, joinedLinux.pairing],
+  );
+});
+
+test("a computer whose pairing was removed can be turned off, and not on", async (t) => {
+  const { accepts, f, refuses } = await working(t, { isJoined: true });
+  f.pairings.length = 0;
+  await accepts(joinedChange(f, { name: "Another name" }));
+  await accepts(joinedChange(f, { name: "Another name", on: false }));
+  await refuses(joinedChange(f), /not paired any more\. Join it again/);
+});
+
+// Another pairing that the relay knows.
+const other = "o".repeat(22);
+const pairs = (f: Far, id: string, kind: "run" | "use" = "run") =>
+  void f.pairings.push({
+    ...{ id, name: "Studio", kind, isHere: true },
+    pairedAt: new Date(0).toISOString(),
+  });
+
+test("a computer with work goes from SSH to the relay and back, and stays the same", async (t) => {
+  const { accepts, f, refuses, saved } = await working(t);
+  const relay = { pairing: other };
+  await refuses(change(f, relay), /not paired any more/);
+  // One that uses Ducky runs no agent.
+  pairs(f, other, "use");
+  await refuses(change(f, relay), /not paired any more/);
+  f.pairings.length = 0;
+  pairs(f, other);
+  const joined = async () =>
+    ((await f.w.get("computers")).body as ComputerList).joined;
+  assert.deepEqual(await joined(), [
+    { pairing: other, name: "Studio", isHere: true },
+  ]);
+  f.there.state.knows = undefined;
+  await refuses(change(f, relay), /does not answer this way now/);
+  f.there.state.knows = false;
+  await refuses(change(f, relay), /another computer or another account/);
+  f.there.state.knows = true;
+  await accepts(change(f, relay));
+  assert.deepEqual([saved().pairing, saved().ssh], [other, "linux"]);
+  assert.deepEqual(await joined(), []);
+  assert.equal(f.there.state.trials.at(-1)!.pairing, other);
+  await accepts(change(f, { on: false, pairing: other }));
+  f.there.state.knows = false;
+  await refuses(change(f, { on: false }), /another computer or another/);
+  f.there.state.knows = true;
+  await accepts(change(f));
+  assert.equal(saved().pairing, undefined);
+  assert.equal(f.there.state.trials.at(-1)!.pairing, undefined);
+  // From one SSH name to another, nothing can prove it.
+  await refuses(change(f, { ssh: "other" }), /still has work of Ducky/);
+});
+
+test("an answer about another way does not undo a change of the same moment", async (t) => {
+  const { f } = await working(t);
+  pairs(f, other);
+  const { knows } = f.computers;
+  f.computers.knows = async (saved) => {
+    f.computers.change((all) => all.map((c) => ({ ...c, name: "Changed" })));
+    return knows(saved);
+  };
+  const { body, status } = await change(f, { pairing: other });
+  assert.equal(status, 409);
+  assert.match(body.error, /changed at the same time/);
+  const [saved] = f.computers.saved();
+  assert.deepEqual([saved.name, saved.pairing], ["Changed", undefined]);
+});
+
+test("a computer that joined is added once, and is on at once", async (t) => {
+  const f = await farWorld(t);
+  pairs(f, other);
+  const add = (more: object = {}) =>
+    f.w.post("computers", {
+      ...{ name: "Studio", pairing: other, on: true, paseo: true, ...more },
+    });
+  assert.equal((await add({ pairing: undefined })).status, 400);
+  const wrong = { pairing: undefined, ssh: noSsh };
+  assert.equal((await add(wrong)).status, 400);
+  const { body, status } = await add();
+  assert.equal(status, 200, JSON.stringify(body));
+  const added = f.computers.saved().find((c) => c.id === body.id)!;
+  assert.deepEqual([added.on, added.ssh], [true, noSsh]);
+  const twice = await add({ name: "Another" });
+  assert.equal(twice.status, 409);
+  assert.match(twice.body.error, /already in Ducky/);
+});
+
+test("the version before this one still reads the settings of a joined computer", () => {
+  // As it was then, with what it refuses.
+  const before = z.object({
+    ...{ id: computerId, name: computerName, ssh: sshName, on: z.boolean() },
+    orca: z.string().min(1).optional(),
+    paseo: z.literal(true).optional(),
+  });
+  const { pairing: _, ...rest } = joinedLinux;
+  assert.deepEqual(before.parse(joinedLinux), rest);
+});
+
+test("a paired device learns no pairing, and no computer that joined", async (t) => {
+  const f = await farWorld(t, {}, "paseo", { isJoined: true });
+  pairs(f, other);
+  const [list] = routes({
+    services: f.w.services,
+  } as unknown as Context);
+  const ask = async (device?: Call["device"]) =>
+    ((await list.answer({ device } as Call)) as Answer).body as ComputerList;
+  assert.equal((await ask()).joined.length, 1);
+  const phone = await ask({ id: "one", token: "two" });
+  assert.deepEqual(phone.joined, []);
+  assert.ok(!/pairing"|joined\.invalid/.test(JSON.stringify(phone.computers)));
 });

@@ -41,7 +41,7 @@ export const explanations = {
   },
   computers: {
     name: "other computers",
-    text: "The agents of a project can work on another computer that you reach with SSH. Ducky stays on this Mac. The agents there use the accounts, the tools and the files of that computer.",
+    text: "The agents of a project can work on another computer, which Ducky reaches with SSH or through your relay. Ducky stays on this Mac. The agents there use the accounts, the tools and the files of that computer.",
     chapter: "run-agents-on-another-computer",
   },
   relay: {

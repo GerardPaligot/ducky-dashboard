@@ -347,7 +347,10 @@ const turnedOff = proveDemo(async (demo) => {
   await page.evaluate(() => (location.hash = "settings"));
   const isOn = map.getByRole("switch", { name: "Use Old laptop" });
   await isOn.click();
-  await map.locator(".computer").getByText("Off", { exact: true }).waitFor();
+  await map
+    .locator(".computer", { hasText: "Old laptop" })
+    .getByText("Off", { exact: true })
+    .waitFor();
   assert(!(await isOn.isChecked()));
   await openTeam(client);
   await lighthouse.waitFor();

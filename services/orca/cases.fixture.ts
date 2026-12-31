@@ -1,6 +1,7 @@
 import { folder } from "../../testing/folder.ts";
 import { type Cases } from "../cases.fixture.ts";
 import { createOrca, orcaOn } from "./server.ts";
+import { orcaThere } from "./there.fixture.ts";
 
 // It lists only folders that exist.
 const root = folder("orca-app");
@@ -25,8 +26,8 @@ export const cases: Cases = {
     create: (run) => createOrca(run, folder("orca-data")),
     createOn(there, run) {
       there.folder(root);
-      const { name, orca } = there.saved;
-      return orcaOn(there.link, orca!, name, run);
+      orcaThere(there, undefined, run);
+      return orcaOn(there.link, undefined, there.saved.name);
     },
     run: async (args) =>
       args[1] === "installed"

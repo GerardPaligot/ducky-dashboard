@@ -370,12 +370,10 @@ export function together(
 
   async function inventory(only?: "mac"): Promise<Inventory | null> {
     // Nobody may think that the agents there are gone.
-    const off = computers!
-      .saved()
-      .filter((c) => !c.on)
-      .map(({ id, name }) => ({
-        ...{ computer: id, reason: `${name} is turned off in Settings.` },
-      }));
+    const turnedOff = computers!.saved().filter((c) => !c.on);
+    const off = turnedOff.map(({ id, name }) => ({
+      ...{ computer: id, reason: `${name} is turned off in Settings.` },
+    }));
     const skipped = only
       ? all().map(({ computer }) => ({
           ...{
@@ -396,7 +394,10 @@ export function together(
         }
       }),
     ]);
-    if (!others.length)
+    // Without this tool on this Mac, a computer that is off can still be where it is.
+    const isOnlyOff =
+      !mac && turnedOff.some((saved) => toolsOn(saved).includes(tool));
+    if (!others.length && !isOnlyOff)
       return mac && unasked.length ? { ...mac, away: unasked } : mac;
     const found = answers.filter((a) => "projects" in a);
     const away = [...unasked, ...answers.filter((a) => "computer" in a)];

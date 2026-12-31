@@ -1,15 +1,20 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { chmodSync, rmSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { type SavedComputer } from "../../shared/schema/computers.ts";
-import { orcaThere, runtimeId } from "../../services/orca/there.fixture.ts";
+import { orcaThere } from "../../services/orca/there.fixture.ts";
 import github from "../../services/github/server.ts";
 import { orcaElsewhere } from "../../services/orca/server.ts";
 import paseo from "../../services/paseo/server.ts";
 import { type Adapter } from "../sources/roles.ts";
-import { createChecks } from "./check.ts";
-import { computersWith, linux, pretend } from "./pretend.fixture.ts";
+import { createChecks, foldersIn } from "./check.ts";
+import {
+  computersWith,
+  joinedLinux,
+  linux,
+  pretend,
+} from "./pretend.fixture.ts";
 import { ComputerSlow } from "./away.ts";
 import { type Reason } from "./ssh.ts";
 
@@ -25,7 +30,11 @@ function signsInLate({ there }: ReturnType<typeof world>) {
   delete there.programs.codex;
 }
 
-function world(t: TestContext, saved: SavedComputer = linux) {
+function world(
+  t: TestContext,
+  saved: SavedComputer = linux,
+  folders: string[] = [],
+) {
   const there = pretend(saved);
   there.ready();
   there.programs.gh = () => "";
@@ -35,10 +44,7 @@ function world(t: TestContext, saved: SavedComputer = linux) {
   const asked: string[][] = [];
   // Outside the home folder, which a test removes.
   const own = orcaThere(there, orcaCommand);
-  const tool = {
-    ...{ reachable: true, pairings: [] as object[] },
-    status: () => {},
-  };
+  const tool = { pairings: [] as object[] };
   const checks = createChecks(
     computers,
     new Map<string, Pick<Adapter, "elsewhere">>([
@@ -47,16 +53,14 @@ function world(t: TestContext, saved: SavedComputer = linux) {
       [
         "orca",
         {
-          elsewhere: orcaElsewhere(async (args, environment) => {
-            asked.push([...args, environment ?? "local"]);
-            tool.status();
-            return args[0] === "environment"
-              ? { environments: tool.pairings }
-              : { runtime: { reachable: tool.reachable, runtimeId } };
+          elsewhere: orcaElsewhere(async (args) => {
+            asked.push(args);
+            return { environments: tool.pairings };
           }),
         },
       ],
     ]),
+    (id) => (id === saved.id ? folders : []),
   );
   return {
     ...{ asked, checks, computers, own, there, tool },
@@ -74,8 +78,63 @@ test("a computer that is ready passes each check, in the order of the owner", as
   const names = "SSH,Python 3,Paseo,Orca,Git,GitHub,Agent tools,Files";
   assert.equal(items.map((i) => i.what).join(), names);
   assert.ok(items.every((i) => i.ok && !i.help));
-  assert.deepEqual(asked, [["status", "pairing"]]);
+  // The Orca of this Mac is not asked about it.
+  assert.deepEqual(asked, []);
   assert.deepEqual(await checks.last(linux.id), items);
+});
+
+test("a computer that joined passes the same checks through the relay", async (t) => {
+  const { checks, there } = world(t, joinedLinux);
+  const names = async () =>
+    (await checks.check(joinedLinux.id))!.map((i) => i.what).join();
+  assert.match(await names(), /^Relay,Python 3,/);
+  there.become("away");
+  assert.equal(await names(), "Relay");
+});
+
+test("macOS that keeps a folder or waits for an answer says what to do", async (t) => {
+  const [open, closed] = ["/account/open", "/account/Documents/closed"];
+  const w = world(t, { ...linux, orca: undefined }, [open, closed]);
+  for (const path of [open, closed]) w.there.folder(path);
+  const folders = async () =>
+    (await w.checks.check(linux.id))!.find((i) => i.what === "Folders");
+  // Only macOS keeps some folders.
+  assert.equal(await folders(), undefined);
+  w.there.there.platform = "darwin";
+  assert.deepEqual(await folders(), { what: "Folders", ok: true });
+  const real = w.there.path(closed);
+  chmodSync(real, 0o000);
+  const [item, ...others] = await w.failed();
+  assert.deepEqual([item.what, others], ["Folders", []]);
+  assert.match(item.help!, /^macOS keeps Ducky out of closed\. On The Linux/);
+  chmodSync(real, 0o700);
+  // The home folder answers, and this one waits.
+  const { list } = w.there.link.disk;
+  w.there.link.disk.list = (path) =>
+    path === closed
+      ? Promise.reject(new ComputerSlow(linux.id))
+      : list.call(w.there.link.disk, path);
+  assert.deepEqual(await w.failed(), [
+    {
+      ...{ what: "Folders", ok: false },
+      help: "macOS can be waiting for an answer on the screen of The Linux computer. Answer there, then check again.",
+    },
+  ]);
+  rmSync(real, { recursive: true });
+  w.there.link.disk.list = list;
+  assert.match((await w.failed())[0].help!, /Check that it is still there/);
+});
+
+test("the folders of a computer are those of its projects, without its name", () => {
+  const { id } = linux;
+  const projects = {
+    checkouts: () => [
+      { computer: id, root: id + ":/srv/app" },
+      { computer: "computer-00000000", root: "computer-00000000:/srv/app" },
+    ],
+    list: () => [{ sourceId: "/srv/here" }, { sourceId: id + ":/srv/there" }],
+  } as unknown as Parameters<typeof foldersIn>[0];
+  assert.deepEqual(foldersIn(projects)(id), ["/srv/app", "/srv/there"]);
 });
 
 const breaks: Record<
@@ -86,7 +145,10 @@ const breaks: Record<
     by: (w) => delete w.there.programs.paseo,
     says: /Start its daemon there/,
   },
-  Orca: { by: (w) => (w.tool.reachable = false), says: /pairing/ },
+  Orca: {
+    by: (w) => (w.own.reachable = false),
+    says: /does not answer\. Open it there\.$/,
+  },
   Git: { by: (w) => delete w.there.programs.git, says: /Git is missing/ },
   GitHub: { by: (w) => delete w.there.programs.gh, says: /gh auth login/ },
   "Agent tools": {
@@ -109,19 +171,13 @@ for (const [what, { by, says }] of Object.entries(breaks))
     assert.match(item.help!, /The Linux computer/);
   });
 
-test("An Orca without its command there says so, before a start needs its accounts", async (t) => {
+test("An Orca without its command there says so before a start", async (t) => {
   const w = world(t);
-  const says = /^Ducky did not find the command of this Orca on The Linux/;
-  w.own.runtimeId = "another-orca";
-  assert.match((await w.failed())[0].help!, says);
-  w.own.runtimeId = runtimeId;
-  assert.deepEqual(await w.failed(), []);
   rmSync(w.there.path(orcaCommand));
   const [item, ...others] = await w.failed();
   assert.deepEqual([item.what, others], ["Orca", []]);
-  assert.match(item.help!, says);
   const start = { code: false, tool: "orca" } as const;
-  assert.match((await w.checks.problem(linux.id, start))!, says);
+  assert.equal(await w.checks.problem(linux.id, start), item.help);
   assert.equal(
     await w.checks.problem(linux.id, { ...start, tool: "paseo" }),
     undefined,
@@ -135,7 +191,7 @@ const caught = { killed: true, code: 143 };
 for (const [what, by] of [
   ["Paseo", (w) => (w.there.programs.paseo = tooLong(stopped))],
   ["Paseo", (w) => (w.there.programs.paseo = tooLong(caught))],
-  ["Orca", (w) => (w.tool.status = tooLong(stopped))],
+  ["Orca", (w) => (w.there.programs[orcaCommand] = tooLong(stopped))],
   ["Agent tools", signsInLate],
 ] as [string, (w: ReturnType<typeof world>) => unknown][])
   test(`${what} was too slow, which says nothing about what is missing`, async (t) => {
@@ -188,14 +244,15 @@ test("a tool that is off is not checked, and a computer that is off is not asked
 });
 
 test("the first start of each connection waits for the checks, and the next ones do not", async (t) => {
-  const { asked, checks, there, tool } = world(t);
+  const { checks, own, there } = world(t);
   const start = { code: true, tool: "orca" } as const;
   const problem = () => checks.problem(linux.id, start);
   assert.equal(await problem(), undefined);
   assert.equal(await problem(), undefined);
-  assert.equal(asked.length, 1);
+  // Once by the check, and once to find it.
+  assert.equal(own.asked.length, 2);
   assert.equal(await checks.problem(undefined, start), undefined);
-  tool.reachable = false;
+  own.reachable = false;
   assert.equal(await problem(), undefined);
   there.become("away");
   // It has its own words everywhere.
@@ -208,7 +265,7 @@ test("the first start of each connection waits for the checks, and the next ones
     await checks.problem(linux.id, { code: true, tool: "paseo" }),
     undefined,
   );
-  tool.reachable = true;
+  own.reachable = true;
   assert.equal(await problem(), undefined);
   delete there.programs.gh;
   there.state.since = "2021-01-01T00:00:00.000Z";

@@ -4,6 +4,7 @@ import { type TestContext } from "node:test";
 import { folder } from "../../testing/folder.ts";
 import { createLink } from "./link.ts";
 import { python } from "./ssh.ts";
+import { bySsh, type Way } from "./way.ts";
 
 // The real helper with the Python of this computer, in place of SSH to another one.
 
@@ -23,14 +24,17 @@ export const until = async (is: () => unknown, what: string) => {
   }
 };
 
-export async function linked(t: TestContext, events = {}) {
+export async function linked(
+  t: TestContext,
+  events = {},
+  wayTo: (home: string) => Way | Promise<Way> = (home) =>
+    bySsh("linux", () => startHere(home)),
+) {
   const home = realpathSync(folder("home"));
-  const link = createLink(
-    computer,
-    "linux",
-    { changed() {}, connected() {}, ...events },
-    () => startHere(home),
-  );
+  const link = createLink(computer, await wayTo(home), {
+    ...{ changed() {}, connected() {} },
+    ...events,
+  });
   t.after(() => link.close());
   await until(() => link.state().kind === "ready", "ready");
   return { home, link };

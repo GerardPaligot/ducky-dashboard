@@ -5,10 +5,12 @@ import {
   computerList,
   computerName,
   isPaired,
+  onlyThere,
   pairingOf,
   sshName,
   toolsOn,
   usedTools,
+  wayName,
   withTool,
   type CheckItem,
   type ComputerList,
@@ -22,6 +24,7 @@ import {
 } from "../../shared/schema/tools.ts";
 import { useChoices, useClick, useOff } from "../lib/clicking.ts";
 import { slowText } from "../lib/computers.ts";
+import { computerId } from "../../shared/places.ts";
 import { read, remote } from "../lib/connection.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Explain } from "./Explain.tsx";
@@ -31,6 +34,7 @@ import { ActButton, Reason, Status } from "./ui.tsx";
 
 type Computer = ComputerList["computers"][number];
 type Pairings = ComputerList["pairings"];
+type Joined = ComputerList["joined"][number];
 
 const states: Record<Computer["state"], { tone: string; label: string }> = {
   off: { tone: "idle", label: "Off" },
@@ -75,18 +79,17 @@ function ToolFields({
       <label key={tool}>
         {orchestratorNames[tool]}
         <select
-          value={paired ?? ""}
+          value={paired ?? (used.includes(tool) ? onlyThere : "")}
           onChange={(e) => change(tool, e.target.value || undefined)}
         >
-          <option value="">
-            {paired || pairings.length ? "Not used" : "Not paired"}
-          </option>
+          <option value="">Not used</option>
+          <option value={onlyThere}>Used</option>
           {paired && !pairings.some((p) => p.id === paired) && (
-            <option value={paired}>Used</option>
+            <option value={paired}>Used, and opened from here</option>
           )}
           {pairings.map(({ id, name }) => (
             <option key={id} value={id}>
-              {name}
+              Used, and opened from here with {name}
             </option>
           ))}
         </select>
@@ -103,6 +106,92 @@ function ToolFields({
         />
       </label>
     ),
+  );
+}
+
+// What the owner allows by turning it on.
+const Allows = ({ name }: { name: string }) => (
+  <small>
+    When it is on, agents work there with the files, the accounts and the
+    commands of your account on {name}. They get your tasks, and a key for their
+    answers to Ducky.
+  </small>
+);
+
+const sshAbout =
+  "What you write after “ssh” in Terminal. It must work without a password.";
+
+// How Ducky reaches it.
+function ConnectionField({
+  computer: { name, pairing, ssh },
+  joined,
+  change,
+}: {
+  computer: Pick<ComputerRequest, "name" | "pairing" | "ssh">;
+  joined: Joined[];
+  change: (way: Pick<ComputerRequest, "pairing" | "ssh">) => void;
+}) {
+  const about = useId();
+  const [asks, setAsks] = useState(false);
+  const [typed, setTyped] = useState("");
+  const wanted = typed.trim();
+  return (
+    <>
+      <label>
+        Connection
+        <select
+          aria-label={"Connection of " + name}
+          value={asks ? "" : (pairing ?? "")}
+          onChange={(e) => {
+            const { value } = e.target;
+            const isUnknown = !value && !ssh;
+            setAsks(isUnknown);
+            if (!isUnknown && value !== (pairing ?? ""))
+              change({ ssh, pairing: value || undefined });
+          }}
+        >
+          <option value="">{wayName({})}</option>
+          {pairing && <option value={pairing}>{wayName({ pairing })}</option>}
+          {joined.map((j) => (
+            <option key={j.pairing} value={j.pairing}>
+              {wayName(j)} · {j.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {asks && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!sshName.safeParse(wanted).success) return;
+            change({ ssh: wanted, pairing: undefined });
+            setAsks(false);
+          }}
+        >
+          <label>
+            SSH name
+            <input
+              autoFocus
+              value={typed}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
+              aria-describedby={about}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          </label>
+          <small id={about}>{sshAbout}</small>
+          <div className="flex justify-end mt-4">
+            <button
+              className="secondary"
+              disabled={!sshName.safeParse(wanted).success}
+            >
+              Save
+            </button>
+          </div>
+        </form>
+      )}
+    </>
   );
 }
 
@@ -124,15 +213,19 @@ const Checked = ({ items }: { items: CheckItem[] }) => (
 function ComputerCard({
   computer,
   pairings,
+  joined,
 }: {
   computer: Computer;
   pairings: Pairings;
+  joined: Joined[];
 }) {
   const act = useClick();
-  const { id, items, name, reason, ssh } = computer;
+  const { id, items, name, reason } = computer;
   // The last choice, before the list has it.
   const last = useChoices("computer").findLast((c) => c.id === id);
   const now = last ?? computer;
+  const ssh = now.ssh ?? computer.ssh;
+  const { pairing } = now;
   const on = onComputer(id);
   const off = useOff(on);
   const slow = slowText(computer);
@@ -146,7 +239,10 @@ function ComputerCard({
     });
   function save(change: Partial<ComputerRequest>) {
     const request = {
-      ...{ id, name, ssh: ssh!, on: now.on, ...usedTools(now) },
+      ...{ id, name, on: now.on, ...usedTools(now) },
+      // One that joined can have no SSH name.
+      ...(ssh && { ssh }),
+      ...(pairing && { pairing }),
       ...change,
     };
     act({
@@ -177,14 +273,23 @@ function ComputerCard({
       {slow && now.on && (
         <small className="muted">{slow[0].toUpperCase() + slow.slice(1)}</small>
       )}
-      {ssh && <small className="wrap-anywhere">SSH name · {ssh}</small>}
+      {ssh && !pairing && (
+        <small className="wrap-anywhere">SSH name · {ssh}</small>
+      )}
       {reason && now.on && <small className="waiting">{reason}</small>}
-      {!remote && !now.on && (
+      {!remote && !now.on && <Allows name={name} />}
+      {pairing && !now.on && (
         <small>
-          When it is on, agents work there with the files, the accounts and the
-          commands of your account on {name}. They get your tasks, and a key for
-          their answers to Ducky.
+          Ducky asks it nothing while it is off. A command that already runs
+          there finishes. Its work waits until you turn it on.
         </small>
+      )}
+      {!remote && (
+        <ConnectionField
+          computer={{ name, pairing, ssh }}
+          joined={joined}
+          change={save}
+        />
       )}
       {!remote && (
         <ToolFields
@@ -210,6 +315,76 @@ function ComputerCard({
           </ActButton>
         </div>
       )}
+      <Reason>{off}</Reason>
+    </div>
+  );
+}
+
+// One that joined and that Ducky does not use yet.
+function JoinedCard({
+  joined: { isHere, name: first, pairing },
+  pairings,
+}: {
+  joined: Joined;
+  pairings: Pairings;
+}) {
+  const act = useClick();
+  const on = onComputer(pairing);
+  const off = useOff(on);
+  const [typed, setTyped] = useState(first);
+  const [tools, setTools] = useState<UsedTools>({});
+  const name = typed.trim();
+  const isReady =
+    computerName.safeParse(name).success && toolsOn(tools).length > 0;
+  return (
+    <div className="setting computer">
+      <div className="line">
+        <b>{name || first}</b>
+        <Status tone={isHere ? "idle" : "waiting"}>
+          {isHere ? "Joined, off" : "Joined, not reachable"}
+        </Status>
+        <input
+          type="checkbox"
+          role="switch"
+          className="switch"
+          aria-label={"Use " + (name || first)}
+          checked={false}
+          disabled={!isReady || !!off}
+          onChange={() =>
+            act({
+              ...{ kind: "computer", title: name, on },
+              request: { name, pairing, on: true, ...tools },
+              said(body) {
+                const { data: id } = computerId.safeParse(
+                  (body as { id?: unknown }).id,
+                );
+                // It says at once what is missing there.
+                if (id)
+                  act({
+                    ...{ kind: "checkComputer", request: { id }, title: name },
+                    on: onComputer(id),
+                  });
+                return "Computer added.";
+              },
+            })
+          }
+        />
+      </div>
+      <label>
+        Name
+        <input
+          value={typed}
+          maxLength={40}
+          onChange={(e) => setTyped(e.target.value)}
+        />
+      </label>
+      <Allows name={name || first} />
+      <ToolFields
+        value={tools}
+        pairings={pairings}
+        change={(tool, use) => setTools(withTool(tools, tool, use))}
+      />
+      <ClickNote on={on} />
       <Reason>{off}</Reason>
     </div>
   );
@@ -270,9 +445,7 @@ function AddComputer({
           onChange={(e) => setSsh(e.target.value)}
         />
       </label>
-      <small id={about}>
-        What you write after “ssh” in Terminal. It must work without a password.
-      </small>
+      <small id={about}>{sshAbout}</small>
       <ToolFields
         value={tools}
         pairings={pairings}
@@ -300,7 +473,7 @@ function AddComputer({
 export function Computers() {
   const { data, error, refetch } = useComputers();
   const [adds, setAdds] = useState<boolean>();
-  const { computers = [], pairings = [], problem } = data ?? {};
+  const { computers = [], joined = [], pairings = [], problem } = data ?? {};
   return (
     <section>
       <div className="name-about">
@@ -319,17 +492,27 @@ export function Computers() {
         !error && <p className="muted">Reading the other computers…</p>
       ) : (
         <>
-          {(computers.length > 0 || adds) && (
+          {(computers.length > 0 || joined.length > 0 || adds) && (
             <div className="panel computers">
               {computers.map((computer) => (
-                <ComputerCard key={computer.id} {...{ computer, pairings }} />
+                <ComputerCard
+                  key={computer.id}
+                  {...{ computer, joined, pairings }}
+                />
+              ))}
+              {joined.map((one) => (
+                <JoinedCard
+                  key={one.pairing}
+                  joined={one}
+                  pairings={pairings}
+                />
               ))}
               {adds && (
                 <AddComputer pairings={pairings} close={() => setAdds(false)} />
               )}
             </div>
           )}
-          {!computers.length && !adds && (
+          {!computers.length && !joined.length && !adds && (
             <p className="muted">Every agent works on this Mac.</p>
           )}
           {problem && <p className="waiting">{problem}</p>}
@@ -338,19 +521,25 @@ export function Computers() {
               You can change the computers only in Ducky on your Mac.
             </p>
           ) : (
-            !adds && (
-              <div className="flex justify-end mt-4">
-                <button
-                  className="secondary"
-                  // The form had the focus.
-                  autoFocus={adds === false}
-                  onClick={() => setAdds(true)}
-                >
-                  <Plus />
-                  Add a computer
-                </button>
-              </div>
-            )
+            <>
+              {!adds && (
+                <div className="flex justify-end mt-4">
+                  <button
+                    className="secondary"
+                    // The form had the focus.
+                    autoFocus={adds === false}
+                    onClick={() => setAdds(true)}
+                  >
+                    <Plus />
+                    Add a computer
+                  </button>
+                </div>
+              )}
+              <p className="muted">
+                Without SSH: run <code>ducky pair run</code> here, then{" "}
+                <code>ducky join</code> with the link there.
+              </p>
+            </>
           )}
         </>
       )}

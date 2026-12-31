@@ -1,8 +1,15 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { endPath } from "../shared/completions.ts";
 import { defaultFormat } from "../shared/designs.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { taskCosts } from "../shared/schema/costs.ts";
@@ -14,6 +21,8 @@ import {
 } from "../shared/schema/worktrees.ts";
 import { waitingForComputer } from "../shared/waiting.ts";
 import { file, plan } from "./designs.fixture.ts";
+import { ask, keyOf } from "./final.fixture.ts";
+import { after, leadWorld, step, type LeadWorld } from "./roadmaps.fixture.ts";
 import { uuid } from "./workflows.fixture.ts";
 import { claudeLine } from "./records.fixture.ts";
 import { farWorld } from "./computers/world.fixture.ts";
@@ -398,4 +407,151 @@ test("The cost of work there stays while its computer is away, and is never 0", 
   assert.ok(away.partial);
   there.become("ready");
   assert.deepEqual(await cost(), before);
+});
+
+// The owner turns the computer off or on, as the page does.
+const turn = async (f: Far, on: boolean) => {
+  const [{ id, name, pairing, paseo }] = f.computers.saved();
+  const change = { id, name, pairing, paseo, on };
+  const answer = await f.w.post("computers", change);
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+};
+
+const joinedWorld = async (t: TestContext, w?: LeadWorld["w"]) => {
+  const f = await farWorld(t, {}, "paseo", { isJoined: true, w });
+  f.w.state.inDucky = { summary: false };
+  return f;
+};
+
+test("A computer that is off is away, and its agent tool is not missing", async (t) => {
+  const f = await joinedWorld(t);
+  await turn(f, false);
+  const asked = { orchestrator: "paseo", provider: "codex", account: "codex" };
+  const query = new URLSearchParams({ ...asked, computer: f.computer });
+  const setup = await f.w.get(`setups?${query}`);
+  assert.deepEqual(setup.body, { state: "away" });
+  const answer = await f.w.post("launch", f.onIt());
+  assert.equal(answer.status, 502);
+  assert.match(answer.body.error, /turned off in Settings/);
+  assert.deepEqual([f.w.state.started, f.state.started], [[], []]);
+});
+
+// The computer is off for longer than each limit. Nothing ends, asks the owner or starts.
+async function offForLong(f: Far) {
+  const before = [f.state.starts, f.state.sent.length];
+  await turn(f, false);
+  await looks(f);
+  for (let i = 0; i < 5; i++) {
+    f.w.pass(4 * day);
+    await looks(f);
+  }
+  const data = await f.w.read();
+  assert.deepEqual(waitsFor(data), []);
+  assert.deepEqual(
+    (data.workflows!.runs ?? []).filter(
+      ({ state }) => state.kind !== "waiting",
+    ),
+    [],
+  );
+  assert.deepEqual([f.state.starts, f.state.sent.length], before);
+  assert.deepEqual(f.w.state.started, []);
+  return data;
+}
+
+test("A workflow of a computer that is off for 20 days goes on once it is on", async (t) => {
+  const f = await joinedWorld(t);
+  const request = await f.start(f.onIt());
+  f.write(request);
+  await f.w.observe();
+  assert.equal(f.state.sent.length, 1);
+  const at = await f.w.at();
+  await offForLong(f);
+  assert.equal(await f.w.at(), at);
+  await turn(f, true);
+  f.write(request);
+  await looks(f, 3);
+  assert.equal(f.state.started.length, 2);
+});
+
+test("A design of a computer that is off for 20 days goes on once it is on", async (t) => {
+  const f = await joinedWorld(t);
+  const { id, shown } = await designed(f);
+  f.set("far-" + id, { status: "running" });
+  assert.equal((await shown()).kind, "working");
+  await offForLong(f);
+  const waits = await shown();
+  assert.equal(waits.kind, "working", JSON.stringify(waits));
+  await turn(f, true);
+  f.set("far-" + id, { status: "done" });
+  await looks(f);
+  assert.equal((await shown()).kind, "review");
+  assert.equal(f.state.starts, 1);
+});
+
+test("A roadmap of a computer that is off for 20 days goes on once it is on", async (t) => {
+  const l = await leadWorld(t);
+  const f = await joinedWorld(t, l.w);
+  await l.run([step(1), step(2, { after: after("step-1") })]);
+  assert.equal(await l.states(), "1 working, 2 waiting");
+  await offForLong(f);
+  const roadmap = (await l.approved())!;
+  assert.equal(roadmap.state.kind, "running", JSON.stringify(roadmap.state));
+  assert.equal(await l.states(), "1 working, 2 waiting");
+  await turn(f, true);
+  const { launchId } = await l.step(1);
+  f.write({ requestId: launchId } as Parameters<Far["write"]>[0]);
+  const pull = await l.openPull(1);
+  l.merge(pull);
+  // The clone there reads its own copy of GitHub.
+  const { repositories } = f.there;
+  const github = f.there.path("/srv/github");
+  repositories.commit(github, "merge");
+  pull.commit = repositories.id(github, "main");
+  await looks(f, 4);
+  assert.equal(f.state.starts, 2);
+  assert.deepEqual(f.w.state.started, []);
+});
+
+test("A correction for a computer that is off for 20 days reaches its bot once", async (t) => {
+  const f = await joinedWorld(t);
+  const request = await f.start(f.onIt());
+  const id = request.requestId;
+  const [{ prompt }] = f.state.started;
+  const [, header] = /-H "@([^"]+)"/.exec(prompt)!;
+  const key = keyOf(readFileSync(f.there.path(header), "utf8").trim() + '"');
+  const goal = {
+    ...{ answer: "goal", goal: "A page opens where it was." },
+    ...{ excluded: "Other devices.", check: "I reload it in a test." },
+  };
+  const said = await ask(f.w, goal, key, endPath);
+  assert.equal(said.status, 200, JSON.stringify(said.body));
+  const shown = async () => (await f.w.read()).goals!.find((g) => g.id === id)!;
+  const { at } = (await shown()).goals[0];
+  const text = "Only the position in the list.";
+  const corrected = await f.w.post("goals", { id, text, at });
+  assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+  await offForLong(f);
+  assert.equal((await shown()).corrections[0].given, undefined);
+  await turn(f, true);
+  f.set("far-" + id, { status: "done" });
+  await looks(f, 3);
+  assert.equal(f.state.sent.length, 1);
+  assert.match(f.state.sent[0].prompt, /Only the position in the list/);
+  assert.equal(f.state.starts, 1);
+});
+
+test("Without an agent tool on this Mac, a computer that is off still has its work", async (t) => {
+  const f = await joinedWorld(t);
+  const request = await f.start(f.onIt());
+  f.state.isAlone = true;
+  await offForLong(f);
+  const catalog = await f.w.services.orchestrators[0].inventory(() => {});
+  assert.deepEqual(catalog?.away, [
+    {
+      ...{ computer: f.computer },
+      reason: "The Linux computer is turned off in Settings.",
+    },
+  ]);
+  const { state } = await f.w.run(request.requestId);
+  assert.ok(state.kind === "waiting", JSON.stringify(state));
 });

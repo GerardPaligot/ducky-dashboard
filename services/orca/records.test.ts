@@ -125,7 +125,7 @@ test("The conversations of Antigravity on another computer are found in the Orca
   db.close();
   const path = folderOfOrca + "/agy-sessions/x/conversations/n1.db";
   conversation(there.path(path)).close();
-  const tool = orcaOn(there.link, "pairing", "Linux", () =>
+  const tool = orcaOn(there.link, undefined, "Linux", () =>
     Promise.reject(Error("No command")),
   );
   const [found] = await tool.records!(["one"]);

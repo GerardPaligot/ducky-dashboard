@@ -6,18 +6,17 @@ import { z } from "zod";
 import { ComputerAway, isAway } from "../../server/computers/away.ts";
 import { diskHere } from "../../server/computers/disk.ts";
 import { type Link, type Row } from "../../server/computers/link.ts";
-import { removeTimeout } from "../../server/git.ts";
 import { Refusal } from "../../server/refusal.ts";
+import { pairingOf } from "../../shared/schema/computers.ts";
 import { type Adapter, type Elsewhere } from "../../server/sources/roles.ts";
 import {
-  createTimeout,
   execute,
   options,
   type Orchestrator,
 } from "../../server/orchestrators/index.ts";
 import { together } from "../../server/orchestrators/together.ts";
 import { createOrcaAt, createTurns, type Place, type Turns } from "./at.ts";
-import { createOrcaCommand, statusAnswer } from "./command.ts";
+import { answerOf, callOf, createOrcaCommand, folderIn } from "./command.ts";
 import { findOrca } from "./find.mjs";
 import { places } from "./places.mjs";
 import { settingsThere } from "./settings.ts";
@@ -32,11 +31,7 @@ function commandHere() {
   return found;
 }
 
-// `environment` is this Mac, or the ID of a pairing with the Orca of another computer.
-export async function orca(
-  args: string[],
-  environment = "local",
-): Promise<unknown> {
+export async function orca(args: string[]): Promise<unknown> {
   // Orca's variables identify the calling chat. Ducky must never act as it.
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -46,35 +41,12 @@ export async function orca(
         key === "ORCA_USER_DATA_PATH",
     ),
   );
-  const creates =
-    (args[0] === "worktree" && args[1] === "create") ||
-    (args[0] === "agent" && args[1] === "launch");
-  const removes = args[0] === "worktree" && args[1] === "rm";
-  const { stdout } = await execute(
-    commandHere(),
-    [
-      ...args,
-      // Orca refuses this option here, because accounts and pairings are always local.
-      ...(["account", "environment"].includes(args[0])
-        ? []
-        : ["--environment", environment]),
-      "--json",
-    ],
-    {
-      ...options,
-      env,
-      timeout: removes
-        ? removeTimeout
-        : creates
-          ? createTimeout
-          : options.timeout,
-      // Every workspace row carries each agent's last message.
-      maxBuffer: 32 * 1024 * 1024,
-    },
-  );
-  return z
-    .object({ ok: z.literal(true), result: z.unknown() })
-    .parse(JSON.parse(stdout)).result;
+  const { args: all, most, timeout } = callOf(args);
+  const { stdout } = await execute(commandHere(), all, {
+    ...options,
+    ...{ env, timeout, maxBuffer: most },
+  });
+  return answerOf(stdout);
 }
 
 export function createOrca(
@@ -105,9 +77,6 @@ export function createOrca(
 
 const database = "agent-session-domain.db";
 
-// Ducky reads the Orca of another computer only on Linux.
-const folderThere = places.linux.folder;
-
 // The starts on each computer. They stay when its adapter is made again, such as for a new name,
 // because a start can still run.
 const turnsOn = new WeakMap<Link, Turns>();
@@ -115,21 +84,6 @@ const turnsOn = new WeakMap<Link, Turns>();
 const environments = z.object({
   environments: z.array(z.object({ id: z.string().min(1), name: z.string() })),
 });
-const reached = z.object({
-  runtime: z.object({
-    reachable: z.literal(true),
-    runtimeId: z.string().min(1),
-  }),
-});
-const repos = z.object({
-  repos: z.array(
-    z.object({
-      path: z.string(),
-      gitRemoteIdentity: z.object({ remoteUrl: z.string() }).nullish(),
-    }),
-  ),
-});
-
 export const orcaElsewhere = (ask: typeof orca = orca): Elsewhere => ({
   pairings: async () =>
     environments
@@ -137,42 +91,22 @@ export const orcaElsewhere = (ask: typeof orca = orca): Elsewhere => ({
       .environments.map(({ id, name }) => ({ id, name })),
   check: {
     what: "Orca",
-    help: (name) =>
-      `The Orca of ${name} does not answer. Open it there, and check its pairing in Orca on this Mac.`,
-    async run({ name, orca = "" }, link) {
-      const { runtime } = reached.parse(await ask(["status"], orca));
-      // A start needs it, to read the accounts there.
-      const command = createOrcaCommand(link, async () => runtime.runtimeId);
-      await command(["status"]).catch((error) => {
-        if (isAway(error)) throw error;
-        throw new Refusal(
-          409,
-          `Ducky did not find the command of this Orca on ${name}, so it cannot read the accounts there. Install Orca in its usual folder.`,
-        );
-      });
-    },
-  },
-  async originOf({ orca = "" }, folder) {
-    const found = repos.parse(await ask(["repo", "list"], orca));
-    return found.repos.find((r) => r.path === folder)?.gitRemoteIdentity
-      ?.remoteUrl;
+    help: (name) => `The Orca of ${name} does not answer. Open it there.`,
+    run: (_, link) => createOrcaCommand(link)(["status"]),
   },
 });
 
-// The Orca of another computer, asked through a pairing of the Orca of this Mac.
+// The Orca of another computer, asked there. Only its windows need a pairing of the Orca of this
+// Mac.
 export function orcaOn(
   link: Link,
-  environment: string,
+  pairing: string | undefined,
   // What the owner calls the computer.
   name: string,
   ask: typeof orca = orca,
 ): Orchestrator {
   const { computer, disk, query, there } = link;
-  const command = createOrcaCommand(
-    link,
-    async () =>
-      statusAnswer.parse(await ask(["status"], environment)).runtime.runtimeId,
-  );
+  const run = createOrcaCommand(link);
   const turns = turnsOn.get(link) ?? createTurns();
   turnsOn.set(link, turns);
   const cannotShow = (what: string) =>
@@ -180,15 +114,15 @@ export function orcaOn(
       409,
       `Orca cannot show this ${what} from here. Open it in Orca on ${name}.`,
     );
-  const homeThere = () => {
-    const known = there();
-    if (!known) throw new ComputerAway(computer);
-    return known.home;
+  const known = () => {
+    const found = there();
+    if (!found) throw new ComputerAway(computer);
+    return found;
   };
-  const dataThere = () => join(homeThere(), folderThere);
+  const homeThere = () => known().home;
+  const dataThere = () => folderIn(known());
   const place: Place = {
-    run: (args) =>
-      args[0] === "account" ? command(args) : ask(args, environment),
+    run,
     disk,
     data: dataThere,
     async records(sql, values) {
@@ -214,9 +148,10 @@ export function orcaOn(
         );
       },
       async open(path) {
+        if (!pairing) throw cannotShow("agent");
         await ask([
           ...["open", "--new-window", "path:" + path],
-          ...["--host", "runtime:" + environment],
+          ...["--host", "runtime:" + pairing],
         ]).catch(() => {
           throw cannotShow("agent");
         });
@@ -245,8 +180,8 @@ export async function hasWindow(ask: typeof orca = orca) {
 export default {
   hasWindow,
   agents: (computers) =>
-    together(createOrca(), computers, ({ name, orca = "" }, link) =>
-      orcaOn(link, orca, name),
+    together(createOrca(), computers, (saved, link) =>
+      orcaOn(link, pairingOf(saved), saved.name),
     ),
   elsewhere: orcaElsewhere(),
 } satisfies Adapter;

@@ -55,6 +55,13 @@ const passed = [
 const isOfNpm = (folder) =>
   /(^|\/)(node_modules\/\.bin|node-gyp-bin)\/?$/.test(folder);
 
+// The PATH of a terminal, for a service.
+export const pathFor = (path = "") =>
+  path
+    .split(":")
+    .filter((folder) => folder && !isOfNpm(folder))
+    .join(":");
+
 // The variables of the server: those that its file has, then those that are given now. A
 // secret is never one of them, because the file is not made for it.
 export function serverEnv(old, given) {
@@ -63,10 +70,7 @@ export function serverEnv(old, given) {
     ...Object.fromEntries(
       passed.flatMap((name) => (given[name] ? [[name, given[name]]] : [])),
     ),
-    PATH: (given.PATH ?? "")
-      .split(":")
-      .filter((folder) => folder && !isOfNpm(folder))
-      .join(":"),
+    PATH: pathFor(given.PATH),
   };
   return Object.fromEntries(
     Object.entries(all).filter(([name]) => !name.startsWith("ASANA_")),

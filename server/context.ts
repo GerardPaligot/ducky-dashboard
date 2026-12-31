@@ -97,7 +97,7 @@ import {
 } from "./touched.ts";
 import { createLeaving, isGoingOn } from "./leaving.ts";
 import { createUnclear } from "./unclear.ts";
-import { createChecks } from "./computers/check.ts";
+import { createChecks, foldersIn } from "./computers/check.ts";
 import { createClones } from "./computers/clone.ts";
 import { workThere } from "./computers/held.ts";
 import { type ComputerId } from "../shared/places.ts";
@@ -227,7 +227,9 @@ export function createContext(
     given.computers?.nameOf,
   );
   const checks =
-    given.checks ?? (given.computers && createChecks(given.computers));
+    given.checks ??
+    (given.computers &&
+      createChecks(given.computers, undefined, foldersIn(projects)));
   services.checks = checks;
   services.standIns = stores.standIns;
   // The answers of the tools are never from before, because something was just added.

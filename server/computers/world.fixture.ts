@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { type TestContext } from "node:test";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
+import { type SavedComputer } from "../../shared/schema/computers.ts";
+import { type RelayAnswer } from "../../shared/schema/relay.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
 import {
@@ -25,7 +27,19 @@ import { diskOf } from "./disk-there.ts";
 import { diskHere } from "./disk.ts";
 import { gitOf } from "./git.ts";
 import { type Command } from "./run.ts";
-import { computersWith, pretend } from "./pretend.fixture.ts";
+import {
+  computersWith,
+  joinedLinux,
+  linux,
+  pretend,
+} from "./pretend.fixture.ts";
+
+type RelayPairing = RelayAnswer["pairings"][number];
+
+const pairingOf = ({ name, pairing }: SavedComputer): RelayPairing => ({
+  ...{ id: pairing!, name, kind: "run", isHere: true },
+  pairedAt: new Date(0).toISOString(),
+});
 
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -36,15 +50,26 @@ export async function farWorld(
   t: TestContext,
   settings: Partial<Workflow> = {},
   tool: OrchestratorId = "paseo",
-  // Without `runs`, the project still runs on this Mac. A `bare` one is not there yet.
+  // One that is joined comes through the relay, and never had SSH.
+  // With `isAlone`, no agent tool is installed on this Mac. Without `runs`, the project still runs on this Mac. A `bare` one is not there yet.
   {
     bare = false,
+    isAlone = false,
+    isJoined = false,
     runs = true,
     w: made,
-  }: { bare?: boolean; runs?: boolean; w?: World } = {},
+  }: {
+    bare?: boolean;
+    isAlone?: boolean;
+    isJoined?: boolean;
+    runs?: boolean;
+    w?: World;
+  } = {},
 ) {
   const w = made ?? (await world(t, settings, tool));
-  const there = pretend();
+  const there = pretend(isJoined ? joinedLinux : linux);
+  // Those that the relay knows.
+  const pairings: RelayPairing[] = isJoined ? [pairingOf(joinedLinux)] : [];
   const { computer, repositories } = there;
   const computers = computersWith(there);
   t.after(() => computers.close());
@@ -64,10 +89,10 @@ export async function farWorld(
       OrchestratorId,
       string[]
     >,
+    // No agent tool is installed on this Mac.
+    isAlone,
     // What a tool there does with a new one.
     adds: true,
-    // The repository of a folder, as a tool that is not asked over SSH sees it.
-    origin: "git@github.com:example/app.git" as string | undefined,
     agents: [] as Row[],
     workspaces: (bare
       ? []
@@ -261,6 +286,7 @@ export async function farWorld(
   const disk = diskOf(diskHere, computers.disk);
   Object.assign(w.services, {
     computers,
+    relay: { look: () => ({ allow: "", state: "ready", pairings }) },
     // Those of the real services would ask this Mac.
     checks: createChecks(
       computers,
@@ -279,7 +305,6 @@ export async function farWorld(
           {
             elsewhere: {
               check: { what: "Tool", help: () => "", run: async () => {} },
-              originOf: async () => state.origin,
             },
           },
         ],
@@ -289,6 +314,12 @@ export async function farWorld(
       together(
         {
           ...{ records: async () => [], stop: async () => {}, ...here },
+          inventory: async (...asked) =>
+            state.isAlone ? null : here.inventory(...asked),
+          async accounts(...asked) {
+            if (state.isAlone) throw Error("private");
+            return here.accounts(...asked);
+          },
         } as Orchestrator,
         computers,
         () => far(here.id),
@@ -307,7 +338,7 @@ export async function farWorld(
   await w.restart(bare ? undefined : save);
   await w.observe();
   return {
-    ...{ computer, computers, root, set, there, w },
+    ...{ computer, computers, pairings, root, set, there, w },
     // The far rows, as they are now.
     state,
     // What the form sends for a start there.

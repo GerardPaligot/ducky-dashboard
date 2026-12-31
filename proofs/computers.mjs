@@ -57,10 +57,62 @@ await proveDemo(async (demo) => {
   await later(laptop.getByText("Connection, does not work"));
 
   // It cannot be turned off while it has work.
-  const isOn = (name) => area.getByRole("switch", { name: "Use " + name });
+  const isOn = (name) =>
+    area.getByRole("switch", { name: "Use " + name, exact: true });
   await isOn("Studio").click();
   await later(card("Studio").getByText(/still has work of Ducky/));
   assert(await isOn("Studio").isChecked());
+
+  // Another computer than the one that has its projects is refused.
+  const connection = (name) =>
+    area.getByLabel("Connection of " + name, { exact: true });
+  await connection("Old laptop").selectOption("Relay · Studio Tower");
+  await later(laptop.getByText(/another computer or another account/));
+  assert.equal(
+    await connection("Old laptop").locator("option:checked").textContent(),
+    "SSH",
+  );
+
+  // The same computer goes on through the relay, and can be turned off with its work.
+  const tower = card("Studio Tower");
+  await tower.getByText("Joined, off", { exact: true }).waitFor();
+  assert(await isOn("Studio Tower").isDisabled());
+  await connection("Studio").selectOption("Relay · Studio Tower");
+  await later(tower, { state: "detached" });
+  assert.equal(
+    await connection("Studio").locator("option:checked").textContent(),
+    "Relay",
+  );
+  await later(card("Studio").getByText("Ready", { exact: true }));
+  await isOn("Studio").click();
+  const waits = card("Studio").getByText(/Its work waits until you turn it on/);
+  await later(waits);
+  assert(!(await isOn("Studio").isChecked()));
+  await views("off-with-work", card("Studio"));
+  await isOn("Studio").click();
+  await later(card("Studio").getByText("Ready", { exact: true }));
+  assert.equal(await waits.count(), 0);
+
+  // Back to SSH, the pairing is free again for a computer of its own.
+  await connection("Studio").selectOption("SSH");
+  await later(tower);
+  await tower.getByLabel("Name", { exact: true }).fill("Tower");
+  assert(await isOn("Tower").isDisabled());
+  await card("Tower").getByLabel("Paseo").check();
+  await views("joined", card("Tower"));
+  await isOn("Tower").click();
+  await later(card("Tower").getByText("Files, works"));
+  assert(await isOn("Tower").isChecked());
+
+  // One that never had SSH needs a name for it.
+  await connection("Mac mini").selectOption("SSH");
+  const mini = card("Mac mini");
+  const saves = mini.getByRole("button", { name: "Save", exact: true });
+  assert(await saves.isDisabled());
+  await mini.getByLabel("SSH name", { exact: true }).fill("mini");
+  await views("ssh-name", mini);
+  await saves.click();
+  await later(mini.getByText("SSH name · mini"));
 
   // Without the form, the focus is where it came from.
   const opens = button("Add a computer");
@@ -72,8 +124,11 @@ await proveDemo(async (demo) => {
   await opens.click();
   const add = area.getByRole("button", { name: "Add computer", exact: true });
   assert(await add.isDisabled());
-  await area.getByLabel("Orca").last().selectOption("Garage");
-  const name = area.getByLabel("Name", { exact: true });
+  const form = area.locator("form");
+  await form
+    .getByLabel("Orca")
+    .selectOption("Used, and opened from here with Garage");
+  const name = form.getByLabel("Name", { exact: true });
   assert.equal(await name.inputValue(), "Garage");
   await area.getByLabel("SSH name", { exact: true }).fill("-oProxy");
   assert(await add.isDisabled());
@@ -230,6 +285,7 @@ await prove(async ({ page, base, map, button, shot }) => {
           ...{ ...c, ssh: "studio", on: true, paseo: true, items: [] },
         })),
         pairings: [],
+        joined: [],
       },
     }),
   );
