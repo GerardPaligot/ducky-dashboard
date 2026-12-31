@@ -23,8 +23,8 @@ import { asanaTasks, shortcuts } from "./tasks.ts";
 import * as recipes from "./workflows.ts";
 import { withServices } from "../../../shared/services.ts";
 
-// A plan to approve in Browser, one that needs the owner in Recipes, and one that runs in
-// a project of its own.
+// A plan to approve in Browser, two that run beside a proposal in Recipes, and one that runs
+// in a project of its own.
 const repository = "example/plants";
 
 export const source: SourceProject = {
@@ -136,9 +136,17 @@ const soil = task(134, "Say which soil a plant needs", "plants");
 const shed = task(135, "List the tools in the shed", "plants");
 const amounts = task(90, "List the amounts in a table", "recipes");
 const large = task(91, "Show the steps in large letters", "recipes");
+const [words, filters, history, login, sync] = [
+  task(101, "Find a recipe by a word", "recipes", { completed: true }),
+  task(102, "Filter the recipes by time", "recipes"),
+  task(103, "Remember the last searches", "recipes"),
+  task(104, "Sign in with an email address", "recipes"),
+  task(105, "Keep the recipes on two phones", "recipes"),
+];
 
 export const tasks = [
   ...[water, photo, weather, rain, timeline, space, amounts, large],
+  ...[words, filters, history, login, sync],
   ...[find, backup, units, note, calendar, frost, winter, album, feed],
   ...[garden, seeds, harvest, soil, shed],
 ];
@@ -221,6 +229,8 @@ export const spaceQuestion =
 
 export const earlyNote = `Its code is ready. It waits for the merge of “${photo.title}”.`;
 
+const speed = crypto.randomUUID();
+
 export const roadmaps: ShownRoadmap[] = [
   roadmap(
     "browser",
@@ -262,30 +272,43 @@ export const roadmaps: ShownRoadmap[] = [
       },
     },
   ),
-  roadmap("recipes", 200, { kind: "running", at: ago(190) }, [
-    step("share", started(shared.taskId), cook, "Most people ask for it.", {
-      state: { kind: "ready" },
-      pull: shared.pull,
-      launchId: shared.id,
-    }),
-    step("screen", started(stopped.taskId), cook, "It is small and useful.", {
-      state: { kind: "held", reason: "A review did not start.", told: true },
-      pull: stopped.pull,
-      launchId: stopped.id,
-    }),
-    step("amounts", amounts, swift, "The large letters need its new table.", {
-      without: "It is one table, and the task shows how it looks.",
-      state: {
-        kind: "stopped",
-        reason: "Choose a Claude account that is signed in.",
-      },
-    }),
-    step("letters", large, cook, "It shows the table of the step before it.", {
-      after: [{ step: "amounts", until: "merged" }],
-      designerId: recipes.designer.id,
-      rules: recipes.workflows.rules,
-    }),
-  ]),
+  roadmap(
+    "recipes",
+    200,
+    { kind: "running", at: ago(190) },
+    [
+      step("share", started(shared.taskId), cook, "Most people ask for it.", {
+        state: { kind: "ready" },
+        pull: shared.pull,
+        launchId: shared.id,
+      }),
+      step("screen", started(stopped.taskId), cook, "It is small and useful.", {
+        state: { kind: "held", reason: "A review did not start.", told: true },
+        pull: stopped.pull,
+        launchId: stopped.id,
+      }),
+      step("amounts", amounts, swift, "The large letters need its new table.", {
+        without: "It is one table, and the task shows how it looks.",
+        state: {
+          kind: "stopped",
+          reason: "Choose a Claude account that is signed in.",
+        },
+      }),
+      step(
+        "letters",
+        large,
+        cook,
+        "It shows the table of the step before it.",
+        {
+          after: [{ step: "amounts", until: "merged" }],
+          designerId: recipes.designer.id,
+          rules: recipes.workflows.rules,
+          files: ["src/recipe/steps.tsx", "src/styles"],
+        },
+      ),
+    ],
+    { id: speed, name: "Speed" },
+  ),
   roadmap("plants", 400, { kind: "running", at: ago(380) }, [
     step(
       "water",
@@ -390,10 +413,50 @@ export const roadmaps: ShownRoadmap[] = [
       }),
     ),
   ]),
+  roadmap(
+    "recipes",
+    90,
+    { kind: "running", at: ago(80) },
+    [
+      step(
+        "words",
+        words,
+        cook,
+        "The other steps show what it finds.",
+        merged(106, words),
+      ),
+      step("filters", filters, swift, "It shows the times in large letters.", {
+        after: [{ step: "words", until: "merged" }],
+        afterPlans: [{ plan: speed, step: "letters", until: "merged" }],
+        files: ["src/search"],
+      }),
+      step("history", history, cook, "It is small and useful.", {
+        after: [{ step: "filters", until: "merged" }],
+        files: ["src/search/history.ts"],
+      }),
+    ],
+    { name: "Search" },
+  ),
+  roadmap(
+    "recipes",
+    30,
+    { kind: "proposed" },
+    [
+      step("login", login, cook, "The second step needs to know who asks.", {
+        files: ["src/account", "src/styles/form.css"],
+      }),
+      step("sync", sync, swift, "Many people cook with a tablet.", {
+        after: [{ step: "login", until: "merged" }],
+      }),
+    ],
+    { name: "Accounts" },
+  ),
 ];
 
 export const stepOf = (key: string) =>
-  roadmaps[2].steps.find((s) => s.key === key)!;
+  roadmaps
+    .find((r) => r.projectId === project.id)!
+    .steps.find((s) => s.key === key)!;
 
 const workers = (
   [

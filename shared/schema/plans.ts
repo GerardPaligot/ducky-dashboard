@@ -31,6 +31,8 @@ export const planState = z.discriminatedUnion("kind", [
     kind: z.literal("stopped"),
     reason: text,
     asks: z.literal(true).optional(),
+    // What it waited for in another plan can no longer happen.
+    lost: z.literal(true).optional(),
     // As above, for when the owner chooses to wait.
     heldUntil: z.iso.datetime().optional(),
   }),

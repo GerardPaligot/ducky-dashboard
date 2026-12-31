@@ -26,7 +26,7 @@ await proveDemo(async (demo) => {
       ["Paste text without its style", "Due tomorrow"],
       ["Support headings and lists", "Unblocks 1 task"],
       ["Show the wind of the next hours", "Unblocks 1 task"],
-      ["Share a plant with a friend", "Next in its project"],
+      ["Sign in with an email address", "Next in its project"],
     ],
   );
   // It is ready, but one of its subtasks is open.

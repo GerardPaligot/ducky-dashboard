@@ -147,14 +147,15 @@ const looking: Record<string, number> = Object.fromEntries(
   components/NewAgent.tsx 1
   components/Opinion.tsx 11
   components/Outside.tsx 1
-  components/PlanStep.tsx 2
+  components/PlanNotes.tsx 1
+  components/PlanStep.tsx 3
   components/Plans.tsx 11
   components/Progress.tsx 1
   components/ProjectChat.tsx 3
   components/ProviderField.tsx 1
   components/Publish.tsx 1
   components/ResultCard.tsx 12
-  components/Roadmap.tsx 13
+  components/Roadmap.tsx 16
   components/RunCard.tsx 4
   components/ServiceChoices.tsx 1
   components/SplitCard.tsx 10
@@ -196,6 +197,7 @@ const looking: Record<string, number> = Object.fromEntries(
   panels/EditRoadmap.tsx 1
   panels/Garden.tsx 5
   panels/Idea.tsx 1
+  panels/RenameRoadmap.tsx 2
 `
     .trim()
     .split("\n")
