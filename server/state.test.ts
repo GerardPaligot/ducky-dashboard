@@ -277,6 +277,49 @@ test("The age is the one of the oldest part", async (t) => {
   );
 });
 
+test("The age counts a source that is paused or silent", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at + 60_000 });
+  const before = (seconds: number) =>
+    new Date(at + 60_000 - 1000 * seconds).toISOString();
+  const code = { id: "github", role: "code" as const };
+  const using = (id: string, more: Partial<LinkedProject>) => ({
+    ...linked(id),
+    ...more,
+  });
+  const ducky = saved(
+    t,
+    { a: {}, b: {}, c: {}, d: {} },
+    {
+      projects: [
+        using("a", {
+          uses: [{ ...code, pausedAt: before(100), readAt: before(130) }],
+        }),
+        // Nothing was read since Ducky started.
+        using("b", { uses: [{ ...code, pausedAt: before(200) }] }),
+        using("c", {
+          outage: { reason: "Silent.", readAt: before(300), blocked: true },
+        }),
+        using("d", { uses: [{ ...code, readAt: before(10) }] }),
+      ],
+    },
+  );
+  const ages = [130, 200, 300, 60];
+  for (const ask of [needsIn, workIn]) {
+    const { body } = await ask(ducky);
+    assert.equal(body.age, 300);
+    assert.deepEqual(
+      body.projects.map((p) => p.age),
+      ages,
+    );
+    for (const [i, id] of ["a", "b", "c", "d"].entries()) {
+      const { body } = await ask(ducky, id);
+      assert.deepEqual([body.age, body.projects[0].age], [ages[i], ages[i]]);
+    }
+  }
+  // A pause is a choice of the owner, so nothing is missing.
+  assert.equal((await needsIn(ducky, "a")).body.complete, true);
+});
+
 const [one, two] = [1, 2].map((n) => `5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a1${n}`);
 
 test("A design that the overview leaves out is still part of its task", async (t) => {

@@ -6,8 +6,8 @@ import { type ComponentProps } from "react";
 import { recommendationOf } from "../../shared/asking.ts";
 import { lastCheck, toTryOf } from "../../shared/final.ts";
 import { pausedNote } from "../../shared/plans.ts";
-import { reportLabel } from "../../shared/reports.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   author,
   type ShownRun,
@@ -31,7 +31,12 @@ import {
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { fixingOf, fixingText, queuedText } from "../../shared/state/fixing.ts";
-import { runStepOf, stepNow } from "../../shared/state/run-step.ts";
+import {
+  runStepOf,
+  stepLabel,
+  stepNow,
+  testsOf,
+} from "../../shared/state/run-step.ts";
 import { type Entry, offIn } from "../../shared/state/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { DesignSteps } from "./DesignSteps.tsx";
@@ -42,66 +47,37 @@ import { reportTone } from "./Reports.tsx";
 import { type Look, needsYou, StepBot, StepRow, states } from "./Steps.tsx";
 import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
-// Several reviewers work at once, so each one has its own state.
-const reviews = {
-  waiting: { ...states.next, label: "Waiting to start" },
-  working: { ...states.now, label: "Working" },
-  done: { ...states.done, label: "Finished" },
-  failed: { icon: CircleX, tone: "failed", label: "Failed" },
-  unsure: { icon: CirclePause, tone: "waiting", label: "Check its agent" },
+type Became = ReturnType<typeof stepNow>;
+
+const looks: Record<Exclude<Became, "silent">, Omit<Look, "label">> = {
+  ...states,
+  "needs-you": needsYou,
+  nothing: states.skipped,
+  waiting: states.next,
+  "not-started": states.next,
+  asks: states.stopped,
+  "review-waiting": states.next,
+  "review-working": states.now,
+  "review-done": states.done,
+  "review-failed": { icon: CircleX, tone: "failed" },
+  "review-unsure": { icon: CirclePause, tone: "waiting" },
 };
 
 function lookOf(
   run: ShownRun,
   step: ShownRun["steps"][number],
-  became: ReturnType<typeof stepNow>,
+  data: Snapshot,
 ): Look {
-  const { state } = run;
-  // A check of the tests says its number, or that it could not check them, also after the
-  // other steps.
-  const report = run.reports?.find((r) => r.id === step.requestId);
-  if (report?.tests && (became === "done" || became === "review-done"))
-    return {
-      ...reviews.done,
-      ...{ tone: reportTone(report), label: reportLabel(report) },
-    };
-  switch (became) {
-    case "needs-you":
-      return needsYou;
-    case "nothing":
-      return { ...states.skipped, label: "Nothing to correct" };
-    case "waiting":
-      return reviews.waiting;
-    case "silent":
-      return {
-        ...lookOf(run, step, runStepOf(run, step)),
-        ...{ tone: "waiting", label: "No answer yet" },
-      };
-    case "not-started":
-      return { ...states.next, label: "Not started" };
-    case "asks":
-      return { ...states.stopped, label: "Asks you" };
-    case "review-working":
-      return reviews.working;
-    case "review-done":
-      return reviews.done;
-    case "review-failed":
-      return reviews.failed;
-    case "review-unsure":
-      return reviews.unsure;
-    case "review-waiting": {
-      const { waiting } = reviews;
-      const queue = state.kind === "waiting" ? state.queue : undefined;
-      return queue?.tool
-        ? { ...waiting, label: "Waiting for the tool" }
-        : queue?.account
-          ? { ...waiting, label: "Waiting for the account" }
-          : ["mac", "project"].includes(queue?.by ?? "")
-            ? { ...waiting, label: "Waiting for room" }
-            : waiting;
-    }
-  }
-  return states[became];
+  const became = stepNow(run, step, data);
+  const label = stepLabel(run, step, data);
+  if (became === "silent")
+    return { ...looks[runStepOf(run, step)], tone: "waiting", label };
+  const report = testsOf(run, step, became);
+  return {
+    ...looks[became],
+    ...(report && { tone: reportTone(report) }),
+    label,
+  };
 }
 
 // What the owner can still do without the workflow.
@@ -396,7 +372,7 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
           const { id, by, left, reason, requestId, review, use } = step;
           const nothing = id === "fix" ? uncorrected(run) : undefined;
           const fixing = id === "fix" ? corrections : undefined;
-          const look = lookOf(run, step, stepNow(run, step, data));
+          const look = lookOf(run, step, data);
           return (
             <StepRow key={requestId ?? id} look={look} title={stepNames[id]}>
               <small>

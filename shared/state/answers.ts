@@ -20,13 +20,13 @@ import { isOpen } from "../designs.ts";
 import { progressLabel, progressTone } from "../progress.ts";
 import { inProject, taskName } from "../tasks.ts";
 import { stepNames } from "../workflows-words.ts";
-import { approverOf, designSteps } from "./design-steps.ts";
+import { approverOf, designSteps, stepWords } from "./design-steps.ts";
 import { detailOf } from "./details.ts";
 import { projectView } from "./held.ts";
 import { missingIn, type Kept } from "./missing.ts";
 import { needs, waitsSince } from "./needs.ts";
 import { pageOf, pullsIn, withHistory } from "./page.ts";
-import { stepNow } from "./run-step.ts";
+import { stepLabel } from "./run-step.ts";
 import { stageOf } from "./stage.ts";
 import { needsOf } from "./stage-now.ts";
 import { partTitles, type Part } from "./stage-path.ts";
@@ -75,6 +75,15 @@ const named = ({ id, name }: { id: string; name: string }) => ({ id, name });
 // A project where nothing happened can have older pull requests.
 const readAt = ({ data, last }: Kept) =>
   Math.min(last.at, data.pullsReadAt ? Date.parse(data.pullsReadAt) : Infinity);
+
+// When the oldest source of a project was read. One that is paused or that fails still shows
+// what it gave before.
+const sourcesAt = ({ outage, uses = [] }: LinkedProject) =>
+  Math.min(
+    ...[outage?.readAt, ...uses.map((s) => s.readAt ?? s.pausedAt)].flatMap(
+      (at) => (at ? Date.parse(at) : []),
+    ),
+  );
 
 // Never too low.
 const aged = (at: number, now: number) => ({
@@ -158,7 +167,7 @@ function readProject(
           project.id,
         )
       : ownWork(project, data),
-    at: Math.min(last.at, kept ? readAt(kept) : Infinity),
+    at: Math.min(last.at, sourcesAt(project), kept ? readAt(kept) : Infinity),
   };
 }
 
@@ -168,8 +177,12 @@ function base(overview: Kept, reads: Read[], now: number, projectId?: string) {
     kept ? [{ ...kept, projectId: project.id }] : [],
   );
   const missing = missingIn(overview.data, overview.last, views, projectId);
+  const asked = (overview.data.projects ?? []).filter(
+    (p) => projectId === undefined || p.id === projectId,
+  );
+  const times = [...asked.map(sourcesAt), ...reads.map((r) => r.at)];
   return {
-    ...aged(Math.min(overview.last.at, ...reads.map((r) => r.at)), now),
+    ...aged(Math.min(overview.last.at, ...times), now),
     complete: !missing.length,
     ...([overview, ...views].some(({ last }) => last.behind) && {
       behind: true as const,
@@ -251,7 +264,8 @@ export function needsAnswer(
       ],
       outside: outside.map((item) => needItem(item, data, [])),
       projects: found.projects.map((p) => ({
-        ...{ ...named(p), ...aged(overview.last.at, now) },
+        ...named(p),
+        ...aged(Math.min(overview.last.at, sourcesAt(p)), now),
       })),
     };
   const reads = found.projects.map((p) =>
@@ -383,12 +397,16 @@ function stepsIn({ design, overview, run }: Subject): TaskAnswer["steps"] {
     ...(drawn && states
       ? [
           {
-            ...{ id: "design", name: "Write the design", state: states.write },
+            ...{
+              id: "design",
+              name: "Write the design",
+              state: stepWords[states.write],
+            },
             bot: botIn(overview, drawn.designer.botId),
           },
           {
             ...{ id: "approve", name: "Approve the design" },
-            state: states.approve,
+            state: stepWords[states.approve],
             bot: approverOf(drawn, overview).chief?.name,
           },
         ]
@@ -397,7 +415,7 @@ function stepsIn({ design, overview, run }: Subject): TaskAnswer["steps"] {
       ...{
         id: step.id,
         name: stepNames[step.id],
-        state: stepNow(run!, step, overview),
+        state: stepLabel(run!, step, overview),
       },
       bot: botIn(overview, step.by === author ? run!.botId : step.by),
     })),

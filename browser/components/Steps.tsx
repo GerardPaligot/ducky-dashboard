@@ -8,20 +8,21 @@ import {
 import { type ReactNode } from "react";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { author } from "../../shared/schema/workflows.ts";
+import { stepWords } from "../../shared/state/design-steps.ts";
 import { authorName } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { BotTag } from "./BotTag.tsx";
 
 export const states = {
-  done: { icon: CircleCheck, tone: "passed", label: "Done" },
-  now: { icon: CircleDot, tone: "running", label: "Now" },
-  next: { icon: Circle, tone: "idle", label: "Next" },
-  skipped: { icon: CircleMinus, tone: "idle", label: "Not needed" },
-  stopped: { icon: CirclePause, tone: "waiting", label: "Stopped here" },
+  done: { icon: CircleCheck, tone: "passed", label: stepWords.done },
+  now: { icon: CircleDot, tone: "running", label: stepWords.now },
+  next: { icon: Circle, tone: "idle", label: stepWords.next },
+  skipped: { icon: CircleMinus, tone: "idle", label: stepWords.skipped },
+  stopped: { icon: CirclePause, tone: "waiting", label: stepWords.stopped },
 };
 
 // Its agent ended with something that only the owner can take care of.
-export const needsYou = { ...states.stopped, label: "Needs you" };
+export const needsYou = { ...states.stopped, label: stepWords.you };
 
 export type Look = Pick<typeof needsYou, "icon" | "tone" | "label">;
 

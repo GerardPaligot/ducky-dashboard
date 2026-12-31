@@ -19,7 +19,7 @@ A list gives `queue` once to `stageOf`, in `queued`, and asks for `short`, which
 
 ## The fields that every answer has
 
-- `readAt` and `age` are about the oldest part, so the answer is never older than it says. A project has its own too.
+- `readAt` and `age` are about the oldest part, so the answer is never older than it says. A project has its own too. A source that is paused or silent counts from its last read, so a pause makes the age grow while `complete` stays true.
 - `complete` is false while `missing` has a line. Then an empty list does not mean that nothing needs the owner.
 - `missing` has the `source`, its `name`, the `reason`, and `projectId` when it is about one project. A failure that only the page of a project knows is in the answers that read this page, not in `/api/needs` without a project.
 - `behind` is there when something changed since. The next refresh has it.
@@ -29,6 +29,7 @@ A list gives `queue` once to `stageOf`, in `queued`, and asks for `short`, which
 - `needs`: `count` is the number of the panel. An item of several projects is there once, with all of them in `projects`. `outside` has what no project has, and it is not in the count. A pull request of a project that only waits for a review is in neither, as in the [panel](needs.md).
 - `work`: `listed` is false for a project whose page nobody opened, so Ducky never read its list. Its tasks are then only those of the owner.
 - `state` has the label, the tone and the text of the card. `path` and `next` are absent when Ducky would have to guess.
+- `steps` of one task have in `state` the words of the list of the steps, such as "Working" or "Waiting for the tool". `stepLabel` in `shared/state/run-step.ts` gives them to both.
 - `waits.you` says who the step waits for: the owner, or something else.
 
 When the overview is newer than the kept page of a project, `caughtUp` in `answers.ts` adds the agents, the pull requests and the tasks that it knows. A pull request or a task that ended since can still be there, and the age of the project says how old its page is.

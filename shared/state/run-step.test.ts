@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { type RunState, type ShownRun } from "../schema/workflows.ts";
-import { stepNow } from "./run-step.ts";
+import { stepLabel, stepNow } from "./run-step.ts";
 
 type Asked = {
   state?: RunState;
@@ -71,4 +71,36 @@ test("A review with only improvements to read has nothing to correct", () => {
     });
   assert.equal(ready(2), "nothing");
   assert.equal(ready(0), "skipped");
+});
+
+test("A step says in words what it does", () => {
+  const words = (step: object, more: Record<string, unknown> = {}) => {
+    const { queue, ...rest } = more;
+    const run = {
+      ...{ id: "run", steps: [{ id: "review", ...step }] },
+      state: { kind: "waiting", step: "review", queue },
+      ...rest,
+    } as unknown as ShownRun;
+    return stepLabel(run, run.steps[0], { agents: [] } as unknown as Snapshot);
+  };
+  const waits = (queue?: object) => words({ review: "waiting" }, { queue });
+  assert.equal(waits(), "Waiting to start");
+  assert.equal(waits({ tool: "paseo" }), "Waiting for the tool");
+  assert.equal(waits({ account: {} }), "Waiting for the account");
+  assert.equal(waits({ by: "project" }), "Waiting for room");
+  assert.equal(waits({ by: "mac" }), "Waiting for room");
+  assert.deepEqual(
+    ["working", "done", "failed", "unsure"].map((review) => words({ review })),
+    ["Working", "Finished", "Failed", "Check its agent"],
+  );
+  const stopped = { state: { kind: "stopped", step: "code" } };
+  assert.equal(words({ review: "waiting" }, stopped), "Not started");
+  assert.equal(words({}), "Now");
+
+  const tests = { caught: 2, of: 3 };
+  const reports = [{ id: "tests", state: "checked", tests }];
+  const checks = { review: "done", requestId: "tests" };
+  assert.equal(words(checks, { reports }), "2 of 3 bugs caught");
+  // Not before it ended.
+  assert.equal(words({ ...checks, review: "working" }, { reports }), "Working");
 });

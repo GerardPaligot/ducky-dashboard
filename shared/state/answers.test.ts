@@ -12,14 +12,14 @@ import { type Snapshot } from "../schema/snapshot.ts";
 import { type Task } from "../schema/tasks.ts";
 import { type Refusal, isRefusal } from "./answers.ts";
 import { needsAnswer, taskAnswer, workAnswer } from "./answers.ts";
-import { approverOf, designSteps } from "./design-steps.ts";
+import { approverOf, designSteps, stepWords } from "./design-steps.ts";
 import { detailOf } from "./details.ts";
 import { needs, waitsSince } from "./needs.ts";
 import { newestIn, pageOf, pullsIn, withHistory } from "./page.ts";
 import { stageOf } from "./stage.ts";
 import { needsOf } from "./stage-now.ts";
 import { partTitles } from "./stage-path.ts";
-import { stepNow } from "./run-step.ts";
+import { stepLabel } from "./run-step.ts";
 import { aboutWork } from "./step-row.ts";
 import { waitOf } from "./step-time.ts";
 import { subjectOf } from "./stage-subject.ts";
@@ -283,12 +283,15 @@ test("The service says of one task what its panel says", async () => {
         [
           ...(design && drawn
             ? [
-                [drawn.write, botOf(design.designer.botId)],
-                [drawn.approve, approverOf(design, whose.data).chief?.name],
+                [stepWords[drawn.write], botOf(design.designer.botId)],
+                [
+                  stepWords[drawn.approve],
+                  approverOf(design, whose.data).chief?.name,
+                ],
               ]
             : []),
           ...(run?.steps ?? []).map((s) => [
-            stepNow(run!, s, whose.data),
+            stepLabel(run!, s, whose.data),
             botOf(s.by === "author" ? run!.botId : s.by),
           ]),
         ],
