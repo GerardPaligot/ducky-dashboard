@@ -221,6 +221,8 @@ export async function world(
     // The conversations of the tasks that started, and what Ducky asked there since. They
     // are apart from the agents that work. The first turn of one ends at once.
     talks: [] as LaunchInput[],
+    // A new conversation is at work, as a real one is on its first turn.
+    slowTalks: false,
     asked: [] as { requestId: string; id: string; prompt: string }[],
     // Runs before a tool starts a conversation.
     opening: undefined as (() => void) | undefined,
@@ -270,7 +272,7 @@ export async function world(
     state.agents.push({
       ...{ id: agentId, tool, provider: "codex", account: "codex" },
       ...{ title: "Work", parsableTitle: "" },
-      status: isOfDucky(prompt) ? "done" : "running",
+      status: isOfDucky(prompt) && !state.slowTalks ? "done" : "running",
       ...{ updatedAt: now(), cwd: path, path, reusable: true, unread: false },
       // Orca has no labels, so it knows the launch from the branch.
       launchId:

@@ -121,9 +121,12 @@ export function createSmallLook(
         add(of(sent));
       }
     }
-    for (const value of completions.open())
-      for (const id of [value.id, ...completionLaunches(value)])
+    for (const value of completions.open()) {
+      // The conversation that checks its result starts before any check of it is sent.
+      const talk = ducky.talks.last(value.id);
+      for (const id of [value.id, talk?.id, ...completionLaunches(value)])
         add(of(id), { kind: "workflow", id: value.id }, true);
+    }
     let launches: Assignment[] | undefined;
     for (const { id, request, state, condition } of starts.list()) {
       if (state.kind !== "waiting" || condition.type !== "agent") continue;

@@ -32,6 +32,24 @@ test("The end of a bot starts the check of its result at the next look", async (
   assert.equal(judges(e).length, 1);
 });
 
+test("The end of the first turn of the conversation sends it the check at once", async (t) => {
+  const e = await investigating(t);
+  await works(e);
+  assert.equal(e.state.talks.length, 0);
+  e.state.slowTalks = true;
+  await e.ends(finished);
+  await e.glances();
+  // The conversation of the Chief of Staff starts for this check, and takes a while.
+  const talk = e.agent(e.state.talks.at(-1)!.requestId);
+  const { glance } = e.state.calls;
+  await e.glances();
+  assert.ok(e.state.calls.glance > glance, "the conversation is not looked at");
+  assert.equal(judges(e).length, 0);
+  e.end(talk);
+  await e.glances();
+  assert.equal(judges(e).length, 1);
+});
+
 test("A bot that writes no code has its check started while its turn goes on", async (t) => {
   const e = await investigating(t);
   // A first check, so that the conversation of the Chief of Staff is at rest.
