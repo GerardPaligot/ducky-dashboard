@@ -22,13 +22,13 @@ import {
 import {
   amountText,
   botCostText,
-  counted,
   dayText,
   perBugText,
   pullLink,
   reasonsOf,
-  timeText,
 } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
+import { timeText } from "../../shared/state/times.ts";
 import { whenText } from "../lib/quotas.ts";
 import {
   Behind,

@@ -3,10 +3,15 @@ import { type ShownPart, type ShownSplit } from "../../shared/schema/splits.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { partOfTask } from "../../shared/splits.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type LineId } from "../lib/navigation.ts";
-import { workersOf } from "../lib/planned.ts";
+import { type LineId } from "../../shared/state/stage-line.ts";
+import { workersOf } from "../../shared/state/planned.ts";
 import { useSplitChange } from "../lib/split-clicks.ts";
-import { asPlan, numberIn, partNames, splitEntry } from "../lib/splits.ts";
+import {
+  asPlan,
+  numberIn,
+  partNames,
+  splitEntry,
+} from "../../shared/state/splits.ts";
 import {
   actionOfStep,
   agentsOfStep,
@@ -14,9 +19,9 @@ import {
   nextOfStep,
   nowOfStep,
   pullsOfStep,
-} from "../lib/step-row.ts";
-import { scaleOf } from "../lib/step-time.ts";
-import { offIn, taskEntry, type Entry } from "../lib/work.ts";
+} from "../../shared/state/step-row.ts";
+import { scaleOf } from "../../shared/state/step-time.ts";
+import { offIn, taskEntry, type Entry } from "../../shared/state/work.ts";
 import { MergeButton } from "./Merge.tsx";
 import { PlanProgress } from "./PlanProgress.tsx";
 import { GoesOn } from "./Quotas.tsx";

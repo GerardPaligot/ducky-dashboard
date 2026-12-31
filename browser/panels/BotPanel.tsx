@@ -23,8 +23,8 @@ import { leftBehind } from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { isTeam } from "../lib/team.ts";
-import { factsOf } from "../lib/follow.ts";
-import { agentEntry } from "../lib/work.ts";
+import { factsOf } from "../../shared/state/follow.ts";
+import { agentEntry } from "../../shared/state/work.ts";
 import {
   canCreateIssues,
   leadJob,

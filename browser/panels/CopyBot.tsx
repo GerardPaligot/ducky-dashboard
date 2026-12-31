@@ -12,7 +12,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { setupFor } from "../lib/setup.ts";
 import { useAsk } from "../lib/team.ts";
-import { toolsOf } from "../lib/work.ts";
+import { toolsOf } from "../../shared/state/work.ts";
 
 type Props = {
   // The team that has the bot.

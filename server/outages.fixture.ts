@@ -1,4 +1,4 @@
-// For `outages.test.ts`: three scenes, with the agents that propose something for a project,
+// For `outages.test.ts`: four scenes, with the agents that propose something for a project,
 // and what the services answer.
 import assert from "node:assert/strict";
 import { type TestContext } from "node:test";
@@ -8,7 +8,7 @@ import { gardenPath } from "../shared/garden.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { hub } from "../services/github/hub.fixture.ts";
 import { garden, goalsText, many, principlesText } from "./compass.fixture.ts";
-import { keyOf } from "./final.fixture.ts";
+import { checking, keyOf } from "./final.fixture.ts";
 import { cleanup, gardener } from "./garden.fixture.ts";
 import { type Read } from "./sources/run.ts";
 import {
@@ -178,5 +178,24 @@ export function outside({ state }: Pick<Work, "state">): Read {
     if (what === "typeahead") return { data: [project] };
     const one = what === "projects" ? project : task;
     return { data: how === "get" ? { ...one, workspace } : [one] };
+  };
+}
+
+// The answers about the work, which only read what the two pages before them kept.
+export async function inWork(t: TestContext): Promise<Scene> {
+  const w = await checking(t);
+  w.services.shared = true;
+  const about = "?project=" + w.project.id;
+  const task = encodeURIComponent(w.request.taskId!);
+  return {
+    w,
+    asked: [
+      everything,
+      ["/api/projects/:id", "/api/projects/" + w.project.id],
+      ["/api/needs", "/api/needs"],
+      ["/api/needs", "/api/needs" + about],
+      ["/api/work", "/api/work"],
+      ["/api/work/:task", "/api/work/" + task],
+    ],
   };
 }

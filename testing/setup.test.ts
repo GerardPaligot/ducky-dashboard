@@ -145,8 +145,8 @@ test("The next run removes what a killed one left, after a day, and nothing else
 
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const sources = globSync(
-  "{browser,deploy,proofs,scripts,server,shared,testing}/**/*.{ts,tsx,mjs}",
-  { cwd: root },
+  "{browser,command,deploy,proofs,relay,scripts,server,shared,testing}/**/*.{ts,tsx,mjs}",
+  { cwd: root, exclude: ["**/node_modules/**"] },
 );
 const tests = sources.filter((path) => /\.test\.tsx?$/.test(path));
 

@@ -7,7 +7,7 @@ import {
   type LessonRule,
 } from "../../shared/schema/lessons.ts";
 import { type RuleToday } from "../../shared/schema/rule-parts.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { PullLink } from "./Results.tsx";
 
 // Why a rule is only a text, and which text goes away because of it.

@@ -165,13 +165,14 @@ export function openCosts(path: string) {
         fast: !!row.fast || undefined,
       })),
     // The model that the first of these agents with a known one used last, without those of
-    // its helpers. One query, because the page asks again and again.
+    // its helpers and those without a name. One query, because the page asks again and again.
     lastModel(agentIds: string[]): string | undefined {
       const row = db
         .prepare(
           `SELECT m.model FROM json_each(?) AS a CROSS JOIN costMessages AS m
            ON m.rowid = (SELECT rowid FROM costMessages
-             WHERE agentId=a.value AND inside IS NULL ORDER BY at DESC LIMIT 1)
+             WHERE agentId=a.value AND inside IS NULL AND model<>'unknown'
+             ORDER BY at DESC LIMIT 1)
            ORDER BY a.key LIMIT 1`,
         )
         .get(JSON.stringify(agentIds));

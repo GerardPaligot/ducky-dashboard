@@ -55,6 +55,46 @@ function addToChildren(more: Record<string, string>) {
   syncBuiltinESMExports();
 }
 
+// Puts programs first in the PATH that only write their call in a log, and fail. The file
+// fails when one was called, also when the code hides the error.
+function refuse(names: string[], says: string, first: string, last: string) {
+  const bin = folder("no-" + names[0]);
+  const log = join(bin, "log");
+  for (const name of names)
+    writeFileSync(
+      join(bin, name),
+      `#!/bin/sh\necho "start ${name} $*" >> "${log}"\necho "${says}" >&2\nexit 1\n`,
+      { mode: 0o755 },
+    );
+  env.PATH = bin + delimiter + env.PATH;
+  // Before the folder goes.
+  process.prependListener("exit", () => {
+    if (!existsSync(log)) return;
+    const commands = [
+      ...new Set(readFileSync(log, "utf8").match(/(?<=^start ).+/gm)),
+    ];
+    if (!commands.length) return;
+    process.exitCode = 1;
+    console.error(
+      [
+        first,
+        ...commands.slice(0, 5).map((command) => "  " + command),
+        last,
+      ].join("\n"),
+    );
+  });
+  return log;
+}
+
+// The computer of the owner can be a Linux one, with services of its own.
+if (process.platform === "linux")
+  refuse(
+    ["systemctl", "loginctl"],
+    "A test cannot reach the services of this account.",
+    `${file} started a command of systemd:`,
+    'Use the false one of deploy/linux.fixture.ts. Read "Quality" in .agents/docs/quality.md.',
+  );
+
 if (file in withGit) {
   // A full run counts the processes, those that Git starts itself too.
   if (env.DUCKY_GIT_TRACES)
@@ -74,32 +114,14 @@ if (file in withGit) {
     env["GIT_CONFIG_VALUE_" + i] = value;
   }
 } else {
-  const bin = folder("no-git");
-  const log = join(bin, "log");
-  writeFileSync(
-    join(bin, "git"),
-    `#!/bin/sh\necho "start git $*" >> "${log}"\necho "A test cannot start Git." >&2\nexit 1\n`,
-    { mode: 0o755 },
+  const log = refuse(
+    ["git"],
+    "A test cannot start Git.",
+    `${file} started Git, and it is not in the list of testing/git.ts:`,
+    'Use the repository in memory. Read "Git in the tests" in .agents/docs/quality.md.',
   );
-  env.PATH = bin + delimiter + env.PATH;
   // Also finds a Git that the code starts by its path.
   env.GIT_TRACE2 = log;
   addToChildren({ GIT_TRACE2: log, GIT_TRACE2_BRIEF: "1" });
-  // Before the folder goes.
-  process.prependListener("exit", () => {
-    if (!existsSync(log)) return;
-    const commands = [
-      ...new Set(readFileSync(log, "utf8").match(/(?<=^start ).+/gm)),
-    ];
-    if (!commands.length) return;
-    process.exitCode = 1;
-    console.error(
-      [
-        `${file} started Git, and it is not in the list of testing/git.ts:`,
-        ...commands.slice(0, 5).map((command) => "  " + command),
-        'Use the repository in memory. Read "Git in the tests" in .agents/docs/quality.md.',
-      ].join("\n"),
-    );
-  });
 }
 env.GIT_TRACE2_BRIEF = "1";

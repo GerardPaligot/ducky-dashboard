@@ -1,6 +1,6 @@
 import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { phasesOf, phaseTone } from "../lib/steps.ts";
+import { phasesOf, phaseTone } from "../../shared/state/steps.ts";
 import { Status } from "./ui.tsx";
 
 // How far a plan is: one part of the bar for each step, and the same in numbers.

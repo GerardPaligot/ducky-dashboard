@@ -12,11 +12,11 @@ import {
   teamNameOf,
   teamsWithBots,
 } from "../../shared/team.ts";
-import { nameOf } from "../lib/computers.ts";
+import { nameOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { computerOf } from "../../shared/places.ts";
 import { changesOf } from "../lib/effects.ts";
-import { factsOf, lacksTool } from "../lib/follow.ts";
+import { factsOf, lacksTool } from "../../shared/state/follow.ts";
 import { Choice } from "./Choice.tsx";
 import { useFolderCommenter } from "./Commenter.tsx";
 import { TeamAccounts } from "./TeamAccounts.tsx";

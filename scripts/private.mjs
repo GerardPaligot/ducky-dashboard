@@ -50,6 +50,7 @@ const allowed = {
   "developer.android.com": "The documentation of Android.",
   "developers.openai.com": "The documentation of Codex.",
   "platform.claude.com": "The documentation of Claude.",
+  "ai.google.dev": "The prices of Gemini.",
   "registry.npmjs.org": "The packages.",
   "nodejs.org": "Where setup says to get Node.js.",
   "cli.github.com": "Where setup says to get gh.",

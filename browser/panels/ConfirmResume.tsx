@@ -10,7 +10,7 @@ import { mergesItself } from "../../shared/workflows-deciders.ts";
 import { stepNames } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
-import { pullLabel, type Entry } from "../lib/work.ts";
+import { pullLabel, type Entry } from "../../shared/state/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 
 // The workflow when the form opened, and the panel to return to.

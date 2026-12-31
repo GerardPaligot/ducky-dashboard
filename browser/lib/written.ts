@@ -6,7 +6,7 @@ import { toTask } from "../../shared/written.ts";
 import { onDesign, onResult, onRun, useClick, useOff } from "./clicking.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
-import { taskEntry } from "./work.ts";
+import { taskEntry } from "../../shared/state/work.ts";
 
 // Ends a piece of work that the owner wrote in Ducky.
 export function useWrittenDone(id: string) {

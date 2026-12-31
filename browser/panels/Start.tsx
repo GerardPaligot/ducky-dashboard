@@ -8,7 +8,12 @@ import { withPull, type Popup } from "../lib/popup.ts";
 import { useClick, useOff } from "../lib/clicking.ts";
 import { useForm, useKept } from "../lib/forms.ts";
 import { placesFor } from "../lib/run-places.ts";
-import { key, taskCheckout, toolsOf, type Entry } from "../lib/work.ts";
+import {
+  key,
+  taskCheckout,
+  toolsOf,
+  type Entry,
+} from "../../shared/state/work.ts";
 
 type Props = { entry: Entry };
 

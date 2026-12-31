@@ -2,36 +2,11 @@ import { join } from "node:path";
 import { z } from "zod";
 import { ComputerAway, isAway } from "../../server/computers/away.ts";
 import { type Link } from "../../server/computers/link.ts";
+import { places, screenReader } from "./places.mjs";
 import { refusalOf } from "./refusals.ts";
 
 // The command of Orca on another computer, through SSH. A pairing refuses the commands about
 // accounts, which work only on their own computer.
-
-// Where Orca keeps its data, and where its command can be, by platform. `orca` alone is also
-// the screen reader of GNOME, so nothing starts it by its name.
-const usual = new Map<string, { folder: string; paths: string[] }>([
-  [
-    "linux",
-    {
-      folder: ".config/orca",
-      paths: [
-        ".local/bin/orca-ide",
-        ".local/bin/orca",
-        "/opt/Orca/resources/bin/orca-ide",
-        "/opt/orca-ide/resources/bin/orca-ide",
-      ],
-    },
-  ],
-  [
-    "darwin",
-    {
-      folder: "Library/Application Support/orca",
-      paths: ["/Applications/Orca.app/Contents/Resources/bin/orca"],
-    },
-  ],
-]);
-
-const screenReader = "/usr/bin/orca";
 
 const answer = z.object({
   ok: z.literal(true),
@@ -67,7 +42,7 @@ export function createOrcaCommand(
     const found = there();
     if (!found) throw new ComputerAway(computer);
     const { home, platform } = found;
-    const own = usual.get(platform);
+    const own = new Map(Object.entries(places)).get(platform);
     if (!own) throw Error("Ducky does not know where Orca is on this system.");
     const inHome = (path: string) =>
       path.startsWith("/") ? path : join(home, path);

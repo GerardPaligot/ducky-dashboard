@@ -91,6 +91,23 @@ jobs:
           # A test file or a proof that does not end is stopped and named.
           DUCKY_FILE_SECONDS: 360
 
+  # The only place with a real systemd: the machine is thrown away, and so is the account that
+  # the script makes. It has no secret.
+  linux-service:
+    needs: earlier
+    if: ${{ !cancelled() && !needs.earlier.outputs.run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: sudo env PATH="$PATH" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" bash deploy/linux-real.sh
+
   proof:
     needs: earlier
     if: ${{ !cancelled() && !needs.earlier.outputs.run }}

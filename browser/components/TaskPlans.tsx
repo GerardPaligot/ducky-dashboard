@@ -28,8 +28,8 @@ import {
   toolOfPlan,
   type Planned,
   type PlannedStep,
-} from "../lib/planned.ts";
-import { waitsUntil } from "../lib/steps.ts";
+} from "../../shared/state/planned.ts";
+import { waitsUntil } from "../../shared/state/steps.ts";
 import {
   agentEntry,
   ago,
@@ -37,7 +37,7 @@ import {
   roadmapEntry,
   taskEntry,
   type Entry,
-} from "../lib/work.ts";
+} from "../../shared/state/work.ts";
 import { colorOf, Round } from "./BotTag.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { ChangePlan, PlanButtons, startProblem } from "./Plans.tsx";

@@ -1,6 +1,6 @@
 import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { designEvents } from "../lib/designs.ts";
-import { age } from "../lib/work.ts";
+import { designEvents } from "../../shared/state/designs.ts";
+import { age } from "../../shared/state/work.ts";
 
 // Who approved a design, when and why.
 export function DesignHistory({ design }: { design: ShownDesign }) {

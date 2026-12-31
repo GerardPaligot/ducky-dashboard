@@ -470,6 +470,8 @@ export interface Elsewhere {
 export interface Adapter {
   // For the role agents, which reads nothing with these tools.
   agents?(computers?: Computers): Orchestrator;
+  // Only for a tool that can run without a window, and then shows nothing.
+  hasWindow?(): Promise<boolean>;
   create?(tools: Tools): {
     tasks?: TasksReads;
     code?: CodeReads;

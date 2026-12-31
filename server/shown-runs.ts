@@ -23,7 +23,7 @@ const isCorrecting = ({ dismissed, local, state }: Run) =>
   (state.step === "review" || state.step === "fix");
 
 export async function showRuns(
-  { local, projects }: Stores,
+  { local, projects }: Pick<Stores, "local" | "projects">,
   runs: Run[],
   assignments: Assignment[],
   nameOf: (computer: ComputerId) => string,

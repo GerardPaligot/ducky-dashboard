@@ -4,7 +4,7 @@ import { outcomeOf } from "../../shared/follow.ts";
 import { type NamedTeam, type TeamRequest } from "../../shared/schema/team.ts";
 import { TeamName } from "../components/TeamName.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { factsOf } from "../lib/follow.ts";
+import { factsOf } from "../../shared/state/follow.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useAsk } from "../lib/team.ts";
 

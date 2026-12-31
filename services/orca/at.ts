@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { z } from "zod";
 import { type Row } from "../../server/computers/link.ts";
 import { type Disk } from "../../server/computers/disk.ts";
@@ -38,6 +38,8 @@ export interface Place {
   disk: Disk;
   // The rows of `recordsQuery`. Undefined without the file.
   records(sql: string, values: string[]): Promise<Row[] | undefined>;
+  // The folder where Orca keeps its data.
+  data(): string;
   // Only for another computer, whose Orca is asked through the one of this Mac.
   there?: {
     // The home there, and the folder of the settings that Orca gives this tool for an account,
@@ -201,8 +203,11 @@ const recordsQuery = `
   FROM agent_session_records
   WHERE session_id IN (SELECT value FROM json_each(?))`;
 
+// Where Orca keeps the conversations of Antigravity that it started, in its own data.
+const antigravityFolders = ["agy-sessions", "antigravity-chat"];
+
 async function readRecords(
-  { records }: Place,
+  { data: folder, records }: Place,
   agentIds: string[],
 ): Promise<FoundRecord[]> {
   const rows = await records(recordsQuery, [JSON.stringify(agentIds)]);
@@ -210,7 +215,12 @@ async function readRecords(
     const { data } = recordRow.safeParse(row);
     const sessions = [...new Set(data?.sessions.filter((id) => id !== null))];
     return data && (sessions.length || !hasFormat(data.provider))
-      ? { ...data, home: data.home ?? undefined, sessions }
+      ? {
+          ...{ ...data, home: data.home ?? undefined, sessions },
+          ...(data.provider === "antigravity" && {
+            also: antigravityFolders.map((name) => join(folder(), name)),
+          }),
+        }
       : { agentId: String(row.agentId), unread: true };
   });
 }

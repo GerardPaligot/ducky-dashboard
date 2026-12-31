@@ -23,9 +23,9 @@ import {
   perBugText,
   problemsIn,
   reasonsOf,
-  timeText,
   withVerdict,
 } from "./results.ts";
+import { timeText } from "../../shared/state/times.ts";
 
 const minute = 60_000;
 const day = 1440 * minute;

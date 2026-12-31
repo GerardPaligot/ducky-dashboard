@@ -6,7 +6,7 @@ import { linkOf } from "../../shared/follow-sync.ts";
 import { type NamedTeam } from "../../shared/schema/team.ts";
 import { teamNameOf, teamsWithBots } from "../../shared/team.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { folderName } from "../lib/follow.ts";
+import { folderName } from "../../shared/state/follow.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { standingOf, UpdateButton, type Standing } from "./Following.tsx";
 

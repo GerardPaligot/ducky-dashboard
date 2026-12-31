@@ -1,4 +1,4 @@
-import { agentProblem } from "../lib/computers.ts";
+import { agentProblem } from "../../shared/state/computers.ts";
 import { onAgent, useClick, useOff } from "../lib/clicking.ts";
 import { type Again } from "../lib/clicks.ts";
 import { useForm } from "../lib/forms.ts";
@@ -12,7 +12,11 @@ import {
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { asksPermission, permissionLabel, type Entry } from "../lib/work.ts";
+import {
+  asksPermission,
+  permissionLabel,
+  type Entry,
+} from "../../shared/state/work.ts";
 import { Reason, Status } from "./ui.tsx";
 
 // What remains to do about an agent. The same everywhere.

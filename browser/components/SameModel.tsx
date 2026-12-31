@@ -6,7 +6,7 @@ import { launchModels } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { toolsOf } from "../lib/work.ts";
+import { toolsOf } from "../../shared/state/work.ts";
 import { Explain } from "./Explain.tsx";
 
 // Says that a bot which judges the code has the model of the bot that writes it.

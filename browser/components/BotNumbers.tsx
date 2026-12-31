@@ -13,7 +13,7 @@ import {
   unused,
 } from "../lib/results.ts";
 import { Fact, ResultState } from "./Results.tsx";
-import { estimate, incomplete, unread } from "./TaskCosts.tsx";
+import { estimate, incomplete, Unpriced, unread } from "./TaskCosts.tsx";
 import { useProjectCosts } from "./useCosts.ts";
 import { useResults } from "./useResults.ts";
 
@@ -120,6 +120,7 @@ export function BotSummary({
             {forEach} Ducky counts the results since {dayText(numbers.since!)}.
             “Before” is the 30 days before.
           </p>
+          <Unpriced cost={own.cost} />
         </>
       )}
       {numbers.state}

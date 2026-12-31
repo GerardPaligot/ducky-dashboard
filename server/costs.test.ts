@@ -314,6 +314,7 @@ test("A model without a price shows its tokens, and the total is not complete", 
   assert.deepEqual(agents[0].cost, {
     tokens: { input: 0, output: million, cacheRead: 0, cacheWrite: 0 },
     partial: true,
+    unpriced: [{ model: "sample-1", tokens: million }],
   });
   assert.deepEqual(total, agents[0].cost);
 });

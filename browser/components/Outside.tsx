@@ -7,12 +7,12 @@ import {
   outsideOf,
   outsideStates,
   waitsBecause,
-} from "../lib/outside.ts";
-import { workersOf } from "../lib/planned.ts";
+} from "../../shared/state/outside.ts";
+import { workersOf } from "../../shared/state/planned.ts";
 import { Explain } from "./Explain.tsx";
 import { SafetyLink } from "./SafetyLink.tsx";
-import { nameOf, runsOnOf } from "../lib/computers.ts";
-import { projectFor, taskEntry } from "../lib/work.ts";
+import { nameOf, runsOnOf } from "../../shared/state/computers.ts";
+import { projectFor, taskEntry } from "../../shared/state/work.ts";
 import { useConfirmation, useOutsideText } from "./useOutside.ts";
 
 // Who wrote a task, when it is not the owner. A whole row is a button, so it has no icon.
