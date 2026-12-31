@@ -15,10 +15,12 @@ import { openRecords } from "../records.ts";
 import { type Adapter } from "../sources/roles.ts";
 import { usualTools } from "../services.fixture.ts";
 import { world } from "../workflows.fixture.ts";
+import { ComputerSlow } from "./away.ts";
 import { createChecks } from "./check.ts";
 import { diskOf } from "./disk-there.ts";
 import { diskHere } from "./disk.ts";
 import { gitOf } from "./git.ts";
+import { type Command } from "./run.ts";
 import { computersWith, pretend } from "./pretend.fixture.ts";
 
 type World = Awaited<ReturnType<typeof world>>;
@@ -78,11 +80,17 @@ export async function farWorld(
     completed: true,
     // The computer answers, and this agent tool there does not.
     silent: undefined as OrchestratorId | undefined,
+    // The same, and the list of this one is only late.
+    slow: undefined as OrchestratorId | undefined,
     said: "Done.",
     // The answer to the next start gets lost: before it does something, once the agent is
-    // there, or between its worktree and its agent.
-    loses: undefined as "before" | "after" | "between" | undefined,
+    // there, or between its worktree and its agent. With "late", the agent is there too, and
+    // the answer comes too late.
+    loses: undefined as "before" | "after" | "between" | "late" | undefined,
     starts: 0,
+    // The next message or stop does its work, and its answer comes too late.
+    late: false,
+    stopped: [] as string[],
   };
   const now = () => new Date().toISOString();
   const set = (id: string, change: Partial<InventoryAgent>) =>
@@ -94,13 +102,17 @@ export async function farWorld(
       },
     );
   // Each question goes over the connection, so the switches of `there` count for it.
+  // Two questions can be open at the same time, and each has its own answer.
+  const answers = new WeakMap<Command, () => void>();
   const ask = async <T>(id: OrchestratorId, answer: () => T): Promise<T> => {
     let found: { value: T } | undefined;
-    there.programs[id] = () => {
-      found = { value: answer() };
+    const command: Command = { argv: [id] };
+    answers.set(command, () => (found = { value: answer() }));
+    there.programs[id] = (asked) => {
+      answers.get(asked)!();
       return {};
     };
-    await there.link.run({ argv: [id] });
+    await there.link.run(command);
     return found!.value;
   };
   const work = (
@@ -122,8 +134,12 @@ export async function farWorld(
     const { loses } = state;
     state.loses = undefined;
     state.starts++;
-    if (loses) there.state.lost = loses === "before" ? "before" : "after";
+    if (loses) there.state.lost = loses === "between" ? "after" : loses;
     return loses;
+  };
+  const acts = () => {
+    if (state.late) there.state.lost = "late";
+    state.late = false;
   };
   const inventory = (id: OrchestratorId) => ({
     projects: state.projects[id].map((root) => ({
@@ -140,6 +156,7 @@ export async function farWorld(
       id,
       inventory: () =>
         ask(id, () => {
+          if (state.slow === id) throw new ComputerSlow(computer);
           if (state.silent === id) throw Error("The tool did not answer.");
           return inventory(id);
         }),
@@ -192,11 +209,16 @@ export async function farWorld(
         ready: () => Promise<void>,
       ) {
         await ready();
+        acts();
         return ask(id, () => {
           state.sent.push({ id: agent.id, prompt });
           set(agent.id, { status: "running" });
           return { account: "codex" };
         });
+      },
+      stop(agent: { id: string }) {
+        acts();
+        return ask(id, () => void state.stopped.push(agent.id));
       },
       rename: async () => {},
       worktrees: async () => [],
@@ -247,7 +269,9 @@ export async function farWorld(
     ),
     orchestrators: w.services.orchestrators.map((here) =>
       together(
-        { records: async () => [], ...here } as Orchestrator,
+        {
+          ...{ records: async () => [], stop: async () => {}, ...here },
+        } as Orchestrator,
         computers,
         () => far(here.id),
       ),

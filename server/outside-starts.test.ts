@@ -335,7 +335,10 @@ const cases = {
               options: ["Take it", "Change it", "Leave it"],
             })),
           });
-          for (let i = 0; i < 500 && g.compassAgents().length === before; i++)
+          for (
+            const end = performance.now() + 20_000;
+            g.compassAgents().length === before && performance.now() < end;
+          )
             await new Promise((done) => setImmediate(done));
         },
       };

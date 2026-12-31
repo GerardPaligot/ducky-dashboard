@@ -60,14 +60,20 @@ export function seenAt(projects: Projects, catalog: Catalog, root = "") {
   return { ...catalog, errors: catalog.errors.filter(concerned) };
 }
 
-// What says that this computer does not answer, for one of its tools or for any of them.
-export const awayFrom = (
+// What says that this computer does not answer, for one of its tools or for any of them. One
+// that is silent counts before one that is only slow, and that one before a slow one whose last
+// list is there.
+export function awayFrom(
   { away }: Pick<Catalog, "away">,
   computer: ComputerId | undefined,
   tool?: OrchestratorId,
-) =>
-  computer &&
-  away.find((c) => c.computer === computer && (!tool || c.tool === tool));
+) {
+  if (!computer) return;
+  const rows = away.filter(
+    (c) => c.computer === computer && (!tool || c.tool === tool),
+  );
+  return rows.find((c) => !c.slow) ?? rows.find((c) => !c.at) ?? rows[0];
+}
 
 // The agents of this tool that worked there before its computer stopped answering.
 export const awayAgents = (
@@ -130,11 +136,12 @@ function locate(
   if (!at) return { reason: "workspace" };
   const { root, workspace: workspaceId } = at;
   const away = awayFrom(catalog, where.computer);
-  if (away)
-    return {
-      ...{ ...project, ...at },
-      outage: { reason: away.reason, readAt: away.at, blocked: true },
-    };
+  const isBlocked = away && {
+    ...{ ...project, ...at },
+    outage: { reason: away.reason, readAt: away.at, blocked: true },
+  };
+  // The last list of a slow computer is enough to go on.
+  if (isBlocked && !(away.slow && away.at)) return isBlocked;
   const source = catalog.sources.find((s) => s.project.id === root);
   // Without a code service, the origin of the folder can be anything.
   const linksCode = hasCode(project);
@@ -150,6 +157,8 @@ function locate(
   // Nothing has to list the folder of a project without an agent tool.
   const listed =
     !hasAgents(project) || (!!workspace && answered(workspace.handles));
+  // The folder can be newer than that list.
+  if (!listed && isBlocked) return isBlocked;
   // A tool that did not answer may know the workspace, also when it failed only once
   // and the page does not say it yet.
   if (!listed && !catalog.errors.length && !catalog.older.length)
@@ -303,7 +312,7 @@ export function accessTo(
       const away = awayFrom(seenBy(project, catalog), computer);
       return {
         ...{ kind: "silent", project, reason },
-        ...(away && { away: away.computer }),
+        ...(away && !away.slow && { away: away.computer }),
       };
     }
     const hidden =
@@ -420,15 +429,16 @@ function trackElsewhere(
   const checkouts = projects.checkoutsOf(project.sourceId);
   if (!checkouts.length) return;
   const usual = runsOn(projects, project);
-  for (const where of [{}, ...checkouts]) {
+  for (const where of [{}, ...checkouts] as Where[]) {
     const key = hereOr(where);
     if (isSameWhere(where, usual)) {
       projects.endProblem(project.id, key);
       continue;
     }
-    const found = locate(projects, project, catalog, enabled, {
-      computer: (where as Where).computer,
-    });
+    const { computer } = where;
+    // An old list is not what is true now.
+    if (awayFrom(catalog, computer)) continue;
+    const found = locate(projects, project, catalog, enabled, { computer });
     if ("reason" in found) projects.startProblem(project.id, Date.now(), key);
     else if (!found.outage?.blocked) projects.endProblem(project.id, key);
   }
@@ -452,13 +462,16 @@ export function trackProblems(
       ...{ root: project.sourceId, workspace: project.workspaceId },
     };
     trackElsewhere(projects, project, catalog, enabled);
+    const { computer } = runsOn(projects, project);
+    // An old list is not what is true now.
+    const isOld = !!awayFrom(catalog, computer);
     const found = locate(projects, project, catalog, enabled);
     if ("reason" in found) {
       if (found.reason === "removed") {
         projects.endProblem(id);
         for (const tool of orchestratorId.options)
           projects.endProblem(id, tool);
-      } else if (projects.startProblem(id, Date.now()))
+      } else if (!isOld && projects.startProblem(id, Date.now()))
         failures?.note(
           `Project · ${answers[found.reason]} · ${gitSaid(catalog, root)}`,
         );
@@ -468,6 +481,7 @@ export function trackProblems(
     for (const tool of orchestratorId.options) {
       if ([catalog.errors, catalog.older, catalog.absent].flat().includes(tool))
         continue;
+      if (awayFrom(catalog, computer, tool)) continue;
       const since = projects.problemSince(id, tool);
       if (used.has(tool) && hiddenBy(tool, { root }, catalog)) {
         if (projects.startProblem(id, Date.now(), tool))
@@ -487,7 +501,8 @@ export function trackProblems(
     const fresh = orchestratorId.options.some(
       (tool) => handles[tool] && !catalog.older.includes(tool),
     );
-    if (since === undefined || found.outage?.blocked || !fresh) continue;
+    if (since === undefined || found.outage?.blocked || !fresh || isOld)
+      continue;
     projects.endProblem(id);
     failures?.note(`${worksAgain(since)} · ${gitSaid(catalog, root)}`);
   }

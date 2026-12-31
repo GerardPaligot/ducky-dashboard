@@ -30,7 +30,12 @@ const stateOf = (computers: Computers, { id, name }: SavedComputer) => {
   const now = computers.link(id)?.state();
   if (!now) return { state: "off" as const };
   const { kind: state, reason } = now;
-  return state === "ready" || state === "connecting"
+  // It can be ready while one of its tools is slow or does not answer.
+  if (state === "ready") {
+    const { reason, slow } = computers.shown().find((c) => c.id === id) ?? {};
+    return { state, reason, slow };
+  }
+  return state === "connecting"
     ? { state }
     : { state, reason: reasonText(name, reason) };
 };

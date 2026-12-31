@@ -38,9 +38,11 @@ const start = (g: Garden, proposal?: string) =>
 
 // Waits for the agent that Ducky starts after an answer.
 async function until(what: () => boolean) {
-  for (let i = 0; i < 500 && !what(); i++)
+  // Real time, because a slow disk needs more turns.
+  for (const end = performance.now() + 20_000; !what();) {
+    assert.ok(performance.now() < end, "it took too long");
     await new Promise((done) => setImmediate(done));
-  assert.ok(what());
+  }
 }
 
 // The first agent answers: the owner chose the first option each time.

@@ -12,9 +12,11 @@ import { type Inventory } from "../orchestrators/inventory.ts";
 import { type ComputerStates } from "../storage/computer-states.ts";
 import { type OpenSettings } from "../storage/settings.ts";
 import { ComputerAway } from "./away.ts";
+import { createToolStates } from "./tool-states.ts";
 import { reasonText } from "./words.ts";
 import { createLink, type Events, type Link } from "./link.ts";
 import { type Run } from "./run.ts";
+import { slowLine, type SlowQuestion } from "./slow-log.ts";
 
 // The other computers of the owner that are on, each with its connection. Nothing here asks a
 // computer that is off.
@@ -49,6 +51,7 @@ export function openComputers(
   settings: OpenSettings,
   open: Open = openLink,
   gitOn = ({ disk, run }: Link): Git => createGit(run, disk),
+  note: (text: string) => void = () => {},
 ) {
   type One = { saved: SavedComputer; link: Link; git: Git };
   const all = new Map<ComputerId, One>();
@@ -69,6 +72,7 @@ export function openComputers(
         if (all.get(saved.id)?.link !== link) return void stream.destroy();
         for (const listener of listeners.connected) listener(saved.id, stream);
       },
+      slow: (question) => noteSlow(saved.id, question),
     });
     all.set(saved.id, { saved, link, git: gitOn(link) });
   }
@@ -82,6 +86,12 @@ export function openComputers(
       return lastSaved;
     }
   };
+
+  // The log names a computer by its place in the list of the owner.
+  function noteSlow(id: ComputerId, question: SlowQuestion) {
+    const number = saved().findIndex((c) => c.id === id) + 1;
+    if (number) note(slowLine(number, question));
+  }
 
   // Opens and closes the connections, so that they are those of the settings.
   function follow() {
@@ -103,11 +113,6 @@ export function openComputers(
 
   const link = (id: ComputerId) => all.get(id)?.link;
   const last = new Map<ComputerId, Partial<Record<OrchestratorId, Last>>>();
-  // The tools that do not answer, on a computer that perhaps does.
-  const silent = new Map<
-    ComputerId,
-    Map<OrchestratorId, { reason: string; since: string }>
-  >();
   let states: ComputerStates | undefined;
   function lastOf(id: ComputerId) {
     if (!last.has(id)) {
@@ -116,6 +121,14 @@ export function openComputers(
     }
     return last.get(id)!;
   }
+  // What the owner calls it, also when it is off.
+  const nameOf = (id: ComputerId) =>
+    saved().find((c) => c.id === id)?.name ?? "a computer that was removed";
+  // The tools that do not answer, on a computer that perhaps does.
+  const toolStates = createToolStates({
+    lastAt: (tool, id) => lastOf(id)[tool]?.at,
+    nameOf,
+  });
   return {
     // Every computer of the settings, also one that is off.
     saved,
@@ -123,6 +136,7 @@ export function openComputers(
     // Those that are on.
     on: () => [...all.values()].map(({ saved }) => saved),
     link,
+    noteSlow,
     git: (id: ComputerId) => all.get(id)?.git,
     disk: (id: ComputerId) => link(id)?.disk,
     run(id: ComputerId): Run {
@@ -149,15 +163,25 @@ export function openComputers(
         // Ducky was perhaps started again while the computer was already away.
         const awaySince = readAt && readAt < since ? readAt : since;
         // What needs one of its tools waits too while that one is silent.
-        const [first] = tools
-          .flatMap((tool) => silent.get(saved.id)?.get(tool) ?? [])
+        const now = tools.map((tool) => ({
+          ...{ tool, state: toolStates.of(tool, saved.id) },
+        }));
+        const [first] = now
+          .flatMap(({ state }) => (state.kind === "silent" ? [state] : []))
           .sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
+        const slow = now.filter(({ state }) => state.kind === "slow");
+        const [oldest] = slow
+          .flatMap(({ tool }) => lastOf(saved.id)[tool]?.at ?? [])
+          .sort();
         return {
           ...{ id: saved.id, name: saved.name, tools, readAt },
           // The first answer takes a moment, and until then nothing can work there.
           state: kind === "connecting" ? "away" : kind,
           ...(kind === "ready"
-            ? first && { reason: first.reason, awaySince: first.since }
+            ? {
+                ...(first && { reason: first.reason, awaySince: first.since }),
+                ...(slow.length && { slow: oldest ? { readAt: oldest } : {} }),
+              }
             : {
                 ...{ reason: reasonText(saved.name, reason) },
                 ...(kind !== "connecting" && { awaySince }),
@@ -165,17 +189,9 @@ export function openComputers(
         };
       });
     },
-    // What the owner calls it, also when it is off.
-    nameOf: (id: ComputerId) =>
-      saved().find((c) => c.id === id)?.name ?? "a computer that was removed",
+    nameOf,
+    tools: toolStates,
     lastOf: (tool: OrchestratorId, id: ComputerId) => lastOf(id)[tool],
-    // It did not answer, since it last did.
-    failed(tool: OrchestratorId, id: ComputerId, reason: string) {
-      const tools = silent.get(id) ?? new Map();
-      const { since = lastOf(id)[tool]?.at ?? new Date().toISOString() } =
-        tools.get(tool) ?? {};
-      silent.set(id, tools.set(tool, { reason, since }));
-    },
     saveLast(
       tool: OrchestratorId,
       id: ComputerId,
@@ -186,7 +202,6 @@ export function openComputers(
       const isSame =
         JSON.stringify(known[tool]?.inventory) === JSON.stringify(inventory);
       known[tool] = { at, inventory };
-      silent.get(id)?.delete(tool);
       // A refresh of a page asks often, and the time alone is not worth a write each time.
       const saved = Date.parse(states?.get(id)?.at ?? "") || 0;
       if (!isSame || Date.now() - saved > 60_000) states?.save(id, at, known);

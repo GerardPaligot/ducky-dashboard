@@ -1117,7 +1117,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 - The default branch on GitHub is not the one in `origin/HEAD` on your Mac.
 - 14 days have passed. The time that a ready agent waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, and the 14 days start again after it. The time that it waits for [a place](#choose-how-many-agents-run-at-the-same-time) counts.
 
-**Start now** then sends the prompt that you approved, even if a new one would be different. If a start on your Mac is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**. On [another computer](#when-a-computer-does-not-answer), Ducky looks there first, and starts it again only when nothing of it is there.
+**Start now** then sends the prompt that you approved, even if a new one would be different. If a start on your Mac is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**. On [another computer](#when-a-computer-is-slow-or-does-not-answer), Ducky looks there first, and starts it again only when nothing of it is there.
 
 To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other), every [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan) and every [design](#choose-who-approves-a-design) that Ducky continues without a click. Ducky can also pause them itself, [after a restore](#workflows-and-planned-agents-after-a-return-or-a-restore). **Agents** then says why, until you change the switch.
 
@@ -2117,7 +2117,16 @@ You manage the computers only on your Mac. A paired device shows them, and can c
 - **`.env` files** and other files that Git ignores. Copy them yourself.
 - **Skills and settings** of the agent tools. Ducky does not start an agent whose skill is missing there. It says which one, and if you have to install it or only turn on its plugin. A [planned agent](#plan-an-agent-for-later) that waits for it goes on by itself within a few minutes, or at once after **Check again**. A plan of the Chief of Staff still needs your approval. Ducky checks it again every five minutes and when you open **Read the prompts**, and then you can approve it without a new proposal.
 
-### When a computer does not answer
+### When a computer is slow or does not answer
+
+A slow computer stays **Ready**:
+
+- The page keeps the last list of its agents. They say **slow**, and how old that list is, for example **On Studio · slow, list from 3m ago**. The mark goes away by itself with the next list.
+- Its workflows and planned agents go on at the next check. Nothing needs you.
+- If you start something and the computer is too slow, Ducky says **was too slow**, and if you can try again or have to look at the agent first.
+- After 2 minutes without an answer from Paseo or Orca there, the page names the tool that does not answer.
+
+When the computer or one of its tools does not answer:
 
 - The page keeps what Ducky read last, and says since when. The projects of your Mac go on. If the project also has a folder on your Mac, you can still start a task there: choose **This Mac** in the form.
 - Its workflows and planned agents wait, and go on by themselves once it is back. The time does not count for their limits.
@@ -2966,6 +2975,14 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - If a source fails once, Ducky keeps its last data and tries again. If it fails again, a notice gives the reason and the age of the data. The other sources stay up to date.
 - When GitHub's request limit is reached, Ducky stops asking until [the limit ends](#when-the-limit-is-reached).
 - `~/.ducky/server.log` has one line when a source starts to fail and one when it works again, with the reason and the duration. Every hour, it also has [one line about the points of GitHub](#if-the-limit-is-reached-often). It holds no titles, names or IDs.
+- When another computer takes too long, `~/.ducky/server.log` has a line, and a second one if the answer still comes:
+
+  ```
+  Another computer (1) · slow · agent tool · no answer after 2.5 s · SSH connected, answers in 0.1 s · Ducky 0.0 s behind · load 20.3
+  Another computer (1) · slow · agent tool · answered after 8.4 s
+  ```
+
+  The number is the place of the computer in **Settings**, **Computers**. After **slow** comes the part that was slow: the connection, Git, files, the agent tool or another command. The time of SSH is that of a very small question, so a short one means that the connection is good. **Behind** is how long Ducky itself was busy, and **load** is the load of this Mac. If one of these two is high, this Mac is the probable cause.
 
 ## Know what an agent still needs
 

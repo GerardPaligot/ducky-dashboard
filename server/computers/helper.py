@@ -502,7 +502,10 @@ def main():
     for line in iter(sys.stdin.readline, ""):
         try:
             message = json.loads(line)
-            if "op" in message:
+            if message.get("op") == "ping":
+                # Outside the pools, so that it only measures the connection.
+                send({"id": message["id"], "ok": None})
+            elif "op" in message:
                 op = message["op"]
                 pool = commands if op == "run" else files
                 pool.submit(work, message["id"], op, message.get("args") or {})
