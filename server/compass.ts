@@ -81,7 +81,7 @@ export function createCompass(
   choices: ChoiceEngine,
   recent: () => Promise<Snapshot>,
 ) {
-  const { directory, services, stores } = deps;
+  const { directory, reading, services, stores } = deps;
   const { compass, projects } = stores;
   const store = compass.proposals;
 
@@ -93,6 +93,7 @@ export function createCompass(
     fill: (prompt, address, key) => prompt + "\n" + finderMethod(address, key),
     decided: (value) => ({ refused: refusalsOf(value), forget: [] }),
     undone: (value) => refusalsOf(value).map((r) => r.id),
+    commitOf: ({ base }) => base?.commit,
     parts: ({ goals, principles }) => [...principles, ...goals],
     problem: compassProblem,
     written: (value) => ({
@@ -146,6 +147,7 @@ export function createCompass(
     const hides = last && (await engine.unwritten(last, project, catalog));
     if (hides) return refuse(409, hides);
     if (!bot) return refuse(409, noAssistant);
+    await reading.latest(project);
     const files = await readFiles(project);
     if (!files?.commit)
       return refuse(409, "Ducky could not read the default branch. Try again.");

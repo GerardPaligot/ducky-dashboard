@@ -168,6 +168,14 @@ export function joinsOf(run: Run, disk: Disk) {
     async moveTo(path: string, commit: string) {
       await slowly(path, "reset", "-q", "--keep", commit);
     },
+    // Puts a worktree on a commit without a branch. Git refuses when a file would be lost,
+    // also one that it ignores. `moveTo` replaces such a file without a word.
+    async detachAt(path: string, commit: string) {
+      await slowly(
+        ...([path, "checkout", "-q", "--detach"] as const),
+        ...["--no-overwrite-ignore", "--no-recurse-submodules", commit],
+      );
+    },
     // The ID of its files, which is the same for two commits with the same files.
     treeOf: async (cwd: string, commit: string) =>
       (await ask(cwd, "rev-parse", "--verify", commit + "^{tree}")).trim(),

@@ -24,6 +24,9 @@ export const worktreeGroup = z.enum([
   // As "safe", except that it was used in the last 7 days, but not in the last hour. Only
   // the owner selects it, row by row.
   "recent",
+  // Where the looks at a whole project read, with nothing to lose. The owner can select it,
+  // and it is never proposed.
+  "reading",
   // Nothing is at risk, but Ducky never removes it. `note` says why.
   "kept",
 ]);
@@ -36,6 +39,8 @@ export const worktreeReason = z.enum([
   "pr-merged",
   "pr-closed",
   "inactive",
+  // Only looks at a whole project worked there, and they ended.
+  "look-over",
 ]);
 
 export type WorktreeReason = z.infer<typeof worktreeReason>;
@@ -70,8 +75,8 @@ export const worktree = z.object({
   // The addresses of its pull requests, in lowercase, with those of its reviewers and
   // fixers. Also the ones that ended before its last commit.
   pulls: z.array(text).optional(),
-  // False when the rules refuse to remove it. Only "safe", "recent" and "missing" can
-  // be true.
+  // False when the rules refuse to remove it. Only "safe", "recent", "reading"
+  // and "missing" can be true.
   removable: z.boolean(),
   // Absent when Ducky could not read it.
   activeAt: z.iso.datetime().optional(),

@@ -282,6 +282,9 @@ await proveDemo(async (demo) => {
 
     // A change comes back to the overview of Ducky, and so does its cancel.
     await overview();
+    // The line about the worktrees gets shorter once Ducky knows the last size, and the
+    // page then scrolls with it.
+    await map.getByText(/worktrees to remove · \d/).waitFor();
     const changed = waiting
       .locator(".row")
       .filter({ hasText: "Add a shortcut for new tabs" });

@@ -6,7 +6,7 @@ The numbers of the reviewers in the **Results** tab are not part of this. They c
 
 ## From a click to a pull request
 
-1. `POST /api/lessons` with `learn` starts one agent with the settings of the Assistant of the project, and not with its conversation. Its use is `lesson-finder`. `launch` accepts this use only with `learns` in its `planning`. The agent works in a worktree of its own.
+1. `POST /api/lessons` with `learn` starts one agent with the settings of the Assistant of the project, and not with its conversation. Its use is `lesson-finder`. `launch` accepts this use only with `learns` in its `planning`. The agent works in the [reading folder](garden.md#where-a-look-reads).
 2. A lesson has the request ID of that launch. Only one of a project works or waits for the owner at a time. `turn` puts two requests about one project in a row.
 3. It reads the pull requests that were merged after `read` of the last lesson, 50 at most. Only an answer sets `read`, so an agent that stopped does not lose them.
 4. The agent asks `GET /api/lesson` with its key. It gets the IDs of the robot comments, what became of each one, the [corrections of the owner](#the-corrections-of-the-owner), the refused rules, and the command that reads the text. If GitHub does not give the comments of one pull request, the answer is 502, because the next lesson never reads that pull request again.

@@ -2782,6 +2782,7 @@ When you have to decide, **Needs you** has one line about the rules, such as **4
 - Change the text if you want other words. **Accept** and **Refuse** save it. If you change it later, choose **Save the text**. Until then, this tab of the browser keeps your words, also after a reload or when you close the panel, and **Apply** waits.
 - Ducky refuses a text with a secret, a path of your Mac, an email address, or a link, an ID or the title of a task in Asana, or the title of work that [you wrote](#write-the-work-yourself), because the pull request shows it to everybody who can read the repository. It knows only the common shapes of a secret, so read the text too. If the tasks of the project are in Asana and Asana does not answer, Ducky takes no new words until it does.
 - The cross only closes the panel. The proposals and your answers stay, and **Needs you** opens the panel again.
+- **Discuss** asks an Assistant about one rule before you decide. The form shows the whole message, and your question is optional. The message goes to the open conversation of the Assistant, or starts one, and then you are back in the panel. It has the text of the proposal, and never a comment or a link. It decides nothing: only your **Accept** or **Refuse** does. The button is off while no Assistant can get a message, and the line below says why.
 - The button **Close**, below the rules, drops the proposals and applies nothing. You cannot undo it, and the next agent does not read these pull requests again. The rules that you refused stay refused.
 
 **A refused rule can come back.** Ducky keeps it, with its comments and corrections. The next agents add the new ones about it. When there are twice as many as when you refused it, or a new correction with **Never again**, you see it once more, and the panel says so. A removal that you refused never comes back, except for a rule that Ducky [follows](#see-if-a-rule-worked).
@@ -2849,6 +2850,7 @@ If the agent ends without an answer, **Needs you** says **The look stopped**, wi
 - **Accept** opens the form of a start. Choose who does the cleanup, and read the prompt. Each cleanup has its own pull request. **Only you merge it**, also where the [Chief of Staff lets Ducky merge](#let-ducky-merge).
 - **Refuse** keeps it away. A second click takes it back, and **Accept** does too, until a newer look starts. A refused cleanup comes back only when it has twice as many places, or 200.
 - Change **What to do** or the rule if you want other words, then choose **Save the text**. **Accept** waits until then. Ducky refuses a [text that must not be public](#decide-about-each-rule), as for a rule.
+- **Discuss** asks an Assistant about this cleanup before you decide, [as for a rule](#decide-about-each-rule). Ducky sends the text that it saved, so save your own words first.
 - A cleanup can also remove a text that something enforces already. The panel names what does it, and what it said when the agent broke the rule in a temporary copy.
 
 If the agent of an accepted cleanup stops before its pull request, the line **Cleanups** offers **Show it again** and **Leave it**.
@@ -2906,7 +2908,7 @@ The project needs an [Assistant](#create-the-bots-of-a-project). In the tab **Wo
 - For a goal, the agent runs its command once and shows what it printed. If that does not work, the goal says **Not measured** and the smallest next step.
 - Only you choose a target. A goal with a number needs one before you can accept it.
 
-Choose **Accept** or **Refuse** for each line. **Change** opens its text, and the arrows move it. **Apply** starts an agent that writes the exact text in one pull request. **Only you merge a pull request that touches these files**, also where [Ducky merges the others](#let-ducky-merge). A refused line does not come back in the same words.
+Choose **Accept** or **Refuse** for each line. **Change** opens its text, and the arrows move it. **Discuss** asks an Assistant about it before you decide, [as for a rule](#decide-about-each-rule). **Apply** starts an agent that writes the exact text in one pull request. **Only you merge a pull request that touches these files**, also where [Ducky merges the others](#let-ducky-merge). A refused line does not come back in the same words.
 
 No new proposal starts until a pull request has the accepted lines. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** or **Close**.
 
@@ -2969,7 +2971,7 @@ A worktree is a copy of a project where an agent works. Open **Worktrees** to ch
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Ready to clean** | All its work is on GitHub, or in the default branch for a project [without GitHub](#use-a-project-without-github), no agent is running, and its task or pull request is finished or nobody worked there for seven days                            |
 | **Needs a look**   | Its work is finished or had no activity for seven days, but some files are not committed or some commits are not on GitHub, or not in the default branch for a project without GitHub. Or Ducky could not check everything. Or its folder is gone |
-| **In use**         | An agent is running or waiting there, there was activity in the last seven days, its task or pull request is open, Ducky never removes it, such as the main checkout, or you chose to keep it                                                     |
+| **In use**         | An agent is running or waiting there, there was activity in the last seven days, its task or pull request is open, Ducky never removes it, such as the main checkout, it is the [reading folder](#the-reading-folder), or you chose to keep it    |
 
 **Needs a look** and **In use** are closed when you open the page. Click one to open it. Each row has the title of its task, or else of its pull request, its agent or its branch. Below, it says why the worktree is in this section and what you can do. **Details** has the path, the branch, the commit, the files, the agents and the pull request.
 
@@ -3000,7 +3002,7 @@ If the project has no worktree to remove for this task or pull request, because 
 
 How Ducky decides:
 
-- The work of a worktree is finished when its task is complete, or when its pull request is merged or closed. This includes the worktrees of the reviewers and fixers. A worktree with several tasks waits until all of them are complete, and an open pull request always keeps it. A commit that is newer than the merge is new work, so that pull request does not count. When Ducky cannot read a task, it keeps the worktree. When it knows no task and no pull request, the worktree is ready to clean after seven days without activity. Before that, you can [select it yourself](#clean-a-worktree-that-you-used-lately).
+- The work of a worktree is finished when its task is complete, or when its pull request is merged or closed. This includes the worktrees of the reviewers and fixers. A worktree with several tasks waits until all of them are complete, and an open pull request always keeps it. A commit that is newer than the merge is new work, so that pull request does not count. When Ducky cannot read a task, it keeps the worktree. When it knows no task and no pull request, the worktree is ready to clean after seven days without activity. Before that, you can [select it yourself](#clean-a-worktree-that-you-used-lately). When only an agent that [looked at the project](#the-reading-folder) worked there, it is finished as soon as this look is over.
 - Activity is the last commit or checkout, the last change of an uncommitted file, or the last update of an agent. Commits count as published when a branch on GitHub or an open pull request has them, or when a merged pull request ended on the same commit. In a project [without GitHub](#use-a-project-without-github), only the commits that the default branch has count, on this Mac or on the origin of the folder.
 - Ducky also looks for work that no file shows. Commits that are only in `git reflog` or in a submodule count as commits that are not on GitHub. A worktree with an unfinished rebase or merge needs a look.
 - Paseo or Orca removes the worktrees that it manages, and also closes their agents and terminals. Paseo may run the teardown commands of the project. Git removes the others. Ducky never forces a removal.
@@ -3010,7 +3012,7 @@ How Ducky decides:
 
 ### Clean a worktree that you used lately
 
-You do not have to wait for seven days when a worktree has nothing to lose. Under **In use**, its row says "Nothing to lose, but used in the last 7 days", with the date of the last use, and it has a checkbox. The other rows of **In use** have none.
+You do not have to wait for seven days when a worktree has nothing to lose. Under **In use**, its row says "Nothing to lose, but used in the last 7 days", with the date of the last use, and it has a checkbox. The [reading folder](#the-reading-folder) has one too. The other rows of **In use** have none.
 
 A row has this checkbox when all of these are true:
 
@@ -3021,6 +3023,16 @@ A row has this checkbox when all of these are true:
 - You did not choose to keep it, and Ducky can remove it.
 
 You select these worktrees one by one. **Select all**, the number on the home page and the offer after a merge never take them. The bar at the bottom says how many of the selected ones come from **In use**. Ducky checks all these conditions again just before the removal. If one changed, the worktree stays and its row says why. The branch stays, as for the others.
+
+### The reading folder
+
+Three agents read a whole project and only propose: the one that [learns from the reviews](#learn-from-the-reviews), the [Gardener](#let-a-gardener-find-what-to-clean) and the one that proposes the [principles and goals](#principles-and-goals). They share one worktree, the **Reading folder**, so each look does not leave a worktree behind. Two looks at the same commit can read there at the same time. The project has one for each tool, Paseo or Orca, on the computer where the agents work.
+
+- Before each look, Ducky gets the latest code from the default branch and moves the folder to it. The folder has no branch. Your main folder does not move.
+- Ducky moves it only when it has nothing to lose. With a changed file, or a commit that is nowhere else, Ducky leaves it as it is and makes a new one for this look. The old one is then a worktree like the others.
+- When another look reads there at another commit, or when somebody else works there, the new look gets a worktree of its own. That one is **Ready to clean** as soon as its look is over, without the seven days.
+- When Git, a tool or the computer does not answer, no look starts. The page says why after a click. A look that starts by itself waits and tries again.
+- It is under **In use**. **Select all** and the number on the home page leave it out. You can select it yourself and remove it when no agent works there. The next look makes another one.
 
 ### Clean up one project
 
