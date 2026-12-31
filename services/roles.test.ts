@@ -67,6 +67,7 @@ function reading(folder: string, answers: Read, more?: Partial<Tools>) {
       get: () => undefined,
       kept: () => undefined,
       keep: () => {},
+      closedSince: () => new Set(),
       whyRefused: async () => undefined,
     },
     workspace: { get: () => undefined, save: () => {} },

@@ -87,7 +87,7 @@ export function createTaskEnds({
       : undefined;
   }
 
-  async function start(end: TaskEnd) {
+  async function start(end: TaskEnd, shared: Directory) {
     const { id, taskId, tries } = end;
     const place = placeOf(end);
     if (typeof place === "string") return wait(end, place);
@@ -95,13 +95,13 @@ export function createTaskEnds({
     if (taskEnds.shown().some((e) => e.taskId === taskId && isBefore(e, end)))
       return wait(end, "An earlier Mark as done of this task is not over.");
     const { project } = place;
-    const busy = await whyBusy(end, project, await directory());
+    const busy = await whyBusy(end, project, await shared());
     if (busy) return wait(end, busy.hold.note);
     let over: TaskEndState | undefined;
     try {
       over = await overIn(end);
     } catch {
-      return wait(end, "Ducky could not read your list.");
+      return wait(end, "Ducky could not read all of your list.");
     }
     if (over) return move(end, over);
     const url = services
@@ -110,6 +110,9 @@ export function createTaskEnds({
     const more = url ? { url } : {};
     if (!services.canMark(taskId))
       return move(end, { kind: "yours", at: now() }, more);
+    // Another agent can have started since the answer that this pass shares.
+    const late = await whyBusy(end, project, await directory());
+    if (late) return wait(end, late.hold.note);
     const release = services.updates ? services.updates.hold() : () => {};
     if (!release) return wait(end, "Ducky is restarting for an update.");
     try {
@@ -127,8 +130,7 @@ export function createTaskEnds({
             : { kind: "unknown", at: now(), reason: doubtful },
       );
       const running = isClosed ? undefined : taskEnds.get(id);
-      if (running && move(running, state) && state.kind === "done")
-        services.settleClosing(taskId, true);
+      if (running) move(running, state);
     } finally {
       release();
     }
@@ -148,9 +150,12 @@ export function createTaskEnds({
   async function pass() {
     for (const end of taskEnds.inState("failed", "unknown", "yours"))
       if (!isClosed) await settle(end);
+    // Many can wait for long, so they share one answer of the agent tools.
+    let answer: ReturnType<Directory> | undefined;
+    const shared = () => (answer ??= directory());
     // One after the other, and a failure of Ducky itself is tried again a minute later.
     for (const end of taskEnds.inState("wanted"))
-      if (!isClosed) await start(end).catch(() => {});
+      if (!isClosed) await start(end, shared).catch(() => {});
   }
   // One pass at a time. Those who ask during one share the next.
   let last: Promise<void> = Promise.resolve();
@@ -179,7 +184,10 @@ export function createTaskEnds({
       return changed();
     const task = await services.readTaskState(taskId).catch(() => null);
     if (task === null)
-      return refuse(502, "Ducky could not read your list. Try again later.");
+      return refuse(
+        502,
+        "Ducky could not read all of your list. Try again later.",
+      );
     if (!task) return refuse(409, "This task is not in your list any more.");
     if (taskEnds.shown().some((e) => e.taskId === taskId)) return changed();
     const { title } = task;
@@ -206,7 +214,6 @@ export function createTaskEnds({
       }
       if (!isOpen && kind !== "yours") return changed();
       if (!move(end, { kind: "done", at: now(), by: "you" })) return changed();
-      services.settleClosing(end.taskId, true);
       return ok({});
     },
     // What another part of Ducky noted waits a minute at most.

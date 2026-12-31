@@ -290,11 +290,12 @@ test("Mark as done gets the ID as an argument, and checks it again", async (t) =
 });
 
 test("A task that was closed stays closed until a newer list", async (t) => {
-  const { ids, tasks } = ducky(t);
+  const { ids, lists, tasks } = ducky(t);
   const id = `mylist:${list}:a`;
   await ids();
   minutes(t, 1);
-  tasks.settle!(id, true);
+  const at = Date.now();
+  lists.closedSince = (time) => new Set(time <= at ? [id] : []);
   assert.equal((await tasks.state(id))?.state, "complete");
   assert.equal(tasks.last(home)![0].completed, true);
   minutes(t, 5);

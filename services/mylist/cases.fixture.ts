@@ -16,6 +16,7 @@ export function listsOf(commands: Commands): Tools["lists"] {
     get: (id) => (id === commands.id ? commands : undefined),
     kept: (id) => kept.get(id),
     keep: (id, value) => void kept.set(id, value),
+    closedSince: () => new Set(),
     whyRefused: async () => undefined,
   };
 }

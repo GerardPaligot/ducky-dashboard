@@ -137,6 +137,7 @@ export function createReads(
     get: () => undefined,
     kept: () => undefined,
     keep() {},
+    closedSince: () => new Set(),
     whyRefused: async () => undefined,
   };
   const made = new Map(
@@ -149,6 +150,7 @@ export function createReads(
           get: (id) => lists.get(id),
           kept: (id) => lists.kept(id),
           keep: (id, value) => lists.keep(id, value),
+          closedSince: (time) => lists.closedSince(time),
           whyRefused: (command) => lists.whyRefused(command),
         },
         workspace: workspaceOf(folder),

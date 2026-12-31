@@ -431,6 +431,8 @@ export interface Tools {
     get(id: string): Commands | undefined;
     kept(id: string): KeptList | undefined;
     keep(id: string, value: KeptList): void;
+    // The tasks that were marked as done, or that the owner closed, at this time or later.
+    closedSince(time: number): Set<string>;
     // Why a command cannot run, because it names a file of a project.
     whyRefused(command: string): Promise<string | undefined>;
   };

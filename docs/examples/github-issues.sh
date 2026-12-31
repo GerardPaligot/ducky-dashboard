@@ -20,7 +20,8 @@ label=$2
 
 case $3 in
 list)
-  gh issue list --repo "$repo" --label "$label" --state open --limit 1000 \
+  # Ducky takes 1,000 tasks at most. One more makes it refuse the list, and not miss some.
+  gh issue list --repo "$repo" --label "$label" --state open --limit 1001 \
     --json number,title,body,url,labels,updatedAt \
     --jq '.[] | {id: (.number | tostring), title: .title[:500], text: .body[:19000], url, labels: [.labels[:20][].name], changedAt: .updatedAt} | tojson'
   ;;

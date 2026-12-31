@@ -41,7 +41,7 @@ The first command lists the tasks. It prints one JSON object on each line, and n
 ${line}
 - Only "id" and "title" are needed. Leave out each field that my list does not have. Never invent one.
 - "id" has letters, numbers and - _ . / # : only, at most ${mostId} characters. It begins with a letter, a number, _ or #, and does not end with . / or :. It stays the same for the same task.
-- "title" has at most 500 characters, "text" 19,000 and "url" 2,000. "state" is "open" or "done". "labels" has at most 20 texts. "blockedBy" has the IDs of the tasks that must be done first, and [] when there are none. "changedAt" is an ISO date with a time zone.
+- "title" has at most 500 characters, "text" 19,000 and "url" 2,000. "state" is "open" or "done". "labels" has at most 20 texts. "blockedBy" has the IDs of the tasks that must be done first, and [] when there are none. Ducky must find each of them in the list: keep it there with "state":"done" when it is done, or leave it out of "blockedBy". "changedAt" is an ISO date with a time zone.
 - It prints at most 1,000 tasks and 2 MB, in 20 seconds. No task at all is a good answer.
 
 The second command marks one task as done. \`$1\` is the ID, as one argument: always write it as "$1". It changes only this task, and fails when it cannot find it.

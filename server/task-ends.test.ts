@@ -13,7 +13,9 @@ import {
   judging,
 } from "./completions.fixture.ts";
 import { ownLists } from "./own-lists.fixture.ts";
+import { type Stores } from "./storage/index.ts";
 import { setPaused } from "./storage/plans.ts";
+import { createTaskEnds } from "./task-ends.ts";
 import { noteEnd } from "./task-ends-note.ts";
 import { endTask } from "./workflows-states.ts";
 
@@ -156,6 +158,63 @@ test("A restart while the command runs starts nothing again", async (t) => {
   assert.deepEqual(e.did(), ["a"]);
 });
 
+test("A task that was marked stays done after a restart, until a newer list", async (t) => {
+  const e = await ending(t);
+  e.end();
+  await e.look();
+  t.mock.timers.tick(10_000);
+  e.restart();
+  const state = async () =>
+    (await e.ducky().services.readTaskState(e.taskId("a"), true))?.state;
+  assert.equal(await state(), "complete");
+  e.end();
+  await e.look();
+  assert.deepEqual(e.did(), ["a"]);
+  e.later();
+  assert.equal(await state(), "open");
+});
+
+test("A task whose line was not understood is not gone", async (t) => {
+  const e = await ending(t, ({ commands }) => ({
+    done: `${commands.done}; exit 1`,
+  }));
+  const failed = e.end("b");
+  await e.look();
+  const waiting = e.end("a");
+  const wrong = { id: "a", title: "a".repeat(501) };
+  e.write(wrong, { ...wrong, id: "b" }, { id: "c", title: "Third" });
+  e.later();
+  await e.look();
+  assert.deepEqual([failed, waiting].map(e.kind), ["failed", "wanted"]);
+  assert.match(JSON.stringify(e.of(waiting).state), /not read all of your/);
+  assert.deepEqual(e.did(), ["b"]);
+  e.write({ id: "c", title: "Third" });
+  e.later();
+  await e.look();
+  assert.deepEqual([failed, waiting].map(e.kind), ["gone", "gone"]);
+});
+
+test("Many tasks that wait ask the agent tools once in each pass", async (t) => {
+  const e = await ending(t);
+  for (let i = 0; i < 10; i++) e.end("a" + i);
+  writeFileSync(e.listFile, "wrong");
+  const ducky = e.ducky();
+  let asked = 0;
+  const engine = createTaskEnds({
+    async directory() {
+      asked++;
+      return ducky.directory();
+    },
+    ...{ moved() {}, recent: ducky.overview.recent },
+    ...{ services: ducky.services, stores: ducky as unknown as Stores },
+  });
+  for (const passes of [1, 2, 3]) {
+    e.later();
+    await engine.look();
+    assert.equal(asked, passes);
+  }
+});
+
 test("Without a command, the owner closes the task, and the list says when", async (t) => {
   const e = await ending(t, () => ({ done: undefined }));
   const [first, second, third] = [e.end("a"), e.end("b"), e.end("c")];
@@ -202,7 +261,7 @@ test("A pause and a list that cannot be read hold it back", async (t) => {
   writeFileSync(e.listFile, "wrong");
   e.later();
   await e.look();
-  assert.match(JSON.stringify(e.of(id).state), /could not read your list/);
+  assert.match(JSON.stringify(e.of(id).state), /not read all of your list/);
   assert.deepEqual(e.did(), []);
   e.write({ id: "a", title: "First" });
   e.later();

@@ -76,28 +76,48 @@ export async function namesFileOf(
     .replace(/(?<![^\s=:;|&()<>])(?:~|\$HOME|\$\{HOME\})(?=\/)/g, home);
   if ([...roots, ...owned].some((folder) => plain.includes(folder + "/")))
     return true;
-  const words = command
-    .split(/[\s"'`;|&()<>=]+/)
-    .filter((word) => word.includes("/") || word.startsWith("~"))
+  // As the shell joins them, then the parts of a text that another shell reads.
+  const words = [
+    ...(
+      command.match(/(?:\\.|"[^"]*"|'[^']*'|[^\s"'`;|&()<>=\\])+/g) ?? []
+    ).map((word) => word.replace(/["'\\]/g, "")),
+    ...command.split(/[\s"'`;|&()<>=]+/),
+  ]
+    .flatMap((word) =>
+      /^-[A-Za-z]./.test(word) ? [word, word.slice(2)] : word,
+    )
+    .filter(Boolean)
     .map(inHome);
-  for (const word of new Set(words)) {
-    // As the shell reads it: a part ".." goes up from where a link leads.
-    const path = await realOf(
-      disk,
-      isAbsolute(word) ? word : `${home}/${word}`,
-    );
-    if (isOwned(path)) return true;
-    for (const folder of above(path)) {
-      const git = await gitOf(disk, folder);
-      if (git && isOwned(git)) return true;
+  // The command starts in the home folder, and can go to each folder that it names.
+  const places = new Set([home]);
+  for (const word of new Set(words))
+    for (const place of isAbsolute(word) ? [home] : [...places]) {
+      // As the shell reads it: a part ".." goes up from where a link leads.
+      const at = isAbsolute(word) ? word : `${place}/${word}`;
+      const isThere = await disk.real(at).then(
+        () => true,
+        () => false,
+      );
+      // A word can be anything, but a path can get its file later.
+      if (!isThere && !word.includes("/")) continue;
+      const path = await realOf(disk, at);
+      if (isOwned(path)) return true;
+      for (const folder of above(path)) {
+        const git = await gitOf(disk, folder);
+        if (git && isOwned(git)) return true;
+      }
+      if (isThere) places.add(path);
     }
-  }
   return false;
 }
 
 export function createTaskCommands(
   services: Services,
-  { projects, taskCommands: store }: Pick<Stores, "projects" | "taskCommands">,
+  {
+    projects,
+    taskCommands: store,
+    taskEnds,
+  }: Pick<Stores, "projects" | "taskCommands" | "taskEnds">,
 ) {
   let trying = false;
   async function whyRefused(command: string) {
@@ -115,6 +135,7 @@ export function createTaskCommands(
     get: store.get,
     kept: store.kept,
     keep: store.keep,
+    closedSince: taskEnds.closedSince,
     whyRefused,
   });
 

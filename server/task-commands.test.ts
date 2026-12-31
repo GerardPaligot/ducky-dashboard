@@ -143,6 +143,37 @@ test("A folder with a space, and one that only begins with the same name", async
   assert.equal(await isIn("gh issue list --jq '.[] | tojson'"), false);
 });
 
+test("A folder of a project counts without a slash, and from another folder", async () => {
+  const home = folder("home");
+  const root = join(home, "proj");
+  const deep = join(home, "work/my app");
+  for (const at of [root, deep, join(home, "tools")])
+    mkdirSync(at, { recursive: true });
+  const isIn = (command: string) =>
+    namesFileOf(diskHere, [root, deep], command, home);
+  for (const command of [
+    "cd proj && sh list.sh",
+    "npm --prefix proj run list",
+    "npm --prefix=proj run list",
+    "make -C proj list",
+    "make -Cproj list",
+    "sh -c 'cd proj; sh list.sh'",
+    'cd "work/my app" && sh list.sh',
+    'cd "$HOME/work/my app" && sh list.sh',
+    "cd ~/work/my\\ app && sh list.sh",
+    "cd work && sh 'my app/list.sh'",
+    "cd work && cd 'my app' && sh list.sh",
+  ])
+    assert.ok(await isIn(command), command);
+  for (const command of [
+    "cd tools && sh list.sh",
+    "sh tools/list.sh project",
+    "cd work && sh list.sh 'my apps'",
+    "gh issue list --label 'my app'",
+  ])
+    assert.equal(await isIn(command), false, command);
+});
+
 test("A link that comes after the save stops the next run", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const w = await ownLists(t);

@@ -6,15 +6,16 @@ The owner gives one command that prints their tasks, and maybe one that marks a 
 
 1. `taskCommands` and `taskLists` in `server/storage/task-commands.ts` have the commands and what they last printed. `revision` goes up with each change. Without `confirmedAt`, nothing runs.
 2. Only the page on the computer of Ducky shows, tries or saves them: `onlyHere` in `server/routes/task-commands.ts`, and `onlyHere` in `server/project-services.ts` for a project that gets such a list. A paired device and the key of an agent are refused. No snapshot and no log has a command.
-3. `namesFileOf` in `server/task-commands.ts` refuses a command that names a file of a project or of its worktrees, because an agent can change it. It follows links, and looks again before each run. It reads the text of the command only, so it cannot see what a program opens later.
+3. `namesFileOf` in `server/task-commands.ts` refuses a command that names a file of a project or of its worktrees, because an agent can change it. It resolves each word from the home folder and from each folder that the command names before, follows links, and looks again before each run. It reads the text of the command only, so it cannot see what a program opens later.
 4. `runOwned` in `server/sources/owner-command.ts` runs the command with `/bin/sh` under `scripts/guard.mjs`, in the home folder, with a short list of variables. It ends after 20 seconds with all that it started. `$1` is the ID of the task as an argument, which no shell reads as code.
 5. A failure is `failed` when the command said so, and `unknown` when nobody knows how much it did. The reason is its last line on stderr, without the values of the environment.
 
 ## A read
 
-- `services/mylist/lines.ts` checks each line. A wrong one is skipped with its number, and the rest counts. With no good line, the read fails and the last list stays.
+- `services/mylist/lines.ts` checks each line. A wrong one is skipped with its number, and the rest counts. With no good line, the read fails and the last list stays. While a line is skipped, a task that is not in the list is not gone, because it can be on that line.
 - `services/mylist/kept.ts` runs the command every 5 minutes at most, whoever asks and whatever it gave. The start is saved first, so a restart does not run it again. Only a click on the computer of Ducky (`clickedHereAt` in `server/sources/pace.ts`) runs it sooner. A page gets the last list at once.
 - A task that leaves the list is not done. It stays in `past`, so that its agent still gets its messages.
+- The rows of `taskEnds` say which tasks were closed since the last good list (`closedSince`), also after a restart. The list never keeps it itself.
 - A line without `blockedBy` gives a task without `relations`. It is not **Ready**, and `unknownBlocks` in `shared/tasks.ts` says why.
 - With "Other people too", each task counts as [from outside](outside.md). Otherwise the prompt gets the text of the task at its end (`givenPrompt`), because no agent can read the list.
 
@@ -28,7 +29,7 @@ An end is one row of `taskEnds`, for one task whose work is over. `noteEnd` in `
 4. The end is `done`, `failed` or `unknown`. A `running` one that Ducky finds at its start becomes `unknown`.
 5. Ducky never repeats a command alone. `failed`, `unknown` and `yours` (a list without the second command) wait for the owner in [Needs you](needs.md). They only end alone when the list says that the task is done or gone.
 
-`server/task-ends.ts` looks each minute with its own timer. After a return to an older database, `holdOwn` in `server/storage/starts-own.ts` removes `confirmedAt` and makes each open end `unknown`.
+`server/task-ends.ts` looks each minute with its own timer. The ends that wait share one answer of the agent tools in each pass, and one that starts asks again. After a return to an older database, `holdOwn` in `server/storage/starts-own.ts` removes `confirmedAt`, and each end that is `wanted` or `running` becomes `unknown`. When the replaced database can be read, commands that are the same there keep their confirmation, and its ends replace those of the copy, so they can run at once.
 
 ## Tests
 

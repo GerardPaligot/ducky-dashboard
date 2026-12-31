@@ -6,7 +6,7 @@ import {
 import { StillReading, waits, type Late } from "../../server/sources/cache.ts";
 import { OwnedFailure } from "../../server/sources/owner-command.ts";
 import { type Tools } from "../../server/sources/roles.ts";
-import { mylist, partsOf } from "./index.ts";
+import { mylist } from "./index.ts";
 import { type Read } from "./lines.ts";
 
 // The last list of each command. The command runs every 5 minutes at most, whoever asks and
@@ -42,8 +42,6 @@ export function createKept(
 ) {
   const known = new Map<string, Kept>();
   const running = new Map<string, Promise<Kept>>();
-  // The tasks that were just closed, by their whole ID, and when.
-  const closed = new Map<string, number>();
 
   function peek(id: string) {
     const found = known.get(id) ?? lists.kept(id);
@@ -97,8 +95,6 @@ export function createKept(
         ...{ rows, past: pastOf(rows, before), skipped },
       };
       keep(id, value);
-      for (const [task, at] of closed)
-        if (partsOf(task)?.list === id && at < startedAt) closed.delete(task);
       return value;
     } catch (error) {
       const problem =
@@ -166,12 +162,12 @@ export function createKept(
     read,
     peek,
     commandsOf,
-    // Whether a task was closed since the last list.
-    isClosed: (id: string) => closed.has(id),
-    settle(id: string, open: boolean) {
-      const { list, own } = partsOf(id)!;
-      const row = peek(list)?.rows.find((r) => r.id === own);
-      if (open || (row && row.state !== "done")) closed.set(id, Date.now());
+    // The tasks that were closed since the last good list, by their whole ID.
+    closedIn(id: string) {
+      const readAt = peek(id)?.readAt;
+      return readAt === undefined
+        ? new Set<string>()
+        : lists.closedSince(readAt);
     },
   };
 }

@@ -52,6 +52,16 @@ export function openTaskEnds(path: string) {
       inState("wanted", "running", "failed", "unknown", "yours").map(
         ({ revision: _, ...end }) => end,
       ),
+    // The tasks that were closed at this time or later.
+    closedSince: (time: number) =>
+      new Set(
+        db
+          .prepare(
+            "SELECT record ->> '$.taskId' AS task FROM taskEnds WHERE record ->> '$.state.kind'='done' AND record ->> '$.state.at'>=?",
+          )
+          .all(new Date(time).toISOString())
+          .map(({ task }) => String(task)),
+      ),
     // Only `noteEnd` calls it. False when this end is known.
     add: (value: TaskEnd) =>
       db

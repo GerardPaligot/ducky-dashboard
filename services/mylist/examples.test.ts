@@ -95,10 +95,8 @@ test("The example of GitHub Issues asks for the open ones, and closes only a num
   // Prints each argument on its own line.
   const gh = join(bin, "gh");
   const line = JSON.stringify({ id: "7", title: "Fix the total" });
-  writeFileSync(
-    gh,
-    `#!/bin/sh\nprintf '%s\\n' "$@" >> '${log}'\n[ "$2" = list ] && echo '${line}'\nexit 0\n`,
-  );
+  const answers = `#!/bin/sh\nprintf '%s\\n' "$@" >> '${log}'\n[ "$2" = list ] && echo '${line}'\nexit 0\n`;
+  writeFileSync(gh, answers);
   chmodSync(gh, 0o700);
   const issues = (...args: string[]) => {
     writeFileSync(log, "");
@@ -117,8 +115,19 @@ test("The example of GitHub Issues asks for the open ones, and closes only a num
   ]);
   assert.deepEqual(listed.asked.slice(0, 10), [
     ...["issue", "list", "--repo", "example/app", "--label", "to do"],
-    ...["--state", "open", "--limit", "1000"],
+    ...["--state", "open", "--limit", "1001"],
   ]);
+
+  // As many as the limit lets through. Ducky refuses them all, and never a part.
+  writeFileSync(
+    gh,
+    `#!/bin/sh\nwhile [ "$1" != --limit ]; do shift; done\nseq "$2" | sed 's/.*/{"id":"&","title":"One"}/'\n`,
+  );
+  const many = issues("list");
+  assert.throws(() => readLines(many.stdout, many.stderr), {
+    reason: "It gave more than 1,000 tasks.",
+  });
+  writeFileSync(gh, answers);
 
   const closed = issues("done", "7");
   assert.equal(closed.status, 0);

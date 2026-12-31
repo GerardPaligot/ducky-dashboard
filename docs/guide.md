@@ -280,6 +280,7 @@ The first command prints one JSON object on each line, and nothing else:
 
 - Both commands run with `/bin/sh` in your home folder. They have 20 seconds. Then Ducky stops them and all that they started.
 - The list has at most 1,000 tasks and 2 MB.
+- Keep a done task in the list as `done` while a `blockedBy` names it, or leave it out of `blockedBy`. If a blocker is not in the list, Ducky does not know if it is done, and the task is not **Ready**.
 - The exit code 0 means that it worked. After another one, Ducky shows the last line that the command wrote to stderr. Never write a secret there.
 - `$1` is the ID of the task. Write it as `"$1"`.
 - Ducky gives the commands none of its keys and few variables. A program that needs a token reads it itself.
@@ -295,7 +296,7 @@ An agent cannot read your list, so it gets the text of the task with its instruc
 
 When the work on a task is over, Ducky runs the second command for it, once. This is after the merge of its workflow, after you complete its result, or after you choose **Mark as done** on the task. It waits while other work is on the task. A pull request that only names the task starts nothing.
 
-Before that, Ducky reads the list again. If the task is done there, nothing runs. If the command does not work, the task is in **Needs you**:
+Before that, Ducky looks in its last list, which can be 5 minutes old. If the task is done there, nothing runs. If you closed the task after that list, the command still runs. If the task is not there and a line was not understood, Ducky waits. If the command does not work, the task is in **Needs you**:
 
 - **Mark as done failed**, with the reason. Choose **Try again**, or close the task in your list and choose **I closed it**.
 - **Ducky does not know if Mark as done worked**, for example after 20 seconds without an end. Look at the task first. **Try again** asks you before it runs the command once more.

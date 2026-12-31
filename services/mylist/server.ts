@@ -56,8 +56,9 @@ function create({ gate, lists, pace, read }: Tools): { tasks: TasksReads } {
   function toTasks(list: string, value: Kept, lines: Line[]): Task[] {
     const commands = lists.get(list);
     const rows = new Map(value.rows.map((r) => [r.id, r]));
+    const closed = kept.closedIn(list);
     const isDone = ({ id, state }: Line) =>
-      state === "done" || kept.isClosed(idOf(list, id));
+      state === "done" || closed.has(idOf(list, id));
     const related = (ids: string[]): Relation => {
       const found = ids.flatMap((id) => rows.get(id) ?? []);
       return {
@@ -172,13 +173,18 @@ function create({ gate, lists, pace, read }: Tools): { tasks: TasksReads } {
     },
     async state(id) {
       const { list, own } = partsOf(id)!;
-      const { rows } = await kept.read(list);
+      const { rows, skipped } = await kept.read(list);
       const line = lineOf(rows, own);
+      // It can be on a line that was not understood.
+      if (!line && skipped.count)
+        throw new OwnedFailure("failed", "A line was not understood.");
       return (
         line && {
           title: line.title,
           state:
-            line.state === "done" || kept.isClosed(id) ? "complete" : "open",
+            line.state === "done" || kept.closedIn(list).has(id)
+              ? "complete"
+              : "open",
         }
       );
     },
@@ -196,7 +202,6 @@ function create({ gate, lists, pace, read }: Tools): { tasks: TasksReads } {
         given: true,
       };
     },
-    settle: kept.settle,
     tryList,
     marks: {
       ready: (id) => doneOf(id) !== undefined,
