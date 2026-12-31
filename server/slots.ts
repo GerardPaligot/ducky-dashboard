@@ -2,8 +2,6 @@ import { sep } from "node:path";
 import { chiefOf, openBlock } from "../shared/blocked.ts";
 import { bugTestUses, jobsOf } from "../shared/bug-tests.ts";
 import { isOver } from "../shared/completions.ts";
-import { checkState, lastCheck } from "../shared/final.ts";
-import { fixOf } from "../shared/improvements.ts";
 import { gardenerOf } from "../shared/garden.ts";
 import { learnerOf } from "../shared/lessons.ts";
 import { firstOf, justLaunched } from "../shared/launch.ts";
@@ -13,16 +11,11 @@ import {
   type Place,
   runningOn,
 } from "../shared/limits.ts";
+import { type Harnesses, readHarnesses } from "../shared/harness.ts";
 import { type ComputerId } from "../shared/places.ts";
 import { pausedNote } from "../shared/plans.ts";
-import { openChoice } from "../shared/reviewer-choice.ts";
 import { overQuota, quotaNote, quotaOf } from "../shared/quotas.ts";
-import {
-  type Assignment,
-  type LaunchRequest,
-} from "../shared/schema/launch.ts";
-import { type Block } from "../shared/schema/blocks.ts";
-import { type Bot } from "../shared/schema/bots.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import { type Queue } from "../shared/schema/limits.ts";
@@ -31,18 +24,22 @@ import { type OrchestratorId, type ToolRef } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { talkJob } from "../shared/talks.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
-import { reviewersOfRun } from "../shared/workflows-runs.ts";
-import { chiefFor, launchAt } from "./blocks.ts";
 import { decisionOn } from "./decisions.ts";
 import { awayFrom, hiddenIn } from "./linked.ts";
 import { runsOn } from "./located.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
 import { type Work } from "./signals.ts";
-import { reviewerAsked, thereOf } from "./slots-rules.ts";
 import { createStarts } from "./starts.ts";
+import {
+  asLauncher,
+  comparedIn,
+  skillOf,
+  toStart,
+  type Launcher,
+} from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
-import { usualAccount, type Where } from "./tools.ts";
+import { type Lack, usualAccount, type Where } from "./tools.ts";
 import { worksOf } from "./works.ts";
 
 export const silent = (catalog: Catalog, tool: OrchestratorId) =>
@@ -98,143 +95,6 @@ export function committingOf(
   };
 }
 
-// What says the account of a new agent. Undefined for a message to the agent that wrote the
-// code, which keeps its own.
-export type Launcher =
-  | (Pick<
-      LaunchRequest,
-      "account" | "bot" | "model" | "orchestrator" | "provider"
-    > & {
-      profile?: LaunchRequest["profile"];
-      // The owner asked for it, so no account holds it back.
-      byOwner?: true;
-    })
-  | undefined;
-
-// With the mark of a reviewer that was skipped, and that the owner started anyway. Not of one
-// that the Chief of Staff brought back.
-export const withOwner = <T extends NonNullable<Launcher>>(
-  { skipped }: Run,
-  requestId: string,
-  launcher: T,
-): T =>
-  skipped?.anyway?.includes(requestId)
-    ? { ...launcher, byOwner: true }
-    : launcher;
-
-// The blocked agent, which keeps its account. Undefined for the one that wrote the code, as
-// for its other messages.
-export function answeredBy(
-  run: Run,
-  { launch, step }: Pick<Block, "launch" | "step">,
-  projects: Projects,
-): Launcher {
-  const { agentId, existingAgentId, account, model, orchestrator, provider } =
-    launchAt(run, step, projects, launch) ?? {};
-  if (!agentId || existingAgentId || ["code", "commit", "open"].includes(step))
-    return;
-  return {
-    ...{ orchestrator: orchestrator!, provider: provider!, model },
-    account: thereOf(agentId, projects.agentAccount(agentId) ?? account),
-  };
-}
-
-// A bot that starts, which the reason of a missing account names.
-const asLauncher = (bot: Bot | undefined): Launcher =>
-  bot && {
-    ...bot.settings,
-    bot: { id: bot.id, instructions: bot.instructions },
-  };
-
-// The agents that the step of a run still has to start.
-export function toStart(
-  run: Run,
-  stores: Pick<Stores, "bots" | "projects" | "workflows">,
-): Launcher[] {
-  const { projects } = stores;
-  const { next, settled = 0, state } = run;
-  if (state.kind !== "waiting") return [];
-  const missing = ({ requestId }: { requestId: string }) =>
-    !projects.assignment(requestId);
-  // Nothing else starts while its agent is blocked.
-  const blocked = openBlock(run);
-  if (blocked) {
-    const { block, state } = blocked;
-    if (state.kind === "looking")
-      return missing({ requestId: block.id })
-        ? [asLauncher(chiefFor(stores, run))]
-        : [];
-    return state.kind === "sent" && missing(state)
-      ? [answeredBy(run, block, projects)]
-      : [];
-  }
-  // No reviewer starts before the answer about them.
-  const choice = openChoice(run);
-  if (choice)
-    return missing({ requestId: choice.id })
-      ? [asLauncher(chiefFor(stores, run))]
-      : [];
-  const { local, open, fix, conflicts } = next;
-  switch (state.step) {
-    case "code":
-      return [];
-    case "commit":
-      return local && !projects.publication(local.requestId) ? [undefined] : [];
-    case "open":
-      return open && !projects.publication(open.requestId) ? [undefined] : [];
-    case "review": {
-      // In Ducky, the first findings can go out before the last reviewer ended.
-      const send = local && run.local?.sends?.at(-1);
-      return [
-        ...reviewersOfRun(run)
-          .filter(missing)
-          .map((r) => withOwner(run, r.requestId, r)),
-        ...(fix && send && !send.failed && missing(send)
-          ? [launcherOf(fix)]
-          : []),
-      ];
-    }
-    case "fix": {
-      // In Ducky, each message to who fixes the findings has its own ID.
-      const requestId = local
-        ? run.local?.sends?.at(-1)?.requestId
-        : fixOf(run);
-      return fix && requestId && missing({ requestId })
-        ? [launcherOf(fix)]
-        : [];
-    }
-    case "update": {
-      const send = run.early?.sends?.at(-1);
-      return send && missing(send) ? [launcherOf(next.update?.[send.by])] : [];
-    }
-    case "final": {
-      const last = lastCheck(run);
-      const at = last && checkState(last);
-      if (at?.kind === "checking")
-        return missing(last!) ? [next.final!.check] : [];
-      return at?.kind === "sent" && missing(at)
-        ? [
-            launcherOf(
-              reviewerAsked(run, last!, at) ??
-                next.final![at.to] ??
-                next.final!.author,
-            ),
-          ]
-        : [];
-    }
-    case "conflicts": {
-      // A fix that is not settled goes on.
-      const started = (conflicts?.requestIds ?? []).filter((id) =>
-        projects.assignment(id),
-      );
-      return started.length > settled ? [] : [launcherOf(conflicts)];
-    }
-  }
-}
-
-// Without a bot, the step is a message to the agent that wrote the code.
-export const launcherOf = (step: Launcher) => (step?.bot ? step : undefined);
-
 // Why a start waits now: for its computer, for its tool, for its account, or for a place.
 export type Held = Omit<Queue, "since"> & { note: string };
 
@@ -274,11 +134,9 @@ export function createSlots(
     | "workflows"
   >,
   // Why this tool cannot start now.
-  missing: (ref: ToolRef, where: Where) => string | undefined = () => undefined,
+  missing: (ref: ToolRef, where: Where) => Lack | undefined = () => undefined,
   // What the owner calls another computer.
   nameOf: (computer: ComputerId) => string = () => "another computer",
-  // Whether `missing` is about the account of the start.
-  lacksAccount: (ref: ToolRef, where: Where) => boolean = () => false,
 ) {
   const starts = createStarts({ plans, roadmaps, splits });
   const works = () => worksOf({ designs, projects, workflows });
@@ -420,12 +278,16 @@ export function createSlots(
     );
   }
 
-  // The name of a bot, for one check. The list of the bots is read once, and only if a start
-  // has one.
-  function createBotNames() {
+  // The bots and the harnesses, for one check. Each list is read once, and only if a start
+  // needs it.
+  function createLists() {
     let all: ReturnType<typeof bots.list> | undefined;
-    return (id: string | undefined) =>
-      id && (all ??= bots.list()).find((b) => b.id === id)?.name;
+    let harnesses: Harnesses | undefined;
+    return {
+      botName: (id: string | undefined) =>
+        id && (all ??= bots.list()).find((b) => b.id === id)?.name,
+      harnesses: () => (harnesses ??= readHarnesses()),
+    };
   }
 
   // The tool of this start, when it is missing. For a message, the one of its agent.
@@ -434,7 +296,7 @@ export function createSlots(
     launcher: Launcher,
     computer: ComputerId | undefined,
     sourceId: string | undefined,
-    botNames: ReturnType<typeof createBotNames>,
+    lists: ReturnType<typeof createLists>,
   ) {
     const { orchestrator, provider } =
       launcher ?? projects.assignment(owner) ?? {};
@@ -446,16 +308,21 @@ export function createSlots(
     const where = {
       ...{ computer, profile: launcher?.profile, sourceId, account },
       // Only the reasons of another computer have it.
-      bot: computer && botNames(bot),
+      bot: computer && lists.botName(bot),
+      skill: skillOf(launcher, sourceId, lists.harnesses),
+      // Another harness changes nothing for what is not compared.
+      kept: !launcher?.compared,
     };
-    const note = missing(tool, where);
-    if (note === undefined) return;
+    const lacks = missing(tool, where);
+    if (!lacks) return;
+    const { plugin, reason } = lacks;
     return {
       tool: {
         ...{ ...tool, ...(computer && { computer }) },
-        ...(lacksAccount(tool, where) && { account, ...(bot && { bot }) }),
+        ...(lacks.account && { account, ...(bot && { bot }) }),
+        ...(plugin && { plugin }),
       },
-      note,
+      note: reason,
     };
   }
 
@@ -511,7 +378,7 @@ export function createSlots(
     catalog: Catalog,
     checkouts: ReturnType<typeof checkoutsOf>,
     over: ReturnType<typeof createOver>,
-    botNames: ReturnType<typeof createBotNames>,
+    lists: ReturnType<typeof createLists>,
   ) {
     const countOf = (
       owner: string,
@@ -523,7 +390,7 @@ export function createSlots(
         (launcher) =>
           !missingFor(
             ...([owner, launcher, computer] as const),
-            ...([checkouts.get(projectId), botNames] as const),
+            ...([checkouts.get(projectId), lists] as const),
           ) &&
           !over(
             accountOf(
@@ -539,7 +406,7 @@ export function createSlots(
     };
     const planned = starts
       .list()
-      .flatMap(({ createdAt, id, request, state }) =>
+      .flatMap(({ asApproved, createdAt, id, request, split, state }) =>
         state.kind === "waiting" &&
         state.queue &&
         !projects.assignment(firstOf(request).requestId)
@@ -551,7 +418,7 @@ export function createSlots(
                 count: countOf(
                   id,
                   request.projectId,
-                  [firstOf(request)],
+                  [comparedIn({ asApproved, request, split })],
                   request.computer,
                 ),
               },
@@ -655,7 +522,7 @@ export function createSlots(
     queued(catalog: Catalog) {
       const known = waiting(
         ...([works(), catalog, checkoutsOf()] as const),
-        ...([createOver(), createBotNames()] as const),
+        ...([createOver(), createLists()] as const),
       );
       return known.flatMap((row) =>
         row.by
@@ -727,9 +594,9 @@ export function createSlots(
       const silent = away(catalog, computer, tool);
       if (silent) return silent;
       if (plans.paused()) return { by: "switch", note: pausedNote };
-      const botNames = createBotNames();
+      const lists = createLists();
       const gone = missingFor(
-        ...([owner, launcher, computer, sourceId, botNames] as const),
+        ...([owner, launcher, computer, sourceId, lists] as const),
       );
       if (gone) return gone;
       const over = createOver();
@@ -746,7 +613,7 @@ export function createSlots(
       // Each read parses every run that is kept.
       const runs = works();
       const places = placesOf(catalog, runs, id);
-      const queue = waiting(runs, catalog, checkouts, over, botNames);
+      const queue = waiting(runs, catalog, checkouts, over, lists);
       const own = queue.findIndex((w) => w.id === owner);
       // With its own record, it already passed those that waited longer. Only its tool
       // makes it wait now.

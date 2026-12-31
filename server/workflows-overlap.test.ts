@@ -23,7 +23,7 @@ import {
 import { correctsNow, followLocal, worksInFolder } from "./local.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { NotStarted } from "./refusal.ts";
-import { toStart } from "./slots.ts";
+import { toStart } from "./slots-launchers.ts";
 import { type Facts, type Review, type Turn } from "./workflows-types.ts";
 import {
   noteOf,

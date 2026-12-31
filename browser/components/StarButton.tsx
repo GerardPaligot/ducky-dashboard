@@ -1,6 +1,6 @@
 import { Star } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
-import { fullName, type ProjectCard } from "../lib/projects.ts";
+import { fullName, type ProjectCard } from "../../shared/state/projects.ts";
 import { useStar } from "../lib/stars.ts";
 
 export function StarButton({ card }: { card: ProjectCard }) {

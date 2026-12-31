@@ -1,6 +1,6 @@
 import { repositoryOf } from "../../shared/links.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { sourceProblem, type Entry } from "./work.ts";
+import { sourceProblem, type Entry } from "../../shared/state/work.ts";
 
 // The projects where a run can start whose task belongs to none of them. For a pull request,
 // only those with its repository.

@@ -3,13 +3,16 @@ import { demoMode } from "./connection.ts";
 
 // A short text over the page.
 export function useNotice() {
-  const [{ text, failed, isSaid }, setNotice] = useState<{
+  const [{ text, failed, isSaid, stays }, setNotice] = useState<{
     text: string;
     failed: boolean;
     // Another part of the page says it to a screen reader.
     isSaid?: boolean;
+    // Until the owner closes it, or another notice takes its place.
+    stays?: boolean;
   }>({ text: "", failed: false });
   useEffect(() => {
+    if (stays) return;
     // A longer notice needs more time to read.
     const timeout = setTimeout(
       // Another notice can arrive just before this ends, and must stay.
@@ -20,11 +23,13 @@ export function useNotice() {
       Math.max(3200, text.length * 80),
     );
     return () => clearTimeout(timeout);
-  }, [text]);
-  const notify = (text: string, failed = false) => setNotice({ text, failed });
+  }, [text, stays]);
+  const notify = (text: string, failed = false, stays = false) =>
+    setNotice({ text, failed, stays });
   const named = (text: string) => (demoMode ? "Demo · " : "") + text;
   return {
-    ...{ text, failed, isSaid },
+    ...{ text, failed, isSaid, stays },
+    close: () => setNotice({ text: "", failed: false }),
     notify,
     report: (text: string) => notify(named(text)),
     // The end of a click.

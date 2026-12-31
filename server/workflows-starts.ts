@@ -26,8 +26,8 @@ import {
 import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { type Services } from "./services.ts";
-import { silent, type Held, type Slots, withOwner } from "./slots.ts";
-import { heardBy, toTalk } from "./slots-rules.ts";
+import { silent, type Held, type Slots } from "./slots.ts";
+import { heardBy, toTalk, withOwner } from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
 import { git, still, stop, wait, withoutProject } from "./turns.ts";
 import { type Listener } from "./talking.ts";

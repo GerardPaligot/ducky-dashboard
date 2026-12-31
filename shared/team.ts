@@ -40,7 +40,7 @@ export type Team = {
 // Everything that follows a team, or that a team is made of.
 export type Places = Pick<
   Snapshot,
-  "bots" | "follows" | "limits" | "teams" | "workflows"
+  "bots" | "follows" | "harnesses" | "limits" | "teams" | "workflows"
 >;
 
 // The name of a team in a sentence. One can be gone since.

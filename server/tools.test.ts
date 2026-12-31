@@ -64,10 +64,10 @@ test("A tool is missing only when its orchestrator says so", async (t) => {
     state.tools = tools;
     pass(1);
     await reader.refresh("orca");
-    return reader.missing(sample);
+    return reader.missing(sample)?.reason;
   };
   // Nobody asked yet.
-  assert.equal(reader.missing(sample), undefined);
+  assert.equal(reader.missing(sample)?.reason, undefined);
   assert.equal(await next([{ id: "sample", name: "Sample Tool" }]), undefined);
   assert.equal(
     await next([]),
@@ -108,21 +108,21 @@ test("A list that failed is read again at once, and only the first read delays t
   assert.ok(!isReady);
   first();
   await ready;
-  assert.ok(later.missing(sample));
+  assert.ok(later.missing(sample)?.reason);
   state.tools = [{ id: "sample", name: "Sample Tool" }];
   pass(1);
   const second = answers();
   await later.ready();
-  assert.ok(later.missing(sample));
+  assert.ok(later.missing(sample)?.reason);
   second();
   await later.refresh("orca");
-  assert.equal(later.missing(sample), undefined);
+  assert.equal(later.missing(sample)?.reason, undefined);
   // What Ducky learned does not count while nobody can say what this tool is.
   later.learnFrom(sample, new WithoutChat("old"));
   state.tools = [{ id: "sample", name: "Sample Tool", unread: true }];
   pass(1);
   await later.refresh("orca");
-  assert.equal(later.missing(sample), undefined);
+  assert.equal(later.missing(sample)?.reason, undefined);
 });
 
 test("The accounts are read with the list of a known tool, and after it for another one", async (t) => {
@@ -173,17 +173,17 @@ test("A learned problem stays after a restart, until the owner checks again", as
     ],
   ] as const) {
     reader.learnFrom(sample, new WithoutChat(why));
-    assert.equal(reader.missing(sample), says);
+    assert.equal(reader.missing(sample)?.reason, says);
   }
   const later = open();
   await later.ready();
-  assert.match(later.missing(sample)!, /is not installed/);
+  assert.match(later.missing(sample)!.reason, /is not installed/);
   const [shown] = await later.list("orca");
-  assert.equal(shown.problem, later.missing(sample));
+  assert.equal(shown.problem, later.missing(sample)?.reason);
   const { reads } = state;
   await later.again(sample);
   assert.equal(state.reads, reads + 1);
-  assert.equal(later.missing(sample), undefined);
+  assert.equal(later.missing(sample)?.reason, undefined);
   // One that was removed and came back can have a chat.
   later.learnFrom(sample, new WithoutChat("old"));
   for (const tools of [[], [{ id: "sample", name: "Sample Tool" }]]) {
@@ -191,7 +191,55 @@ test("A learned problem stays after a restart, until the owner checks again", as
     pass(1);
     await later.refresh("orca");
   }
-  assert.equal(later.missing(sample), undefined);
+  assert.equal(later.missing(sample)?.reason, undefined);
+});
+
+test("A check of the form never stands for the skill of a task service", async (t) => {
+  const { orca, reader } = reading(t);
+  const asked: string[][] = [];
+  orca.skills = async ({ names }) => {
+    asked.push(names);
+    return names.map((name) => (name === "service" ? "missing" : "there"));
+  };
+  const where = { computer: "linux" as const, root: "/srv/demo" };
+  const skill = "workbench:build";
+  assert.equal(await reader.lacking(sample, { ...where, skill }), undefined);
+  // The start looks for both, and what is there is not asked again.
+  const start = { ...where, skill, skills: ["service"] };
+  assert.match(
+    (await reader.lacking(sample, start))!.reason,
+    /does not have the skill service/,
+  );
+  assert.deepEqual(asked, [[skill], [skill, "service"]]);
+  orca.skills = async ({ names }) => {
+    asked.push(names);
+    return names.map(() => "there");
+  };
+  for (const more of [start, start, { ...where, skill }])
+    assert.equal(await reader.lacking(sample, more), undefined);
+  assert.equal(asked.length, 3);
+});
+
+test("Only a start that follows the harness of now is told to change it", async (t) => {
+  const { orca, reader } = reading(t);
+  await reader.refresh("orca");
+  const where = { root: "/srv/demo", skill: "workbench:build" };
+  for (const [found, does] of [
+    ["missing", "Install it"],
+    ["off", "Turn it on"],
+    ["noSkill", "Update it"],
+    ["unknown", "pdate Ducky"],
+  ] as const) {
+    orca.skills = async () => [found];
+    for (const kept of [false, true]) {
+      const { reason } = (await reader.lacking(sample, { ...where, kept }))!;
+      assert.ok(reason.includes(does), reason);
+      assert.equal(/change the harness/i.test(reason), !kept, reason);
+      // The other one asked last, and each one still has its own words.
+      await reader.lacking(sample, { ...where, kept: !kept });
+      assert.equal(reader.missing(sample, { ...where, kept })?.reason, reason);
+    }
+  }
 });
 
 test("The page reads the tools of an orchestrator, and checks one again", async (t) => {

@@ -66,7 +66,7 @@ import { countHere, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { silent } from "./slots.ts";
-import { heardBy, toTalk } from "./slots-rules.ts";
+import { heardBy, toTalk } from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createTalking } from "./talking.ts";
 import { readTitles } from "./titles.ts";

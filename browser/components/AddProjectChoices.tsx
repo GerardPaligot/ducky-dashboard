@@ -20,7 +20,7 @@ import {
   type Tools,
 } from "./ServiceChoices.tsx";
 import { TeamLine, useTeamLine } from "./TeamLine.tsx";
-import { nameOf, whereName } from "../lib/computers.ts";
+import { nameOf, whereName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useAsk } from "../lib/team.ts";
 import { type Adding } from "../panels/AddProject.tsx";

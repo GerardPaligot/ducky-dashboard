@@ -36,7 +36,7 @@ Every query asks for `rateLimit { cost }` and has a name. A query without a name
 
 `server/updates.ts` prepares an [update](updates.md) only at the normal level.
 
-In reserve, the weekly lessons, the looks of the Gardener after merges, the results and what became of the merges are not read either, and the page shows the last updates of Ducky that it knows.
+In reserve, the weekly lessons, the merges of the accepted [rules](lessons.md#if-a-rule-worked), the looks of the Gardener after merges, the results and what became of the merges are not read either, and the page shows the last updates of Ducky that it knows.
 
 A [pause](services.md#a-pause) changes no pace. When every project of a repository paused **Code**, the gate refuses the reads of its code before they start, and the last answers stay. The issues are the **Tasks** of a project, so they keep their pace.
 

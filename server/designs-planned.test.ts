@@ -18,17 +18,19 @@ import {
   type LeadWorld,
 } from "./roadmaps.fixture.ts";
 import { ask as asks, keyOf } from "./final.fixture.ts";
+import { withWorkbench } from "./harness.fixture.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { approvePath } from "../shared/approval.ts";
 import { cannotWork, fileBlank } from "../shared/designs.ts";
-import { withoutSkill } from "../shared/launch.ts";
+import { withoutSkill } from "../shared/launch-methods.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 
 // A start of the form with a design, that waits for another agent.
 async function planned(s: Studio) {
+  await withWorkbench(s);
   const { request, build } = s.form();
   await s.plan("earlier", { ...build, designer: request });
   s.ids = { design: request.requestId, build: build.requestId };
@@ -67,7 +69,7 @@ test("A planned start with a design starts its designer, then its builder once",
   await s.observe();
   await s.observe();
   assert.deepEqual(startedIn(s), [s.ids.design, s.ids.build]);
-  assert.match(s.builds()[0].prompt, /^\$dstack:auto Build the approved/);
+  assert.match(s.builds()[0].prompt, /^\$workbench:build Build the approved/);
 });
 
 test("A planned start from before the update keeps its prompt without the skill, and starts", async (t) => {
@@ -92,6 +94,7 @@ test("A planned start from before the update keeps its prompt without the skill,
 
 test("Only a missing skill is accepted, and only in a start that was approved before", async (t) => {
   const s = await studio(t);
+  await withWorkbench(s);
   const { request, build } = s.form();
   const older = withoutSkill(build.prompt);
   const answer = await s.send({
@@ -160,6 +163,7 @@ const architect = uuid(7);
 async function plans(t: TestContext, more: Partial<Bot> = {}) {
   const l = await leadWorld(t, {});
   const { w } = l;
+  await withWorkbench(w);
   const designer: Bot = {
     ...{ ...w.bots[0], id: architect, name: "Sage", kind: "architect" },
     ...{ instructions: "Draw.", ...more },
@@ -225,7 +229,7 @@ test("A step starts with a design, and what waits for it waits for its code", as
   assert.equal(await l.states(), "1 working, 2 waiting");
   assert.match(
     l.w.state.started[1].prompt,
-    /^\$dstack:auto Build the approved design/,
+    /^\$workbench:build Build the approved design/,
   );
   await l.w.restart();
   await l.look();
@@ -380,7 +384,7 @@ test("The Chief of Staff leaves out the design of a small task, and the owner ca
   // The task keeps the reason, and its code starts as today.
   const run = (await l.w.read()).workflows!.runs.find((r) => r.id === launchId);
   assert.equal(run!.undesigned, reason);
-  assert.match(l.w.state.started[0].prompt, /dstack:auto/);
+  assert.match(l.w.state.started[0].prompt, /workbench:build/);
 });
 
 test("A design that was stopped holds its step, and starts no code", async (t) => {

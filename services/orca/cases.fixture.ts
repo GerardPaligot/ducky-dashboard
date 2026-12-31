@@ -26,7 +26,13 @@ export const cases: Cases = {
     createOn(there, run) {
       there.folder(root);
       const { name, orca } = there.saved;
-      return orcaOn(there.link, orca!, name, run);
+      return orcaOn(
+        there.link,
+        orca!,
+        name,
+        { folder: folder("no-orca") },
+        run,
+      );
     },
     run: async (args) =>
       args[1] === "installed"

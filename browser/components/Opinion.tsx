@@ -10,7 +10,7 @@ import {
 import { useKept } from "../lib/forms.ts";
 import { useCopy } from "../lib/copy.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { age, designEntry } from "../lib/work.ts";
+import { age, designEntry } from "../../shared/state/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { Folded, Text } from "./DesignText.tsx";

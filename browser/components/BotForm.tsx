@@ -41,7 +41,7 @@ import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { setupFor } from "../lib/setup.ts";
 import { isTeam, useAsk } from "../lib/team.ts";
-import { toolsOf } from "../lib/work.ts";
+import { toolsOf } from "../../shared/state/work.ts";
 import { placeOf } from "./Accounts.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
 import { BotPicture } from "./BotTag.tsx";
@@ -185,7 +185,10 @@ export function BotForm({
   const whole = joined(instructions, more);
   const tooLong = whole.length - instructionLimit.project;
   const excess = formatExcess(
-    { format: drawn, instructions: whole, kind, settings: choice.value },
+    {
+      ...{ format: drawn, instructions: whole, kind, sourceId },
+      settings: choice.value,
+    },
     project.repository,
   );
   const wrongFormat =

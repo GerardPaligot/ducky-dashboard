@@ -3,14 +3,15 @@ import { choiceOf } from "../../shared/blocked.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { followersOf } from "../../shared/follow-sync.ts";
 import { type NamedTeam } from "../../shared/schema/team.ts";
-import { runsOnOf } from "../lib/computers.ts";
+import { runsOnOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { factsOf } from "../lib/follow.ts";
+import { factsOf } from "../../shared/state/follow.ts";
 import { pageHash } from "../lib/navigation.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { teamProject } from "../lib/team.ts";
 import { setupKey } from "./BotState.tsx";
 import { Explain } from "./Explain.tsx";
+import { HarnessSetting } from "./Harness.tsx";
 import { ProjectBots } from "./ProjectBots.tsx";
 import { ProjectWorkflow } from "./ProjectWorkflow.tsx";
 import { SetupsThere } from "./SetupsThere.tsx";
@@ -53,12 +54,14 @@ export function TeamPage({ team }: { team: NamedTeam }) {
             from this page.
           </p>
           <ProjectBots project={project} />
+          <HarnessSetting project={project} />
           <ProjectWorkflow project={project} />
           <OtherComputers team={team} />
         </>
       ) : (
         <>
           <NoBots team={team} />
+          <HarnessSetting project={project} />
           {/* The choice stays when the last bot goes away, and so does the way back. */}
           {choiceOf(data.workflows?.answering, team.id) === "lead" && (
             <section>

@@ -166,7 +166,7 @@ function world(
     tools: {
       ...{ refresh: async () => {}, offers: () => false },
       missing: (_: unknown, where: { computer?: string }) =>
-        where.computer && missing,
+        where.computer && missing ? { reason: missing } : undefined,
     },
   } as unknown as Services;
   const ref = { orchestrator: "paseo", provider: "claude" } as const;

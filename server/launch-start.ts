@@ -6,7 +6,6 @@ import { fillFile, fillOpinion } from "../shared/designs.ts";
 import {
   fillWorktree,
   launchBranch,
-  launchName,
   worktreeReasons,
 } from "../shared/launch.ts";
 import { beginsWork, evaluatesIdea } from "../shared/evaluations.ts";
@@ -285,7 +284,7 @@ export async function startAgent(
       workspaceTitle:
         (taskId ? taskLabel(taskId) : prNumber ? "PR #" + prNumber : title) +
         " · " +
-        launchName(profile),
+        profile,
     };
     const pass = () => {
       const refusal = planning.gate?.();

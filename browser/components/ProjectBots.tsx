@@ -12,7 +12,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { dayText } from "../lib/results.ts";
 import { setupFor } from "../lib/setup.ts";
 import { isTeam } from "../lib/team.ts";
-import { toolsOf } from "../lib/work.ts";
+import { toolsOf } from "../../shared/state/work.ts";
 import { placeOf } from "./Accounts.tsx";
 import { AgentFields, SetupLine, useAgentChoice } from "./AgentFields.tsx";
 import { concurrency, Uses } from "./BotForm.tsx";
@@ -24,6 +24,7 @@ import {
   type BotNumbers,
 } from "./BotNumbers.tsx";
 import { BotState, setupKey } from "./BotState.tsx";
+import { HarnessSetting } from "./Harness.tsx";
 import { MergedBots } from "./MergedBots.tsx";
 import { NewNames } from "./NewNames.tsx";
 import { BesideName, BotPicture, BotTag } from "./BotTag.tsx";
@@ -39,6 +40,7 @@ export const ProjectBots = ({ project }: { project: DuckyProject }) =>
   ) : (
     <>
       <CountedBots project={project} />
+      <HarnessSetting project={project} />
       {hasCode(project) && <Reviewers project={project} />}
     </>
   );

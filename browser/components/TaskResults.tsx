@@ -17,7 +17,8 @@ import {
 } from "../../shared/schema/results.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { dayText, fixText, problemsIn, timeText } from "../lib/results.ts";
+import { dayText, fixText, problemsIn } from "../lib/results.ts";
+import { timeText } from "../../shared/state/times.ts";
 import { CausedBy } from "./CausedBy.tsx";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Author, Fact, PullLink, ResultState } from "./Results.tsx";

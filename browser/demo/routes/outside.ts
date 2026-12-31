@@ -43,7 +43,7 @@ export function checkOutside({
   throw new Refusal(
     409,
     "This task is from outside. Read and confirm its text first.",
-    id,
+    { confirm: id },
   );
 }
 

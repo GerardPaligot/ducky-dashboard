@@ -5,7 +5,7 @@ import { relayAnswer, type RelayAnswer } from "../../shared/schema/relay.ts";
 import { read, remote, send } from "../lib/connection.ts";
 import { useCopy } from "../lib/copy.ts";
 import { helps, isNew, kinds, states } from "../lib/relay.ts";
-import { since } from "../lib/work.ts";
+import { since } from "../../shared/state/work.ts";
 import { Explain } from "./Explain.tsx";
 import { Status } from "./ui.tsx";
 

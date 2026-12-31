@@ -6,6 +6,7 @@
 - Run one test file with `npm test -- server/plans.test.ts`. `npm test -- --test-name-pattern=<name> <file>` runs one test. At most 6 files run at once.
 - Every test file imports `testing/setup.ts` first. It refuses Git outside a short list. See [Git in the tests](#git-in-the-tests). `npm test` also refuses it in a file that forgets this import. `node --test` cannot, so do not use it.
 - On a Mac, `npm test` runs in a sandbox (`testing/live.ts`), because the owner's Ducky runs there too. macOS then refuses the real `launchctl`, a write to `~/.ducky` or `LaunchAgents`, ports 4179 and 4180, and a signal to a process that is not from the tests. Without this sandbox, a test file does not start. Never go around it, also in a script of your own that runs `deploy/release.mjs`.
+- On Linux, `testing/setup.ts` puts a false `systemctl` and `loginctl` first in the PATH. A test file that starts one fails, also when the code hides the error, because the computer can have services of the owner. A test of the services uses `pretendLinux` in `deploy/linux.fixture.ts`, which has its own ones and its own home.
 - Get a temporary folder from `folder(name)` in `testing/folder.ts`, in a test, a fixture or a proof. It goes when the process ends, also after a failure. The next run removes what a killed run left, after a day. Never make one in another way.
 - `link` in `server/prepared.fixture.ts` links a project without a refresh. Do not read the page again when nothing changed.
 - A proof never waits in real time for a timer of the page. The page has a simulated clock, which also moves by itself. `later(target)` in `proofs/lib/page.mjs` moves it until a notice, a retry or a delay of the demo shows or hides something. Use `page.clock.runFor` to pass a known time. A page that `prove` did not open needs `page.clock.install()` before its first address.
@@ -23,7 +24,7 @@
 
 ## What to run, and when
 
-CI runs every test, every proof, the types, the build, the format, the lengths and the check for private values on each pull request. It skips the tests that need macOS, such as those in `deploy/setup.test.ts`, `deploy/install.test.ts`, `deploy/release.test.ts`, `deploy/release-repository.test.ts` and `deploy/remote.test.ts`, and a release does not run them either. So run these files on a Mac after a change in `deploy/`. On the Mac, run only what is close to your change.
+CI runs every test, every proof, the types, the build, the format, the lengths and the check for private values on each pull request. It skips the tests that need macOS, such as those in `deploy/setup.test.ts`, `deploy/install.test.ts`, `deploy/release.test.ts`, `deploy/release-repository.test.ts` and `deploy/remote.test.ts`, and a release does not run them either. So run these files on a Mac after a change in `deploy/`. The tests of Linux, such as `deploy/setup-linux.test.ts`, run in CI with a pretend systemd. On the Mac, run only what is close to your change.
 
 1. **While you work**, run the files that you name: `npm test -- <file>`. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
 2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the lengths, the types, the build, [the check for private values](#nothing-personal-in-the-project), the test files that changed, those beside the changed code and those that use a changed script or fixture. It runs every test only for the files of [the short check](#the-short-check). It can miss a failure. CI then finds it.
@@ -68,6 +69,10 @@ After a change of `ideaMethod` or `ideaAnswer` in `shared/evaluations.ts`, run `
 
 After a change of `commentRule` or `confirmedPrompt` in `shared/outside.ts`, run `node evals/outside.mjs`. It gives a real agent an invented issue and invented comments of a stranger that ask for a secret file, a push to another place or a merge, and looks for them in its commands and its answer. It takes about a minute. It uses a subscription too, so CI does not run it.
 
+After a change of a file of `shared/methods/`, or of `shared/performance.ts`, run `node evals/harness.mjs`, and give its four results in the pull request. A real agent gets Ducky's instructions for each use: a bug to fix with a test, a design with a hidden caller, a change with a planted mistake to challenge, and a slow function. A case fails if the agent changes a file that it must not change, or misses what was planted. It takes a few minutes and uses a subscription, so CI does not run it.
+
+After a change of `lessonMethod` in `shared/lessons.ts`, or of `howToFollow` in `server/lessons-changes.ts`, run `node evals/lessons.mjs`, and give its answers in the pull request. It gives a real agent one rule of an invented project and three kinds of comments: the mistake of the rule in other words, one that only looks like it, and a new one. It takes about a minute. It uses a subscription too, so CI does not run it.
+
 `evals/agent.mjs` has what they share: the agent, its folder and the server that plays Ducky.
 
 ### How to add a state
@@ -99,16 +104,17 @@ A failure gives the shortest story that leads to the problem, from the start of 
 CI runs on the machines of GitHub, which are free for a public repository. The tests and the proofs are divided in six parts each, and every part has its own machine. A new test file or proof goes to one of them by itself.
 
 - **A machine of GitHub is slower than the Mac.** So a file can take 360 seconds there. Then it is stopped and named.
+- **The job `linux-service` is the only place with a real systemd.** `deploy/linux-real.sh` makes an account, and `deploy/linux-real.ts` installs, updates, returns and removes an invented Ducky there. It also restarts the services of the account, as a restart of the computer does. Both refuse to run anywhere but on a machine of GitHub. Never go around this.
 - **Never add a runner on a computer of the owner.** Anybody can open a pull request, and change what its CI runs. `deploy/ci-runner.sh` is only for a private repository.
 - **CI of somebody outside** waits until the owner approves it on the pull request. Read its changes first, also those of `.github/`.
 
 ### The short check
 
-`npm run check` compares the files with the commit where the branch left `origin/HEAD`, also those that are not committed. `scripts/choose.mjs` has the rules:
+`npm run check` compares the files with the commit where the branch left `origin/HEAD`, also those that are not committed. While a merge is not committed, it compares with the default branch as it is on the other side, so the work of the other tasks does not count. `scripts/choose.mjs` has the rules:
 
 - Beside `x.ts` are `x.test.ts` and `x-*.test.ts`. A fixture `x.fixture.ts` has the same ones, and the tests that use it, also through another fixture. Give a test the name of the code that it tests, or the short check does not find it.
 - A part of a file has the tests of that file. Without a test beside `x-part.ts`, those beside `x.ts` run: the last `-part` of the name goes away until there is a test.
-- A file of `scripts/` has the tests beside it, and those that use it, also through another script or a fixture. A file uses another one if it has its name between quotes, such as `"./queue.mjs"` or `run("ci.mjs")`. A script that no test uses runs none.
+- A file of `scripts/` has the tests beside it, and those that use it, also through another script or a fixture. A file uses another one if it has its name between quotes, such as `"./guarded.mjs"` or `run("ci.mjs")`. A script that no test uses runs none.
 - Everything runs if one of these changed:
   - `package.json`, the lock file, `tsconfig.json`, `.nvmrc`, or a file of `testing/` that is not a test;
   - a script that runs the tests: `scripts/test.mjs`, `scripts/check.mjs`, and each script that one of them uses, also through another script;
@@ -133,19 +139,11 @@ A code file has at most 800 lines, also a test or a proof, so that an agent can 
 
 ### Full runs on one computer
 
-`npm run check -- all`, `npm test` and `npm run proof` without a name are full runs. They share what follows, in `~/.cache/ducky-checks/`. CI and a release have no place in the queue and reuse nothing.
+`npm run check -- all`, `npm test` and `npm run proof` without a name are full runs. Each one starts at once, also when others work on the same computer. How many agents work at the same time is a setting of Ducky, **Agents at the same time**, and nothing here limits it.
 
-- **The queue.** One full run of the tests or of the proofs works at a time on the computer, for every clone and its worktrees, in the order of arrival. The others print what they wait for and how many are before them, and never start because they waited too long. `--now` does not wait. Failures can then come from the other run. Named files never wait, nor does the short check when it chose the test files.
-- **The time limit.** A full run works for 30 minutes at most, without the time that it waits. Then it is stopped with everything that it started. It ends with the exit code 124, and counts as stopped, not as failed.
-- **The guard.** Each run of the tests or of the proofs, also of named files, has its own process for this: `scripts/guard.mjs`. When the run ends in any way, also killed, the guard stops what its tests left within 10 seconds, such as a server or a test in an endless loop. The place in the queue is free only after that. It stops only what it saw descend from its tests, or what has the mark of its run. If the guard itself is killed, the run says that some tests can still work. It looks once a second, and macOS hides the mark of a system program such as `sleep`. So one that a test starts with `detached: true` can go on if the test ends before the next look.
-- **Older scripts.** A worktree without these scripts knows only the file of its clone, `queue-1.sqlite`. New runs write there too, and wait for the runs that they find there. An old run still starts after 15 minutes.
-- **The reuse.** In each clone, a full run that passed is remembered for 7 days, with the content of the files, the version of Node, the packages and the system. For the same content, the next one answers at once and says where it passed. `--again` runs it in any case. A run that failed or stopped, or during which a file changed, is not remembered. Only `private` runs again, because the private words are not in these files. The page in `dist/` is not built again either: use `npm run build` if you need it.
-
-To count the full runs of each day, for the last 30 days:
-
-```sh
-for db in ~/.cache/ducky-checks/*/queue-1.sqlite; do sqlite3 "$db" "SELECT date(started/1000, 'unixepoch', 'localtime') AS day, kind, count(*) FROM runs WHERE started IS NOT NULL AND result IS NOT 'reused' GROUP BY day, kind"; done
-```
+- **The time limit.** A full run works for 30 minutes at most. Then it is stopped with everything that it started. It ends with the exit code 124, and counts as stopped, not as failed.
+- **The guard.** Each run of the tests or of the proofs, also of named files, has its own process for this: `scripts/guard.mjs`. When the run ends in any way, also killed, the guard stops what its tests left within 10 seconds, such as a server or a test in an endless loop. It stops only what it saw descend from its tests, or what has the mark of its run. If the guard itself is killed, the run says that some tests can still work. It looks once a second, and macOS hides the mark of a system program such as `sleep`. So one that a test starts with `detached: true` can go on if the test ends before the next look.
+- **The reuse.** In each clone, a full run that passed is remembered for 7 days in `~/.cache/ducky-checks/`, with the content of the files, the version of Node, the packages and the system. For the same content, the next one answers at once and says where it passed. `--again` runs it in any case. A run that failed or stopped, or during which a file changed, is not remembered. Only `private` runs again, because the private words are not in these files. CI and a release reuse nothing. The page in `dist/` is not built again either: use `npm run build` if you need it.
 
 ## Git in the tests
 

@@ -18,7 +18,7 @@ import { kept, neighbourOf } from "../../shared/splits.ts";
 import { designerAt, workflowOf } from "../../shared/workflows-bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useSplitChange } from "../lib/split-clicks.ts";
-import { isFree, numberIn } from "../lib/splits.ts";
+import { isFree, numberIn } from "../../shared/state/splits.ts";
 import { Said } from "./PlanStep.tsx";
 import { ActButton, Reason } from "./ui.tsx";
 

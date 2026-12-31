@@ -59,6 +59,7 @@ import { errorIn } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
 import { silent, type Held, type Slots } from "./slots.ts";
 import { heldUntil } from "./slots-rules.ts";
+import { comparedIn } from "./slots-launchers.ts";
 import { NotThere, Withheld } from "./sources/roles.ts";
 import { atMost } from "./sources/cache.ts";
 import { aloneAt, createStarts, howReviewed, type Start } from "./starts.ts";
@@ -582,7 +583,7 @@ export function createPlanner(
     const { sourceId } = early.project;
     const starting = firstOf(plan.request);
     const place = {
-      ...{ id: starting.requestId, launcher: starting },
+      ...{ id: starting.requestId, launcher: comparedIn(plan) },
       ...{ owner: plan.id, sourceId, computer: plan.request.computer },
     };
     const held = slots.held(first, place);

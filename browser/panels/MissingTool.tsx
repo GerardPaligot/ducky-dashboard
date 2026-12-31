@@ -1,8 +1,14 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
 import { AccountReason } from "../components/Accounts.tsx";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { toolName } from "../../shared/tool-names.ts";
+import { whereName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { toolEntries, type MissingTool } from "../lib/missingTools.ts";
+import {
+  toolEntries,
+  type MissingTool,
+} from "../../shared/state/missingTools.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { type Popup } from "../lib/popup.ts";
 import { checkTool } from "../lib/tools.ts";
@@ -18,7 +24,8 @@ function MissingToolDialog({ asked }: Props) {
   // The work of every project, also from the page of one of them.
   const now = toolEntries(data).find((e) => e.value.id === asked.id)?.value;
   const { detail, items, title } = now ?? asked;
-  const { account, orchestrator, provider } = asked.tool;
+  const { computer, orchestrator, plugin, provider } = asked.tool;
+  const account = asked.tool.account ?? plugin?.account;
   const isBack = !now || (checking.isSuccess && !checking.data);
   return (
     <>
@@ -36,11 +43,17 @@ function MissingToolDialog({ asked }: Props) {
           </AccountReason>
         </p>
       )}
-      {account && !isBack && (
+      {asked.tool.account && !isBack && (
         <p>
           <a className="inline-link" href={pageHash("Settings")}>
             Open Settings
           </a>
+        </p>
+      )}
+      {plugin && !isBack && (
+        <p>
+          {toolName(asked.tool)} in {orchestratorNames[orchestrator]} on{" "}
+          {whereName(data, computer)}
         </p>
       )}
       <h3>What waits</h3>

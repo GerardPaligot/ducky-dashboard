@@ -87,6 +87,7 @@ import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
+import { setHarnesses } from "../shared/harness.ts";
 import { createToolReader } from "./tools.ts";
 import {
   touchNames,
@@ -105,6 +106,7 @@ import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { usedTools } from "./used-tools.ts";
 import { createWorkflows } from "./workflows.ts";
 import { homeOf, rootAt, rootsOf } from "./located.ts";
+import { foldersOf } from "./context-folders.ts";
 import { listedIn } from "./signals.ts";
 
 // What the routes share.
@@ -117,19 +119,13 @@ export function createContext(
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(given.dbPath);
+  // Each prompt reads them again, so a choice of the owner counts at once.
+  setHarnesses(() => ({
+    harnesses: stores.harnesses.list(),
+    follows: stores.team.follows(),
+  }));
   given.computers?.keepIn(stores.computerStates);
-  // Code is a choice for the whole folder. The agent tools are one for each project.
-  const isAlone = (root: string) => {
-    const home = homeOf(projects, root);
-    return projects.list().some((p) => p.sourceId === home && !hasCode(p));
-  };
-  const baseIn = (root: string) => {
-    const home = homeOf(projects, root);
-    return projects
-      .all()
-      .find((p) => p.sourceId === home && p.services.code.base)?.services.code
-      .base;
-  };
+  const { isAlone, baseIn } = foldersOf(stores.projects);
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
   const latest = createLatest();
@@ -210,7 +206,6 @@ export function createContext(
     stores,
     (ref, where) => services.tools?.missing(ref, where),
     given.computers?.nameOf,
-    (ref, where) => !!services.tools?.lacksAccount(ref, where),
   );
   // What the reads of the background need to know after each change of the projects.
   function followServices() {
@@ -518,6 +513,7 @@ export function createContext(
     slots,
     () => overview.recent(),
     correctionEngine,
+    resultEngine,
   );
   const gardenEngine = createGarden(proposing, slots, () => overview.recent());
   const compassEngine = createCompass(proposing, choiceEngine, () =>

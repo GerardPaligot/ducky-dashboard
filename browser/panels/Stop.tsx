@@ -1,4 +1,4 @@
-import { agentProblem } from "../lib/computers.ts";
+import { agentProblem } from "../../shared/state/computers.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { FormNote } from "../components/ClickNotes.tsx";
@@ -7,7 +7,7 @@ import { onAgent, useClick, useOff } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useForm } from "../lib/forms.ts";
 import { type Popup } from "../lib/popup.ts";
-import { type Entry } from "../lib/work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 type Props = {
   agent: Agent;

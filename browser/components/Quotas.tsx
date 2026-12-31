@@ -19,7 +19,7 @@ import { toolName } from "../../shared/tool-names.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { limitForm, useLimitChange } from "../lib/limits.ts";
 import { useQuotas, whenText } from "../lib/quotas.ts";
-import { ago } from "../lib/work.ts";
+import { ago } from "../../shared/state/work.ts";
 import { AccountReason, useAccountName } from "./Accounts.tsx";
 import { type AgentChoice } from "./AgentFields.tsx";
 
@@ -192,6 +192,8 @@ export const GoesOn = ({ queue }: { queue?: Queue }) =>
     <AccountReason wanted={{ ...queue.tool, account: queue.tool.account }}>
       It goes on by itself once the account can be used there.{" "}
     </AccountReason>
+  ) : queue?.tool?.plugin ? (
+    <>It goes on by itself once the plugin is there. </>
   ) : queue?.tool ? (
     <>It goes on by itself once the tool is back. </>
   ) : queue?.computer ? (

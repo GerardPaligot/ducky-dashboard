@@ -11,6 +11,7 @@ export const recordOf = (row: Row): unknown =>
 export function recordsIn<T extends { id: string; projectId: string }>(
   db: DatabaseSync,
   name:
+    | "learnedRules"
     | "lessons"
     | "compassProposals"
     | "compassTests"

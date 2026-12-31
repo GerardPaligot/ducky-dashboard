@@ -10,7 +10,7 @@ import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
 import { useEdit } from "./team.ts";
-import { designEntry, runEntry } from "./work.ts";
+import { designEntry, runEntry } from "../../shared/state/work.ts";
 
 const notices: Record<
   Exclude<WorkflowRequest["type"], "answering" | "approving" | "merging">,

@@ -215,6 +215,17 @@ export interface Published {
 
 export type Merged = { number: number; mergedAt: string };
 
+// Where the work of a pull request began, and where its merge brought it.
+export type PullStart = {
+  number: number;
+  mergedAt?: string;
+  // What the merge added to the base.
+  commit?: string;
+  // The commit below its first one, and when somebody wrote that first one.
+  start?: string;
+  startedAt?: string;
+};
+
 // A pull request that was merged, or closed without a merge. `byYou` when the account of the
 // owner merged it.
 export type Ended = {
@@ -355,6 +366,8 @@ export interface CodeReads {
     from: string,
     doubted: string[],
   ): Promise<Aftermath>;
+  // Where the work of these pull requests began. Without those that it does not know.
+  readStarts(repository: string, numbers: number[]): Promise<PullStart[]>;
   // The latest 100 that ended, the latest first, without a text.
   readEnded(repository: string): Promise<Ended[]>;
   // The review comments of a pull request that a person of the project wrote.
@@ -457,6 +470,8 @@ export interface Elsewhere {
 export interface Adapter {
   // For the role agents, which reads nothing with these tools.
   agents?(computers?: Computers): Orchestrator;
+  // Only for a tool that can run without a window, and then shows nothing.
+  hasWindow?(): Promise<boolean>;
   create?(tools: Tools): {
     tasks?: TasksReads;
     code?: CodeReads;

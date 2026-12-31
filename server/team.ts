@@ -40,10 +40,18 @@ export const takesBots = (
     ? team.teams().some((t) => t.id === sourceId)
     : projects.enabled().has(sourceId);
 
-const placesOf = ({ bots, checks, limits, team, workflows }: Context) =>
+const placesOf = ({
+  bots,
+  checks,
+  harnesses,
+  limits,
+  team,
+  workflows,
+}: Context) =>
   ({
     bots: bots.list(),
     follows: team.follows(),
+    harnesses: harnesses.list(),
     limits: limits.get(),
     teams: team.teams(),
     workflows: {

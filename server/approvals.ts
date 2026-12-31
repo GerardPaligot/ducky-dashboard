@@ -38,8 +38,7 @@ import {
   workOf,
 } from "./overdue.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
-import { type Launcher } from "./slots.ts";
-import { heardBy, toTalk } from "./slots-rules.ts";
+import { heardBy, toTalk, type Launcher } from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
 import { isAtWork } from "./turns.ts";
 import { type Next } from "./workflows-types.ts";

@@ -8,6 +8,7 @@ export const shortOutages = {
   tool: "the agent tool does not answer for some minutes",
   places: "there is no free place for some minutes",
   switch: "Start planned agents is off for some minutes",
+  plugin: "the plugin of the harness is missing for some minutes",
 };
 
 // The same for the work on another computer only.

@@ -3,7 +3,6 @@
 import { readdirSync } from "node:fs";
 // The temporary folders of the proofs and of Chrome go with this process.
 import "../testing/folder.ts";
-import { full } from "./full.mjs";
 import { root } from "./git.mjs";
 import { guarded, limit, resultOf } from "./guarded.mjs";
 import { endWithStarter } from "./starter.mjs";
@@ -27,7 +26,7 @@ if (unknown.length || !found.length) {
 
 // The named proofs use the last build. CI builds before.
 const build = !named.length && !process.env.CI;
-const run = async (hold) =>
+const run = async () =>
   resultOf(
     await guarded({
       command: process.execPath,
@@ -38,10 +37,9 @@ const run = async (hold) =>
       ],
       env: process.env,
       seconds: named.length ? 0 : limit,
-      hold,
     }),
   );
 
-if (named.length) await run(() => {});
 // With this variable, `live` reads more than these files.
-else await (process.env.DUCKY_LIVE_READ ? full : unlessPassed)("proofs", run);
+if (named.length || process.env.DUCKY_LIVE_READ) await run();
+else await unlessPassed("proofs", run);

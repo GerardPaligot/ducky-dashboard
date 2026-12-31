@@ -1,4 +1,4 @@
-import { type LineId } from "./navigation.ts";
+import { type LineId } from "../../shared/state/stage-line.ts";
 
 // What the screen of a task remembers while a dialog takes its place.
 
