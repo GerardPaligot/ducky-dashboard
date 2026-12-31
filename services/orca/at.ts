@@ -9,7 +9,7 @@ import {
   type Provider,
 } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
-import { hasSkills } from "../../server/computers/skills.ts";
+import { skillsIn } from "../../server/computers/skills.ts";
 import { hasFormat } from "../../server/records.ts";
 import { NotStarted, Refusal } from "../../server/refusal.ts";
 import {
@@ -40,6 +40,13 @@ export interface Place {
   records(sql: string, values: string[]): Promise<Row[] | undefined>;
   // Only for another computer, whose Orca is asked through the one of this Mac.
   there?: {
+    // The home there, and the folder of the settings that Orca gives this tool for an account,
+    // when it is not the usual one. Without an account, the active one counts. Undefined when
+    // nobody can tell which one it is.
+    settings(
+      provider: Provider,
+      account?: string,
+    ): Promise<{ home: string; settings?: string } | undefined>;
     open(path: string): Promise<void>;
     openFile(): Promise<void>;
   };
@@ -138,15 +145,6 @@ const active = {
   ...{ id: "active", name: "Active account", usable: true },
   unlisted: true as const,
 };
-
-const installed = z.object({
-  skills: z.array(
-    z.object({ name: z.string(), providers: z.array(z.string()) }),
-  ),
-});
-
-// What Orca calls the skills that several tools read.
-const sharedSkills = "agent-skills";
 
 // Several agents, which Ducky cannot follow.
 const teams = "claude-agent-teams";
@@ -440,17 +438,14 @@ export function createOrcaAt(
         .map(({ id, name }) => ({ id, name }));
     },
     ...(there && {
-      async skills({ names, provider }: SkillsAsked) {
-        const { skills } = installed.parse(await run(["skills", "installed"]));
-        const own = skills.filter(({ providers }) =>
-          [provider, sharedSkills].some((id) => providers.includes(id)),
+      async skills({ account, names, provider, root }: SkillsAsked) {
+        const place = await there.settings(
+          provider,
+          account === active.id ? undefined : account,
         );
-        return names.map((name): FoundSkill => {
-          if (!hasSkills(provider)) return "unknown";
-          // Orca lists the skill of a plugin without the name of the plugin.
-          const [id] = name.split(":").slice(-1);
-          return own.some((skill) => skill.name === id) ? "there" : "missing";
-        });
+        return place
+          ? skillsIn(disk, { provider, root, ...place }, names)
+          : names.map((): FoundSkill => "unknown");
       },
     }),
     accounts: (provider): Promise<KnownAccount[]> =>

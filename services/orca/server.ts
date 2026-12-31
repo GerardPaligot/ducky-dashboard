@@ -18,6 +18,7 @@ import {
 import { together } from "../../server/orchestrators/together.ts";
 import { createOrcaAt, createTurns, type Place, type Turns } from "./at.ts";
 import { createOrcaCommand, statusAnswer } from "./command.ts";
+import { settingsThere } from "./settings.ts";
 
 // `environment` is this Mac, or the ID of a pairing with the Orca of another computer.
 export async function orca(
@@ -163,14 +164,17 @@ export function orcaOn(
       409,
       `Orca cannot show this ${what} from here. Open it in Orca on ${name}.`,
     );
+  const homeThere = () => {
+    const known = there();
+    if (!known) throw new ComputerAway(computer);
+    return known.home;
+  };
   const place: Place = {
     run: (args) =>
       args[0] === "account" ? command(args) : ask(args, environment),
     disk,
     async records(sql, values) {
-      const known = there();
-      if (!known) throw new ComputerAway(computer);
-      const path = join(known.home, folderThere, database);
+      const path = join(homeThere(), folderThere, database);
       try {
         return await query(path, sql, values);
       } catch (error) {
@@ -181,6 +185,11 @@ export function orcaOn(
       }
     },
     there: {
+      async settings(provider, account) {
+        const home = homeThere();
+        const data = join(home, folderThere);
+        return settingsThere({ disk, query }, home, data, provider, account);
+      },
       async open(path) {
         await ask([
           ...["open", "--new-window", "path:" + path],

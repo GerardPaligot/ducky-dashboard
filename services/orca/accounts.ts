@@ -126,7 +126,7 @@ function quotaOf(reading: Reading): Omit<Quota, "orchestrator">[] {
 }
 
 // The provider's own sign-in, outside the accounts that Orca manages.
-const system = "system";
+export const system = "system";
 
 const named = (name: string | null | undefined, email: string) =>
   name && name !== email ? `${name} (${email})` : email;

@@ -2115,7 +2115,7 @@ You manage the computers only on your Mac. A paired device shows them, and can c
 - **Conversations and worktrees** stay on the computer where they are.
 - **Accounts.** Sign in to them there. Ducky [finds the same account](#which-account-an-agent-uses-there), but it never moves one. It does not read how much of them is used there, so no start waits for a limit.
 - **`.env` files** and other files that Git ignores. Copy them yourself.
-- **Skills and settings** of the agent tools. Ducky does not start an agent whose skill is missing there, and says which one.
+- **Skills and settings** of the agent tools. Ducky does not start an agent whose skill is missing there. It says which one, and if you have to install it or only turn on its plugin. A [planned agent](#plan-an-agent-for-later) that waits for it goes on by itself within a few minutes, or at once after **Check again**. A plan of the Chief of Staff still needs your approval. Ducky checks it again every five minutes and when you open **Read the prompts**, and then you can approve it without a new proposal.
 
 ### Which account an agent uses there
 

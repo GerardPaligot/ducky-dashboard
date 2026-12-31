@@ -10,8 +10,9 @@ export type FoundTool = {
   unread?: true;
 };
 
-// Whether a skill is installed. "unknown" when nobody can tell for this tool.
-export type FoundSkill = "there" | "missing" | "unknown";
+// Whether a skill is installed. "off" when its plugin is installed but turned off, and
+// "unknown" when nobody can tell for this tool.
+export type FoundSkill = "there" | "missing" | "off" | "unknown";
 
 // The skills that a start needs in an agent tool.
 export type SkillsAsked = {

@@ -380,3 +380,24 @@ test("Each missing account has a card of its own", async (t) => {
   );
   assert.equal(new Set(told.map((a) => a.item)).size, 2);
 });
+
+test("A skill that one account has there says nothing about another account", async (t) => {
+  const f = await far(t);
+  f.w.state.otherAccounts = ["work"];
+  f.state.accounts = [...right, at("far-work", "work")];
+  const paseo = f.w.services.orchestrators.find((o) => o.id === "paseo")!;
+  Object.assign(paseo, {
+    skills: async ({ account, names }: { account: string; names: string[] }) =>
+      names.map(() => (account === "far-id" ? "there" : "missing")),
+  });
+  await f.start(alone(f));
+  const refused = await f.w.post(
+    "launch",
+    alone(f, { account: "work", taskId: f.w.addTask() }),
+  );
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.match(refused.body.error, /^Codex does not have the skill/);
+  // And the other way round.
+  await f.start(alone(f, { taskId: f.w.addTask() }));
+  assert.deepEqual(f.state.used, ["far-id", "far-id"]);
+});

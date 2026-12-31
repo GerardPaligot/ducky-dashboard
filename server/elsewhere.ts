@@ -11,6 +11,7 @@ import {
 import { skillOf } from "../shared/skills.ts";
 import { toolName } from "../shared/tool-names.ts";
 import { type Services } from "./services.ts";
+import { usualAccount } from "./tools.ts";
 
 // What a start on another computer needs, that nobody has to check for this Mac.
 
@@ -38,8 +39,9 @@ export async function lacksSkills(
   services: Pick<Services, "computers" | "tools">,
   request: Pick<
     LaunchRequest,
-    "computer" | "orchestrator" | "profile" | "provider"
+    "account" | "computer" | "orchestrator" | "profile" | "provider"
   >,
+  // The one there, for the account of the request.
   account: string,
   {
     root,
@@ -57,16 +59,24 @@ export async function lacksSkills(
     skillOf(profile, provider),
     way?.kind === "launcher" ? way.skill : undefined,
   ].filter((name) => name !== undefined);
-  const reason = await services.tools
-    .lacking(
+  try {
+    const reason = await services.tools.lacking(
       { orchestrator, provider, account },
-      { computer, profile, root, skills, sourceId },
-    )
-    .catch(
-      () =>
-        `Ducky could not check the skills of ${toolName(request)} on ${nameIn(services, computer)}.`,
+      {
+        ...{ computer, profile, root, skills, sourceId },
+        account: request.account ?? usualAccount,
+      },
     );
-  return reason
-    ? { status: planned ? 502 : 409, body: { error: reason } }
-    : undefined;
+    return reason
+      ? { status: planned ? 502 : 409, body: { error: reason } }
+      : undefined;
+  } catch {
+    // Says nothing about the skills, so a plan does not keep it as a problem of its step.
+    return {
+      status: 502,
+      body: {
+        error: `Ducky could not check the skills of ${toolName(request)} on ${nameIn(services, computer)}.`,
+      },
+    };
+  }
 }

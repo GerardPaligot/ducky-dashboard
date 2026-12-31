@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { reviewPath } from "../shared/local.ts";
 import { farWorld } from "./computers/world.fixture.ts";
 import { ask, keyOf } from "./final.fixture.ts";
+import { leadWorld, step } from "./roadmaps.fixture.ts";
 
 // A start on another computer.
 
@@ -91,6 +92,74 @@ for (const tool of ["paseo", "orca"] as const)
     await f.start(f.onIt());
     assert.equal(f.state.started.length, 1);
   });
+
+test("A plugin that is off there is turned on, not installed", async (t) => {
+  const f = await farWorld(t);
+  f.state.skills = [];
+  f.state.lacks = "off";
+  const { body, status } = await f.w.post("launch", f.onIt());
+  assert.deepEqual(
+    [status, body.error],
+    [
+      409,
+      "Codex does not have the skill dstack:auto on The Linux computer, because the plugin dstack is turned off. Turn it on there.",
+    ],
+  );
+  assert.equal(f.state.started.length, 0);
+});
+
+for (const way of ["by itself", "with Check again"] as const)
+  test(`A planned start that waits for a skill there goes on ${way}`, async (t) => {
+    const f = await farWorld(t, { review: undefined }, "orca");
+    await f.w.plan("earlier", { ...f.onIt(), workflow: undefined });
+    // It was there when the owner approved the start.
+    f.state.skills = [];
+    f.w.pass(6);
+    f.w.end("earlier");
+    await later(f, 3);
+    const [{ state }] = (await f.w.read()).plans!.list;
+    assert.ok(state.kind === "waiting", JSON.stringify(state));
+    assert.match(state.note!, /does not have the skill dstack:auto on/);
+    f.state.skills = undefined;
+    if (way === "with Check again") {
+      const again = { orchestrator: "orca", provider: "codex" };
+      const answer = await f.w.post("tools", {
+        ...{ ...again, computer: f.computer },
+      });
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      await f.w.observe();
+    } else await later(f, 6);
+    assert.equal(f.state.started.length, 1);
+    assert.deepEqual((await f.w.read()).plans!.list, []);
+  });
+
+test("A proposed plan can be approved once the skill is there, without a new proposal", async (t) => {
+  const l = await leadWorld(t);
+  const f = await farWorld(t, {}, "paseo", { w: l.w });
+  const { body, status } = await l.propose([step(1)]);
+  assert.equal(status, 200, JSON.stringify(body));
+  // Removed since, or found by a Ducky that could not check it.
+  f.state.skills = [];
+  f.w.pass(6);
+  await l.look();
+  const problem = async () => (await l.proposed())!.steps[0].problem;
+  assert.match((await problem())!, /does not have the skill dstack:auto/);
+  assert.equal((await l.approve()).status, 409);
+  // A lost connection says nothing about the skill, so the plan stays as it is.
+  f.state.lacks = "unread";
+  const unread = await l.approve();
+  assert.equal(unread.status, 502);
+  assert.match(unread.body.error, /could not check the skills of Codex on/);
+  assert.match((await problem())!, /does not have the skill dstack:auto/);
+  f.state.skills = undefined;
+  f.w.pass(6);
+  await l.look();
+  assert.equal(await problem(), undefined);
+  const approved = await l.approve();
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  await l.look();
+  assert.equal(f.state.started.length, 1);
+});
 
 test("The work of a task stays on the computer of its first launch", async (t) => {
   const f = await farWorld(t);

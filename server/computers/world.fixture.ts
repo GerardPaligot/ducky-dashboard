@@ -25,6 +25,8 @@ import { diskHere } from "./disk.ts";
 import { gitOf } from "./git.ts";
 import { computersWith, pretend } from "./pretend.fixture.ts";
 
+type World = Awaited<ReturnType<typeof world>>;
+
 // The world of the workflows, whose project also has a folder on another computer. Its agent
 // tools there have rows of their own.
 
@@ -33,9 +35,13 @@ export async function farWorld(
   settings: Partial<Workflow> = {},
   tool: OrchestratorId = "paseo",
   // Without `runs`, the project still runs on this Mac. A `bare` one is not there yet.
-  { bare = false, runs = true } = {},
+  {
+    bare = false,
+    runs = true,
+    w: made,
+  }: { bare?: boolean; runs?: boolean; w?: World } = {},
 ) {
-  const w = await world(t, settings, tool);
+  const w = made ?? (await world(t, settings, tool));
   const there = pretend();
   const { computer, repositories } = there;
   const computers = computersWith(there);
@@ -77,6 +83,8 @@ export async function farWorld(
     used: [] as string[],
     // What the account there has. Undefined when it has every skill.
     skills: undefined as string[] | undefined,
+    // The plugin of those that it lacks is only turned off, or its files cannot be read.
+    lacks: "missing" as FoundSkill | "unread",
     completed: true,
     // The computer answers, and this agent tool there does not.
     silent: undefined as OrchestratorId | undefined,
@@ -226,9 +234,11 @@ export async function farWorld(
         ),
       asker: async () => ({ sure: true }),
       skills: async ({ names }: SkillsAsked): Promise<FoundSkill[]> =>
-        names.map((name) =>
-          state.skills?.includes(name) === false ? "missing" : "there",
-        ),
+        names.map((name) => {
+          if (state.skills?.includes(name) !== false) return "there";
+          if (state.lacks === "unread") throw Error("private");
+          return state.lacks;
+        }),
     }) as unknown as Orchestrator;
   const disk = diskOf(diskHere, computers.disk);
   Object.assign(w.services, {
