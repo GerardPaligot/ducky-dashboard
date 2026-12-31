@@ -26,6 +26,11 @@ await proveDemo(async (demo) => {
   const isFirst = (title) =>
     proposed.first().getByRole("heading", { name: title }).waitFor();
   const inCard = (name) => card.getByRole("button", { name, exact: true });
+  const focusIsOn = (name) =>
+    page.waitForFunction((name) => {
+      const { ariaLabel, textContent } = document.activeElement ?? {};
+      return (ariaLabel ?? textContent?.trim()) === name;
+    }, name);
   const press = async (target) => {
     await target.focus();
     await keyboard.press("Enter");
@@ -79,6 +84,13 @@ await proveDemo(async (demo) => {
     await isFirst("Ask for the address of a letter");
     assert.deepEqual((await titles()).slice(0, 2), [first, second]);
 
+    // A form that closes gives the focus back to its button.
+    for (const name of ["Change: Show the printed pages", "Change the goal"]) {
+      await press(inCard(name));
+      await inCard("Cancel").click();
+      await focusIsOn(name);
+    }
+
     // Another title and another criterion.
     await press(inCard("Change: Show the printed pages"));
     const form = card.getByRole("form", { name: /^Change Show the/ });
@@ -94,6 +106,7 @@ await proveDemo(async (demo) => {
     await form.waitFor({ state: "hidden" });
     await toast(page, "Split changed");
     await proposed.getByText("Show the pages on paper").waitFor();
+    await focusIsOn("Change: Show the pages on paper");
 
     // Two become one, and a criterion that nobody has any more is named.
     await inCard(
@@ -223,6 +236,13 @@ await proveDemo(async (demo) => {
     await inCard("Do not split").click();
     await toast(page, "The whole task starts soon");
     await card.waitFor({ state: "hidden" });
+    // What nobody used stays to read, and does not count as work.
+    const past = dialog.locator(".split-past");
+    await past.locator("summary").first().click();
+    await past.getByText("Goal of the whole task").waitFor();
+    assert.equal(await past.getByText(/\d of \d done/).count(), 0);
+    assert(await fits(dialog), "not used");
+    await shot("not-used-" + size);
   }
 
   // A project can stop to suggest it. The switch stays.

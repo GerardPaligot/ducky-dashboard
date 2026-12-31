@@ -4,6 +4,7 @@ import { test, type TestContext } from "node:test";
 import { endPath, judgePath, seenAt } from "../shared/completions.ts";
 import { complete, issueOf, judges } from "./completions.fixture.ts";
 import { ask, keyOf, setMerger } from "./final.fixture.ts";
+import { titlesHere } from "./titles.ts";
 import {
   architect,
   found,
@@ -225,6 +226,12 @@ test("A task that Ducky never writes to is completed by hand, and no text to pub
     settings: { on: true, review: undefined, openPR: true },
   });
   await s.runs(two);
+  // Nor can another agent put one in a branch name or a finding, also before its start.
+  const hidden = titlesHere({
+    splits: { list: () => [s.stored()] } as never,
+    workflows: { runs: () => [] } as never,
+  });
+  assert.deepEqual(hidden, ["Issue 1", "Part 1", "Part 2"]);
   const { launch, title } = s.stored().parts[0];
   const { local, open } = launch.workflow!;
   for (const step of [local, open]) {

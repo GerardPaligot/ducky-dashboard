@@ -37,17 +37,28 @@ export function openSplits(path: string) {
       id TEXT PRIMARY KEY, taskId TEXT NOT NULL, record TEXT NOT NULL
     ) STRICT;
   `);
+  // One that is over stays, and each refresh asks for all of them. So each record is only
+  // checked again once it changed.
+  const known = new Map<unknown, { record: unknown; value: Split }>();
+  function read(row: Record<string, unknown>): Split {
+    const { id, record } = row;
+    const last = known.get(id);
+    if (last && last.record === record) return last.value;
+    const value = readSplit(row);
+    known.set(id, { record, value });
+    return value;
+  }
   const get = (id: string): Split | undefined => {
-    const row = db.prepare("SELECT record FROM splits WHERE id=?").get(id);
-    return row && readSplit(row);
+    const row = db.prepare("SELECT id, record FROM splits WHERE id=?").get(id);
+    return row && read(row);
   };
   const list = (): Split[] =>
-    db.prepare("SELECT record FROM splits ORDER BY rowid").all().map(readSplit);
+    db.prepare("SELECT id, record FROM splits ORDER BY rowid").all().map(read);
   const openOf = (taskId: string) =>
     db
-      .prepare("SELECT record FROM splits WHERE taskId=? ORDER BY rowid")
+      .prepare("SELECT id, record FROM splits WHERE taskId=? ORDER BY rowid")
       .all(taskId)
-      .map(readSplit)
+      .map(read)
       .find(isOpenSplit);
   function save(value: Split) {
     const other = isOpenSplit(value) && openOf(value.taskId);

@@ -47,6 +47,33 @@ test("A deeper point and a wrapped line belong to the point above", () => {
   );
 });
 
+test("A list under a bold title ends at the next heading too", () => {
+  for (const next of ["## Notes", "**Notes**"])
+    assert.deepEqual(
+      criteriaOf(`**Success criteria**\n- One\n\n${next}\n- Not this`),
+      ["One"],
+    );
+});
+
+test("A long line that somebody made up takes no time", () => {
+  const long = 60_000;
+  const lines = [
+    "# " + " ".repeat(long) + "x\u2028",
+    "# a" + " #".repeat(long / 2) + "\u2028b",
+    "#" + " ".repeat(long) + "x" + "#".repeat(long) + "x",
+    "**" + "*a".repeat(long / 2) + "**x",
+    "-" + " ".repeat(long) + "\u2029x",
+    "- [ ]" + " ".repeat(long) + "x",
+    ":".repeat(long) + " ".repeat(long) + "x",
+  ];
+  const start = performance.now();
+  for (const line of lines)
+    assert.deepEqual(criteriaOf(`${line}\n## Success criteria ##\n- One`), [
+      "One",
+    ]);
+  assert.ok(performance.now() - start < 1000);
+});
+
 test("Without a heading or without a point, there is no list", () => {
   for (const text of [
     undefined,

@@ -83,6 +83,10 @@ test("A task has one open split at most", async (t) => {
     /already has a split/,
   );
   assert.deepEqual(store.list(), [known]);
+  // Each refresh asks for all of them, and one that did not change is not checked again.
+  assert.equal(store.list()[0], store.get(known.id));
+  store.save({ ...known, version: known.version + 1 });
+  assert.equal(store.list()[0].version, known.version + 1);
   // An older release does not open these data.
   assert.match(databaseFormat(s.w.dbPath), /"user_version":37/);
 });

@@ -8,7 +8,7 @@ import {
   type SplitRequest,
   type WalkStep,
 } from "../shared/schema/splits.ts";
-import { isOpenSplit } from "../shared/splits.ts";
+import { isOpenSplit, replacedStart } from "../shared/splits.ts";
 import { tasksOf } from "../services/index.ts";
 import { type SplitKey } from "./access.ts";
 import { type Agents } from "./agents.ts";
@@ -59,7 +59,7 @@ export function createSplits(
 ) {
   const { projects, splits, workflows } = stores;
   const preparing = createSplitPreparing(services, stores);
-  const { architectOf, projectOf, step } = preparing;
+  const { architectOf, isFree, projectOf, step } = preparing;
   const followPart = createPartFollowing(stores, following);
   const finishing = createSplitEnd(stores);
   const solve = createSolving(stores, directory);
@@ -90,6 +90,9 @@ export function createSplits(
     return bot
       ? {
           ...split,
+          ...(split.propose && {
+            earlier: replacedStart(split, split.propose.launch.requestId),
+          }),
           propose: step("task-splitter", split, bot),
           state: stateAt({ kind: "splitting" as const }),
         }
@@ -173,21 +176,25 @@ export function createSplits(
     const split = splits.get(id)!;
     const part = split.parts.find((p) => p.launch.requestId === launchId);
     if (part?.state.kind === "left") return ok();
-    if (
-      !part ||
-      split.state.kind !== "running" ||
-      !["held", "stopped", "unconfirmed", "waiting"].includes(part.state.kind)
-    )
-      return refuse(409, changed);
-    const at = now();
-    const parts = split.parts.map((p) =>
-      p === part ? { ...p, state: { kind: "left" as const }, stateAt: at } : p,
-    );
-    splits.save({
-      ...withParts(split, parts, team),
-      ...{ movedAt: at, version: split.version + 1 },
+    return solve("leave", launchId, {
+      changed,
+      projectId: () => split.projectId,
+      // One that waits can have an agent that starts at this moment.
+      find: () =>
+        part &&
+        (retried(split, launchId) ??
+          (split.state.kind === "running" && isFree(part) ? part : undefined)),
+      changeStep(change) {
+        const at = now();
+        const parts = split.parts.map((p) =>
+          p === part ? { ...p, ...change, stateAt: at } : p,
+        );
+        splits.save({
+          ...withParts(split, parts, team),
+          ...{ movedAt: at, version: split.version + 1 },
+        });
+      },
     });
-    return ok();
   }
 
   // The start that needs the owner, in the state of the split that can try it again.
@@ -220,6 +227,7 @@ export function createSplits(
         if (fails)
           splits.save({
             ...{ ...splits.get(id)!, version: split.version + 1 },
+            earlier: replacedStart(split, launchId),
             state: stateAt({ kind: fails.during }),
           });
       },

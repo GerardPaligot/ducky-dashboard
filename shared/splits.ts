@@ -66,6 +66,32 @@ export function cleanAlongside<
   return cleaned;
 }
 
+// The neighbour that a part changes places with, or is joined with.
+export function neighbourOf<T extends { key: string } & Leavable>(
+  { parts }: { parts: T[] },
+  key: string,
+  by: 1 | -1,
+): T | undefined {
+  const list = kept(parts);
+  const at = list.findIndex((p) => p.key === key);
+  return at < 0 ? undefined : list[at + by];
+}
+
+type Joinable = Pick<
+  Part,
+  "alongside" | "criteria" | "design" | "goal" | "notIncluded" | "title"
+>;
+
+// Two parts as one, in the place of the first.
+export const joined = <T extends Joinable>(part: T, other: T): T => ({
+  ...part,
+  title: `${part.title} + ${other.title}`,
+  goal: `${part.goal}\n${other.goal}`,
+  criteria: [...part.criteria, ...other.criteria],
+  notIncluded: [...new Set([...part.notIncluded, ...other.notIncluded])],
+  ...{ design: part.design ?? other.design, alongside: undefined },
+});
+
 type Covering = Pick<ProposedPart, "criteria"> & Leavable;
 
 // The criteria that nobody will do.
@@ -271,31 +297,43 @@ export const takingSplits = <T extends { state: { kind: string } }>(
   splits: T[] = [],
 ) => splits.filter((s) => isOpenSplit(s) && s.state.kind !== "ending");
 
+// After another agent takes the place of the one with this launch.
+export const replacedStart = (
+  { earlier = [] }: Pick<Split, "earlier">,
+  launchId: string,
+) => [...earlier, launchId];
+
 // The card of the task says what the two agents that prepare a split did.
 export const splitSpeaksFor = (
   { launchId, status }: { launchId?: string; status: string },
-  splits: Pick<ShownSplit, "propose" | "research">[] = [],
+  splits: Pick<ShownSplit, "earlier" | "propose" | "research">[] = [],
 ) =>
   status !== "waiting" &&
   !!launchId &&
-  splits.some(({ propose, research }) =>
-    [propose?.launchId, research?.launchId].includes(launchId),
+  splits.some(({ earlier = [], propose, research }) =>
+    [...earlier, propose?.launchId, research?.launchId].includes(launchId),
   );
 
-// The steps that can start now, in the state that the split has.
-export const startsOf = ({
+// The steps that can start now. In every other state, the split waits for the owner or is over.
+export function startsOf<S>({
   build,
   parts,
   propose,
   research,
   state,
-}: ShownSplit) =>
-  ({
-    research: [research],
-    splitting: [propose],
-    whole: [build],
-    running: parts,
-  })[state.kind as string]?.flatMap((step) => step ?? []) ?? [];
+}: {
+  build: S;
+  parts: S[];
+  propose?: S;
+  research?: S;
+  state: Pick<Split["state"], "kind">;
+}): S[] {
+  const due: { [K in Split["state"]["kind"]]?: (S | undefined)[] } = {
+    ...{ research: [research], splitting: [propose] },
+    ...{ whole: [build], running: parts },
+  };
+  return (due[state.kind] ?? []).filter((step) => step !== undefined);
+}
 
 // The split that decides about a task now.
 export const splitOf = <T extends Pick<ShownSplit, "state" | "taskId">>(

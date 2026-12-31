@@ -187,30 +187,51 @@ export function RetryStart({
 
 type One = Props & { part: ShownPart };
 
-const RetryPart = ({ part, source, split }: One) => (
-  <>
-    <RetryStart launchId={part.launchId} split={split} title={part.title} />
-    <LeavePart {...{ part, source, split }} />
-  </>
-);
+function RetryPart({ part, source, split }: One) {
+  const { data } = useDucky();
+  const problem = offIn(split.projectId, data);
+  return (
+    <>
+      <AskPart {...{ part, problem, source, split }} type="retry" />
+      <LeavePart {...{ part, source, split }} />
+      <Reason projectId={split.projectId}>{problem}</Reason>
+    </>
+  );
+}
 
-function LeavePart({ part: { launchId, title }, source, split }: One) {
+const LeavePart = (props: One) => <AskPart {...props} type="leave" />;
+
+const asks = {
+  retry: ["Try again", RotateCcw],
+  leave: ["Leave out", SkipForward],
+} as const;
+
+// Opens the dialog that says what then happens.
+function AskPart({
+  part: { launchId, title },
+  problem,
+  source,
+  split,
+  type,
+}: One & { problem?: string; type: keyof typeof asks }) {
   const { show } = useDucky();
   const { off } = useSplitChange(split);
+  const [name, Icon] = asks[type];
   return (
     <ActButton
       className="secondary"
-      {...{ off, title: off }}
-      aria-label={"Leave out: " + title}
+      disabled={!!problem}
+      {...{ off, title: problem ?? off }}
+      aria-label={`${name}: ${title}`}
       onClick={() =>
         show({
           ...{ kind: "splitChange", split, from: source },
-          change: { type: "leave", launchId },
+          change: { type, launchId },
         })
       }
     >
-      <SkipForward />
-      Leave out
+      <Icon />
+      {name}
     </ActButton>
   );
 }

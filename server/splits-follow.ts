@@ -16,7 +16,11 @@ type Followed = Awaited<ReturnType<Following["follow"]>>;
 // as soon as another one waits for its merge. A part can also say that it needs no change, and
 // then the owner ends it with Done.
 export const createPartFollowing = (
-  { completions, written }: Pick<Stores, "completions" | "written">,
+  {
+    completions,
+    workflows,
+    written,
+  }: Pick<Stores, "completions" | "workflows" | "written">,
   { follow }: Pick<Following, "follow">,
 ) =>
   async function followPart(
@@ -27,6 +31,9 @@ export const createPartFollowing = (
     const { requestId } = part.launch;
     const asStep = () =>
       follow({ projectId, steps: parts }, part, catalog, { needsMerge: true });
+    // Its workflow can see the merge first, and that merge also ends the work. The next part
+    // still has to wait until its own start has this merge.
+    if (part.pull || workflows.run(requestId)?.pull) return asStep();
     const value = completions.get(requestId);
     if (
       (value && lastEvent(value)?.kind === "completed") ||

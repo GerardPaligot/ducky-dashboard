@@ -11,8 +11,15 @@ import {
   type SplitRequest,
 } from "../../../shared/schema/splits.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
-import { afterOf, cleanAlongside, kept } from "../../../shared/splits.ts";
-import { isFree, neighbourOf } from "../../lib/splits.ts";
+import {
+  afterOf,
+  cleanAlongside,
+  joined,
+  kept,
+  neighbourOf,
+  replacedStart,
+} from "../../../shared/splits.ts";
+import { isFree } from "../../lib/splits.ts";
 import { ago } from "../data/basics.ts";
 import { partOf, splitFor, taskOf } from "../data/splits.ts";
 import { pullOf } from "../data/roadmaps.ts";
@@ -214,7 +221,10 @@ function toSplitting(data: Snapshot, split: ShownSplit): Snapshot {
     ...{ state: { kind: "working" as const }, since: ago(0) },
   };
   const next = inState(
-    { ...split, propose },
+    {
+      ...{ ...split, propose },
+      earlier: replacedStart(split, split.propose!.launchId),
+    },
     { kind: "splitting", at: ago(0) },
   );
   proposeLater(split.id);
@@ -287,15 +297,6 @@ function startWhole(data: Snapshot, split: ShownSplit): Snapshot {
     inState(split, { kind: "over", at: ago(0), how: "whole" }),
   );
 }
-
-const joined = (part: ShownPart, other: ShownPart): ShownPart => ({
-  ...part,
-  title: `${part.title} + ${other.title}`,
-  goal: `${part.goal}\n${other.goal}`,
-  criteria: [...part.criteria, ...other.criteria],
-  notIncluded: [...part.notIncluded, ...other.notIncluded],
-  ...{ design: part.design ?? other.design, alongside: undefined },
-});
 
 function handle(data: Snapshot, request: SplitRequest): Snapshot {
   if (request.type === "start") return begin(data, request);

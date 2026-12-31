@@ -2,17 +2,27 @@
 
 const point = /^(\s*)(?:[-*•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(\S.*)$/;
 
+// The words of a heading, without the signs at its end. Somebody else can have written this
+// line, so no pattern here may try one long line again from each of its places.
+function headingOf(line: string) {
+  if (!/^#{1,6}\s/.test(line)) return;
+  let end = line.length;
+  while (line[end - 1] === "#") end--;
+  return line.slice(depth(line), end).trim();
+}
+
 // What makes a line a heading, and what ends the part under it.
 const styles = [
   {
-    heading: /^#{1,6}\s+(.+?)\s*#*$/,
+    heading: headingOf,
     // One with more signs is inside of this part.
     ends: (line: string, own: string) =>
       /^#{1,6}\s/.test(line) && depth(line) <= depth(own),
   },
   {
-    heading: /^\*\*(.+?)\*\*:?$/,
-    ends: (line: string) => /^\*\*[^*]+\*\*:?$/.test(line),
+    heading: (line: string) => /^\*\*(.+)\*\*:?$/.exec(line)?.[1],
+    ends: (line: string) =>
+      /^\*\*[^*]+\*\*:?$/.test(line) || headingOf(line) !== undefined,
   },
 ];
 
@@ -24,11 +34,9 @@ const isTitle = (words: string) =>
 // The numbered criteria: the first one of the list is 1. Undefined without a list that
 // Ducky can read.
 export function criteriaOf(text = ""): string[] | undefined {
-  const lines = text.split(/\r\n|[\n\r]/u);
+  const lines = text.split(/\r\n|[\n\r\u2028\u2029]/u);
   const styleOf = (line: string) =>
-    styles.find(({ heading }) =>
-      isTitle(line.trim().match(heading)?.[1] ?? ""),
-    );
+    styles.find(({ heading }) => isTitle(heading(line.trim()) ?? ""));
   const start = lines.findIndex(styleOf);
   if (start < 0) return;
   const own = lines[start].trim();

@@ -95,8 +95,8 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 | `-prepare.ts`       | The launch and the text of each part                          |
 | `-answers.ts`       | What the two agents read and send                             |
 | `-change.ts`        | What each click makes of the parts                            |
-| `-follow.ts`        | What the planner does with a split                            |
-| `-end.ts`           | The end of a part, and of the whole task                      |
+| `-follow.ts`        | What became of a part that started                            |
+| `-end.ts`           | The end of the whole task                                     |
 
 `server/walks.ts` lets the planner read a plan of a lead and a split in the same way.
 

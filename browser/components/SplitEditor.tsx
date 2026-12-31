@@ -7,18 +7,18 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   goalLimit,
   partLimits,
   type ShownPart,
   type ShownSplit,
 } from "../../shared/schema/splits.ts";
-import { kept } from "../../shared/splits.ts";
+import { kept, neighbourOf } from "../../shared/splits.ts";
 import { designerAt, workflowOf } from "../../shared/workflows-bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useSplitChange } from "../lib/split-clicks.ts";
-import { isFree, neighbourOf, numberIn } from "../lib/splits.ts";
+import { isFree, numberIn } from "../lib/splits.ts";
 import { Said } from "./PlanStep.tsx";
 import { ActButton, Reason } from "./ui.tsx";
 
@@ -72,18 +72,20 @@ export function PartEditor({ part, split }: Shown) {
   const { act, off } = useSplitChange(split);
   const [opened, setOpened] = useState<ShownSplit>();
   const buttons = useRef<HTMLDivElement>(null);
-  const moved = useRef<string>(undefined);
+  // What gets the focus back, once the page has it again.
+  const pressed = useRef<string>(undefined);
   const { id, parts, state, version } = split;
   const { key, title } = part;
   const order = parts.map((p) => p.key).join();
-  // The browser takes the focus away from what changes its place.
-  useEffect(() => {
-    if (!moved.current) return;
+  // The browser takes the focus away from what changes its place, and the form takes the place
+  // of its button.
+  useLayoutEffect(() => {
+    if (!pressed.current || opened) return;
     buttons.current
-      ?.querySelector<HTMLElement>(`[data-move=${moved.current}]`)
+      ?.querySelector<HTMLElement>(`[data-press=${pressed.current}]`)
       ?.focus();
-    moved.current = undefined;
-  }, [order]);
+    pressed.current = undefined;
+  }, [opened, order]);
   if (!["proposed", "running"].includes(state.kind) || !isFree(part, data))
     return null;
   const free = (by: 1 | -1) => {
@@ -97,7 +99,7 @@ export function PartEditor({ part, split }: Shown) {
     `A split has at least ${partLimits.least} sub tasks.`;
   const at = numberIn(split, key);
   function move(to: "up" | "down") {
-    moved.current = to;
+    pressed.current = to;
     act(
       { type: "move", id, version, key, to },
       `“${title}” is now sub task ${to === "up" ? at - 1 : at + 1} of ${all.length}`,
@@ -115,7 +117,7 @@ export function PartEditor({ part, split }: Shown) {
     <div className="now-buttons" ref={buttons}>
       <ActButton
         className="secondary"
-        data-move="up"
+        data-press="up"
         off={off || (!up && "Nothing before it can change its place.")}
         aria-label={"Move up: " + title}
         onClick={() => move("up")}
@@ -125,7 +127,7 @@ export function PartEditor({ part, split }: Shown) {
       </ActButton>
       <ActButton
         className="secondary"
-        data-move="down"
+        data-press="down"
         off={off || (!down && "Nothing after it can change its place.")}
         aria-label={"Move down: " + title}
         onClick={() => move("down")}
@@ -137,7 +139,11 @@ export function PartEditor({ part, split }: Shown) {
         className="secondary"
         off={off}
         aria-label={"Change: " + title}
-        onClick={() => setOpened(split)}
+        data-press="change"
+        onClick={() => {
+          pressed.current = "change";
+          setOpened(split);
+        }}
       >
         <Pencil />
         Change

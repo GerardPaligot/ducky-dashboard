@@ -9,12 +9,12 @@ import {
   asPlan,
   isFree,
   isPart,
-  neighbourOf,
   numberIn,
   partNames,
   queueOfSplits,
   splitNote,
 } from "./splits.ts";
+import { neighbourOf } from "../../shared/splits.ts";
 
 const [toApprove, atWork] = splits;
 

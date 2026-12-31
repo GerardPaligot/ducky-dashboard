@@ -13,15 +13,26 @@ const hidden = (tasks: Titled[]) =>
     id && (tasksOf(id).private || isWritten(id)) ? [title] : [],
   );
 
-// Those of the workflows, which Ducky knows without a question.
-export const titlesOfRuns = ({ workflows }: Pick<Stores, "workflows">) =>
-  hidden(workflows.runs().map(({ taskId, title }) => ({ id: taskId, title })));
+// Those of the workflows and of the splits, which Ducky knows without a question. No list has
+// a sub task, and the agents of the others read its title.
+export const titlesHere = ({
+  splits,
+  workflows,
+}: Pick<Stores, "splits" | "workflows">) => [
+  ...hidden(
+    workflows.runs().map(({ taskId, title }) => ({ id: taskId, title })),
+  ),
+  ...splits.list().flatMap(({ parts, taskId: id, title }) => {
+    const whole = hidden([{ id, title }]);
+    return whole.length ? [...whole, ...parts.map((p) => p.title)] : [];
+  }),
+];
 
 // The lists have the open ones, and the workflows those behind the merged pull requests.
 // It fails when their service does not answer for this project.
 export async function readTitles(
   services: Pick<Services, "readProjectSources">,
-  stores: Pick<Stores, "projects" | "workflows">,
+  stores: Pick<Stores, "projects" | "splits" | "workflows">,
   recent: () => Promise<Pick<Snapshot, "tasks">>,
   { id: projectId }: Pick<DuckyProject, "id">,
 ) {
@@ -45,6 +56,6 @@ export async function readTitles(
     ...hidden(lists.flatMap((l) => l.tasks)),
     // An older list is better than nothing for another project that was not read.
     ...hidden((await recent()).tasks),
-    ...titlesOfRuns(stores),
+    ...titlesHere(stores),
   ];
 }

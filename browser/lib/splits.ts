@@ -145,17 +145,6 @@ export const numberIn = (split: Pick<ShownSplit, "parts">, key: string) =>
 export const partNames = (split: Pick<ShownSplit, "parts">) => (key: string) =>
   `sub task ${numberIn(split, key)}`;
 
-// The neighbour that a part changes places with, or is joined with.
-export function neighbourOf(
-  { parts }: Pick<ShownSplit, "parts">,
-  key: string,
-  by: 1 | -1,
-) {
-  const list = kept(parts);
-  const at = list.findIndex((p) => p.key === key);
-  return at < 0 ? undefined : list[at + by];
-}
-
 // Before the start of its agent, as on the server.
 export const isFree = (
   { launchId, state }: Pick<ShownPart, "launchId" | "state">,

@@ -15,13 +15,13 @@ A task can become 2 to 5 sub tasks before anybody writes code. They exist only i
 
 A part is a work that Ducky holds, with `parent`, as in [a project without a list](alone.md). `isPart` in `browser/lib/splits.ts` keeps it out of the lists, because the screen of its task has it. Its pull request names the whole task and never closes it. Its agent must not close it either.
 
-- With a pull request, a part is done with its merge.
+- With a pull request, also one that only its workflow knows, a part is done with its merge. `followPart` looks for it first, because the merge also ends the work in Ducky, and the next start has to have it.
 - Without a change, its result asks the owner. **Done** makes the part done, and nothing else is closed.
-- `leave` goes on without it. `stop` ends the workflow of the parts at work, also of one whose agent started during the stop. Their pull requests stay open.
+- `leave` goes on without it. It is refused while the agent of the part starts. `stop` ends the workflow of the parts at work, also of one whose agent started during the stop. Their pull requests stay open.
 
 After the last part, `server/splits-end.ts` writes one completion for the whole task, with the numbers of the pull requests and the criteria that no part had. The [check of a result](completions.md) decides about it. If something is missing, it asks the owner, and never sends an agent.
 
-`openTaskOf` counts the parts that follow each other as one open task, so a big task does not take more places than a small one. A restore keeps the split of the copy or the later one, with every launch, so nothing starts twice.
+`openSplitTasks` and `openTaskOf` in `shared/splits.ts` are ready for a limit of open tasks, where the parts that follow each other count as one. Nothing uses them yet. A restore keeps the split of the copy or the later one, with every launch, so nothing starts twice.
 
 ## The tests
 

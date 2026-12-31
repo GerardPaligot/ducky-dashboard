@@ -103,7 +103,7 @@
 .part-form > * + * {
   margin-top: 10px;
 }
-.part-criterion > input {
+.part-form input {
   margin-bottom: 0;
 }
 .part-criterion {
@@ -122,5 +122,14 @@
   }
   .split-rows .project-task {
     grid-template-columns: 1fr;
+  }
+  .part-criterion {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .part-criterion > input:first-child {
+    grid-column: 1 / -1;
+  }
+  .part-criterion ~ .part-criterion {
+    margin-top: 12px;
   }
 }

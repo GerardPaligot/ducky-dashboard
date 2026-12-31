@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { FormNote } from "../components/ClickNotes.tsx";
 import { ActButton, Reason } from "../components/ui.tsx";
+import { toolNames } from "../../services/index.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSplitChange } from "../lib/split-clicks.ts";
@@ -11,9 +12,15 @@ import { type ShownSplit } from "../../shared/schema/splits.ts";
 
 type Props = {
   split: ShownSplit;
-  change: { type: "stop" } | { type: "leave"; launchId: string };
+  change: { type: "stop" } | { type: "retry" | "leave"; launchId: string };
   // The panel to return to. A task with an address needs none.
   from?: Entry;
+};
+
+const titles = {
+  stop: ["Stop this split?", "Stop the split"],
+  retry: ["Try this sub task again?", "Try again"],
+  leave: ["Leave this sub task out?", "Leave it out"],
 };
 
 function ConfirmSplit({ split: asked, change, from }: Props) {
@@ -22,7 +29,7 @@ function ConfirmSplit({ split: asked, change, from }: Props) {
   const { act, off } = useSplitChange(split, {
     ...{ kind: "splitChange", split, change, from },
   });
-  const isStop = change.type === "stop";
+  const [title, confirms] = titles[change.type];
   function confirm() {
     const { id, version } = split;
     const accepted = act(
@@ -36,14 +43,12 @@ function ConfirmSplit({ split: asked, change, from }: Props) {
   }
   return (
     <>
-      <Dialog.Title>
-        {isStop ? "Stop this split?" : "Leave this sub task out?"}
-      </Dialog.Title>
+      <Dialog.Title>{title}</Dialog.Title>
       <FormNote />
       {change.type === "stop" ? (
         <Stop split={split} />
       ) : (
-        <Leave split={split} launchId={change.launchId} />
+        <Stuck split={split} {...change} />
       )}
       <Reason>{off}</Reason>
       <div className="flex justify-end gap-2">
@@ -51,7 +56,7 @@ function ConfirmSplit({ split: asked, change, from }: Props) {
           Cancel
         </button>
         <ActButton className="primary" off={off} onClick={confirm}>
-          {isStop ? "Stop the split" : "Leave it out"}
+          {confirms}
         </ActButton>
       </div>
     </>
@@ -80,31 +85,56 @@ function Stop({ split }: { split: ShownSplit }) {
   );
 }
 
-function Leave({ split, launchId }: { split: ShownSplit; launchId: string }) {
+function Stuck({
+  split,
+  type,
+  launchId,
+}: {
+  split: ShownSplit;
+  type: "retry" | "leave";
+  launchId: string;
+}) {
   const plan = asPlan(split);
   const step = plan.steps.find((s) => s.launchId === launchId);
   if (!step)
     return <p>This sub task changed. Close this, then look at the task.</p>;
   const { key, state, title } = step;
   const next = waitingFor(key, plan);
+  const started = state.kind === "held";
   return (
     <>
       <p>{title}</p>
       {"reason" in state && <p className="waiting">{state.reason}</p>}
-      <p>
-        Ducky does not finish it.
-        {state.kind === "held" &&
-          " Its agent and its pull request stay as they are."}{" "}
-        {next.length
-          ? "These then start without its work:"
-          : "No other sub task waits for it."}
-      </p>
-      {next.length > 0 && (
-        <ul className="mb-4 list-disc pl-5">
-          {next.map((s) => (
-            <li key={s.key}>{s.title}</li>
-          ))}
-        </ul>
+      {state.kind === "unconfirmed" && (
+        <p>
+          An agent may be running already. Look in {toolNames("or")} before you
+          continue.
+        </p>
+      )}
+      {type === "retry" ? (
+        <p>
+          This starts a new agent with the text that you approved.
+          {started &&
+            " The earlier agent and its pull request stay as they are."}
+        </p>
+      ) : (
+        <>
+          <p>
+            Ducky does not finish it.
+            {started &&
+              " Its agent and its pull request stay as they are."}{" "}
+            {next.length
+              ? "These then start without its work:"
+              : "No other sub task waits for it."}
+          </p>
+          {next.length > 0 && (
+            <ul className="mb-4 list-disc pl-5">
+              {next.map((s) => (
+                <li key={s.key}>{s.title}</li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </>
   );

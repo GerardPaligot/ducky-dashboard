@@ -140,3 +140,29 @@ test("A pull request belongs to its sub task, and never to the whole task", asyn
   // No list shows it as one more task.
   assert.ok(!tasks.some((x) => x.id === taskId));
 });
+
+test("A merge that the workflow sees first still counts as the merge of the part", async (t) => {
+  const s = await splitWorld(t, { settings: { on: true, review: undefined } });
+  await s.runs();
+  const { launchId, taskId } = await s.part(1);
+  const pull = await s.opens(1);
+  await s.look();
+  // The split did not save the number before the merge ended the work.
+  s.merge(pull);
+  const { number, url } = { ...(await s.part(1)).pull! };
+  s.w.sql("UPDATE splits SET record=json_remove(record, '$.parts[0].pull')");
+  s.w.sql(
+    "UPDATE workflowRuns SET record=json_set(record, '$.pull', json(?)) WHERE id=?",
+    JSON.stringify({ number, url, branch: launchBranch(launchId) }),
+    launchId,
+  );
+  s.w.sql(
+    "UPDATE writtenWorks SET record=json_set(record, '$.doneAt', '2026-01-01T00:00:00.000Z') WHERE id=?",
+    taskId,
+  );
+  assert.equal((await s.w.run(launchId)).pull?.number, pull.number);
+  await s.look();
+  const { state, pull: known } = await s.part(1);
+  assert.equal(state.kind, "done");
+  assert.equal(known?.number, pull.number);
+});

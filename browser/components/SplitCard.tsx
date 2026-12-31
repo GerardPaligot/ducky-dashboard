@@ -6,7 +6,14 @@ import {
   Send,
   Square,
 } from "lucide-react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { goalLimit, type ShownSplit } from "../../shared/schema/splits.ts";
 import { isOpenSplit, progressOf, uncovered } from "../../shared/splits.ts";
 import { advanceSplit } from "../demo/routes/splits.ts";
@@ -290,9 +297,17 @@ function WholeGoal({ split }: Pick<Props, "split">) {
       setSent(false);
     }
   }, [sent, version]);
+  // The field took the place of this button.
+  const button = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (opened === undefined && wasOpen.current)
+      button.current?.querySelector("button")?.focus();
+    wasOpen.current = opened !== undefined;
+  }, [opened]);
   if (opened === undefined)
     return (
-      <div className="split-goal">
+      <div className="split-goal" ref={button}>
         <Said name="Goal of the whole task">{goal}</Said>
         <ActButton
           className="secondary"
@@ -540,11 +555,21 @@ function Running({ source, split }: Props) {
   );
 }
 
-// Below the card of the task, once all of them are over.
+// Below the card of the task, once all of them are over. The sub tasks of a split that nobody
+// used only have their text, because they never start.
 export function SplitPast({ split, source }: Props) {
   const { state } = split;
   const rests = !isOpenSplit(split) || state.kind === "ending";
   if (!rests || !split.parts.length) return null;
+  if (split.parts.every((p) => p.state.kind === "waiting"))
+    return (
+      <details className="more split-past">
+        <summary>{splitTitle(split).title}</summary>
+        {split.goal && <Said name="Goal of the whole task">{split.goal}</Said>}
+        <SplitEditor split={split} />
+        <Found split={split} />
+      </details>
+    );
   return (
     <details className="more split-past" open={state.kind === "ending"}>
       <summary>

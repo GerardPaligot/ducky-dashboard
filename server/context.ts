@@ -218,7 +218,7 @@ export function createContext(
   }
   services.restoreAnswers(answers.list());
   services.gate.follow(projects.list());
-  services.followWritten(stores.written.list);
+  services.followWritten(stores.written);
   const { elsewhere, isUsed, wasUsed } = usedTools(given, stores);
   const quotaReader = createQuotas(services, stores.quotas, isUsed);
   services.tools = createToolReader(

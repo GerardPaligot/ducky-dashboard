@@ -18,7 +18,6 @@ import { talkJob } from "../shared/talks.ts";
 import { requestOf } from "./completions.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
-import { endedSplit } from "./splits-end.ts";
 import { type Stores } from "./storage/index.ts";
 
 // How much of a long text of an ended task the pages always have.
@@ -45,6 +44,9 @@ export function showCompletions(
   const newest = new Map<string, Assignment>();
   const launches = projects.allAssignments();
   const launched = new Set(launches.map((a) => a.requestId));
+  const ofSplits = new Set(
+    splits.list().map((s) => s.propose?.launch.requestId),
+  );
   for (const a of launches) {
     if (!a.taskId || a.profile === talkJob || a.existingAgentId) continue;
     const last = newest.get(a.taskId);
@@ -83,7 +85,7 @@ export function showCompletions(
         return {
           ...c,
           ...(comment && !isWritten(c) && { comment }),
-          ...(endedSplit({ splits }, c.id) && { split: true as const }),
+          ...(ofSplits.has(c.id) && { split: true as const }),
         };
       }),
   ];

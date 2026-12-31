@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ProposedPart } from "../shared/schema/splits.ts";
+import { splitSpeaksFor } from "../shared/splits.ts";
 import {
   criteria,
   found,
@@ -369,4 +370,25 @@ test("A project can keep the suggestion off", async (t) => {
   assert.deepEqual(await turn(false), [200, [{ sourceId }]]);
   assert.deepEqual(await turn(true), [200, []]);
   assert.deepEqual(await turn(false, "/other"), [403, []]);
+});
+
+test("The split speaks for every agent that prepared it, also after another proposal", async (t) => {
+  const s = await splitWorld(t);
+  await s.refine();
+  const lost = await s.current();
+  s.w.end(s.w.agent(lost));
+  s.w.pass(5);
+  await s.look();
+  await s.solve("retry", lost);
+  await s.look();
+  const reader = await s.current();
+  await s.says(found);
+  const first = await s.current();
+  await s.says(proposal());
+  await s.clicks({ type: "again", text: "Two parts are enough." });
+  await s.says(proposal());
+  const { splits } = await s.w.read();
+  for (const launchId of [lost, reader, first, await s.current()])
+    assert.ok(splitSpeaksFor({ launchId, status: "done" }, splits), launchId);
+  assert.deepEqual(splits![0].earlier, [lost, first]);
 });

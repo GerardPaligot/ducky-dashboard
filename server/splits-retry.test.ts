@@ -100,3 +100,19 @@ test("Without any part, the task stays open", async (t) => {
   const { completions = [] } = await s.w.read();
   assert.ok(!completions.some((c) => c.taskId === s.task));
 });
+
+test("A part whose agent starts at this moment cannot be left out", async (t) => {
+  const s = await splitWorld(t);
+  await s.proposes();
+  const { state } = s.w;
+  let status = 0;
+  state.answer = async () => {
+    state.answer = undefined;
+    ({ status } = await s.solve("leave", (await s.part(1)).launchId));
+  };
+  await s.clicks({ type: "approve" });
+  await s.look();
+  assert.equal(status, 409);
+  assert.equal(await s.parts(), "1 working, 2 waiting, 3 waiting");
+  assert.deepEqual(s.startedParts(), ["Part 1"]);
+});

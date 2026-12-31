@@ -1,9 +1,6 @@
 import { type Roadmap, type Step } from "../shared/schema/roadmaps.ts";
-import {
-  type Split,
-  type SplitState,
-  type WalkStep,
-} from "../shared/schema/splits.ts";
+import { type Split, type WalkStep } from "../shared/schema/splits.ts";
+import { startsOf } from "../shared/splits.ts";
 import { type Stores } from "./storage/index.ts";
 import { stepsOf } from "./storage/splits.ts";
 
@@ -35,16 +32,6 @@ const ofRoadmap = ({ id, movedAt, projectId, state, steps }: Roadmap): Walk => {
   };
 };
 
-// In every other state, the split waits for the owner or is over.
-const dueIn: {
-  [K in SplitState["kind"]]?: (split: Split) => (WalkStep | undefined)[];
-} = {
-  research: ({ research }) => [research],
-  splitting: ({ propose }) => [propose],
-  whole: ({ build }) => [build],
-  running: ({ parts }) => parts,
-};
-
 const ofSplit = (split: Split): Walk => {
   const { always, byHand, chooses, corrects, rules, state } = split;
   return {
@@ -53,7 +40,7 @@ const ofSplit = (split: Split): Walk => {
     steps: stepsOf(split).map((step) => ({
       ...{ ...step, always, byHand, chooses, corrects, rules },
     })),
-    due: (dueIn[state.kind]?.(split) ?? []).flatMap((step) => step?.key ?? []),
+    due: startsOf<WalkStep>(split).map((step) => step.key),
     split: true,
   };
 };

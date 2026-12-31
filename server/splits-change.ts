@@ -7,7 +7,7 @@ import {
   type SplitRequest,
   type SplitState,
 } from "../shared/schema/splits.ts";
-import { kept, problemsOf } from "../shared/splits.ts";
+import { joined, kept, neighbourOf, problemsOf } from "../shared/splits.ts";
 import { Refusal } from "./refusal.ts";
 import { type Team } from "./roadmaps-prepare.ts";
 import { now, type SplitPreparing } from "./splits-prepare.ts";
@@ -43,12 +43,6 @@ export function createSplitChanges(
     return { at, part: parts[at] };
   }
 
-  // The next one in this direction that somebody does.
-  function neighbour({ parts }: Split, at: number, by: 1 | -1) {
-    for (let i = at + by; parts[i]; i += by)
-      if (parts[i].state.kind !== "left") return i;
-  }
-
   const withParts = (split: Split, parts: Part[], team: Team) =>
     saveParts({ ...split, parts }, team, split.parts);
 
@@ -79,52 +73,42 @@ export function createSplitChanges(
 
   function merge(split: Split, { key }: Of<"merge">, team: Team) {
     const { at, part } = freePart(split, key);
-    const next = neighbour(split, at, 1);
-    if (next === undefined) return refusal(changed);
-    const { part: other } = freePart(split, split.parts[next].key);
+    const next = neighbourOf(split, key, 1);
+    if (!next) return refusal(changed);
+    const { at: place, part: other } = freePart(split, next.key);
     mustStayTwo(split.parts);
-    const joined = {
-      title: `${part.title} + ${other.title}`,
-      goal: `${part.goal}\n${other.goal}`,
-      criteria: [...part.criteria, ...other.criteria],
-      notIncluded: [...new Set([...part.notIncluded, ...other.notIncluded])],
-    };
-    const excess = joined.goal.length - goalLimit;
+    const one = joined(part, other);
+    const excess = one.goal.length - goalLimit;
     if (excess > 0)
       refusal(
         `Together, the goals of these two are ${excess} characters too long. Shorten one first.`,
         400,
       );
-    if (joined.title.length > 200)
+    if (one.title.length > 200)
       refusal(
-        `Together, the titles of these two are ${joined.title.length - 200} characters too long. Shorten one first.`,
+        `Together, the titles of these two are ${one.title.length - 200} characters too long. Shorten one first.`,
         400,
       );
-    if (joined.criteria.length > 12 || joined.notIncluded.length > 5)
+    if (one.criteria.length > 12 || one.notIncluded.length > 5)
       refusal(
         "Together, these two have more than 12 criteria, or more than 5 points that are not included. Take some out first.",
         400,
       );
     return withParts(
       split,
-      split.parts
-        .with(at, {
-          ...{ ...part, ...joined, alongside: undefined },
-          design: part.design || other.design,
-        })
-        .toSpliced(next, 1),
+      split.parts.with(at, one).toSpliced(place, 1),
       team,
     );
   }
 
   function move(split: Split, { key, to }: Of<"move">, team: Team) {
     const { at, part } = freePart(split, key);
-    const other = neighbour(split, at, to === "up" ? -1 : 1);
-    if (other === undefined) return refusal(changed);
-    freePart(split, split.parts[other].key);
+    const next = neighbourOf(split, key, to === "up" ? -1 : 1);
+    if (!next) return refusal(changed);
+    const { at: place, part: other } = freePart(split, next.key);
     return withParts(
       split,
-      split.parts.with(at, split.parts[other]).with(other, part),
+      split.parts.with(at, other).with(place, part),
       team,
     );
   }

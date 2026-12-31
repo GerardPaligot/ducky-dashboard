@@ -172,6 +172,8 @@ const head = {
   version: z.int().positive(),
   criteria: z.array(z.object({ n: z.int().positive(), text })),
   found: found.optional(),
+  // The launches of the agents that prepared it before the last ones. Their work is over.
+  earlier: z.array(z.uuid()).optional(),
   // What the owner asked to change in the proposal.
   again: text.optional(),
   // The goal of the whole task, from the Architect.
