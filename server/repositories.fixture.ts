@@ -460,10 +460,16 @@ export function createRepositories() {
 
   const joins = createJoins({
     ...{ ask, commitOf, countLines, find, history, idOf },
-    ...{ keepTree, treeOf },
+    ...{ keepTree, others, treeOf },
     advance(cwd, id, keep) {
       const { repo, place } = withFiles(cwd);
       show(cwd, id, !keep);
+      moveHead(repo, place, id);
+    },
+    detach(cwd, id) {
+      const { repo, place } = withFiles(cwd);
+      show(cwd, id);
+      place.head = { commit: id };
       moveHead(repo, place, id);
     },
   });

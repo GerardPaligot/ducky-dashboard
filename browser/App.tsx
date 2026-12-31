@@ -43,7 +43,7 @@ import {
 import { type LineId } from "../shared/state/stage-line.ts";
 import { needs as needsIn } from "../shared/state/needs.ts";
 import { useNotice } from "./lib/notice.ts";
-import { type Popup } from "./lib/popup.ts";
+import { ShownContext, type Popup } from "./lib/popup.ts";
 import { projectCards } from "../shared/state/projects.ts";
 import { type Kept } from "./lib/screen.ts";
 import { noticesFor } from "./lib/services.ts";
@@ -350,7 +350,9 @@ export function App() {
     const { name } = form.current;
     if (name) closeForm(name, isUnsure(name));
     const origin = popup?.origin?.(shown);
+    const back = popup?.back?.(shown);
     if (origin) open(origin);
+    else if (back) show(back);
     else if (overlay) show();
     else viewTask();
   }
@@ -419,7 +421,7 @@ export function App() {
     away,
     close,
     filter,
-    finish: setOverlay,
+    finish: (next) => setOverlay(next ?? popup?.back?.(shown)),
     finishOn: (entry, line) => open(entry, line, setOverlay),
     go,
     notify: notice.notify,
@@ -630,7 +632,9 @@ export function App() {
                 {popup && (
                   <FormContext value={form.current.name}>
                     <TeamQuestions>
-                      <popup.Content {...shown} />
+                      <ShownContext value={shown}>
+                        <popup.Content {...shown} />
+                      </ShownContext>
                     </TeamQuestions>
                   </FormContext>
                 )}

@@ -54,7 +54,8 @@ const dateOf = (agent: { updatedAt: string }) =>
   Date.parse(agent.updatedAt) || 0;
 
 // The owner knows a task better than a branch.
-export function titleOf({ owners, pr, agents, branch, head }: Facts) {
+export function titleOf({ owners, pr, agents, branch, head, reading }: Facts) {
+  if (reading) return "Reading folder";
   const [last] = agents
     .filter((agent) => agent.title && agent.talk === undefined)
     .sort((a, b) => dateOf(b) - dateOf(a));
@@ -110,6 +111,8 @@ export function classify(facts: Facts, now: number): Verdict {
   if (facts.running) return stays("active", worktreeReasons.occupied);
   if (facts.design) return stays("waiting", facts.design);
   const settled = settle(facts);
+  if (facts.reading && settled.group === "safe")
+    return { group: "reading", removable: true };
   if (standing?.kind === "finished" || now - activeAt >= week) return settled;
   if (settled.group === "safe" && isIdle(activeAt, now))
     return { group: "recent", removable: true };

@@ -153,6 +153,7 @@ export function removeWorktree(
       const gone = await isGone(disk, path);
       if (!listed && gone) {
         ducky.kept.forget(row.id);
+        ducky.reading.forgetPath(row.id);
         // Another removal, or the next early start, does it again.
         await dropStarts(ducky.services, ducky, root).catch(() => {});
         return { state: "removed" };

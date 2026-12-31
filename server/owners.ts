@@ -3,11 +3,15 @@ import { isLaunchBranch } from "../shared/launch.ts";
 import { longLived, repositoryOf } from "../shared/links.ts";
 import { type WorktreeReason } from "../shared/schema/worktrees.ts";
 import { type Context } from "./context.ts";
+import { isLook, isLooking } from "./looks.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Outcome } from "./sources/roles.ts";
 import { isRefused } from "./sources/problems.ts";
 
-type Ducky = Pick<Context, "progress" | "projects" | "services">;
+type Ducky = Pick<
+  Context,
+  "compass" | "garden" | "lessons" | "progress" | "projects" | "services"
+>;
 
 // The agents of every project, with their tasks.
 export type Linked = Awaited<ReturnType<Context["linkedAgents"]>>;
@@ -90,11 +94,12 @@ function judge(
 // they are finished. `fresh` reads the tasks again, for a decision that must not rest on
 // an old answer. The pull requests share a few calls, so they are always read again.
 export async function readOwners(
-  { progress, projects, services }: Ducky,
+  ducky: Ducky,
   { rows, taskOf, workTaskOf }: Linked,
   places: Place[],
   fresh: boolean,
 ): Promise<Map<string, Owners>> {
+  const { progress, projects, services } = ducky;
   const past = progress.knownPulls();
   // An agent can be gone from its tool, but its launch stays.
   const launches = projects
@@ -150,7 +155,14 @@ export async function readOwners(
             return home && number ? [want(home, number)] : [];
           }),
       ];
-      return { id, committedAt, tasks: [...tasks] as string[], pulls };
+      const lookers = started.map((a) => a.agentId);
+      // The answer of a look is in Ducky, so its worktree has nothing more to give.
+      const isOver =
+        started.length > 0 &&
+        started.every((a) => isLook(a) && !isLooking(ducky, a)) &&
+        agents.every((agent) => lookers.includes(agent));
+      const own = [...tasks] as string[];
+      return { id, committedAt, tasks: own, pulls, isOver };
     },
   );
   const answers = new Map(
@@ -180,7 +192,7 @@ export async function readOwners(
     ...new Set(rows.map((p) => p.url.toLowerCase())),
   ];
   const owners = new Map<string, Owners>();
-  for (const { id, committedAt, tasks, pulls } of found) {
+  for (const { id, committedAt, isOver, tasks, pulls } of found) {
     let unread = false;
     let silent = false;
     const all = (
@@ -198,17 +210,21 @@ export async function readOwners(
       )
     ).flat();
     const outcomes = all.filter((p) => covers(p, committedAt));
+    const standing = judge(
+      tasks.map((task) => states.get(task)!.state),
+      outcomes,
+      unread,
+    );
     owners.set(id, {
       tasks,
       named: outcomes.flatMap((p) => p.taskIds ?? []),
       pulls: urls(outcomes),
       allPulls: urls(all),
       silent,
-      standing: judge(
-        tasks.map((task) => states.get(task)!.state),
-        outcomes,
-        unread,
-      ),
+      standing:
+        standing.kind === "none" && isOver
+          ? { kind: "finished", reason: "look-over" }
+          : standing,
       taskTitle: tasks.map((task) => states.get(task)!.title).find(Boolean),
       pullTitle: outcomes.map((p) => p.title).find(Boolean),
     });

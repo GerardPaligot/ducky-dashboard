@@ -29,6 +29,7 @@ import { openProgress } from "./progress.ts";
 import { openProjects } from "./projects.ts";
 import { openPulls } from "./pulls.ts";
 import { openQuotas } from "./quotas.ts";
+import { openReading } from "./reading.ts";
 import { openRemovals } from "./removals.ts";
 import { openResults } from "./results.ts";
 import { openRoadmaps } from "./roadmaps.ts";
@@ -82,6 +83,7 @@ export function openStores(dbPath?: string) {
     projects: openProjects(path),
     pulls: openPulls(path),
     quotas: openQuotas(path),
+    reading: openReading(path),
     removals: openRemovals(path),
     results: openResults(path),
     roadmaps: openRoadmaps(path),

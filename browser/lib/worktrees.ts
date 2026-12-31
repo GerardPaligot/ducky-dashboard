@@ -113,6 +113,7 @@ const reasons: Record<WorktreeReason, string> = {
   "pr-merged": "Pull request merged",
   "pr-closed": "Pull request closed",
   inactive: "No activity for seven days",
+  "look-over": "Its look is over",
 };
 
 // Such as "2 files are".
@@ -162,6 +163,8 @@ export function reasonOf(w: Worktree): string {
       );
     case "recent":
       return `Nothing to lose, but used in the last 7 days. Last used on ${new Date(w.activeAt!).toLocaleDateString([], { dateStyle: "medium" })}.`;
+    case "reading":
+      return "Agents read the whole project here, and the next look uses it again. You can remove it when no agent works there.";
     case "waiting":
       return pr
         ? `Its pull request #${pr.number} is open.`

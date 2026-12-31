@@ -18,6 +18,7 @@ export const withGit: Record<string, string> = {
     "pushes to a local remote, and never over another branch",
   "server/git.test.ts": "compares the repository in memory with Git",
   "server/overlaps.test.ts": "merges the work of tasks",
+  "server/reading-git.test.ts": "moves the reading folder without losing work",
   "server/specs.test.ts": "hides a design from Git",
   "server/trials.test.ts": "merges the work of tasks",
 };
