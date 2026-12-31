@@ -248,6 +248,22 @@ export function openProjects(path: string) {
         .all()
         .map(toLaunch);
     },
+    // These launches, the latest first. It parses no other one.
+    assignmentsOf(requestIds: string[]): Assignment[] {
+      return this.launchesOf([], requestIds);
+    },
+    // The launches of these agents, and these launches, the latest first.
+    launchesOf(agentIds: string[], requestIds: string[]): Assignment[] {
+      return db
+        .prepare(
+          `SELECT requestId, record FROM assignments
+            WHERE requestId IN (SELECT value FROM json_each(?))
+              OR record ->> '$.agentId' IN (SELECT value FROM json_each(?))
+            ORDER BY rowid DESC`,
+        )
+        .all(JSON.stringify(requestIds), JSON.stringify(agentIds))
+        .map(toLaunch);
+    },
     // Two projects can share a repository, and so its worktrees.
     allAssignments(): Assignment[] {
       return this.list().flatMap((p) => this.assignments(p.id));

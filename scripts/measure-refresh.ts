@@ -202,6 +202,8 @@ async function series(
   run: () => Promise<{ value: unknown }> = show,
 ) {
   done = [];
+  // Each series starts in a new hour of the false GitHub, so none meets its limit.
+  later(3600);
   for (let i = 0; i < rounds; i++) {
     later(seconds);
     done.push(await round(run));
@@ -291,10 +293,12 @@ console.log(
 const merges: Awaited<ReturnType<typeof round>>[] = [];
 let stillShown = 0;
 for (let i = 0; i < 3; i++) {
+  later(3600);
   // All that the last change asked for is read.
   await main().next();
   const { value } = await main().show(true);
   const pr = value.prs.find((p) => p.url.includes(`/app${i}/`))!;
+  if (!pr) continue;
   ducky.services.settleMerge(
     pr.url,
     pr.taskId ? [{ id: pr.taskId, open: true }] : [],

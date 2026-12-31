@@ -74,6 +74,20 @@ const work = `coalesce(record ->> '$.taskId',
 const startedEarly =
   "record ->> '$.early' IS NOT NULL AND record ->> '$.early.end' IS NULL";
 
+const notDismissed = "record ->> '$.dismissed' IS NULL";
+
+// Stopped before every reviewer ended, so one of them can still go on.
+const stoppedInReview = `record ->> '$.dismissed' IS NOT NULL
+  AND record ->> '$.state.kind' = 'stopped'
+  AND coalesce(json_array_length(record, '$.next.review'), 0) >
+    (SELECT count(*) FROM json_each(record, '$.reviews'))
+  AND NOT EXISTS (SELECT 1 FROM json_each(record, '$.done') WHERE value = 'review')`;
+
+// Merged, and the owner did not try it yet.
+const toTry = `record ->> '$.checks[#-1].answer.toTry' IS NOT NULL
+  AND record ->> '$.checks[#-1].tried' IS NULL
+  AND record ->> '$.checks[#-1].events[#-1].kind' = 'merged'`;
+
 const workOf = ({ id, lessons, projectId, repair, taskId }: Run) =>
   taskId ??
   (repair ? "repair " + projectId : lessons ? "lessons " + lessons : id);
@@ -127,6 +141,8 @@ export function openWorkflows(path: string) {
     CREATE INDEX IF NOT EXISTS runMovesOf ON runMoves(runId, seq);
     -- Nearly always empty, so each check can ask for them.
     CREATE INDEX IF NOT EXISTS earlyRuns ON workflowRuns(id) WHERE ${startedEarly};
+    -- Few, however long the history is.
+    CREATE INDEX IF NOT EXISTS openRuns ON workflowRuns(id) WHERE ${notDismissed};
   `);
   // Older releases cannot read several reviewers.
   raiseFormat(db, 3);
@@ -230,10 +246,7 @@ export function openWorkflows(path: string) {
       db
         .prepare(
           `SELECT id, record FROM workflowRuns
-          WHERE json_extract(record, '$.dismissed') IS NULL
-            OR (record ->> '$.checks[#-1].answer.toTry' IS NOT NULL
-              AND record ->> '$.checks[#-1].tried' IS NULL
-              AND record ->> '$.checks[#-1].events[#-1].kind' = 'merged')
+          WHERE ${notDismissed} OR (${toTry})
             OR rowid IN
             (SELECT max(rowid) FROM workflowRuns GROUP BY ${work})
           ORDER BY rowid DESC`,
@@ -241,6 +254,27 @@ export function openWorkflows(path: string) {
         .all()
         .map((row) => parsedRun(row.id, row.record)),
     run: get,
+    // Those that are not over: not dismissed, or with a reviewer that can still go on.
+    // Unlike `runs`, it reads nothing of the finished ones.
+    open: (): Run[] =>
+      db
+        .prepare(
+          `SELECT id, record FROM workflowRuns WHERE ${notDismissed}
+          UNION ALL
+          SELECT id, record FROM workflowRuns WHERE ${stoppedInReview}`,
+        )
+        .all()
+        .map((row) => parsedRun(row.id, row.record)),
+    // The merged ones that the owner still has to try.
+    toTry: (): Run[] =>
+      db
+        .prepare(
+          `SELECT id, record FROM workflowRuns
+            WHERE record ->> '$.dismissed' IS NOT NULL AND ${toTry}
+            ORDER BY rowid DESC`,
+        )
+        .all()
+        .map((row) => parsedRun(row.id, row.record)),
     // Every one since this time, also those that `runs` leaves out, the oldest first.
     since: (at: string): Run[] =>
       db
