@@ -6,6 +6,7 @@ import { isLaunchBranch } from "../shared/launch.ts";
 import { isPullOf, prAgents, pullAt, pullTaskIds } from "../shared/links.ts";
 import { isOver } from "../shared/roadmaps.ts";
 import { type Agent } from "../shared/schema/agents.ts";
+import { orchestratorId } from "../shared/schema/tools.ts";
 import { hasUse } from "../shared/schema/kinds.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
@@ -25,11 +26,13 @@ import { NotThere, Withheld } from "./sources/roles.ts";
 import { type Stores } from "./storage/index.ts";
 import { dayOf, type Change, type EventState } from "./storage/own-bots.ts";
 
+type ReadState = Services["readPRState"];
+
 type Known = {
   services: Pick<Services, "readPRState" | "readTaskDetail">;
   stores: Pick<
     Stores,
-    "local" | "ownBots" | "projects" | "roadmaps" | "workflows"
+    "local" | "ownBots" | "projects" | "roadmaps" | "workflows" | "written"
   >;
 };
 
@@ -104,7 +107,7 @@ export function createCauses(stores: Known["stores"]) {
 }
 
 export function createOwnEvents({ services, stores }: Known) {
-  const { local, ownBots, projects, roadmaps, workflows } = stores;
+  const { local, ownBots, projects, roadmaps, workflows, written } = stores;
   const causes = createCauses(stores);
   // When Ducky last asked about something that left its list, so that one that never answers
   // does not keep the others waiting.
@@ -113,8 +116,55 @@ export function createOwnEvents({ services, stores }: Known) {
   const told = new Map<string, Told>();
   let cleaned = "";
 
+  // The own bots whose work can have repaired the default branch. Nothing says which merge did
+  // it, so each one since it broke counts.
+  function repairedBy(projectId: string): string[] {
+    const broken = ownBots.lastOf(projectId, "main");
+    if (!broken) return [];
+    const merged = ownBots
+      .eventsAfter(projectId, { after: broken.id, most: 1000, since: 0 })
+      .filter((e) => e.kind === "pull-merged");
+    const works = ownBots.starts
+      .of(projectId)
+      .filter((start) => start.request?.profile === "own-writer")
+      .filter(({ events, state, taskId }) => {
+        const doneAt = taskId && written.get(taskId)?.doneAt;
+        return doneAt
+          ? Date.parse(doneAt) >= Date.parse(broken.at)
+          : state.kind === "working" && events.includes(broken.id);
+      });
+    return [...new Set([...merged, ...works].flatMap((one) => one.causes))];
+  }
+
+  // The recent reports with the work that each one is about.
+  function recentReports(data: Snapshot, now: number) {
+    const runs = new Map(workflows.runs().map((r) => [r.id, r]));
+    const launches = new Map(
+      (data.assignments ?? []).map((a) => [a.requestId, a]),
+    );
+    return [...local.reportHeads(new Date(now - reportsCount).toISOString())]
+      .map(([runId, heads]) => {
+        const run = runs.get(runId);
+        const launch =
+          launches.get(runId) ?? (run ? undefined : projects.assignment(runId));
+        return { runId, heads, run, launch };
+      })
+      .map((one) => ({
+        ...one,
+        projectId: one.run?.projectId ?? one.launch?.projectId,
+      }));
+  }
+
+  type Reports = ReturnType<typeof recentReports>;
+
   // Compares one project with what Ducky saw last. `missing` are the reads that it still needs.
-  function compare(project: LinkedProject, data: Snapshot, now: number) {
+  function compare(
+    project: LinkedProject,
+    data: Snapshot,
+    now: number,
+    reports: Reports,
+    readState: ReadState,
+  ) {
     const before = ownBots.states(project.id);
     const changes: Change[] = [];
     const seen: string[] = [];
@@ -239,13 +289,15 @@ export function createOwnEvents({ services, stores }: Known) {
         );
         if (pr.ci !== "failed" && pr.ci !== "passed") continue;
         const { ci } = pr;
-        see("pulls", "ci:" + pr.number, ci, (last) =>
+        // A new commit that fails again is new.
+        const result = pr.headRefOid ? `${ci} ${pr.headRefOid}` : ci;
+        see("pulls", "ci:" + pr.number, result, (last) =>
           ci === "failed"
             ? {
                 ...{ ...about, kind: "ci-failed", causes: own },
                 detail: failedChecks(pr),
               }
-            : last?.state === "failed"
+            : last?.state.startsWith("failed")
               ? { ...about, kind: "ci-passed", causes: own }
               : undefined,
         );
@@ -256,7 +308,7 @@ export function createOwnEvents({ services, stores }: Known) {
         missing.push({
           key: project.id + " " + subject,
           async read() {
-            const state = await services.readPRState(url);
+            const state = await readState(url);
             const kind =
               state === "MERGED"
                 ? "pull-merged"
@@ -289,11 +341,12 @@ export function createOwnEvents({ services, stores }: Known) {
       looked("pulls");
     }
 
-    if (
-      !Object.keys(data.errors).some((place) =>
-        concerns(project, place as Agent["orchestrator"]),
-      )
-    ) {
+    // Other places have a key too, also without an error.
+    const isAway = Object.entries(data.errors).some(([place, problem]) => {
+      const tool = orchestratorId.safeParse(place).data;
+      return !!problem && !!tool && concerns(project, tool);
+    });
+    if (!isAway) {
       const launches = new Map(
         (data.assignments ?? []).map((a) => [a.requestId, a]),
       );
@@ -330,18 +383,9 @@ export function createOwnEvents({ services, stores }: Known) {
       see("agents", subject, state, () => kind && { ...about, kind });
     }
 
-    const own = new Map(
-      workflows
-        .runs()
-        .filter((r) => r.projectId === project.id)
-        .map((r) => [r.id, r]),
-    );
-    for (const [runId, heads] of local.reportHeads()) {
-      const launch = projects.assignment(runId);
-      const run = own.get(runId);
-      if ((run?.projectId ?? launch?.projectId) !== project.id) continue;
+    for (const { heads, launch, projectId, run, runId } of reports) {
+      if (projectId !== project.id) continue;
       for (const head of heads) {
-        if (Date.parse(head.at) < now - reportsCount) continue;
         const task = run?.taskId ?? launch?.taskId;
         const about = {
           title: run?.title ?? (task ? taskName(task) : "Work of an agent"),
@@ -399,7 +443,7 @@ export function createOwnEvents({ services, stores }: Known) {
           last?.state === "broken"
             ? {
                 ...{ kind: "main-repaired", title: health.branch },
-                causes: () => [],
+                causes: () => repairedBy(project.id),
               }
             : undefined,
         );
@@ -429,16 +473,21 @@ export function createOwnEvents({ services, stores }: Known) {
   }
 
   return {
-    async noteEvents(data: Snapshot) {
+    // `readState` can have answers that this check already got.
+    async noteEvents(
+      data: Snapshot,
+      readState: ReadState = services.readPRState,
+    ) {
       const now = Date.now();
       const today = dayOf(now);
       if (cleaned !== today) {
         ownBots.clean(now);
         cleaned = today;
       }
+      const reports = recentReports(data, now);
       const compared = (data.projects ?? [])
         .filter((project) => !project.outage)
-        .map((project) => compare(project, data, now));
+        .map((project) => compare(project, data, now, reports, readState));
       const missing = compared
         .flatMap((c) => c.missing)
         .sort((a, b) => (askedAt.get(a.key) ?? 0) - (askedAt.get(b.key) ?? 0))

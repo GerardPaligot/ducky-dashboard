@@ -155,14 +155,21 @@ export async function observe(ducky: Context) {
   let data = await overview.recent();
   // This refresh may have found lists that expired. The news is in the new ones.
   if (await services.arrived()) data = await overview.next();
+  // Two of them ask about the same pull requests, and one answer is enough.
+  const states = new Map<string, ReturnType<typeof services.readPRState>>();
+  const readPRState = (url: string) => {
+    const known = states.get(url) ?? services.readPRState(url);
+    states.set(url, known);
+    return known;
+  };
   await ownEvents
-    .noteEvents(data)
+    .noteEvents(data, readPRState)
     .catch(() => process.stderr.write("Ducky could not note what happened.\n"));
   const before = activity.seen();
   const { seen, found } = await compare(
     before,
     data,
-    services.readPRState,
+    readPRState,
     projects.inDoubt(),
   );
   try {

@@ -30,7 +30,11 @@ export function openWritten(path: string) {
     save(value: Written) {
       raiseFormat(
         db,
-        value.about ? ownBots : value.parent ? splits : onThisMac,
+        value.about || value.sources || value.fork
+          ? ownBots
+          : value.parent
+            ? splits
+            : onThisMac,
       );
       db.prepare(
         "INSERT INTO writtenWorks VALUES (?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record",

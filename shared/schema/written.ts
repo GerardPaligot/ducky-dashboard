@@ -32,6 +32,9 @@ export const written = writtenRequest.omit({ idea: true }).extend({
   parent: taskId.optional(),
   // The task that a job of the owner is about. That one stays open. The page cannot send it.
   about: taskId.optional(),
+  // The other tasks that led to it, and whether a pull request from a fork did.
+  sources: z.array(taskId).optional(),
+  fork: z.literal(true).optional(),
   createdAt: z.iso.datetime(),
   // When the owner or the default branch ended it.
   doneAt: z.iso.datetime().optional(),

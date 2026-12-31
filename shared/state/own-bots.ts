@@ -8,7 +8,6 @@ import {
   type OwnTrial,
   type ShownOwnBots,
 } from "../schema/own-bots.ts";
-import { type OwnPlace } from "../schema/own-job.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { taskName } from "../tasks.ts";
 import { type Entry, type QueueItem } from "./work.ts";
@@ -22,12 +21,6 @@ const none: ShownOwnBots = { asks: true, paused: [], waiting: [], failed: [] };
 
 export const ownBotsOf = ({ ownBots = none }: Pick<Snapshot, "ownBots">) =>
   ownBots;
-
-export const placeNames: Record<OwnPlace, string> = {
-  task: "A task",
-  pull: "A pull request",
-  project: "The whole project",
-};
 
 // The name of what a start is about.
 export function subjectText(

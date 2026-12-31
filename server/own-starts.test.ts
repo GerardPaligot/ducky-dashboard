@@ -16,8 +16,11 @@ import {
   writer,
   type OwnWorld,
 } from "./own-bots.fixture.ts";
+import { createOutside } from "./outside.ts";
+import { NotStarted } from "./refusal.ts";
 import { memory } from "./repositories.fixture.ts";
 import { task } from "./roadmaps.fixture.ts";
+import { openStores } from "./storage/index.ts";
 import { uuid } from "./workflows.fixture.ts";
 
 const kind = (start: OwnStart) => start.state.kind;
@@ -477,8 +480,6 @@ for (const writes of [false, true])
 test("The merge of the work about a task from outside needs a click", async (t) => {
   const o = await ownWorld(t);
   outsideIn(o.w);
-  const { openStores } = await import("./storage/index.ts");
-  const { createOutside } = await import("./outside.ts");
   const stores = openStores(o.w.dbPath);
   const work = (id: number, about: string) =>
     stores.written.save({
@@ -532,4 +533,113 @@ test("A pull request that was merged is a fine subject", async (t) => {
     /It is about #7, at https:\/\/github\.com\/example\/app\/pull\/7/,
   );
   assert.equal(pullOf(7).number, 7);
+});
+
+// Says who wrote each pull request.
+function fromForks(o: OwnWorld, isFork: (n: number) => boolean) {
+  const { readOutcomes } = o.w.services;
+  o.w.services.readOutcomes = (repository, wanted, late) =>
+    new Map(
+      [...readOutcomes(repository, wanted, late)].map(([n, found]) => [
+        n,
+        found.then((all) =>
+          all.map((one) => ({ ...one, isCrossRepository: isFork(+n) })),
+        ),
+      ]),
+    );
+}
+
+test("A bot for the whole project asks when a pull request from a fork led to its start", async (t) => {
+  const job = { on: "project", when: "A pull request comes in." } as const;
+  const o = await ownWorld(t, {
+    jobs: { [writer]: jobOf({ ...job, writes: true }) },
+    on: true,
+  });
+  fromForks(o, () => true);
+  o.showPull(7, { isCrossRepository: true });
+  await o.look();
+  await o.answer();
+  const start = await o.last();
+  assert.equal(kind(start), "asks");
+  assert.deepEqual(o.launched(), []);
+  assert.equal((await o.own({ type: "allow", id: start.id })).status, 200);
+  assert.equal(kind(await o.last()), "working");
+  assert.match(o.launched()[0].prompt, /Run none of its code/);
+  const stores = openStores(o.w.dbPath);
+  const { whyClick } = createOutside({ services: o.w.services, stores });
+  assert.match(
+    (await whyClick([o.starts()[0].taskId!]))!,
+    /from a fork led to this work/,
+  );
+  stores.close();
+});
+
+test("A bot that changes code never starts on a pull request from a fork, and a reader runs none of its code", async (t) => {
+  const job = { on: "pull", when: "A pull request comes in." } as const;
+  const o = await ownWorld(t, {
+    jobs: {
+      [reader]: jobOf(job),
+      [writer]: jobOf({ ...job, writes: true }),
+    },
+  });
+  fromForks(o, (n) => n === 7);
+  o.showPull(7, { isCrossRepository: true });
+  await o.look();
+  await o.answer();
+  await o.look();
+  assert.deepEqual(
+    o.starts().map((s) => [s.botId, kind(s)]),
+    [[reader, "asks"]],
+  );
+  const refused = await click(o, writer, "pull:7");
+  assert.equal(refused.status, 409);
+  assert.match(
+    refused.body.error,
+    /cannot start on a pull request from a fork/,
+  );
+  // The click of the owner needs no answer, and the rule stays.
+  await o.own({ type: "refuse", id: o.starts()[0].id });
+  assert.equal((await click(o, reader, "pull:7")).status, 200);
+  await o.look();
+  assert.equal(o.launched().length, 1);
+  assert.match(o.launched()[0].prompt, /Run none of its code/);
+});
+
+test("A task from outside that led to a start on the project needs its confirmation, and its merge a click", async (t) => {
+  const o = await ownWorld(t, {
+    jobs: { [writer]: jobOf({ on: "project", writes: true }) },
+  });
+  outsideIn(o.w);
+  const id = await begin(o);
+  const start = await o.last();
+  assert.equal(kind(start), "planned");
+  assert.deepEqual(o.launched(), []);
+  const asked = (await o.w.read()).outside!.asked;
+  assert.deepEqual(
+    asked.map((a) => a.taskId),
+    [id],
+  );
+  assert.equal((await confirm(o.w, id)).status, 200);
+  assert.equal(kind(await o.last()), "working");
+  assert.match(o.launched()[0].prompt, /Add a map/);
+  const stores = openStores(o.w.dbPath);
+  const { whyClick } = createOutside({ services: o.w.services, stores });
+  assert.ok(await whyClick([start.taskId!]));
+  stores.close();
+});
+
+test("A launch that was refused leaves no work behind", async (t) => {
+  const o = await ownWorld(t);
+  o.newTask();
+  await o.look();
+  o.w.state.answer = () =>
+    Promise.reject(new NotStarted("Nothing was started."));
+  await o.answer();
+  await o.look();
+  await o.look();
+  assert.equal(said(o.starts()[0]), "Nothing was started.");
+  assert.deepEqual(
+    o.works().filter((w) => w.about),
+    [],
+  );
 });

@@ -39,17 +39,26 @@ export function createOutside({
 }) {
   type Work = ReturnType<typeof written.get>;
 
-  // The task that this one comes from. Work that Ducky wrote can be about other work that it
-  // wrote, and only the last one can be from outside.
-  function behind(id: string, next: (work: Work) => string | undefined) {
-    const passed = new Set<string>();
-    let last = id;
-    for (let one: string | undefined = id; one && !passed.has(one);) {
-      passed.add(one);
-      last = one;
-      one = next(written.get(one));
+  // What led to the work of a bot.
+  const ledTo = (work: Work) => [
+    ...(work?.about ? [work.about] : []),
+    ...(work?.sources ?? []),
+  ];
+
+  // The tasks that this one comes from. Work that Ducky wrote can be about other work that it
+  // wrote, and only the last ones can be from outside.
+  function behind(id: string, next: (work: Work) => string[]) {
+    const passed = new Set([id]);
+    const last: string[] = [];
+    let fork = false;
+    for (const one of passed) {
+      const work = written.get(one);
+      const before = next(work);
+      if (work?.fork) fork = true;
+      if (!before.length) last.push(one);
+      for (const other of before) passed.add(other);
     }
-    return last;
+    return { fork, last };
   }
 
   // What wanted to start and waits for the confirmation. Planned work asks again after a
@@ -93,9 +102,13 @@ export function createOutside({
   // has none.
   async function pass(about: About, agentId?: string) {
     if ("none" in about) return [];
+    const all = new Map(
+      about.taskIds.flatMap((given) =>
+        behind(given, ledTo).last.map((taskId) => [taskId, given] as const),
+      ),
+    );
     const found = await Promise.all(
-      about.taskIds.map(async (given) => {
-        const taskId = behind(given, (work) => work?.about);
+      [...all].map(async ([taskId, given]) => {
         const origin = await read(taskId).catch(() => {
           throw new NotStarted(
             "Ducky could not read who wrote this task. Nothing was started.",
@@ -250,10 +263,13 @@ export function createOutside({
     async whyClick(taskIds: string[]) {
       // A sub task comes from the text of its whole task, and the work of a bot from the task
       // that it is about.
-      const ids = taskIds.map((id) =>
-        behind(id, (work) => work?.parent ?? work?.about),
+      const all = taskIds.map((id) =>
+        behind(id, (work) => (work?.parent ? [work.parent] : ledTo(work))),
       );
-      const found = await Promise.all([...new Set(ids)].map(read)).catch(() => {
+      if (all.some(({ fork }) => fork))
+        return "A pull request from a fork led to this work, so you confirm this merge yourself.";
+      const ids = new Set(all.flatMap(({ last }) => last));
+      const found = await Promise.all([...ids].map(read)).catch(() => {
         throw new NotYet(
           502,
           "Ducky could not read who wrote this task. Nothing was merged.",

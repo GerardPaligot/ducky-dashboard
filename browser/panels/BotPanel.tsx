@@ -17,7 +17,7 @@ import {
   FollowAgain,
   standingOf,
 } from "../components/Following.tsx";
-import { OwnBot } from "../components/OwnBot.tsx";
+import { OwnBot, OwnStarts } from "../components/OwnBot.tsx";
 import { Progress } from "../components/Progress.tsx";
 import { useBotChange } from "../lib/bots.ts";
 import { leftBehind } from "../lib/chats.ts";
@@ -291,6 +291,7 @@ function Details({
           <pre>{bot.instructions}</pre>
         </>
       )}
+      {isOwnBot(bot) && !inTeam && <OwnStarts bot={bot} />}
       {usesOf(bot.kind).some(designs) && (
         <>
           <h3>Format of the design</h3>

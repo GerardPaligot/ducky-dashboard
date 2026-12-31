@@ -56,6 +56,12 @@ export const subjectOf = (event: ProjectEvent, on: OwnPlace) => {
   }
 };
 
+export const placeNames: Record<OwnPlace, string> = {
+  task: "A task",
+  pull: "A pull request",
+  project: "The whole project",
+};
+
 // What a bot can start on after these events, each once.
 export const subjectsFor = (
   { on }: Pick<OwnJob, "on">,
@@ -107,6 +113,9 @@ export function whyNotStart({
   const place = readSubject(on)?.place;
   if (place !== bot.job.on)
     return "This bot does not work on that. Its page says what it works on.";
+  // The owner can take the sentence away while the Chief of Staff reads it.
+  if (events.length && !bot.job.when)
+    return "It has no sentence any more, so it starts only by click.";
   if (open.some((s) => s.botId === bot.id && s.on === on))
     return "It has a start on the same thing that did not end yet.";
   if (events.some((e) => used.has(e.id)))

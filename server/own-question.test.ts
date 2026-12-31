@@ -407,3 +407,67 @@ test("The worktree of a question goes once its agent is at rest", async (t) => {
   assert.equal(removed.length, 1);
   assert.equal(o.questions()[0].cleared, true);
 });
+
+test("A sentence that the owner takes away during a question starts nothing", async (t) => {
+  const o = await ownWorld(t);
+  o.newTask();
+  await o.look();
+  await o.save(reader, jobOf({ when: undefined }));
+  await o.answer();
+  await o.look();
+  assert.deepEqual(o.starts(), []);
+  assert.match(o.questions()[0].answer!.no[0].why, /starts only by click/);
+});
+
+test("A question that waits asks about the bot as it is at its start", async (t) => {
+  const o = await ownWorld(t);
+  await o.w.limit({ type: "mac", running: 1 });
+  o.newTask();
+  await o.look();
+  await o.answer();
+  const start = await o.last();
+  o.newTask();
+  o.w.pass(10);
+  await o.look();
+  assert.deepEqual(kinds(o), ["answered", "waiting"]);
+  await o.save(reader, jobOf({ when: "Only when CI fails.", on: "project" }));
+  o.w.end(o.w.agent(start.id));
+  await o.look();
+  assert.deepEqual(
+    o.facts().bots.map((b) => [b.when, b.subjects]),
+    [["Only when CI fails.", ["project"]]],
+  );
+});
+
+test("While the code of the project is paused, nobody is asked", async (t) => {
+  const o = await ownWorld(t);
+  const pause = (paused: boolean) =>
+    o.ok("projects/pause", { projectId: o.w.project.id, role: "code", paused });
+  // Before a question.
+  await pause(true);
+  o.newTask();
+  await o.look();
+  assert.deepEqual(o.questions(), []);
+  await pause(false);
+  await o.look();
+  assert.equal(o.choosers().length, 1);
+  await o.answer();
+  const start = await o.last();
+  // While one waits for its place.
+  await o.w.limit({ type: "mac", running: 1 });
+  o.newTask();
+  o.w.pass(10);
+  await o.look();
+  assert.deepEqual(kinds(o), ["answered", "waiting"]);
+  await pause(true);
+  o.w.end(o.w.agent(start.id));
+  await o.look();
+  const { state } = o.questions()[1];
+  assert.ok(state.kind === "waiting");
+  assert.match(state.note!, /paused/);
+  // It waits for the owner, and not for a place.
+  assert.equal(state.queue?.by, undefined);
+  await pause(false);
+  await o.look();
+  assert.deepEqual(kinds(o), ["answered", "working"]);
+});

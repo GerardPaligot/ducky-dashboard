@@ -92,20 +92,11 @@ export function openOwnBots(path: string) {
     return start?.state.kind === "planned" ? start : undefined;
   };
   return {
-    // What the queue of the planned agents says about a start. One that it stopped is over.
+    // What the queue of the planned agents says about a start. `own-starts.ts` ends one that
+    // it stopped, because the work that Ducky wrote for it has to go too.
     planned(id: string, plan: PlanState) {
       const start = planned(id);
-      if (!start) return;
-      starts.save({
-        ...start,
-        state:
-          plan.kind === "stopped"
-            ? {
-                ...{ kind: "over", at: new Date().toISOString() },
-                reason: plan.reason,
-              }
-            : { kind: "planned", plan },
-      });
+      if (start) starts.save({ ...start, state: { kind: "planned", plan } });
     },
     started(id: string) {
       const start = planned(id);

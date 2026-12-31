@@ -125,6 +125,10 @@ export const ownStart = z.object({
   taskId: taskId.optional(),
   // The real task, when nobody else may work on it at the start.
   aloneOn: taskId.optional(),
+  // The tasks of its events. Each one can be from outside.
+  sources: z.array(taskId).optional(),
+  // A pull request from a fork led to it, or Ducky could not read that.
+  fork: z.literal(true).optional(),
   request: approvedLaunch.optional(),
   state: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("asks") }),

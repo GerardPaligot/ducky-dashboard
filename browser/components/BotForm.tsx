@@ -55,6 +55,7 @@ import { CommenterNote, CommentsOption, useCommenter } from "./Commenter.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { draftOf, jobOf, jobProblem, OwnJobFields } from "./OwnJob.tsx";
 import { SetupsThere } from "./SetupsThere.tsx";
+import { useDetour } from "./useDetour.ts";
 
 export const concurrency =
   "One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others.";
@@ -130,6 +131,7 @@ export function BotForm({
   project,
   bot,
   kinds = allKinds.map((k) => k.id),
+  focused = false,
   saved,
   cancel,
 }: {
@@ -137,6 +139,8 @@ export function BotForm({
   bot?: Bot;
   // The kinds to choose from. A new bot starts with the first one.
   kinds?: KindId[];
+  // It takes the place of another form, whose button had the focus.
+  focused?: boolean;
   saved: (bot: Bot) => void;
   cancel: () => void;
 }) {
@@ -166,7 +170,7 @@ export function BotForm({
   const [createsIssues, setCreatesIssues] = useState(!!bot?.createsIssues);
   const [format, setFormat] = useState(() => formatOf(bot ?? {}));
   const [draft, setDraft] = useState(() => draftOf(data, bot?.job));
-  const [addsChief, setAddsChief] = useState(false);
+  const { away, form, leaveTo, back } = useDetour<"chief">();
   const pictureName = useId();
   const owns = kind === ownKind;
   const postable = canReview(kind);
@@ -258,17 +262,17 @@ export function BotForm({
   }
   return (
     <>
-      {addsChief && (
+      {away && (
         <>
-          <h2>New bot</h2>
+          <h2>The Chief of Staff of {project.name}</h2>
           <BotForm
-            {...{ project, kinds: ["chief"] }}
-            saved={() => setAddsChief(false)}
-            cancel={() => setAddsChief(false)}
+            {...{ project, kinds: ["chief"], focused: true }}
+            saved={() => back(".own-when")}
+            cancel={() => back()}
           />
         </>
       )}
-      <div hidden={addsChief}>
+      <div ref={form} tabIndex={-1} hidden={!!away}>
         <small>
           {inTeam
             ? project.name
@@ -278,6 +282,7 @@ export function BotForm({
           <label>
             Name
             <input
+              autoFocus={focused}
               value={name}
               maxLength={nameLimit}
               onChange={(e) => edit({ name: e.target.value })}
@@ -351,7 +356,7 @@ export function BotForm({
           {owns ? (
             <OwnJobFields
               {...{ draft, instructions, name, project, set: setDraft }}
-              addChief={() => setAddsChief(true)}
+              addChief={() => leaveTo("chief")}
               label={followed ? `What it does in ${teamName}` : "What it does"}
               write={(text) => edit({ instructions: text })}
             />
@@ -424,7 +429,11 @@ export function BotForm({
               {wrongFormat}
             </p>
           )}
-          {wrongJob && <small className="waiting">{wrongJob}</small>}
+          {wrongJob && (
+            <p role="alert" className="failed">
+              {wrongJob}
+            </p>
+          )}
           {usesOf(kind).some(testsProduct) && (
             <small>
               If the project does not explain how to start the app with test

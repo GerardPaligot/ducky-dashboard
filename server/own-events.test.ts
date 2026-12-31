@@ -224,6 +224,39 @@ test("A pull request that is opened, fails, passes and is merged", async (t) => 
   );
 });
 
+test("Each commit whose CI fails is an event, and the same one is not", async (t) => {
+  const e = known(t);
+  await e.look();
+  const at = (letter: string, ci: PR["ci"]) => ({
+    prs: [pullOf(7, { ci, headRefOid: letter.repeat(40) })],
+  });
+  assert.deepEqual(await e.kinds(at("a", "failed")), [
+    "pull-opened",
+    "ci-failed",
+  ]);
+  assert.deepEqual(await e.kinds(at("a", "pending")), []);
+  assert.deepEqual(await e.kinds(at("a", "failed")), []);
+  assert.deepEqual(await e.kinds(at("b", "pending")), []);
+  assert.deepEqual(await e.kinds(at("b", "failed")), ["ci-failed"]);
+  assert.deepEqual(await e.kinds(at("c", "passed")), ["ci-passed"]);
+  assert.deepEqual(await e.kinds(at("d", "passed")), []);
+});
+
+test("Only an error of an agent tool hides the agents", async (t) => {
+  const e = known(t);
+  await e.look();
+  const launch = launchOf(uuid(5));
+  const at = (status: Agent["status"], errors: object) =>
+    e.kinds({
+      ...{ assignments: [launch], errors: errors as Snapshot["errors"] },
+      agents: [agentOf(launch.requestId, status)],
+    });
+  const others = { backup: undefined, findings: "Not read.", paseo: undefined };
+  assert.deepEqual(await at("running", others), []);
+  assert.deepEqual(await at("done", { paseo: "It is off." }), []);
+  assert.deepEqual(await at("done", others), ["agent-finished"]);
+});
+
 test("An agent that finished, failed and asks", async (t) => {
   const e = known(t);
   await e.look();
@@ -315,6 +348,45 @@ test("The main branch that breaks, and is repaired", async (t) => {
     "main-repaired",
   ]);
   assert.deepEqual(await e.kinds(health("d", { kind: "passed" })), []);
+});
+
+test("The bots whose work was merged since the default branch broke led to its repair", async (t) => {
+  const e = known(t);
+  const health = (letter: string, state: object) => ({
+    health: [mainAt(letter, state as never)],
+  });
+  await e.look(health("a", { kind: "passed" }));
+  // A merge from before.
+  const { written } = e.stores();
+  const work = (n: number, doneAt?: string) => {
+    const id = "work:" + uuid(n);
+    written.save({
+      ...{ id, projectId: project.id, sourceId: "/app", doneAt },
+      ...{ title: "Work", text: "Do it.", createdAt: new Date().toISOString() },
+    });
+    return id;
+  };
+  const start = (n: number, bot: string, profile: string, doneAt?: string) => {
+    const value = e.start(uuid(n), bot, work(n, doneAt));
+    e.stores().ownBots.starts.save({
+      ...value,
+      request: {
+        ...{ requestId: uuid(n), projectId: project.id, profile },
+        ...{ orchestrator: "paseo", provider: "codex", prompt: "Do it." },
+        ...{ instructions: "", taskId: value.taskId },
+      } as never,
+    });
+  };
+  start(80, uuid(90), "own-writer", new Date(Date.now() - 1000).toISOString());
+  await e.look(health("b", broken()));
+  t.mock.timers.tick(1000);
+  const later = new Date().toISOString();
+  start(81, writer, "own-writer", later);
+  start(82, reader, "own-reader", later);
+  start(83, uuid(91), "own-writer");
+  const [repaired] = await e.look(health("c", { kind: "passed" }));
+  assert.equal(repaired.kind, "main-repaired");
+  assert.deepEqual(repaired.causes, [writer]);
 });
 
 test("A plan is over when each of its steps is", async (t) => {

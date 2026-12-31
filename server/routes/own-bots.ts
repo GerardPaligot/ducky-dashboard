@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { mostStarts, ownPath } from "../../shared/own-bots.ts";
+import { ownPath } from "../../shared/own-bots.ts";
+import { howToAnswer } from "../../shared/own-prompts.ts";
 import {
   ownAnswer,
   ownBotsRequest,
@@ -10,17 +11,6 @@ import { type Context } from "../context.ts";
 import { skillsOf } from "../own-skills.ts";
 import { ok, refuse, type Answer, type Routes } from "../route.ts";
 import { lookNow } from "./splits.ts";
-
-const howToAnswer = {
-  send: "One answer as JSON, once.",
-  starts: [{ bot: "<id>", on: "<one of its subjects>", events: [1], why: "…" }],
-  no: [{ bot: "<id>", why: "…" }],
-  rules: [
-    "Each bot of the question is in starts or in no.",
-    `One bot has ${mostStarts} starts at most, each on another subject.`,
-    "Each reason is one line of 300 characters at most.",
-  ],
-};
 
 // How many starts and refusals the page of a bot shows.
 const most = 20;

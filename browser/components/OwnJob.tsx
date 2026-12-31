@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { chiefOf } from "../../shared/blocked.ts";
 import { jobLimit } from "../../shared/schema/bots.ts";
 import {
@@ -8,10 +9,13 @@ import {
 } from "../../shared/schema/own-job.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { ownBotsOf, placeNames } from "../../shared/state/own-bots.ts";
+import { placeNames } from "../../shared/own-bots.ts";
+import { ownBotsOf } from "../../shared/state/own-bots.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isTeam } from "../lib/team.ts";
+import { type ExplanationId } from "../lib/explanations.ts";
+import { Explain } from "./Explain.tsx";
 import { TryIt } from "./TryIt.tsx";
 import { useSkills } from "./useOwnBots.ts";
 
@@ -45,8 +49,32 @@ export function jobProblem({ perDay, skill }: JobDraft, instructions: string) {
     return "Choose 1 to 50 starts in one day.";
 }
 
-const noReader =
-  "Nobody can read this sentence, because this project has no Chief of Staff. The bot starts only by click.";
+// Why a sentence starts nothing, and what the owner can do about it.
+export const NoReader = ({ create }: { create: () => void }) => (
+  <p className="missing-bot">
+    Nobody can read this sentence, because this project has no Chief of Staff.
+    The bot starts only by click.{" "}
+    <button type="button" className="secondary" onClick={create}>
+      Create a Chief of Staff
+    </button>
+  </p>
+);
+
+// The name of a field, with the icon that explains it.
+const Named = ({
+  field,
+  name,
+  of,
+}: {
+  field: string;
+  name: string;
+  of: ExplanationId;
+}) => (
+  <span className="name-about own-field">
+    <label htmlFor={field}>{name}</label>
+    <Explain of={of} />
+  </span>
+);
 
 export function OwnJobFields({
   addChief,
@@ -72,27 +100,31 @@ export function OwnJobFields({
   const inTeam = isTeam(project);
   const { data: skills = [], error } = useSkills(project.id, !inTeam);
   const { asks, on, perDay, skill, when, writes } = draft;
+  const ids = useId();
   const hasReader = inTeam || !!chiefOf(data.bots, project.sourceId);
   const edit = (part: Partial<JobDraft>) => set({ ...draft, ...part });
   // One that was removed since stays, so that saving does not change it.
   const names = [
     ...new Set([...(skill ? [skill] : []), ...skills.map((s) => s.name)]),
   ];
+  const saidBy = (name?: string) =>
+    skills.find((s) => s.name === name)?.schedule ?? "";
   function choose(next: string) {
-    const said = skills.find((s) => s.name === next)?.schedule;
-    // What the owner wrote stays.
-    edit({
-      skill: next || undefined,
-      when: when.trim() ? when : (said ?? when),
-    });
+    // What the owner wrote stays, and the sentence of another skill goes.
+    const isFree = !when.trim() || when.trim() === saidBy(skill);
+    edit({ skill: next || undefined, when: isFree ? saidBy(next) : when });
     if (next) write("");
   }
   return (
     <>
       {names.length > 0 && (
-        <label>
-          Its job
-          <select value={skill ?? ""} onChange={(e) => choose(e.target.value)}>
+        <>
+          <Named field={ids + "job"} name="Its job" of="ownSkill" />
+          <select
+            id={ids + "job"}
+            value={skill ?? ""}
+            onChange={(e) => choose(e.target.value)}
+          >
             <option value="">I write it here</option>
             {names.map((n) => (
               <option key={n} value={n}>
@@ -100,14 +132,10 @@ export function OwnJobFields({
               </option>
             ))}
           </select>
-        </label>
+        </>
       )}
       {error && <small className="waiting">{error.message}</small>}
-      {skill ? (
-        <small>
-          It follows this skill of the project, as it is in the default branch.
-        </small>
-      ) : (
+      {!skill && (
         <label>
           {label}
           <textarea
@@ -119,32 +147,24 @@ export function OwnJobFields({
           />
         </label>
       )}
-      <label>
-        When it starts (optional)
-        <textarea
-          rows={2}
-          placeholder="When a new task has no clear goal…"
-          value={when}
-          maxLength={whenLimit}
-          // It is one sentence, also after a paste.
-          onChange={(e) =>
-            edit({ when: e.target.value.replace(/\s*\n\s*/g, " ") })
-          }
-        />
-      </label>
-      {hasReader ? (
-        <small>
-          The Chief of Staff compares it with what happens in the project.
-          Without it, the bot starts only by click.
-        </small>
-      ) : (
-        <p className="missing-bot">
-          {noReader}{" "}
-          <button type="button" className="secondary" onClick={addChief}>
-            Create a Chief of Staff
-          </button>
-        </p>
-      )}
+      <Named
+        field={ids + "when"}
+        name="When it starts (optional)"
+        of="ownWhen"
+      />
+      <textarea
+        id={ids + "when"}
+        className="own-when"
+        rows={2}
+        placeholder="When a new task has no clear goal…"
+        value={when}
+        maxLength={whenLimit}
+        // It is one sentence, also after a paste.
+        onChange={(e) =>
+          edit({ when: e.target.value.replace(/\s*\n\s*/g, " ") })
+        }
+      />
+      {!hasReader && <NoReader create={addChief} />}
       <label>
         What each start is about
         <select
@@ -188,15 +208,17 @@ export function OwnJobFields({
       {on === "pull" && !asks && (
         <small>It always asks you for a pull request from a fork.</small>
       )}
-      <label>
-        Starts in one day at most
-        <input
-          type="number"
-          {...{ min: 1, max: 50, value: perDay }}
-          onChange={(e) => edit({ perDay: e.target.value })}
-        />
-      </label>
-      <small>Your clicks do not count.</small>
+      <Named
+        field={ids + "most"}
+        name="Starts in one day at most"
+        of="ownLimit"
+      />
+      <input
+        id={ids + "most"}
+        type="number"
+        {...{ min: 1, max: 50, value: perDay }}
+        onChange={(e) => edit({ perDay: e.target.value })}
+      />
       {!inTeam && (
         <TryIt
           {...{ name, project }}

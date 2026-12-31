@@ -3,10 +3,11 @@ import { codeName } from "../services/index.ts";
 import { conditionOf } from "./rules.ts";
 import { placeDifferences } from "./local.ts";
 import { reviewersName } from "./limits.ts";
+import { placeNames } from "./own-bots.ts";
 import { type Facts } from "./follow-sync.ts";
 import { type Bot } from "./schema/bots.ts";
 import { kindOf } from "./schema/kinds.ts";
-import { type OwnJob, type OwnPlace } from "./schema/own-job.ts";
+import { type OwnJob } from "./schema/own-job.ts";
 import { profileOf } from "./schema/profiles.ts";
 import { type Difference } from "./schema/team.ts";
 import { orchestratorNames } from "./schema/tools.ts";
@@ -25,10 +26,6 @@ const only = (what: string, a?: string, b?: string): Difference[] =>
 // Without the two texts, because they are long.
 const text = (what: string, a = "", b = ""): Difference[] =>
   a === b ? [] : [{ what }];
-
-const placeNames: Record<OwnPlace, string> = {
-  ...{ task: "A task", pull: "A pull request", project: "The whole project" },
-};
 
 function jobDifferences(a?: OwnJob, b?: OwnJob) {
   const place = (job?: OwnJob) => job && placeNames[job.on];

@@ -72,7 +72,7 @@ export const refusals = [
 
 export const skills: ProjectSkill[] = [
   { name: "check-translations", schedule: "When a pull request was merged." },
-  { name: "sort-tasks" },
+  { name: "sort-tasks", schedule: "When a task is new or closed." },
 ];
 
 // What the Chief of Staff of the demo answers to every sentence about a task.

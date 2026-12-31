@@ -29,6 +29,8 @@ await proveDemo(async (demo) => {
   await asked.getByText("The new task names no goal.").waitFor();
   await enter(asked.locator(".attention"));
   await says("When a new task has no clear goal.");
+  // They come with a request of their own.
+  await starts.getByRole("listitem").first().waitFor();
   assert.equal(await starts.getByRole("listitem").count(), 3);
   const refusals = dialog.getByRole("list", { name: "When it did not start" });
   assert.equal(await refusals.getByRole("listitem").count(), 2);
@@ -87,6 +89,9 @@ await proveDemo(async (demo) => {
   await job.selectOption("check-translations");
   assert.equal(await when.inputValue(), "When a pull request was merged.");
   assert.equal(await what.count(), 0);
+  // The one of another skill takes its place, and what the owner wrote stays.
+  await job.selectOption("sort-tasks");
+  assert.equal(await when.inputValue(), "When a task is new or closed.");
   await when.fill("When a task is new.");
   await job.selectOption("");
   await job.selectOption("check-translations");
@@ -119,10 +124,16 @@ await proveDemo(async (demo) => {
   await when.fill("When CI fails.");
   await says("Nobody can read this sentence");
   await views("nobody", dialog);
+  const create = button("Create a Chief of Staff");
+  await press("Create a Chief of Staff");
+  await focused(dialog.locator("input:visible").first());
+  await enter(dialog.locator("button:visible", { hasText: "Cancel" }));
+  await focused(create);
   await press("Create a Chief of Staff");
   const chief = dialog.locator("fieldset:visible").first();
   await chief.getByRole("button", { name: "Create bot" }).click();
-  await dialog.getByText("compares it with what happens").waitFor();
+  await create.waitFor({ state: "detached" });
+  await focused(when);
   assert.equal(await what.inputValue(), "Read the failed run.");
   await press("Create bot");
   await rows.getByText("Specialist").waitFor();

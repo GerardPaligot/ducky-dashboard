@@ -1,3 +1,12 @@
+.own-sentence {
+  margin-block: 8px;
+}
+.own-field {
+  margin-top: 12px;
+}
+.own-field label {
+  margin: 0;
+}
 .own-starts {
   display: grid;
   gap: 12px;
@@ -45,6 +54,7 @@
 }
 .own-start label {
   width: 100%;
+  margin: 0;
 }
 .own-start :is(select, input) {
   display: block;

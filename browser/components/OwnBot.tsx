@@ -2,7 +2,7 @@ import { Check, Pause, Play, X } from "lucide-react";
 import { useState } from "react";
 import { tasksIn } from "../../services/index.ts";
 import { chiefOf } from "../../shared/blocked.ts";
-import { startKey } from "../../shared/own-bots.ts";
+import { placeNames, startKey } from "../../shared/own-bots.ts";
 import { pausedNote } from "../../shared/plans.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type OwnStart } from "../../shared/schema/own-bots.ts";
@@ -12,7 +12,6 @@ import {
   answersOf,
   botKey,
   ownBotsOf,
-  placeNames,
   startStatus,
   subjectText,
 } from "../../shared/state/own-bots.ts";
@@ -27,6 +26,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { useTask } from "../lib/task.ts";
 import { isTeam } from "../lib/team.ts";
 import { ClickNote, ClickState } from "./ClickNotes.tsx";
+import { NoReader } from "./OwnJob.tsx";
 import { TryIt } from "./TryIt.tsx";
 import { ActButton, Reason, Status } from "./ui.tsx";
 import { useBotStart, useOwnHistory, useStartChange } from "./useOwnBots.ts";
@@ -70,7 +70,7 @@ export function StartAnswer({
 
 type Owned = Bot & { job: OwnJob };
 
-// The job of a bot, what it started, and what the owner can do with it.
+// The job of a bot, and what the owner can do with it.
 export function OwnBot({
   bot,
   project,
@@ -78,19 +78,22 @@ export function OwnBot({
   bot: Owned;
   project: DuckyProject;
 }) {
-  const { data } = useDucky();
+  const { data, show } = useDucky();
   const { asks, on, perDay, skill, when, writes } = bot.job;
   const inTeam = isTeam(project);
   const hasReader = inTeam || !!chiefOf(data.bots, bot.sourceId);
   return (
     <>
       <h3>When it starts</h3>
-      {when ? <blockquote>{when}</blockquote> : <p>Only by click.</p>}
+      {when ? (
+        <blockquote className="own-sentence">{when}</blockquote>
+      ) : (
+        <p className="own-sentence">Only by click.</p>
+      )}
       {when && !hasReader && (
-        <p className="waiting">
-          Nobody can read this sentence, because this project has no Chief of
-          Staff. The bot starts only by click.
-        </p>
+        <NoReader
+          create={() => show({ kind: "editBot", project, kinds: ["chief"] })}
+        />
       )}
       <p className="muted">
         {[
@@ -115,7 +118,6 @@ export function OwnBot({
               hasReader ? undefined : "This project has no Chief of Staff."
             }
           />
-          <Starts bot={bot} />
         </>
       )}
     </>
@@ -130,7 +132,6 @@ function Switch({ bot }: { bot: Owned }) {
     <div className="own-switch">
       <button
         className="secondary"
-        aria-pressed={paused}
         onClick={() => act({ type: "pause", bot: bot.id, paused: !paused })}
       >
         {paused ? <Play /> : <Pause />}
@@ -247,7 +248,8 @@ function StartIt({ bot, project }: { bot: Owned; project: DuckyProject }) {
   );
 }
 
-function Starts({ bot }: { bot: Owned }) {
+// What it started, and when it did not. It grows, so it comes last.
+export function OwnStarts({ bot }: { bot: Owned }) {
   const { data } = useDucky();
   const mine = ownBotsOf(data).waiting.filter((s) => s.botId === bot.id);
   const { data: history, error } = useOwnHistory(

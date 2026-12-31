@@ -648,14 +648,14 @@ For a job that comes back, create a bot of the kind **A job of your own**. You w
 | Compare the documentation with what the pull request changed, and correct what is wrong now. | After a pull request was merged.          | A pull request | Change code |
 | Read the failed checks. Say what failed, since when, and the most likely cause.              | Each time the CI of a pull request fails. | A pull request | Only read   |
 
-A good sentence names something that happens in the project. The [Chief of Staff](#create-the-chief-of-staff) knows of tasks that are new, blocked or closed, agents that finished, failed or ask, findings of a review, a failed final check, pull requests that were opened, merged or closed, their CI, the default branch, and a plan that is over. It knows no exact hour.
+A good sentence names something that happens in the project. The [Chief of Staff](#create-the-chief-of-staff) knows of tasks that are new, blocked or closed, agents that finished, failed or ask, findings of a review, a criterion that is not met or a bug that no test notices in the report of a bot, pull requests that were opened, merged or closed, their CI, the default branch, and a plan that is over. It knows no exact hour.
 
 #### How a bot starts by itself
 
 When something happened, Ducky asks the Chief of Staff which sentences fit, at most once in 10 minutes for each project. It only answers. Ducky then checks the answer and starts the bot itself. Without something new, or without a bot that has a sentence, it asks nobody and uses no model. A project without a Chief of Staff starts these bots only by click, and the form says so.
 
 - **Try it** asks about the last 7 days, and starts nothing. Use it before you save a sentence.
-- **Ask me before each start** puts each start in **Needs you**, with **Start** and **Don't start**. A pull request from a fork always asks, and a [text from outside](#a-task-from-outside) waits for your confirmation as everywhere.
+- **Ask me before each start** puts each start in **Needs you**, with **Start** and **Don't start**. A start that a pull request from a fork led to always asks. A [text from outside](#a-task-from-outside) waits for your confirmation as everywhere, also when the bot works on the whole project. Only you merge what either of them led to.
 - **Starts in one day at most** is 5 until you change it. The next ones wait until tomorrow. Your clicks do not count.
 - A start without a click counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), and stops with **Start planned agents**.
 - A bot starts once for each event, and never for what its own work led to. If a bot writes an issue with your account, Ducky cannot see that. Then only the limit of the day helps.
@@ -666,6 +666,7 @@ When something happened, Ducky asks the Chief of Staff which sentences fit, at m
 Your choice between **Only read** and **Change code** gives the rights. No sentence, skill, task or comment gives more.
 
 - A bot that only reads gives its result to you in Ducky. It writes nothing in the project, on GitHub or on the task.
+- A bot that changes code never starts on a pull request from a fork.
 - A bot that changes code works on its own branch, and its work goes through the workflow of the project. About a pull request, it opens one of its own and does not push to that branch. About a task, it waits until nobody works on it.
 - Each start is a piece of work of its own. The task that it is about stays open.
 

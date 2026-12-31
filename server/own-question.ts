@@ -7,6 +7,7 @@ import { workflowOf } from "../shared/workflows-bots.ts";
 import {
   isListening,
   isOwnBot,
+  readSubject,
   mostEvents,
   mostStarts,
   ownTimes,
@@ -38,7 +39,7 @@ import { type OwnStarts } from "./own-starts.ts";
 import {
   now,
   requestFor,
-  startAlone,
+  startMarked,
   whyOver,
   type Proposing,
 } from "./proposals.ts";
@@ -122,7 +123,7 @@ export function createOwnQuestion(
       Pick<Stores, "kept" | "ownBots" | "plans">;
     costs: Pick<ReturnType<typeof createCosts>, "readLaunches">;
     slots: Pick<Slots, "away" | "held">;
-    ownStarts: Pick<OwnStarts, "addStarts" | "isFork">;
+    ownStarts: Pick<OwnStarts, "addStarts" | "readForks">;
   },
 ) {
   const { costs, directory, ownStarts, services, slots, stores, turnOf } = deps;
@@ -167,6 +168,17 @@ export function createOwnQuestion(
         !e.causes.includes(bot.id) && !used.has(e.id) && subjectOf(e, bot.on),
     );
   }
+
+  // The bots of a question, as they are now.
+  const askedOf = (listening: Bot[]) =>
+    listening.flatMap((bot) =>
+      isOwnBot(bot)
+        ? {
+            ...{ id: bot.id, name: bot.name, when: bot.job.when! },
+            ...{ on: bot.job.on, writes: bot.job.writes },
+          }
+        : [],
+    );
 
   function questionOf(
     projectId: string,
@@ -236,46 +248,33 @@ export function createOwnQuestion(
     if (before) return before;
     const commit = await defaultCommit(services, rootAt(projects, project));
     if (!commit) return refuse(502, unread);
-    let held: Held | undefined;
-    try {
-      const answer = await startAlone(
-        ...([deps, request, project, catalog] as const),
-        {
-          ...(trial
-            ? { askedAt: now() }
-            : {
-                planned: true,
-                readyAt:
-                  state.kind === "waiting" ? state.queue?.since : undefined,
-              }),
-          gate() {
-            held = heldNow();
-            if (held) return held.note;
-            // Its key opens nothing before this. A tool can ask a second time.
-            const isWorking = questions.get(id)?.state.kind === "working";
-            return isWorking ||
-              change(id, "waiting", {
-                ...{ commit, state: { kind: "working", at: now() } },
-              })
-              ? undefined
-              : "It was cancelled.";
-          },
-        },
-        (prompt, address, key) => {
+    const answer = await startMarked(
+      ...([deps, request, project, catalog] as const),
+      {
+        begins: () =>
+          questions.get(id)?.state.kind === "working" ||
+          change(id, "waiting", {
+            ...{ commit, state: { kind: "working", at: now() } },
+          }),
+        gives: () => void change(id, "working", { state }),
+        fill(prompt, address, key) {
           const facts = withoutAddresses(
             factsOf(questions.get(id)!),
           ) as ChooserFacts;
           return `${prompt}\n${chooserPrompt({ ...facts, address, key })}`;
         },
-      );
-      // A new worktree can take minutes, and they do not count for the agent.
-      if (answer.status === 200)
-        change(id, "working", { state: { kind: "working", at: now() } });
-      return held ?? answer;
-    } finally {
-      // Nothing started, so it waits again.
-      if (!projects.assignment(id)) change(id, "working", { state });
-    }
+        queued: trial
+          ? undefined
+          : {
+              held: heldNow,
+              since: state.kind === "waiting" ? state.queue?.since : undefined,
+            },
+      },
+    );
+    // A new worktree can take minutes, and they do not count for the agent.
+    if ("status" in answer && answer.status === 200)
+      change(id, "working", { state: { kind: "working", at: now() } });
+    return answer;
   }
 
   async function advance(question: OwnQuestion, catalog: Catalog) {
@@ -286,13 +285,25 @@ export function createOwnQuestion(
     const known = projects.list().find((p) => p.id === projectId);
     const listening = bots
       .list()
-      .filter((b) => isListening(b, ownBots.paused()));
+      .filter(
+        (b) =>
+          question.bots.some((asked) => asked.id === b.id) &&
+          isListening(b, ownBots.paused()),
+      );
+    // The owner can change a bot while the question waits.
+    const fresh = questionOf(
+      ...([projectId, askedOf(listening)] as const),
+      ownBots.events(question.events),
+    );
     if (
       !known ||
-      Date.now() - Date.parse(createdAt) >= ownTimes.counts ||
-      !question.bots.some(({ id }) => listening.some((b) => b.id === id))
+      !fresh ||
+      Date.now() - Date.parse(createdAt) >= ownTimes.counts
     )
       return questions.remove(id);
+    const { bots: asked, events, subjects } = fresh;
+    if (stable(asked) !== stable(question.bots))
+      change(id, "waiting", { bots: asked, events, subjects });
     const since = state.queue?.since ?? now();
     const wait = ({ note, ...queue }: Pick<Held, "note"> & Partial<Held>) =>
       change(id, "waiting", {
@@ -368,14 +379,7 @@ export function createOwnQuestion(
       slots.away(catalog, runsOn(projects, project).computer)
     )
       return;
-    const asked = listening.flatMap((bot) =>
-      isOwnBot(bot)
-        ? {
-            ...{ id: bot.id, name: bot.name, when: bot.job.when! },
-            ...{ on: bot.job.on, writes: bot.job.writes },
-          }
-        : [],
-    );
+    const asked = askedOf(listening);
     const since = Date.now() - ownTimes.counts;
     if (last && isUnrepeated(last)) {
       const events = ownBots
@@ -448,10 +452,29 @@ export function createOwnQuestion(
     if (problems.length) return refuse(400, problems.join(" "));
     const project = projects.list().find((p) => p.id === question.projectId);
     if (!project) return over();
-    const forks = new Set<string>();
-    if (!question.trial)
-      for (const on of new Set(value.starts.map((s) => s.on)))
-        if (await ownStarts.isFork(project, on)) forks.add(on);
+    const wanted = value.starts.map(({ bot, events, on, why }) => {
+      const about = readSubject(on);
+      const own = about?.place === "pull" ? about.pull : undefined;
+      const found = ownBots.events(events);
+      const pulls = [own, ...found.map((e) => e.pull)].filter(
+        (pull) => pull !== undefined,
+      );
+      return {
+        botId: bot,
+        by: "chief" as const,
+        on,
+        why,
+        events: found,
+        own,
+        pulls,
+      };
+    });
+    const forks = question.trial
+      ? new Map<number, boolean | undefined>()
+      : await ownStarts.readForks(
+          project,
+          wanted.flatMap((w) => w.pulls),
+        );
     // Something can have happened while the tools answered.
     const meanwhile = known();
     if (meanwhile) return meanwhile;
@@ -466,9 +489,10 @@ export function createOwnQuestion(
     else
       ownStarts.addStarts(
         project,
-        value.starts.map(({ bot, events, on, why }) => ({
-          ...{ botId: bot, by: "chief", on, why, fork: forks.has(on) },
-          events: ownBots.events(events),
+        wanted.map(({ own, pulls, ...start }) => ({
+          ...start,
+          fork: pulls.some((pull) => forks.get(pull) !== false),
+          onFork: own !== undefined && !!forks.get(own),
         })),
         answered,
       );

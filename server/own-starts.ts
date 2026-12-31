@@ -53,8 +53,10 @@ const notRead = "Ducky could not read what it needs, and tries again.";
 
 export type Wanted = Pick<OwnStart, "botId" | "by" | "on" | "why"> & {
   events: SavedEvent[];
-  // Its pull request is from a fork, or Ducky could not read that.
+  // A pull request that led to it is from a fork, or Ducky could not read that.
   fork?: boolean;
+  // Its own one certainly is.
+  onFork?: boolean;
 };
 
 // What the next check does with a start that has no agent yet.
@@ -74,6 +76,9 @@ const held = (
 // The title of its work is one line.
 const plain = (value: string) =>
   value.replace(/[\p{Cc}\u2028\u2029]/gu, " ").trim();
+
+const forkRefused =
+  "A bot that changes code cannot start on a pull request from a fork.";
 
 const midnight = () => new Date().setHours(0, 0, 0, 0);
 
@@ -124,14 +129,16 @@ export function createOwnStarts({
     const used = new Map<string, Set<number>>();
     const added: OwnStart[] = [];
     const refused: { bot: string; why: string }[] = [];
-    const reasons = wanted.map(({ botId, by, events, fork, on, why }) => {
+    const reasons = wanted.map((one) => {
+      const { botId, by, events, fork, on, onFork, why } = one;
       const bot = known.find((b) => b.id === botId);
       const usedBy = used.get(botId) ?? ownBots.usedBy(botId);
       used.set(botId, usedBy);
-      const reason = whyNotStart({
-        ...{ bot, events, on, open, used: usedBy },
-        sourceId: project.sourceId,
-      });
+      const reason =
+        whyNotStart({
+          ...{ bot, events, on, open, used: usedBy },
+          sourceId: project.sourceId,
+        }) ?? (onFork && bot!.job!.writes ? forkRefused : undefined);
       if (reason) {
         refused.push({ bot: botId, why: reason });
         return reason;
@@ -141,6 +148,8 @@ export function createOwnStarts({
         ...{ id: randomUUID(), projectId: project.id, botId, on, by, why },
         events: events.map((e) => e.id),
         causes: [...new Set([...events.flatMap((e) => e.causes), botId])],
+        sources: [...new Set(events.flatMap((e) => e.task ?? []))],
+        fork: fork || undefined,
         createdAt: now(),
         state: asks ? { kind: "asks" } : held("unread", preparing),
       };
@@ -175,13 +184,16 @@ export function createOwnStarts({
         .get(number)
     )?.at(0);
 
-  // Whether a start on this waits for the owner in any case.
-  async function isFork(project: DuckyProject, on: string) {
-    const about = readSubject(on);
-    if (about?.place !== "pull") return false;
-    const found = await readPull(project, about.pull).catch(() => undefined);
-    return found?.isCrossRepository !== false;
-  }
+  // Which of these pull requests are from a fork. Without a value, Ducky could not read it.
+  const readForks = async (project: DuckyProject, pulls: number[]) =>
+    new Map(
+      await Promise.all(
+        [...new Set(pulls)].map(async (pull) => {
+          const found = await readPull(project, pull).catch(() => undefined);
+          return [pull, found?.isCrossRepository] as const;
+        }),
+      ),
+    );
 
   // Its task as it is now. Undefined when nobody can read it any more.
   const readReal = (id: string, project: DuckyProject) =>
@@ -225,7 +237,8 @@ export function createOwnStarts({
     bot: Bot,
     project: DuckyProject,
   ): Promise<Prepared> {
-    const { by, events, id, on, why } = start;
+    const { by, events, id, on, sources, why } = start;
+    let { fork } = start;
     const job = bot.job!;
     const path =
       job.skill && (await skillPath(services, stores, project, job.skill));
@@ -249,8 +262,12 @@ export function createOwnStarts({
         (isWritten(subject.task) ? real.title : taskName(subject.task));
     } else if (subject?.place === "pull") {
       const { pull } = subject;
-      if (!(await readPull(project, pull)))
-        return over("Ducky cannot read its pull request any more.");
+      const found = await readPull(project, pull);
+      if (!found) return over("Ducky cannot read its pull request any more.");
+      // Without an answer about its origin, it counts as a fork.
+      if (found.isCrossRepository !== false) fork = true;
+      if (found.isCrossRepository !== false && job.writes)
+        return over(forkRefused);
       about = { pull, url: pullAt(project.repository, pull) };
       name = "#" + pull;
     }
@@ -261,8 +278,9 @@ export function createOwnStarts({
       id: start.taskId ?? workId(randomUUID()),
       ...{ projectId: project.id, sourceId: project.sourceId },
       title: plain(`${bot.name} · ${name}`).slice(0, 200),
-      text: workText({ about, bot, path, why }),
+      text: workText({ about, bot, fork, path, why }),
       ...(real && { about: real.id }),
+      ...{ sources: sources?.length ? sources : undefined, fork },
       createdAt: start.createdAt,
       // The owner can end it before it starts.
       doneAt: start.taskId ? written.get(start.taskId)?.doneAt : undefined,
@@ -305,8 +323,14 @@ export function createOwnStarts({
   // Brings one without an agent as near to its start as it can be now.
   async function prepare(id: string, catalog: Catalog) {
     const start = starts.get(id);
-    if (!start || isLaunched(start)) return;
+    if (!start) return;
     const { state } = start;
+    if (state.kind === "planned" && state.plan.kind === "stopped") {
+      const { reason } = state.plan;
+      if (!isLaunched(start)) return give(start, reason);
+      return starts.save({ ...start, state: over(reason) });
+    }
+    if (isLaunched(start)) return;
     if (
       state.kind !== "held" &&
       !(state.kind === "planned" && state.plan.kind === "waiting")
@@ -432,7 +456,7 @@ export function createOwnStarts({
     });
 
   return {
-    ...{ addStarts, answerAsk, click, isFork },
+    ...{ addStarts, answerAsk, click, readForks },
     // Prepares those without an agent, and ends those whose work is over.
     async tick(listed: Directory) {
       const open = starts.open();

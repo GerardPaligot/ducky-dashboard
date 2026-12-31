@@ -24,9 +24,9 @@ The owner writes what a bot does and when it starts. The Chief of Staff only say
 
 ## Rules
 
-- **The task of a launch is always new written work**, with `about` for the real one. The real task in `taskId` would be built and closed in place of the job. `server/outside.ts` follows `about`, so a text from outside still needs its confirmation.
+- **The task of a launch is always new written work**, with `about` for the real one. The real task in `taskId` would be built and closed in place of the job. `sources` has the tasks of its events, and `fork` says that a pull request from a fork led to it. `server/outside.ts` follows all of them, so a text from outside still needs its confirmation, and only the owner merges the result.
 - `taskId` is saved in the start before the work itself, so an event about this work always finds its start and its causes.
-- **Causes** stop the loops: an event has the bots that led to it, through its run, its pull request or its work. None of them starts for it. An issue that an agent wrote with the account of the owner has no cause.
+- **Causes** stop the loops: an event has the bots that led to it, through its run, its pull request or its work. None of them starts for it. Nothing says which merge repaired the default branch, so `main-repaired` has the bots of each merge since it broke. An issue that an agent wrote with the account of the owner has no cause.
 - The bot of a launch has empty `instructions`, because the text of the work has the job.
 - A launch with one of the two uses is refused without `planning.own`, so no form can start one.
 - The kinds of `Entry` have `Own` for a start that asks, or that nobody confirmed. It has no notification.
