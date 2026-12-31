@@ -14,6 +14,7 @@ import { unconfirmed } from "./messages.ts";
 import { observe } from "./observe.ts";
 import { NotConfirmed } from "./orchestrators/guarded.ts";
 import { Refusal } from "./refusal.ts";
+import { why } from "./refreshes.ts";
 import { partOf } from "./ranges.ts";
 import { refuse, type Answer, type Call, type Picture } from "./route.ts";
 import * as features from "./routes/index.ts";
@@ -145,7 +146,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
       const touched =
         route.method === "POST" ? ducky.touchOf(route, call) : undefined;
       try {
-        answer = await route.answer(call);
+        const asked = call;
+        answer = await why.run({ kind: "click" }, () => route.answer(asked));
       } finally {
         if (route.method === "POST") {
           // Taken before the build that the change starts, so that build is not older.

@@ -1,4 +1,5 @@
 import { timed } from "../refresh-log.ts";
+import { checkRead } from "../refreshes.ts";
 import { codeOf, services, tasksIn, tasksOf } from "../../services/index.ts";
 import { none } from "../../services/none/index.ts";
 import { repositoryOf } from "../../shared/links.ts";
@@ -92,6 +93,14 @@ export function createReads(
       const start = Date.now();
       const key = [name, ...args].join(" ");
       const part = ofPulls.includes(name) ? "pull requests" : "tasks";
+      // A list is named by its repository, or by the project that has it.
+      const [about] = args as unknown[];
+      checkRead(
+        `${service} ${name}`,
+        typeof about === "string"
+          ? about
+          : (about as Partial<Home> | undefined)?.repository,
+      );
       const value = timed(part, () => load(...args));
       reading.add(value);
       value.then(

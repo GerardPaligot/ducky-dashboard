@@ -68,6 +68,7 @@ import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
 import { createQuotas } from "./quotas.ts";
 import { createChanges, share } from "./refresh.ts";
+import { checkRead, watchReads, why } from "./refreshes.ts";
 import { waits } from "./sources/cache.ts";
 import { keepPages, pageText } from "./pages.ts";
 import { showRuns } from "./shown-runs.ts";
@@ -153,7 +154,17 @@ export function createContext(
       get: () => {
         const { git } = given;
         if (!gits.has(git))
-          gits.set(git, timedCalls(withLocalDefaults(git, isAlone, baseIn)));
+          gits.set(
+            git,
+            timedCalls(
+              withLocalDefaults(git, isAlone, baseIn),
+              (name, [root]) =>
+                checkRead(
+                  "Git " + name,
+                  typeof root === "string" ? root : undefined,
+                ),
+            ),
+          );
         return gits.get(git)!;
       },
     },
@@ -179,6 +190,19 @@ export function createContext(
     },
   }) as Services;
   const outside = createOutside({ services, stores });
+  watchReads({
+    projectsOf(where) {
+      const found = projects
+        .all()
+        .filter(
+          (p) =>
+            p.repository.toLowerCase() === where.toLowerCase() ||
+            rootsOf(projects, p).includes(where),
+        );
+      return found.length ? found.map((p) => p.id) : undefined;
+    },
+    report: (line) => services.failures?.note(line),
+  });
   const without = () => {
     const linked = projects.list();
     const rootsWhere = (own: (project: DuckyProject) => boolean) =>
@@ -546,18 +570,23 @@ export function createContext(
   const run = randomUUID();
   const slowness = createRefreshLog((line) => services.failures?.note(line));
   const pages = keepPages(stores.pages, () => projects.list());
+  // Until the refresh of the tasks at work replaces it.
+  const everything = <T>(run: () => T) =>
+    why.run({ kind: "refresh", name: "everything" }, run);
   const overview = share(
     (touch) =>
-      waiting(touch, async () => {
-        const make = async () =>
-          snapshots.overview(
-            await (touch ? catalogAfter(touch) : catalogs.next()),
-          );
-        // Only a full refresh says how slow Ducky is.
-        const built = await (touch ? make() : slowness.refresh(make));
-        if (!touch) refreshed = true;
-        return built;
-      }),
+      waiting(touch, () =>
+        everything(async () => {
+          const make = async () =>
+            snapshots.overview(
+              await (touch ? catalogAfter(touch) : catalogs.next()),
+            );
+          // Only a full refresh says how slow Ducky is.
+          const built = await (touch ? make() : slowness.refresh(make));
+          if (!touch) refreshed = true;
+          return built;
+        }),
+      ),
     changes,
     {
       kept: services.shared,
@@ -575,12 +604,22 @@ export function createContext(
       const known = projects.list().some((p) => p.id === id);
       view = share<Snapshot | Answer>(
         (touch) =>
-          waiting(touch, async () => {
-            const found = await viewProject(id, touch && catalogAfter(touch));
-            return "status" in found
-              ? found
-              : snapshots.projectSnapshot(found.project, found.catalog, true);
-          }),
+          waiting(touch, () =>
+            why.run(
+              { kind: "refresh", name: "project", projectId: id },
+              async () => {
+                const listed = touch && catalogAfter(touch);
+                const found = await viewProject(id, listed);
+                return "status" in found
+                  ? found
+                  : snapshots.projectSnapshot(
+                      found.project,
+                      found.catalog,
+                      true,
+                    );
+              },
+            ),
+          ),
         changes,
         {
           kept: services.shared && known,
