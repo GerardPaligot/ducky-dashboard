@@ -2,20 +2,12 @@
 // runs before `npm ci` and on an old Node, so it imports only what Node has and files that do the
 // same. It checks what is needed, then `setup-run.mjs` does the work.
 import { spawnSync } from "node:child_process";
-import {
-  accessSync,
-  constants,
-  existsSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-} from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { homedir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { places, screenReader } from "../services/orca/places.mjs";
-import { isFrom } from "./basics.mjs";
+import { findOrca } from "../services/orca/find.mjs";
+import { find, isFrom } from "./basics.mjs";
 import { runningPort } from "./port.mjs";
 import { manager } from "./service.mjs";
 import { isSupported } from "./systemd.mjs";
@@ -35,39 +27,8 @@ const run = (command, ...args) =>
   spawnSync(command, args, { encoding: "utf8", timeout: 30000 });
 const works = (...args) => run(...args).status === 0;
 
-// The full path of a program, or undefined.
-function find(name) {
-  const places = name.includes("/")
-    ? [name]
-    : (process.env.PATH || "")
-        .split(delimiter)
-        .filter((folder) => folder)
-        .map((folder) => join(folder, name));
-  return places.find((path) => {
-    try {
-      accessSync(path, constants.X_OK);
-      return statSync(path).isFile();
-    } catch (error) {
-      return false;
-    }
-  });
-}
-
-// The command of Orca. On Linux, `orca` is often the screen reader of GNOME.
-function findOrca() {
-  const own = process.env.ORCA_CLI_COMMAND;
-  if (!isLinux) return find(own || "orca");
-  const names = own
-    ? [own]
-    : [
-        "orca-ide",
-        ...places.linux.paths.map((path) => resolve(homedir(), path)),
-        "orca",
-      ];
-  return names
-    .map(find)
-    .find((path) => path && realpathSync(path) !== screenReader);
-}
+const orcaHere = () =>
+  isLinux ? findOrca() : find(process.env.ORCA_CLI_COMMAND || "orca");
 
 function gitProblem() {
   const how = `Git 2.41 or later is needed. Install it with: ${isLinux ? "sudo apt install git" : "xcode-select --install"}`;
@@ -123,7 +84,7 @@ async function problems() {
     gitProblem(),
     githubProblem(),
     !find("paseo") &&
-      !findOrca() &&
+      !orcaHere() &&
       `Paseo or Orca is needed, with its command paseo or ${isLinux ? "orca-ide" : "orca"}. Get Paseo from https://paseo.sh or Orca from https://onorca.dev`,
     !find("claude") &&
       !find("codex") &&
@@ -173,7 +134,7 @@ async function main() {
     ? remove()
     : word === "launcher"
       ? launcher(...more)
-      : install({ orca: isLinux ? findOrca() : undefined }));
+      : install({ orca: isLinux ? orcaHere() : undefined }));
   if (!did) process.exitCode = 1;
 }
 

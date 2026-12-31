@@ -7,8 +7,6 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { manager } from "./service.mjs";
 
-export { writeFile } from "./basics.mjs";
-
 export const labels = {
   server: "local.ducky.server",
   tunnel: "local.ducky.tunnel",

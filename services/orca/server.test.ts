@@ -5,8 +5,9 @@ import { unfilled } from "../../server/workflows.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import fs, { existsSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { globalPrompt, launchPrompt } from "../../shared/launch.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -554,6 +555,53 @@ console.log(JSON.stringify({ok: true, result: {env, args: process.argv.slice(2)}
     args: ["agent", "list", "--environment", "local", "--json"],
   });
 });
+
+test(
+  "Ducky never starts the screen reader of Linux, whose command is orca too",
+  { skip: process.platform !== "linux" && "It is only on Linux" },
+  async (t) => {
+    const bin = folder("reader");
+    const started = join(bin, "started");
+    const program = `#!/bin/sh\necho "$0" >> "${started}"\necho '{"ok":true,"result":{}}'\n`;
+    for (const name of ["orca", "orca-ide"])
+      writeFileSync(join(bin, name), program, { mode: 0o755 });
+    const { env } = process;
+    const { accessSync, realpathSync } = fs;
+    let hasOrca = false;
+    // Only the programs of this test exist, and its `orca` is the screen reader.
+    Object.assign(fs, {
+      accessSync(path: string, mode: number) {
+        if (dirname(path) !== bin || (path.endsWith("-ide") && !hasOrca))
+          throw notInstalled();
+        accessSync(path, mode);
+      },
+      realpathSync: Object.assign(
+        (path: string) =>
+          path === join(bin, "orca") ? "/usr/bin/orca" : realpathSync(path),
+        realpathSync,
+      ),
+    });
+    syncBuiltinESMExports();
+    t.after(() => {
+      process.env = env;
+      Object.assign(fs, { accessSync, realpathSync });
+      syncBuiltinESMExports();
+    });
+    const { ORCA_CLI_COMMAND, ...others } = env;
+    process.env = { ...others, PATH: bin };
+    await assert.rejects(orca(["status"]), { code: "ENOENT" });
+    process.env.ORCA_CLI_COMMAND = "orca";
+    await assert.rejects(orca(["status"]), { code: "ENOENT" });
+    assert.equal(fs.existsSync(started), false);
+    delete process.env.ORCA_CLI_COMMAND;
+    hasOrca = true;
+    await orca(["status"]);
+    assert.equal(
+      fs.readFileSync(started, "utf8"),
+      join(bin, "orca-ide") + "\n",
+    );
+  },
+);
 
 const personal = { id: "personal", email: "me@example.com" };
 

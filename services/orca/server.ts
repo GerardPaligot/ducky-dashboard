@@ -18,8 +18,19 @@ import {
 import { together } from "../../server/orchestrators/together.ts";
 import { createOrcaAt, createTurns, type Place, type Turns } from "./at.ts";
 import { createOrcaCommand, statusAnswer } from "./command.ts";
+import { findOrca } from "./find.mjs";
 import { places } from "./places.mjs";
 import { settingsThere } from "./settings.ts";
+
+// On Linux, `orca` alone can start the screen reader, so only a command that was found counts.
+function commandHere() {
+  if (process.platform !== "linux")
+    return process.env.ORCA_CLI_COMMAND || "orca";
+  const found = findOrca();
+  // As Node says it for a program that is not there.
+  if (!found) throw Object.assign(Error("No Orca here"), { code: "ENOENT" });
+  return found;
+}
 
 // `environment` is this Mac, or the ID of a pairing with the Orca of another computer.
 export async function orca(
@@ -40,7 +51,7 @@ export async function orca(
     (args[0] === "agent" && args[1] === "launch");
   const removes = args[0] === "worktree" && args[1] === "rm";
   const { stdout } = await execute(
-    process.env.ORCA_CLI_COMMAND || "orca",
+    commandHere(),
     [
       ...args,
       // Orca refuses this option here, because accounts and pairings are always local.

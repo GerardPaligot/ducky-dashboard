@@ -26,6 +26,7 @@ import {
   openSettings,
   settingsFile,
 } from "../server/storage/settings.ts";
+import { writeFile } from "./basics.mjs";
 import { manager } from "./service.mjs";
 import {
   files,
@@ -37,7 +38,6 @@ import {
   readService,
   serverEnv,
   stillSending,
-  writeFile,
   writeServer,
 } from "./services.mjs";
 
@@ -182,16 +182,19 @@ export async function install({ orca } = {}) {
   return true;
 }
 
+async function isAnyLoaded() {
+  for (const label of Object.values(labels))
+    if (await isLoaded(label)) return true;
+  return false;
+}
+
 export async function remove() {
   if (isBusy()) return busy();
   const present = Object.values(files()).filter((file) => existsSync(file));
   const data = existsSync(live)
     ? [`The data of Ducky stays in ${live}. Remove this folder to forget it.`]
     : [];
-  const loaded = [];
-  for (const label of Object.values(labels))
-    if (await isLoaded(label)) loaded.push(label);
-  if (!present.length && !loaded.length) {
+  if (!present.length && !(await isAnyLoaded())) {
     say("Nothing is installed.", ...data);
     return true;
   }

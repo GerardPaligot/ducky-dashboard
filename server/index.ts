@@ -7,6 +7,7 @@ import { z } from "zod";
 import { toolOf } from "../services/index.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { adapters } from "./adapters.ts";
+import { createCannotShow } from "./cannot-show.ts";
 import { dbPath } from "./config.ts";
 import { diskOf } from "./computers/disk-there.ts";
 import { diskHere } from "./computers/disk.ts";
@@ -21,7 +22,6 @@ import {
   readMain,
   repositoryUrl,
 } from "../services/github/main.ts";
-import { cached, quietly } from "./sources/cache.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { createCommands } from "./sources/commands.ts";
 import { start } from "./sources/run.ts";
@@ -82,12 +82,6 @@ const tools = [...new Set(chosen.data)].map((id) => ({
 }));
 // A Mac has the Finder, and each tool shows its window there.
 const isLinux = process.platform === "linux";
-const withoutWindow = cached(async () => {
-  const shown = await Promise.all(
-    tools.map(({ adapter }) => adapter.hasWindow?.() ?? true),
-  );
-  return tools.filter((_, i) => !shown[i]).map(({ id }) => id);
-}, 60);
 const read = guard(createCommands({ start, ...ways }), failures, limits);
 const services = {
   ...createSources(read, failures, limits, settings),
@@ -106,13 +100,7 @@ const services = {
   openFolder: isLinux
     ? undefined
     : (path: string) => read("open", ["-a", "Finder", path]),
-  cannotShow: isLinux
-    ? async () => ({
-        folder: true as const,
-        // Until the tools answer, the page has every button.
-        tools: await withoutWindow(quietly).catch(() => []),
-      })
-    : undefined,
+  cannotShow: isLinux ? createCannotShow(tools) : undefined,
   updates: openUpdates({
     readMain: (repository) => readMain(read, repository),
     own: ownRepository,

@@ -1,6 +1,6 @@
 # Ducky
 
-A dashboard for coding agents, tasks (Asana or GitHub Issues) and GitHub pull requests. It runs on the owner's Mac.
+A dashboard for coding agents, tasks (Asana or GitHub Issues) and GitHub pull requests. It runs on the owner's Mac, or on their computer with Ubuntu 24.04 or later.
 
 - `browser/` is the React page: `pages/`, `panels/` (dialogs), `components/`, `lib/`, `demo/`, `styles/`.
 - `server/` is the Node server: `routes/`, `orchestrators/`, `sources/`, `storage/` (SQLite).

@@ -29,7 +29,7 @@ test("Each text of a Mac has its own words for another computer", () => {
     ["changes the macOS\n  services.", "changes the services of Ducky."],
     ["macOS did not start it.", "This computer did not start it."],
     ["Check its Keychain access.", "Check its sign-in."],
-    ["such as ~/.zshrc", "such as ~/.bashrc"],
+    ["such as ~/.zshrc.", "such as ~/.bashrc, or ~/.zshrc with zsh."],
     ["This Mac, this\n  Mac", "This computer, this\n  computer"],
     [
       "Your Mac, your Mac, The Mac, the Mac's",
@@ -42,7 +42,7 @@ test("Each text of a Mac has its own words for another computer", () => {
     assert.equal(said(text), expected);
 });
 
-const onlyOnMac = /\bMac\b|macOS|System Settings|Keychain|\.zshrc/;
+const onlyOnMac = /\bMac\b|macOS|System Settings|Keychain|(?<!or ~\/)\.zshrc/;
 const withoutComments = (code: string) =>
   code.replace(/\/\*[^]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 

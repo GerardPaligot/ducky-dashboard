@@ -312,6 +312,43 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     assert.deepEqual(f.calls(), []);
   });
 
+  test("Another Linux is refused and nothing changes, but what is there can go", async (t) => {
+    const f = await installed(t);
+    const on = (release: string) => {
+      const file = join(f.root, "system.mjs");
+      writeFileSync(
+        file,
+        `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const { readFileSync } = fs;
+fs.readFileSync = (path, ...more) => path === "/etc/os-release" ? ${JSON.stringify(release)} : readFileSync(path, ...more);
+syncBuiltinESMExports();`,
+      );
+      return { NODE_OPTIONS: "--import=" + file };
+    };
+    const calls = f.calls();
+    const unit = readFileSync(f.plist("server"), "utf8");
+    for (const release of [
+      'ID=debian\nVERSION_ID="13"\n',
+      'ID=ubuntu\nVERSION_ID="22.04"\n',
+    ]) {
+      const { ok, text } = await f.setup([], on(release));
+      assert.deepEqual(
+        [ok, text],
+        [
+          false,
+          "Ducky works only on macOS and on Ubuntu 24.04 or later. Nothing changed.\n",
+        ],
+      );
+    }
+    assert.deepEqual(f.calls(), calls);
+    assert.equal(readFileSync(f.plist("server"), "utf8"), unit);
+    assert.equal(await f.page(), "one");
+    const removed = await f.setup(["remove"], on("ID=debian\n"));
+    assert.ok(removed.ok, removed.text);
+    assert.deepEqual([f.loaded(), left(f)], [[], []]);
+  });
+
   test("Orca is found by the name that it has on Linux, and never the screen reader", async (t) => {
     const f = await newcomer(t, pretendLinux);
     f.publish("one");

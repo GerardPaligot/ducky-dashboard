@@ -15,7 +15,7 @@ const replacements: [RegExp, string][] = [
   [/the\s+macOS\s+services/g, "the services of Ducky"],
   [/macOS did not start/g, "This computer did not start"],
   [/its Keychain access/g, "its sign-in"],
-  [/~\/\.zshrc/g, "~/.bashrc"],
+  [/~\/\.zshrc/g, "~/.bashrc, or ~/.zshrc with zsh"],
   [/\b(this|This)(\s+)Mac\b/g, "$1$2computer"],
   [/\b(your|Your|the|The)(\s+)Mac\b/g, "$1$2Ducky computer"],
   [/\bbusy(\s+)Mac\b/g, "busy$1computer"],

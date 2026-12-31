@@ -21,14 +21,15 @@ Ducky is a service of your account there. It starts with the computer, also when
 - **Let it start before you sign in.** This is a setting of your account, and Ubuntu has it off. If setup asks for it, run `loginctl enable-linger`. It lets the services of your account start with the computer. If Ubuntu refuses it, run `sudo loginctl enable-linger <your account>`. Setup never runs either of them. Then run `npm run setup` again.
 - **Sign in with the account of Ducky**, also through SSH, before you run setup. With `su` or `sudo`, the services of the account do not answer.
 - **Orca** has the command `orca-ide`, because `orca` is often the screen reader of Ubuntu. Setup finds it by itself and never takes the screen reader. If yours is in another place, set `ORCA_CLI_COMMAND` in `.env`.
-- **The variables of your shell**, such as `ASANA_ACCESS_TOKEN`, go in `~/.bashrc` where this guide says `~/.zshrc`.
+- **The variables of your shell**, such as `ASANA_ACCESS_TOKEN`, go in the profile of your login shell: `~/.bashrc` with bash, which Ubuntu gives you, or `~/.zshrc` with zsh.
 - **The page** says "this computer" and "your Ducky computer" where this guide says "this Mac" and "your Mac".
 
 Some things need a Mac or a window, so the page does not offer them:
 
 - **Copy the path** takes the place of **Open the folder**.
 - When Orca runs without a window, the buttons that open an agent in Orca are hidden. A design file has **Copy the path** instead of **Open the file in Orca**.
-- The [access from other devices](#use-ducky-from-other-devices) works only on macOS for now, and `npm run remote:setup` says so.
+
+**Devices** is still in the menu, but the [access from other devices](#use-ducky-from-other-devices) cannot be set up on Ubuntu yet. `npm run remote:setup` says so and changes nothing.
 
 ### Repair or remove it
 
