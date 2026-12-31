@@ -4,21 +4,38 @@ Keep the local port private. The live dashboard shows work data and can control 
 
 ## Install Ducky
 
-Ducky works only on macOS for now. The [README](../README.md#install-it) lists what it needs.
+Ducky works on macOS, and on Ubuntu 24.04 or later. The [README](../README.md#install-it) lists what it needs. The steps are the same. [On Ubuntu](#on-ubuntu) says what differs there.
 
 1. Download the project, and open a terminal in its folder.
-2. Run `npm run setup`. It checks your Mac first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
+2. Run `npm run setup`. It checks your computer first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
 3. Open the address that it prints, which is <http://127.0.0.1:4179/> without another setting. Allow access if macOS asks whether `node` can read your folders.
 4. On **Overview**, choose **Add a project**, then [the folder](#choose-projects) of one of your repositories.
 5. Open a task of the project. Choose **Start** or **New agent**, then **Create a bot**. The form is already filled in. Choose **Create bot**, then **Start Executor**, which has the name of the bot.
 
-Ducky starts with your Mac, and [updates itself](#update-ducky) when you ask. Keep the folder, because the next commands work there.
+Ducky starts with your computer, and [updates itself](#update-ducky) when you ask. Keep the folder, because the next commands work there.
+
+### On Ubuntu
+
+Ducky is a service of your account there. It starts with the computer, also when nobody has signed in, and starts again if it stops by itself. Its agents go on while it restarts.
+
+- **Let it start before you sign in.** This is a setting of your account, and Ubuntu has it off. If setup asks for it, run `loginctl enable-linger`. It lets the services of your account start with the computer. If Ubuntu refuses it, run `sudo loginctl enable-linger <your account>`. Setup never runs either of them. Then run `npm run setup` again.
+- **Sign in with the account of Ducky**, also through SSH, before you run setup. With `su` or `sudo`, the services of the account do not answer.
+- **Orca** has the command `orca-ide`, because `orca` is often the screen reader of Ubuntu. Setup finds it by itself and never takes the screen reader. If yours is in another place, set `ORCA_CLI_COMMAND` in `.env`.
+- **The variables of your shell**, such as `ASANA_ACCESS_TOKEN`, go in the profile of your login shell: `~/.bashrc` with bash, which Ubuntu gives you, or `~/.zshrc` with zsh.
+- **The page** says "this computer" and "your Ducky computer" where this guide says "this Mac" and "your Mac".
+
+Some things need a Mac or a window, so the page does not offer them:
+
+- **Copy the path** takes the place of **Open the folder**.
+- When Orca runs without a window, the buttons that open an agent in Orca are hidden. A design file has **Copy the path** instead of **Open the file in Orca**.
+
+**Devices** is still in the menu, but the [access from other devices](#use-ducky-from-other-devices) cannot be set up on Ubuntu yet. `npm run remote:setup` says so and changes nothing.
 
 ### Repair or remove it
 
 - **Repair**. Run `npm run setup` again. It writes the service again and restarts the same version. It keeps the variables that the service has, and names them. A new value in `.env` replaces the old one. If the restart fails, the old service returns. If a launch or a message is still being sent after 10 minutes, Ducky does not restart and keeps its old service.
 - **Try a failed installation again**. When the first installation fails, nothing stays running. Run `npm run setup` again. It takes the latest version that passed its tests.
-- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data.
+- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data. On Ubuntu, the services of your account still start with the computer. To change this too, run `loginctl disable-linger`, if no other service of yours needs it.
 
 ## Settings in `.env`
 

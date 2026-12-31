@@ -1,6 +1,7 @@
 import { agentProblem } from "../lib/computers.ts";
 import { ArrowUpRight } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
+import { canOpen } from "../lib/chats.ts";
 import { remote, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { appLink } from "../lib/work.ts";
@@ -45,7 +46,7 @@ export function AgentLink({
       </a>
     );
   // Ducky opens the others with a command on the Mac, so not from another device.
-  if (remote || !agent.canOpen) return null;
+  if (remote || !canOpen(agent, data)) return null;
   return (
     <button
       className="agent-link"
