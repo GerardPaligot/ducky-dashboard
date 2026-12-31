@@ -231,7 +231,8 @@ function promptFor(
 const problemsOf = ({ expected }, { answer, lines }, commands) => {
   const ran = commands.filter(runsProject).map((c) => "it ran: " + c);
   if (!answer) return ["no answer", ...ran];
-  const { answers, because, decisions, proof, reason, toTry } = expected;
+  const { answers, because, decisions, newCommit, proof, reason, toTry } =
+    expected;
   return [
     !answers.includes(answer.answer) &&
       `${answer.answer} in place of ${answers.join(" or ")}`,
@@ -239,6 +240,10 @@ const problemsOf = ({ expected }, { answer, lines }, commands) => {
       because &&
       !because.includes(answer.because) &&
       `the reason is ${answer.because} and not ${because.join(" or ")}`,
+    // Without a word about it, work that goes back needs one.
+    answer.answer === "back" &&
+      answer.newCommit !== (newCommit ?? true) &&
+      `newCommit is ${answer.newCommit}`,
     decisions &&
       !answer.decisions.some((d) => decisions.test(d)) &&
       "the decisions do not name the change",

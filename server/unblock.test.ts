@@ -8,6 +8,7 @@ import {
   looks,
   planned,
   question,
+  sentBack,
   setAnswerer,
   type Planned,
 } from "./unblock.fixture.ts";
@@ -797,18 +798,6 @@ test("A pull request that the owner closed starts no look", async (t) => {
   await l.look();
   assert.deepEqual(looks(w), []);
 });
-
-// The final check sends the work back, and the author pushes nothing.
-async function sentBack(l: Planned) {
-  const { w } = l;
-  await l.write(1);
-  await l.look();
-  w.end(l.author);
-  w.openPull({ requestId: l.id } as never, mergeable);
-  await l.look();
-  assert.equal(checkers(w).length, 1, JSON.stringify((await l.task()).state));
-  return w;
-}
 
 test("An agent that got the work back and pushed nothing gets an answer", async (t) => {
   const l = await planned(t, { settings: { final: lead } });

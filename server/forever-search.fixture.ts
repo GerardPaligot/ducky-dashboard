@@ -3,6 +3,7 @@ import {
   blockState,
   openBlock,
   timesAnswered,
+  wasAnswered,
   wasRestarted,
   answerLimit,
 } from "../shared/blocked.ts";
@@ -202,6 +203,14 @@ export function keyOf(world = now()) {
             : [],
         ),
       ]),
+      // Whose next block at the final check goes to the owner, and why.
+      mine: each(
+        blocks.flatMap((b) =>
+          b.commit === last?.head && wasAnswered(run, b)
+            ? [[idOf(b.agentId), b.why]]
+            : [],
+        ),
+      ),
       // Only the check that runs now asks for it.
       again: checked?.kind === "checking" && restartedCheck(run),
       conflicts: conflicts.length,
@@ -212,6 +221,7 @@ export function keyOf(world = now()) {
       ...((checked.kind === "back" ||
         (checked.kind === "sent" && checked.text === undefined)) && {
         asks: !!askOf(last),
+        newCommit: last.answer?.newCommit,
       }),
       ...(checked.kind === "sent" && {
         ...{

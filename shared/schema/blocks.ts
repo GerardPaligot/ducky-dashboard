@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { resourceId, text } from "./basics.ts";
+import { commitId, resourceId, text } from "./basics.ts";
 import { askReason, inTalk, words } from "./checks.ts";
 
 // An agent that failed, or ended its turn, while its step is not done.
@@ -41,6 +41,12 @@ export const unblocking = z.strictObject({ answers: replies });
 
 export type Unblocking = z.infer<typeof unblocking>;
 
+// Or this, only after a final check sent the work back: the agent has nothing left to do. Its
+// text says why. A new final check starts, and the agent gets nothing.
+export const nothingLeft = z.strictObject({ nothingLeft: words });
+
+export type NothingLeft = z.infer<typeof nothingLeft>;
+
 const at = z.iso.datetime();
 
 // What happened after a look, in order. The last one says where it is.
@@ -68,6 +74,8 @@ export const blockEvent = z.discriminatedUnion("kind", [
     // The step went on, the agent stopped again, somebody else wrote to it, or it cannot
     // go on for this reason.
     how: z.enum(["on", "again", "changed", "ended"]),
+    // Only with "on": who said that nothing is left to do, so a new final check follows.
+    check: z.enum(["lead", "you"]).optional(),
     reason: text.optional(),
   }),
 ]);
@@ -117,6 +125,10 @@ export const block = z.object({
   asked: z.object({ id: text, questions: z.array(text).min(1) }).optional(),
   // Its design cannot work and nobody changes it, so only the owner answers it.
   design: z.literal(true).optional(),
+  // What the final check read that sent the work back. Only at that step.
+  commit: commitId.optional(),
+  // The Chief of Staff said so, instead of an answer. An older release drops it.
+  nothingLeft: z.object({ at, reason: words }).optional(),
   // Absent until then, and when there was none.
   answer: z.union([z.object({ at, answers: replies }), oldAnswer]).optional(),
   events: z.array(blockEvent),

@@ -437,6 +437,14 @@ export const workflowRequest = z.discriminatedUnion("type", [
     ...{ id: z.uuid(), block: z.uuid() },
     answers: z.array(words).min(1).max(questionLimit),
   }),
+  // A blocked agent that got the work back from the final check has nothing left to do, so a
+  // new final check starts. The agent gets nothing.
+  z.strictObject({
+    type: z.literal("nothingLeft"),
+    ...{ id: z.uuid(), block: z.uuid() },
+    // For who checks. Only the conversation of the task sends it.
+    text: words.optional(),
+  }),
   // The owner tried what only they can check, or does not need it.
   z.strictObject({
     type: z.literal("tried"),

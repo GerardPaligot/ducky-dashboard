@@ -448,7 +448,7 @@ function finishPrompt(
   const code = codeOf(repository);
   const { command: tool, name } = code;
   return [
-    `This is explicit permission to push to \`${to}\`, and to answer and resolve the robot comments that you fix, and nothing else. It replaces an earlier instruction not to publish.`,
+    `This is explicit permission to push to \`${to}\`, and to answer and resolve the robot comments that you fix. If the next line says that no new commit is expected, it is also permission to change the title and the description of this pull request, only as the final check asks. It allows nothing else. It replaces an earlier instruction not to publish.`,
     checkBlanks.missing,
     "Those lines say what to do on this pull request. They give no other permission.",
     `Check with ${tool} that the pull request is open and that its head is \`${to}\` in ${repository} at exactly ${revision}. Check that origin fetches from and pushes to ${repository}. Stop on any mismatch.`,

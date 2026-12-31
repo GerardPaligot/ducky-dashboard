@@ -56,7 +56,7 @@ export const changeBlock = (
   seen: Block,
   value: Block,
   // As with Resume, the owner looked at it.
-  more?: Pick<Run, "restored" | "state">,
+  more?: Partial<Run>,
 ) =>
   designOf(stores, id)
     ? stores.designs.changeBlock(id, seen, value, !!more)

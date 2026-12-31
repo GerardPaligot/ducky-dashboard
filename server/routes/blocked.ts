@@ -1,7 +1,7 @@
 import { blockPath } from "../../shared/blocked.ts";
-import { unblocking } from "../../shared/schema/blocks.ts";
+import { nothingLeft, unblocking } from "../../shared/schema/blocks.ts";
 import { type Access } from "../access.ts";
-import { describeBlock, howToUnblock, receiveAnswer } from "../blocks.ts";
+import { describeBlock, howFor, receiveAnswer } from "../blocks.ts";
 import { type Routes } from "../route.ts";
 
 const access: Access = { only: "block" };
@@ -20,7 +20,11 @@ export const blocked: Routes = (ducky) => [
     path: blockPath,
     access,
     answer({ block, value }) {
-      const { data, error } = unblocking.safeParse(value);
+      const settles =
+        typeof value === "object" && !!value && "nothingLeft" in value;
+      const { data, error } = (settles ? nothingLeft : unblocking).safeParse(
+        value,
+      );
       if (data) return receiveAnswer(ducky, block!, data);
       return {
         status: 400,
@@ -30,7 +34,7 @@ export const blocked: Routes = (ducky) => [
             at: path.join("."),
             problem: message,
           })),
-          how: howToUnblock,
+          how: howFor(ducky, block!),
         },
       };
     },

@@ -299,6 +299,8 @@ export const requests = covers<WorkflowRequest["type"]>()({
   },
   reply: { by: ["merged by you"], event: "writes to the author" },
   answer: { by: ["answers to blocked agents"], event: "answers the agent" },
+  // It takes two things that go wrong, and that search is long.
+  nothingLeft: left("forever.test.ts plays it"),
   tried: { by: ["merged by you, with answers"], event: "tried it" },
   recheck: { by: ["merged by you"], event: "wants another check" },
   resend: { by: ["reviewed in Ducky"], event: "sends the findings again" },
