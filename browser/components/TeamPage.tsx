@@ -82,10 +82,11 @@ export function TeamPage({ team }: { team: NamedTeam }) {
 function OtherComputers({ team }: { team: NamedTeam }) {
   const { data } = useDucky();
   const followers = followersOf(data, team.id, factsOf(data));
-  const places = followers.length
-    ? followers.map((f) => runsOnOf(data, f.sourceId))
-    : (data.computers ?? []).map((c) => c.id);
-  const computers = [...new Set(places)].filter((id) => id !== undefined);
+  const places = followers.map((f) => runsOnOf(data, f.sourceId));
+  // Only those that are on, because nothing starts on another one.
+  const computers = (data.computers ?? [])
+    .map((c) => c.id)
+    .filter((id) => !places.length || places.includes(id));
   if (!computers.length) return null;
   const setups = Map.groupBy(botsOf(data.bots, team.id), setupKey);
   return (

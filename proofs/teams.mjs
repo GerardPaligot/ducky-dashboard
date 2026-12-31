@@ -315,6 +315,45 @@ const empty = proveDemo(async (demo) => {
   assert.equal(await other.count(), 0);
 });
 
+// A project can still run on a computer that is turned off. Nothing starts there, so the page of
+// its team does not say what its bots would find.
+const turnedOff = proveDemo(async (demo) => {
+  const { page, map, dialog, button, field } = demo;
+  const { closed, followers, openTab, openTeam } = teamOf(demo);
+  await openTab("lighthouse", "workflow");
+  await map.getByLabel("Runs on").selectOption("Old laptop");
+  await openTab("lighthouse");
+  await button("Choose a team").click();
+  await field("Team").selectOption({ label: client });
+  await button("Follow " + client).click();
+  await closed();
+  await openTeam(client);
+  const lighthouse = followers.filter({ hasText: "Lighthouse" });
+  await lighthouse.waitFor();
+  const others = map.getByRole("region", { name: "Other computers" });
+  await others.getByText("Old laptop: does not answer").first().waitFor();
+  assert.equal(await others.getByText(/^Studio/).count(), 0);
+
+  // It has no more work, so it can be turned off.
+  await openTab("lighthouse", "overview");
+  await map
+    .getByRole("button", { name: /Sound the horn/ })
+    .first()
+    .click();
+  await dialog.getByRole("button", { name: "Cancel plan" }).click();
+  await dialog
+    .getByRole("button", { name: "Cancel plan" })
+    .waitFor({ state: "detached" });
+  await page.evaluate(() => (location.hash = "settings"));
+  const isOn = map.getByRole("switch", { name: "Use Old laptop" });
+  await isOn.click();
+  await map.locator(".computer").getByText("Off", { exact: true }).waitFor();
+  assert(!(await isOn.isChecked()));
+  await openTeam(client);
+  await lighthouse.waitFor();
+  assert.equal(await others.count(), 0);
+});
+
 // A project leaves its team with a bot of its own, and gives it back when it returns.
 const returned = proveDemo(async (demo) => {
   const { button, dialog } = demo;
@@ -357,4 +396,4 @@ const returned = proveDemo(async (demo) => {
 });
 
 await Promise.all([changes, added, shared, copied]);
-await Promise.all([whole, moved, empty, returned]);
+await Promise.all([whole, moved, empty, returned, turnedOff]);
