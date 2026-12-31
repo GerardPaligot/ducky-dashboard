@@ -36,12 +36,19 @@ function problemOf(ref: ToolRef, why: NoChat) {
   }
 }
 
+// How a start on another computer calls its account when it has none.
+export const usualAccount = "active";
+
 // Where a start is, and what it is for.
-type Where = {
+export type Where = {
   computer?: ComputerId;
   profile?: ProfileId;
   // The first folder of its project.
   sourceId?: string;
+  // The account of the start, and the name of its bot. Without an account, nothing says if one
+  // is missing.
+  account?: string;
+  bot?: string;
 };
 
 type Answer = {
@@ -113,10 +120,26 @@ export function createToolReader(
     return done;
   }
 
+  // Why the account of a start was not there at the last look.
+  const accounts = new Map<string, { at: number; reason: string }>();
+  const accountKey = (
+    { orchestrator, provider }: ToolRef,
+    { account, bot, computer }: Where,
+  ) => JSON.stringify([orchestrator, provider, computer, account, bot]);
+  // Only what is known now, so that the start itself looks again after some minutes.
+  const recent = (known?: { at: number; reason?: string }) =>
+    known && Date.now() - known.at < tooOld ? known.reason : undefined;
+
   // At once, without a command. Undefined when the tool can start, and when nobody knows:
   // an orchestrator that is silent says nothing about its tools.
-  function missing(ref: ToolRef, where: Where = {}): string | undefined {
-    const { computer } = where;
+  const missing = (ref: ToolRef, where: Where = {}) =>
+    whyMissing(ref, where)?.reason;
+
+  function whyMissing(
+    ref: ToolRef,
+    where: Where,
+  ): { reason: string; account?: true } | undefined {
+    const { account, computer } = where;
     const { tools } = lastRead(ref.orchestrator, computer) ?? {};
     const tool = tools?.find((t) => t.id === ref.provider);
     const why = store.problem(ref, computer);
@@ -126,10 +149,12 @@ export function createToolReader(
         : tool
           ? why && problemOf(ref, why)
           : goneTool(ref);
-    if (!computer) return reason;
-    if (reason) return `On ${nameOf(computer)}: ${reason}`;
-    const known = skills.get(skillKey(ref, where));
-    return known && Date.now() - known.at < tooOld ? known.reason : undefined;
+    if (!computer) return reason ? { reason } : undefined;
+    if (reason) return { reason: `On ${nameOf(computer)}: ${reason}` };
+    const skill = recent(skills.get(skillKey(ref, where)));
+    if (skill) return { reason: skill };
+    const lost = account && recent(accounts.get(accountKey(ref, where)));
+    return lost ? { reason: lost, account: true } : undefined;
   }
 
   // Why the skills of a start were not there at the last look.
@@ -172,6 +197,23 @@ export function createToolReader(
   return {
     lacking,
     missing,
+    // Whether `missing` is about the account.
+    lacksAccount: (ref: ToolRef, where: Where) =>
+      !!whyMissing(ref, where)?.account,
+    // What a start found there. Without a reason, its account is there.
+    learnAccount(
+      ref: ToolRef,
+      where: Where & { computer: ComputerId },
+      reason?: string,
+    ) {
+      // A start without an account uses the usual one there.
+      const key = accountKey(ref, {
+        ...where,
+        account: where.account ?? usualAccount,
+      });
+      if (reason) accounts.set(key, { at: Date.now(), reason });
+      else accounts.delete(key);
+    },
     // The last list has it, and says what it is.
     offers: ({ orchestrator, provider }: ToolRef, computer?: ComputerId) =>
       !!lastRead(orchestrator, computer)?.tools?.some(
@@ -223,6 +265,7 @@ export function createToolReader(
       if (store.problem(ref, computer))
         store.setProblem(ref, toolName(ref), null, computer);
       skills.clear();
+      accounts.clear();
       await refresh(ref.orchestrator, true, computer);
     },
   };

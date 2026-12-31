@@ -41,6 +41,10 @@ export function agentOn(computer: ComputerId | undefined, id: string) {
   return `${sure(computer)}_${id}`;
 }
 
+// The ID of an account that the owner chose on another computer has the same form. A plain one
+// is an account of this Mac.
+export const accountOn = agentOn;
+
 // Undefined for this Mac, and for the host of a tool, which has another form.
 export const computerOf = (placeOrAgent: string): ComputerId | undefined =>
   (placed.exec(placeOrAgent) ?? agent.exec(placeOrAgent))?.[1];

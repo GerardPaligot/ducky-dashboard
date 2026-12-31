@@ -2,7 +2,6 @@ import { basename } from "node:path";
 import { z } from "zod";
 import { type Row } from "../../server/computers/link.ts";
 import { type Disk } from "../../server/computers/disk.ts";
-import { type Account } from "../../shared/schema/accounts.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
 import {
@@ -16,6 +15,7 @@ import { NotStarted, Refusal } from "../../server/refusal.ts";
 import {
   notInstalled,
   real,
+  type KnownAccount,
   type LaunchInput,
   type Orchestrator,
   type SourceRef,
@@ -40,8 +40,6 @@ export interface Place {
   records(sql: string, values: string[]): Promise<Row[] | undefined>;
   // Only for another computer, whose Orca is asked through the one of this Mac.
   there?: {
-    // The account that a tool uses there, as its command names it.
-    account(provider: Provider): Promise<string>;
     open(path: string): Promise<void>;
     openFile(): Promise<void>;
   };
@@ -219,7 +217,20 @@ async function readRecords(
   });
 }
 
-export function createOrcaAt(place: Place): Orchestrator {
+// Orca has one active account per provider and no option for a single launch.
+// Each launch has to finish before the next one may change it.
+export const createTurns = () => ({
+  turns: new Map<Provider, Promise<unknown>>(),
+  // Orca can go on with a launch after its command failed or timed out.
+  unsettled: new Map<Provider, number>(),
+});
+
+export type Turns = ReturnType<typeof createTurns>;
+
+export function createOrcaAt(
+  place: Place,
+  { turns, unsettled }: Turns = createTurns(),
+): Orchestrator {
   const { disk, run, there } = place;
   // A start that Orca refuses for sure can be sent again.
   const begin = (args: string[]) =>
@@ -232,11 +243,6 @@ export function createOrcaAt(place: Place): Orchestrator {
       accountState.parse(await run(["account", "list", "--agent", provider])),
     );
 
-  // Orca has one active account per provider and no option for a single launch.
-  // Each launch has to finish before the next one may change it.
-  const turns = new Map<Provider, Promise<unknown>>();
-  // Orca can go on with a launch after its command failed or timed out.
-  const unsettled = new Map<Provider, number>();
   async function withAccount<T extends object>(
     provider: Provider,
     account: string,
@@ -446,18 +452,15 @@ export function createOrcaAt(place: Place): Orchestrator {
         });
       },
     }),
-    accounts: async (provider): Promise<Account[]> => {
-      // Its accounts are not those of this Mac, and only a click there may change them.
-      if (there) return [{ ...active, name: await there.account(provider) }];
-      return readAccounts(provider).then(
+    accounts: (provider): Promise<KnownAccount[]> =>
+      readAccounts(provider).then(
         ({ accounts }) => accounts,
         (error) => {
           // Orca lists the accounts of some tools only.
           if (refusalOf(error)?.code === "invalid_argument") return [active];
           throw error;
         },
-      );
-    },
+      ),
     async models(provider) {
       const answer = await run(["agent", "models", "--agent", provider]).catch(
         (error) => {

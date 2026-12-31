@@ -1,9 +1,11 @@
 import { formatExcess } from "../../shared/bots.ts";
 import { botRequest } from "../../shared/schema/bots.ts";
+import { isTeamId } from "../../shared/schema/team.ts";
+import { stable } from "../../shared/team.ts";
 import { renameChats } from "../chats.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
-import { notPlain, takesBots } from "../team.ts";
+import { notPlain, problemThere, takesBots } from "../team.ts";
 
 export const bots: Routes = (ducky) => [
   {
@@ -54,6 +56,24 @@ export const bots: Routes = (ducky) => [
           );
       }
       const earlier = bots.list();
+      for (const bot of request.bots) {
+        const before = earlier.find((b) => b.id === bot.id);
+        if (isTeamId(bot.sourceId)) continue;
+        if (before && stable(before.settings) === stable(bot.settings))
+          continue;
+        const problem = await problemThere(ducky, bot.sourceId, bot);
+        if (!problem) continue;
+        const { account, orchestrator, provider } = bot.settings;
+        return {
+          status: 409,
+          body: {
+            error: problem.why,
+            ...(problem.account && {
+              account: { orchestrator, provider, account },
+            }),
+          },
+        };
+      }
       bots.save(request.bots);
       await renameChats(ducky, earlier, request.bots);
       return ok();

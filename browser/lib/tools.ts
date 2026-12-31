@@ -11,6 +11,7 @@ import { goneTool } from "../../shared/tool-names.ts";
 import { client } from "./client.ts";
 import { read, send } from "./connection.ts";
 import { refreshAccounts } from "./launch.ts";
+import { type MissingTool } from "./missingTools.ts";
 
 const keyOf = (orchestrator: OrchestratorId, computer?: ComputerId) => [
   "tools",
@@ -59,11 +60,16 @@ export async function checkComputer(id: ComputerId) {
 }
 
 // The owner changed something there. Gives the reason that stays, if any.
-export async function checkTool(ref: ToolRef, computer?: ComputerId) {
+export async function checkTool({
+  account,
+  computer,
+  ...ref
+}: MissingTool["tool"]) {
   const answer = toolAnswer.parse(
-    await send("/api/tools", { ...ref, computer }),
+    await send("/api/tools", { ...ref, account, computer }),
   );
-  client.setQueryData(keyOf(ref.orchestrator, computer), answer);
+  // A missing account of one bot says nothing about the tool.
+  if (!account) client.setQueryData(keyOf(ref.orchestrator, computer), answer);
   void refreshAccounts();
   return toolProblem(answer.tools, ref);
 }

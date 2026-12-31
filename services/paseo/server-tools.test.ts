@@ -1,6 +1,7 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ownerOf } from "../../server/account-owner.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
 import { providerOf } from "../../shared/tool-names.ts";
@@ -150,4 +151,21 @@ test("A model of Paseo can have a name with a path", async () => {
   });
   const [model] = await tool.models("sample", "sample");
   assert.equal(launchModels.parse([model])[0].id, id);
+});
+
+test("Paseo says whose an account is only when its tool says it", async () => {
+  const about = (organization: string) =>
+    `Claude Code\n  Auth: { "email": "me@example.com", "orgId": "${organization}" }`;
+  const { tool } = withRows([
+    { ...claude, base: about("one") },
+    { ...second, base: about("two") },
+    { provider: "codex", label: "Codex", base: "Codex\n  Signed in" },
+  ]);
+  assert.deepEqual(
+    (await tool.accounts("claude")).map((a) => a.owner),
+    ["one", "two"].map((id) => ownerOf("me@example.com", id)),
+  );
+  assert.deepEqual(await tool.accounts("codex"), [
+    { id: "codex", name: "Codex", usable: true, unread: undefined },
+  ]);
 });

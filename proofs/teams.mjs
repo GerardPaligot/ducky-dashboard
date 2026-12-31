@@ -206,6 +206,14 @@ const whole = proveDemo(async (demo) => {
   await map.getByRole("heading", { level: 1, name: "Tools" }).waitFor();
   assert.equal(await bots.count(), 5);
   await map.getByText("the projects that follow Tools change too").waitFor();
+  // Without a project, it says what its bots find on every other computer.
+  const others = map.getByRole("region", { name: "Other computers" });
+  const allowed = others
+    .getByRole("listitem")
+    .filter({ hasText: "Studio: Claude (Shared), which you allowed" });
+  await allowed.first().waitFor();
+  await allowed.getByText("Old laptop: does not answer").first().waitFor();
+  await areaViewsOf(demo)("other-computers", others);
 
   await press(button("Rename"));
   await press(name, { use: "End" });
@@ -224,6 +232,8 @@ const whole = proveDemo(async (demo) => {
   await closed();
   await openTeam("Open source");
   assert.equal(await followers.count(), 1);
+  // Its only project runs on this Mac.
+  assert.equal(await others.count(), 0);
   await narrow();
   assert(await fits(map));
   await touchable(map.locator(".team-actions > *"));

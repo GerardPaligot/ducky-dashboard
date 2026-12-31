@@ -75,41 +75,6 @@ test("Ducky never takes the other agent tool, or a project without a folder ther
   assert.deepEqual([f.w.state.started, f.state.started], [[], []]);
 });
 
-test("An account of this Mac counts for nothing on another computer", async (t) => {
-  const f = await farWorld(t);
-  f.w.state.otherAccounts = ["mine"];
-  const mine = await f.w.post("launch", f.onIt({ account: "mine" }));
-  assert.equal(mine.status, 409);
-  // Without a choice, it is the one of the tool itself.
-  f.state.accounts = ["company"];
-  const none = await f.w.post("launch", f.onIt({ account: undefined }));
-  assert.equal(none.status, 409);
-  assert.match(none.body.error, /^Choose a Codex account/);
-  f.state.accounts = ["company", "codex"];
-  await f.start(f.onIt({ account: undefined }));
-  assert.equal(f.state.started.length, 1);
-});
-
-test("A bot whose account is only on this Mac works there with the usual one", async (t) => {
-  const f = await farWorld(t);
-  f.w.state.inDucky = inDucky;
-  f.w.state.otherAccounts = ["mine"];
-  // Nobody can choose an account of that computer in the form of a bot.
-  for (const bot of f.w.bots)
-    bot.settings = { ...bot.settings, account: "mine" };
-  const saved = await f.w.post("bots", { type: "save", bots: f.w.bots });
-  assert.equal(saved.status, 200, JSON.stringify(saved.body));
-  const request = await f.start(f.onIt());
-  assert.equal(request.workflow!.review![0].account, "mine");
-  f.write(request);
-  await f.w.observe();
-  f.w.pass(1);
-  f.write(request);
-  await f.w.observe();
-  await f.w.observe();
-  assert.equal(f.state.started.length, 2);
-});
-
 for (const tool of ["paseo", "orca"] as const)
   test(`A start with ${tool} is refused while its skill is missing there`, async (t) => {
     const f = await farWorld(t, {}, tool);

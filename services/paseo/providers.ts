@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ownerOf } from "../../server/account-owner.ts";
 import { type FoundTool } from "../../server/orchestrators/tools.ts";
 import { byKey } from "../../server/sources/cache.ts";
 import { type QuotaWindow } from "../../shared/schema/quotas.ts";
@@ -111,9 +112,12 @@ export function createProviders(run: (args: string[]) => Promise<unknown>) {
       id;
     bases.set(id, base);
     homes.set(id, /"configDirectory":\s*"([^"\\]+)"/.exec(diagnostic)?.[1]);
-    organizations.set(id, /"orgId":\s*"([^"]+)"/.exec(diagnostic)?.[1]);
+    const organization = /"orgId":\s*"([^"]+)"/.exec(diagnostic)?.[1];
+    organizations.set(id, organization);
+    const email = /"email":\s*"([^"]+)"/.exec(diagnostic)?.[1];
     return {
       base,
+      owner: ownerOf(email, organization),
       signedOut: /"loggedIn":\s*false/.test(diagnostic),
       unread: undefined,
     };
@@ -255,6 +259,7 @@ export function createProviders(run: (args: string[]) => Promise<unknown>) {
         ...(await diagnose(row.provider, row.label, all).catch(() => ({
           // It may be an account of this provider, unless Ducky knows better.
           base: bases.get(row.provider) ?? provider,
+          owner: undefined,
           signedOut: false,
           unread: true,
         }))),
@@ -262,7 +267,7 @@ export function createProviders(run: (args: string[]) => Promise<unknown>) {
     );
     const accounts = found
       .filter(({ base }) => base === provider)
-      .map(({ row, signedOut, unread }) => ({
+      .map(({ owner, row, signedOut, unread }) => ({
         id: row.provider,
         name: row.label,
         usable:
@@ -270,6 +275,7 @@ export function createProviders(run: (args: string[]) => Promise<unknown>) {
           !signedOut &&
           !["unavailable", "error"].includes(row.status),
         unread,
+        ...(owner && { owner }),
       }));
     if (accounts.length && accounts.every((a) => a.unread)) throw Error();
     return accounts;

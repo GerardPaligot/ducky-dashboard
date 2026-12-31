@@ -18,6 +18,7 @@ const ducky = [
     "/api/results",
     "/api/outside",
     "/api/tools",
+    "/api/stand-ins",
   ],
 ];
 const whole = [

@@ -1,17 +1,26 @@
 import { computerId, type ComputerId } from "../../shared/places.ts";
+import { accountId } from "../../shared/schema/accounts.ts";
 import {
   orchestratorId,
   orchestratorNames,
   toolRef,
   type OrchestratorId,
+  type Tool,
 } from "../../shared/schema/tools.ts";
+import { anyThere } from "../accounts-there.ts";
 import { nameIn } from "../elsewhere.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
 export const tools: Routes = ({ services }) => {
-  async function list(id: OrchestratorId, computer?: ComputerId) {
+  // `change` is for what a start learned about one of them.
+  async function list(
+    id: OrchestratorId,
+    computer?: ComputerId,
+    change = (tool: Tool) => tool,
+  ) {
     try {
-      return ok({ tools: await services.tools!.list(id, computer) });
+      const tools = await services.tools!.list(id, computer);
+      return ok({ tools: tools.map(change) });
     } catch {
       return refuse(
         502,
@@ -41,14 +50,30 @@ export const tools: Routes = ({ services }) => {
       touches: "ducky",
       async answer({ value }) {
         const { data } = toolRef
-          .extend({ computer: computerId.optional() })
+          .extend({
+            computer: computerId.optional(),
+            // The one that is missing there.
+            account: accountId.optional(),
+          })
           .strict()
           .safeParse(value);
         if (!data || !isKnown(data.orchestrator))
           return refuse(400, "Choose a tool.");
-        const { computer, ...ref } = data;
+        const { account, computer, ...ref } = data;
         await services.tools!.again(ref, computer);
-        return list(ref.orchestrator, computer);
+        const found =
+          account && computer
+            ? await anyThere(services, ref, account, computer)
+            : undefined;
+        const lacks =
+          found && "problem" in found && found.state !== "noTool"
+            ? found.problem
+            : undefined;
+        return list(ref.orchestrator, computer, (tool) =>
+          lacks && tool.id === ref.provider
+            ? { ...tool, problem: lacks }
+            : tool,
+        );
       },
     },
   ];

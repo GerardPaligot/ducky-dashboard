@@ -3,14 +3,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { type Provider } from "../../shared/schema/tools.ts";
 import { ComputerAway, isAway } from "../../server/computers/away.ts";
 import { diskHere } from "../../server/computers/disk.ts";
 import { type Link, type Row } from "../../server/computers/link.ts";
-import { type Run } from "../../server/computers/run.ts";
 import { removeTimeout } from "../../server/git.ts";
 import { Refusal } from "../../server/refusal.ts";
-import { askAccount } from "../../server/computers/sign-in.ts";
 import { type Adapter, type Elsewhere } from "../../server/sources/roles.ts";
 import {
   createTimeout,
@@ -19,7 +16,8 @@ import {
   type Orchestrator,
 } from "../../server/orchestrators/index.ts";
 import { together } from "../../server/orchestrators/together.ts";
-import { createOrcaAt } from "./at.ts";
+import { createOrcaAt, createTurns, type Place, type Turns } from "./at.ts";
+import { createOrcaCommand, statusAnswer } from "./command.ts";
 
 // `environment` is this Mac, or the ID of a pairing with the Orca of another computer.
 export async function orca(
@@ -93,12 +91,9 @@ const database = "agent-session-domain.db";
 // The usual folder of Orca on Linux.
 const folderThere = ".config/orca";
 
-async function accountOn(run: Run, provider: Provider) {
-  const found = await askAccount(run, provider).catch((error) => {
-    if (isAway(error)) throw error;
-  });
-  return found || "Signed-in account";
-}
+// The starts on each computer. They stay when its adapter is made again, such as for a new name,
+// because a start can still run.
+const turnsOn = new WeakMap<Link, Turns>();
 
 const environments = z.object({
   environments: z.array(z.object({ id: z.string().min(1), name: z.string() })),
@@ -135,19 +130,28 @@ export const orcaElsewhere = (ask: typeof orca = orca): Elsewhere => ({
 
 // The Orca of another computer, asked through a pairing of the Orca of this Mac.
 export function orcaOn(
-  { computer, disk, query, run, there }: Link,
+  link: Link,
   environment: string,
   // What the owner calls the computer.
   name: string,
   ask: typeof orca = orca,
 ): Orchestrator {
+  const { computer, disk, query, there } = link;
+  const command = createOrcaCommand(
+    link,
+    async () =>
+      statusAnswer.parse(await ask(["status"], environment)).runtime.runtimeId,
+  );
+  const turns = turnsOn.get(link) ?? createTurns();
+  turnsOn.set(link, turns);
   const cannotShow = (what: string) =>
     new Refusal(
       409,
       `Orca cannot show this ${what} from here. Open it in Orca on ${name}.`,
     );
-  return createOrcaAt({
-    run: (args) => ask(args, environment),
+  const place: Place = {
+    run: (args) =>
+      args[0] === "account" ? command(args) : ask(args, environment),
     disk,
     async records(sql, values) {
       const known = there();
@@ -163,7 +167,6 @@ export function orcaOn(
       }
     },
     there: {
-      account: (provider) => accountOn(run, provider),
       async open(path) {
         await ask([
           ...["open", "--new-window", "path:" + path],
@@ -176,7 +179,8 @@ export function orcaOn(
         throw cannotShow("file");
       },
     },
-  });
+  };
+  return createOrcaAt(place, turns);
 }
 
 export default {

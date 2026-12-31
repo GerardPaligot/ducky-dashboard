@@ -26,6 +26,31 @@ await proveDemo(async (demo) => {
   await laptop.getByText(/cannot be reached/).waitFor();
   await views("settings", area);
 
+  // What each account of the bots finds there, and what the owner allows in its place.
+  const there = card("Studio").getByRole("region", {
+    name: "Accounts on Studio",
+  });
+  const row = (name) =>
+    there
+      .getByRole("listitem")
+      .filter({ hasText: new RegExp("in Paseo · " + name) });
+  const allow = (name) =>
+    there.getByLabel(`Allow in place of ${name} on Studio`, { exact: true });
+  await row("Claude(?! \\()").getByText("The same account is there").waitFor();
+  await row("Claude \\(Personal\\)")
+    .getByText("Another account is allowed")
+    .waitFor();
+  assert.equal(await allow("Claude (Personal)").inputValue(), "claude-shared");
+  const codex = row("Codex");
+  await codex.getByText("Not there").waitFor();
+  assert.equal(await allow("Codex").inputValue(), "");
+  await views("accounts", there);
+  await allow("Codex").selectOption("Codex (Studio)");
+  await codex.getByText("Another account is allowed").waitFor();
+  await allow("Codex").selectOption("Nothing");
+  await codex.getByText("Not there").waitFor();
+  assert.equal(await laptop.locator(".stand-ins").count(), 0);
+
   // One that does not answer says so after a check too.
   await button("Check again Old laptop").click();
   await later(laptop.getByText("Connection, does not work"));
@@ -101,12 +126,18 @@ await proveDemo(async (demo) => {
   await demo.adjust();
   const where = demo.field("Computer");
   assert.equal(await where.locator("option:checked").textContent(), "Studio");
-  const account = dialog.getByText("Account · Claude (Studio)");
-  await account.waitFor();
+  const account = demo.field("Account");
+  const chosen = account.locator("option:checked");
+  await account
+    .locator("option", { hasText: "Claude (Studio)" })
+    .waitFor({ state: "attached" });
+  assert.equal(await chosen.textContent(), "Claude (Studio)");
   await dialogViews("start");
   await where.selectOption("This Mac");
-  await account.waitFor({ state: "detached" });
-  const accounts = await demo.field("Account").innerText();
+  await account
+    .locator("option", { hasText: "Studio" })
+    .waitFor({ state: "detached" });
+  const accounts = await account.innerText();
   assert(accounts.includes("Personal") && !accounts.includes("Studio"));
   await page.keyboard.press("Escape");
 });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { computerId } from "../places.ts";
+import { accountId } from "./accounts.ts";
 import { resourceId, text } from "./basics.ts";
 import { mostReviewers } from "./launch.ts";
 import { toolRef } from "./tools.ts";
@@ -82,7 +83,13 @@ export const queue = z.object({
     .optional(),
   // The tool that is missing, when that held it back. `by` is then absent too, and an older
   // release drops this field.
-  tool: toolRef.extend({ computer: computerId.optional() }).optional(),
+  tool: toolRef
+    .extend({
+      computer: computerId.optional(),
+      // The account of this Mac that is missing there, when that is the reason.
+      account: accountId.optional(),
+    })
+    .optional(),
   // The computer that does not answer, when that held it back. `by` is then absent.
   computer: computerId.optional(),
   // The other computer whose limit is reached. `by` is then "mac".

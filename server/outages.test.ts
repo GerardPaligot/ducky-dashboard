@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { comparing } from "./bug-tests.fixture.ts";
+import { farWorld } from "./computers/world.fixture.ts";
 import { judges, judging } from "./completions.fixture.ts";
 import { fakeServices, usualTools } from "./services.fixture.ts";
 import {
@@ -921,6 +922,20 @@ async function inLocalFix(t: TestContext): Promise<Scene> {
   return { w: l, asked: [[...fixes], [...stacks], everything] };
 }
 
+// The project runs on another computer, whose accounts are not those of the bots.
+async function onComputer(t: TestContext): Promise<Scene> {
+  const { computer, w } = await farWorld(t);
+  const about = `computer=${computer}&orchestrator=paseo&provider=codex&account=codex`;
+  return {
+    w,
+    asked: [
+      ["/api/accounts", "/api/accounts?" + about],
+      ["/api/setups", "/api/setups?" + about],
+      ["/api/stand-ins", "/api/stand-ins?" + about],
+    ],
+  };
+}
+
 // An agent compares what a reviewer found with the known bugs.
 async function inBugTest(t: TestContext): Promise<Scene> {
   const { b, path } = await comparing(t);
@@ -978,7 +993,14 @@ const reasonsIn = (value: unknown, isReason = false): string[] =>
 
 const scenes = {
   ...{ inFinalCheck, inPlan, inDesign, inApproval, inLesson, inCompass },
-  ...{ inBugTest, inLocalReview, inLocalFix, inResultCheck, inGarden },
+  ...{
+    inBugTest,
+    inLocalReview,
+    inLocalFix,
+    inResultCheck,
+    inGarden,
+    onComputer,
+  },
 };
 
 test("An answer says why something is missing when a source, a tool or a store fails", async (t) => {

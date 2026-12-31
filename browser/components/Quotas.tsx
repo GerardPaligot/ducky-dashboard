@@ -189,7 +189,10 @@ export function QuotaWarnings({
 // When a start that waits for its account goes on. The reason is before it.
 export const GoesOn = ({ queue }: { queue?: Queue }) =>
   queue?.tool ? (
-    <>It goes on by itself once the tool is back. </>
+    <>
+      It goes on by itself once the {queue.tool.account ? "account" : "tool"}{" "}
+      {queue.tool.account ? "can be used there" : "is back"}.{" "}
+    </>
   ) : queue?.computer ? (
     <>It goes on by itself once the computer answers. </>
   ) : (

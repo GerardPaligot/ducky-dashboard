@@ -121,6 +121,8 @@ You can remove a tool from Orca or Paseo while a bot still uses it. A start by a
 
 [**Needs you**](#see-what-needs-you) then has one card for each tool, with the reason **Tool missing**. Open it to see what waits. Install the tool or turn it on, then select **Check again**. The work goes on by itself. Ducky never takes another tool by itself. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants), with **Sample Old**.
 
+On [another computer](#run-agents-on-another-computer), a card can also say **Account missing**, once for each account. It names the account that the bot has on your Mac. Sign in to this account there, then select **Check again**, or [allow another one](#which-account-an-agent-uses-there).
+
 If Paseo or Orca does not answer, Ducky does not know which tools it has, and does not say that one is missing.
 
 ## Choose an account
@@ -2111,9 +2113,21 @@ You manage the computers only on your Mac. A paired device shows them, and can c
 ### What does not move
 
 - **Conversations and worktrees** stay on the computer where they are.
-- **Accounts.** Agents use those that are signed in there. A bot whose account is not there uses the usual one of that computer. Ducky does not read how much of them is used there, so they never make a start wait.
+- **Accounts.** Sign in to them there. Ducky [finds the same account](#which-account-an-agent-uses-there), but it never moves one. It does not read how much of them is used there, so no start waits for a limit.
 - **`.env` files** and other files that Git ignores. Copy them yourself.
 - **Skills and settings** of the agent tools. Ducky does not start an agent whose skill is missing there, and says which one.
+
+### Which account an agent uses there
+
+A bot has an account of your Mac. On another computer, Ducky looks for the account with the same email and the same organization, also when it has another name there. If it is not there, or is signed out, **nothing starts**. The form of a start and the bot say why, and what Ducky starts by itself [waits](#when-a-tool-is-missing).
+
+- **To use the same account**, sign in to it on that computer.
+- **To allow another one**, open [Settings](http://127.0.0.1:4179/#settings) on your Mac and find the computer under **Computers**. Below **Accounts of your bots**, choose the account in **Allow in its place**. It counts for all the bots with this account, on this computer only. Choose **Nothing** to stop it. If the same account is there too, Ducky uses the same one. If one of the two accounts becomes another person, choose again.
+- **To use another one once**, choose it in **Account**, in the form of the start.
+
+Paseo does not say whose Codex account it has, so Ducky cannot find the same one. Allow it once for each computer. When Orca does not list the accounts of a tool, Ducky uses the usual one there and says so.
+
+The form of a bot has a line for each computer, and the page of a team shows the computers where its projects run. If a computer does not answer, the line says that nothing was checked, and you can still save. The start then checks. Try it in the [demo](http://127.0.0.1:4179/?demo#settings), on **Studio**.
 
 ### When a computer does not answer
 
