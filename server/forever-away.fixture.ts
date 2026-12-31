@@ -3,6 +3,8 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { ComputerAway } from "./computers/away.ts";
 import { computer, root, type Kind } from "./forever-team.fixture.ts";
 import { type Catalog } from "./orchestrators/index.ts";
+import { type ToolRef } from "../shared/schema/tools.ts";
+import { type Where } from "./tools.ts";
 
 type Known = {
   kind: Pick<Kind, "elsewhere">;
@@ -21,6 +23,10 @@ export function otherComputer(now: () => Known) {
   const ask = () => {
     if (isAway()) throw new ComputerAway(computer);
   };
+  const lacksPlugin = (_: ToolRef, { profile }: Where) =>
+    now().outage === "plugin" && profile
+      ? { name: "workbench", skill: "build", why: "missing" as const }
+      : undefined;
   return {
     // The computer of the work, when that is not this Mac.
     elsewhere,
@@ -37,6 +43,14 @@ export function otherComputer(now: () => Known) {
             : found;
         },
       }),
+    // What `createSlots` asks: the plugin of the harness is missing for each agent that starts,
+    // and not for a message to one that works already.
+    plugin: [
+      (tool: ToolRef, where: Where) =>
+        lacksPlugin(tool, where) && "The plugin is missing.",
+      ...([undefined, undefined] as const),
+      lacksPlugin,
+    ] as const,
     // Its folder has the same path there.
     checkouts: () =>
       elsewhere()

@@ -6,6 +6,8 @@ import {
   type ToolRef,
 } from "../shared/schema/tools.ts";
 import { agentOn, type ComputerId } from "../shared/places.ts";
+import { type SkillProblem } from "../shared/schema/harness.ts";
+import { type MissingPlugin } from "../shared/schema/limits.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { goneTool, setToolNames, toolName } from "../shared/tool-names.ts";
 import {
@@ -50,7 +52,52 @@ export type Where = {
   // is missing.
   account?: string;
   bot?: string;
+  // The skill of the harness, as "plugin:skill".
+  skill?: string;
 };
+
+// The files of this computer answer at once, or something is wrong with its disk.
+const slowRead = 10_000;
+
+// Rejects when the answer takes too long.
+export async function inTime<T>(answer: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(Error("The answer took too long")),
+      slowRead,
+    );
+  });
+  try {
+    return await Promise.race([answer, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Why nothing starts with the skill of the harness.
+const whyNot: Partial<Record<FoundSkill, SkillProblem>> = {
+  ...{ missing: "missing", off: "off", noSkill: "noSkill" },
+  unknown: "unchecked",
+};
+
+function pluginReason(
+  tool: string,
+  { name, skill, why }: Pick<MissingPlugin, "name" | "skill" | "why">,
+  // The name of another computer, after a space.
+  on: string,
+) {
+  switch (why) {
+    case "missing":
+      return `${tool} does not have the plugin ${name} for this account${on}. Install it, or change the harness.`;
+    case "off":
+      return `The plugin ${name} of ${tool} is turned off for this account${on}. Turn it on, or change the harness.`;
+    case "noSkill":
+      return `The plugin ${name} of ${tool} does not have the skill ${skill}${on}. Update it, or change the harness.`;
+    case "unchecked":
+      return `Ducky cannot read the plugins of ${tool} for this account${on}, so it starts nothing with it. Change the harness, or update Ducky.`;
+  }
+}
 
 type Answer = {
   endedAt: number;
@@ -139,7 +186,7 @@ export function createToolReader(
   function whyMissing(
     ref: ToolRef,
     where: Where,
-  ): { reason: string; account?: true } | undefined {
+  ): { reason: string; account?: true; plugin?: MissingPlugin } | undefined {
     const { account, computer } = where;
     const { tools } = lastRead(ref.orchestrator, computer) ?? {};
     const tool = tools?.find((t) => t.id === ref.provider);
@@ -150,47 +197,77 @@ export function createToolReader(
         : tool
           ? why && problemOf(ref, why)
           : goneTool(ref);
-    if (!computer) return reason ? { reason } : undefined;
-    if (reason) return { reason: `On ${nameOf(computer)}: ${reason}` };
-    const skill = recent(skills.get(skillKey(ref, where)));
-    if (skill) return { reason: skill };
+    if (reason)
+      return {
+        reason: computer ? `On ${nameOf(computer)}: ${reason}` : reason,
+      };
+    const known = skills.get(skillKey(ref, where));
+    const skill = recent(known);
+    if (skill) return { reason: skill, plugin: known?.plugin };
+    if (!computer) return;
     const lost = account && recent(accounts.get(accountKey(ref, where)));
     return lost ? { reason: lost, account: true } : undefined;
   }
 
   // Why the skills of a start were not there at the last look.
-  const skills = new Map<string, { at: number; reason?: string }>();
+  const skills = new Map<
+    string,
+    {
+      at: number;
+      reason?: string;
+      plugin?: MissingPlugin;
+      // The same question again.
+      look: () => ReturnType<typeof lacking>;
+    }
+  >();
   const skillKey = (
     { orchestrator, provider }: ToolRef,
-    { account, computer, profile, sourceId }: Where,
+    { account, computer, profile, skill, sourceId }: Where,
   ) =>
     JSON.stringify([
-      ...[orchestrator, provider, computer, profile, sourceId],
+      ...[orchestrator, provider, computer, profile, sourceId, skill],
       // Each account can have its own skills.
       account,
     ]);
 
-  // Why this start misses a skill on another computer. Nobody sees the skills there, and an
-  // agent without its skill does other work than the owner asked for. Rejects when nobody can
-  // tell now.
+  // Why this start misses a skill. An agent without its skill does other work than the owner
+  // asked for. `skill` is the one of the harness, and `skills` has those of the task services.
+  // Rejects when nobody can tell now, which says nothing about the skills.
   async function lacking(
     ref: ToolRef & { account?: string },
-    where: Where & { computer: ComputerId; root: string; skills: string[] },
-  ): Promise<string | undefined> {
-    const { computer, root, skills: names } = where;
+    where: Where & { root: string; skills?: string[] },
+  ): Promise<{ reason: string; plugin?: MissingPlugin } | undefined> {
+    const { computer, root, skill, skills: others = [] } = where;
+    const names = [...(skill ? [skill] : []), ...others];
+    const look = () => lacking(ref, where);
     const key = skillKey(ref, where);
     const known = skills.get(key);
     if (!names.length) return;
-    // The owner perhaps installed it since, so only a good answer is not asked again.
-    if (known && !known.reason && Date.now() - known.at < tooOld) return;
+    // The owner perhaps installed it since, so only a good answer is not asked again. The files
+    // of this computer cost nothing.
+    if (computer && known && !known.reason && Date.now() - known.at < tooOld)
+      return;
     const { account, orchestrator, provider } = ref;
-    const found = await find(orchestrator).skills!(
+    const asked = find(orchestrator).skills?.(
       { provider, account, root, names },
       computer,
     );
+    const answer = await (asked && !computer
+      ? inTime(asked)
+      : (asked ?? names.map((): FoundSkill => "unknown")));
+    const on = computer ? ` on ${nameOf(computer)}` : "";
+    const why = skill ? whyNot[answer[0]] : undefined;
+    if (skill && why) {
+      const [name, own] = skill.split(":");
+      const plugin = { name, skill: own, why, account: where.account };
+      const reason = pluginReason(toolName(ref), plugin, on);
+      skills.set(key, { at: Date.now(), reason, plugin, look });
+      return { reason, plugin };
+    }
+    const found = answer.slice(skill ? 1 : 0);
     const those = (state: FoundSkill) =>
-      names.filter((_, i) => found[i] === state);
-    const absent = those("missing");
+      others.filter((_, i) => found[i] === state);
+    const absent = [...those("missing"), ...those("noSkill")];
     const off = those("off");
     if (found.includes("unknown"))
       failures?.note(
@@ -200,16 +277,16 @@ export function createToolReader(
     const reason =
       [
         absent.length &&
-          `${lacks} ${absent.join(" and ")} on ${nameOf(computer)}. Install it there.`,
+          `${lacks} ${absent.join(" and ")}${on}. Install it there.`,
         ...off.map(
           (skill) =>
-            `${lacks} ${skill} on ${nameOf(computer)}, because the plugin ${skill.split(":")[0]} is turned off. Turn it on there.`,
+            `${lacks} ${skill}${on}, because the plugin ${skill.split(":")[0]} is turned off. Turn it on there.`,
         ),
       ]
         .filter(Boolean)
         .join(" ") || undefined;
-    skills.set(key, { at: Date.now(), reason });
-    return reason;
+    skills.set(key, { at: Date.now(), reason, look });
+    return reason ? { reason } : undefined;
   }
 
   return {
@@ -218,6 +295,8 @@ export function createToolReader(
     // Whether `missing` is about the account.
     lacksAccount: (ref: ToolRef, where: Where) =>
       !!whyMissing(ref, where)?.account,
+    // The plugin that `missing` is about.
+    lacksPlugin: (ref: ToolRef, where: Where) => whyMissing(ref, where)?.plugin,
     // What a start found there. Without a reason, its account is there.
     learnAccount(
       ref: ToolRef,
@@ -278,13 +357,35 @@ export function createToolReader(
       if (problem.why)
         store.setProblem(ref, toolName(ref), problem.why, ref.computer);
     },
-    // Forgets what Ducky learned, and asks again.
-    async again(ref: ToolRef, computer?: ComputerId) {
+    // Forgets what Ducky learned, and asks again. With a plugin, it gives why that one is still
+    // missing, and rejects when nobody can tell now.
+    async again(
+      ref: ToolRef,
+      computer?: ComputerId,
+      plugin?: Pick<MissingPlugin, "account" | "name">,
+    ) {
+      const looks = [...skills].flatMap(([key, { look, plugin: lost }]) => {
+        const [orchestrator, provider, on] = JSON.parse(key) as unknown[];
+        return plugin &&
+          lost?.name === plugin.name &&
+          lost.account === plugin.account &&
+          orchestrator === ref.orchestrator &&
+          provider === ref.provider &&
+          (on ?? undefined) === computer
+          ? [{ key, look }]
+          : [];
+      });
       if (store.problem(ref, computer))
         store.setProblem(ref, toolName(ref), null, computer);
-      skills.clear();
+      // Those that are asked again stay, for the next click when one gets no answer.
+      for (const key of [...skills.keys()])
+        if (!looks.some((l) => l.key === key)) skills.delete(key);
       accounts.clear();
       await refresh(ref.orchestrator, true, computer);
+      // Nobody looked since Ducky started.
+      if (plugin && !looks.length) throw Error("No start asked for it yet");
+      const lost = await Promise.all(looks.map(({ look }) => look()));
+      return lost.find((l) => l?.plugin)?.reason;
     },
   };
 }

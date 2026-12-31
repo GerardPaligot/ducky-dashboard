@@ -1,5 +1,6 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
+import { withWorkbench } from "./harness.fixture.ts";
 import { comparing } from "./bug-tests.fixture.ts";
 import { farWorld } from "./computers/world.fixture.ts";
 import { judges, judging } from "./completions.fixture.ts";
@@ -144,6 +145,8 @@ async function world(
       return { agentId: "new", workspaceId: "/ducky-test/new" };
     },
     launchIn: async () => ({ agentId: "new" }),
+    // Its projects are older than the choice of a harness, so their bots start with a plugin.
+    skills: async ({ names }) => names.map(() => "there" as const),
     send: async () => ({}),
     rename: async () => {},
     completed: async () => true,
@@ -936,9 +939,13 @@ async function inLocalFix(t: TestContext): Promise<Scene> {
 async function onComputer(t: TestContext): Promise<Scene> {
   const { computer, w } = await farWorld(t);
   const about = `computer=${computer}&orchestrator=paseo&provider=codex&account=codex`;
+  await withWorkbench(w);
+  const use = `sourceId=${encodeURIComponent(w.root)}&profile=auto`;
   return {
     w,
     asked: [
+      ["/api/harness/check", `/api/harness/check?${use}&${about}`],
+      ["/api/harness/plugins", "/api/harness/plugins"],
       ["/api/accounts", "/api/accounts?" + about],
       ["/api/setups", "/api/setups?" + about],
       ["/api/stand-ins", "/api/stand-ins?" + about],

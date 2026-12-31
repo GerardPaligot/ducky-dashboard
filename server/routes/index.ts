@@ -22,6 +22,7 @@ export { finished } from "./finished.ts";
 export { folders } from "./folders.ts";
 export { garden } from "./garden.ts";
 export { goals } from "./goals.ts";
+export { harness } from "./harness.ts";
 export { health } from "./health.ts";
 export { history } from "./history.ts";
 export { launch } from "./launch.ts";

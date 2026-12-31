@@ -185,7 +185,10 @@ export function BotForm({
   const whole = joined(instructions, more);
   const tooLong = whole.length - instructionLimit.project;
   const excess = formatExcess(
-    { format: drawn, instructions: whole, kind, settings: choice.value },
+    {
+      ...{ format: drawn, instructions: whole, kind, sourceId },
+      settings: choice.value,
+    },
     project.repository,
   );
   const wrongFormat =

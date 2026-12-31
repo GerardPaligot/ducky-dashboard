@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { ComputerAway, isAway } from "../../server/computers/away.ts";
-import { diskHere } from "../../server/computers/disk.ts";
+import { diskHere, failure } from "../../server/computers/disk.ts";
 import { type Link, type Row } from "../../server/computers/link.ts";
 import { removeTimeout } from "../../server/git.ts";
 import { Refusal } from "../../server/refusal.ts";
@@ -84,8 +84,28 @@ export function createOrca(
         db.close();
       }
     },
+    settings: (provider, account) =>
+      settingsThere(
+        ...([{ disk: diskHere, query: queryHere }, homedir()] as const),
+        ...([folder, provider, account] as const),
+      ),
   });
 }
+
+// One question to a database of this computer, which it only reads. It fails as on another one.
+const queryHere: Link["query"] = async (path, sql, values = []) => {
+  if (!existsSync(path)) throw failure("ENOENT");
+  try {
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      return db.prepare(sql).all(...values) as Row[];
+    } finally {
+      db.close();
+    }
+  } catch {
+    throw failure("ESQLITE");
+  }
+};
 
 const database = "agent-session-domain.db";
 
@@ -184,12 +204,12 @@ export function orcaOn(
         return ids.map((agentId) => ({ agentId }));
       }
     },
+    async settings(provider, account) {
+      const home = homeThere();
+      const data = join(home, folderThere);
+      return settingsThere({ disk, query }, home, data, provider, account);
+    },
     there: {
-      async settings(provider, account) {
-        const home = homeThere();
-        const data = join(home, folderThere);
-        return settingsThere({ disk, query }, home, data, provider, account);
-      },
       async open(path) {
         await ask([
           ...["open", "--new-window", "path:" + path],

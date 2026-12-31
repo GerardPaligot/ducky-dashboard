@@ -147,7 +147,8 @@ export function formatExcess(
     instructions,
     kind,
     settings,
-  }: Pick<Bot, "format" | "instructions" | "kind"> & {
+    sourceId,
+  }: Pick<Bot, "format" | "instructions" | "kind" | "sourceId"> & {
     settings: Pick<Bot["settings"], "provider" | "orchestrator">;
   },
   repository: string,
@@ -172,7 +173,7 @@ export function formatExcess(
       ...{ agents: [], errors: {}, prs: [], tasks: [] },
       projects: [
         withServices({
-          ...{ id: projectId, sourceId: "", workspaceId: "", name: "" },
+          ...{ id: projectId, sourceId, workspaceId: "", name: "" },
           ...{ workspaceName: "", tasks: list.source, repository },
         }),
       ],

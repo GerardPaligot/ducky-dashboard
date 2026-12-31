@@ -35,7 +35,7 @@ test("The reason of a cleared agent names a bot without its job", () => {
   const says = (more: Partial<Assignment>) =>
     launchStarts([launch(more)], [])[0].what;
   assert.equal(says({ botId: "one" }), "you started a bot");
-  assert.equal(says({}), "you started dstack:auto");
+  assert.equal(says({}), "you started Write the code");
 });
 
 test("Two copies of a bot are the same while they start the same agent", () => {

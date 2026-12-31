@@ -51,10 +51,10 @@ await proveDemo(async (demo) => {
   await pickBot("Implementer");
   assert.match(
     await readPrompt(),
-    /\$dstack:auto[\s\S]*Keep each change small\./,
+    /^Implement the task[\s\S]*Work in this order:[\s\S]*Keep each change small\./,
   );
   await pickBot("Second opinion");
-  assert.match(await readPrompt(), /\/dstack:auto/);
+  assert.match(await readPrompt(), /^Implement the task/);
   await shot("choose-light");
   // This bot reviews nothing, so it posts nothing.
   const posting = dialog.getByLabel("Post the review on GitHub");
@@ -115,7 +115,10 @@ await proveDemo(async (demo) => {
     await dialog.getByText(/at least two more reviewers/).waitFor();
     const text = await readPrompt();
     assert(text.includes("/pull/" + number + " at " + "a".repeat(40)));
-    assert.match(text, /dstack:interrogate Review[\s\S]*origin\/develop/);
+    assert.match(
+      text,
+      /^Review[\s\S]*Look for what is wrong:[\s\S]*origin\/develop/,
+    );
     assert(await button("Start Challenger").isEnabled());
   }
   // The pictures show the form of a bot, then its method, below the pull request.

@@ -19,7 +19,7 @@ const inside = (target) =>
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, unread, shot, runOutside } = demo;
   const { pickFolder, remove } = demo;
-  const start = button("Run with dstack");
+  const start = button("Start an agent");
   const agents = map.locator("section").filter({
     has: page.getByRole("heading", { name: /^Agents/ }),
   });

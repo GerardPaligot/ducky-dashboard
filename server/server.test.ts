@@ -234,7 +234,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
   assert.equal(create[create.indexOf("--isolation") + 1], "worktree");
   assert.equal(run[run.indexOf("--workspace") + 1], isolated.workspaceId);
   assert.ok(run.includes("asana=123"));
-  assert.match(run.at(-1)!, /^\$dstack:auto .*Fix issue/s);
+  assert.match(run.at(-1)!, /^Implement .*Fix issue/s);
   assert.ok((await post(stop)).ok);
   assert.deepEqual(calls[2], ["stop", "--json", id]);
   unconfirmed = true;
@@ -653,15 +653,15 @@ test("Task launches survive restart, retries, missing confirmations and project 
     ...data,
     prs: [{ ...data.prs[0], number: 7, baseRefName: "release" }],
   });
-  assert.match(review, /^\/dstack:interrogate Review/);
+  assert.match(review, /^Review/);
   assert.match(
     launchPrompt({ ...interrogate, provider: "codex" }, data),
-    /^\$dstack:interrogate Review/,
+    /^Review/,
   );
   assert.ok(review.includes("/pull/7 at " + revision));
   assert.match(review, /origin\/release\. Limit the review to the change/);
   assert.match(review, /proven by a run, sorted by severity/);
-  assert.match(review, /Name each reviewer that could not run/);
+  assert.doesNotMatch(review, /Name each reviewer that could not run/);
   assert.match(review, /temporary worktrees\. Remove those worktrees/);
   assert.match(review, /Do not change the pull request, push or comment/);
   assert.match(review, /Stop if the revision changed/);
@@ -671,11 +671,11 @@ test("Task launches survive restart, retries, missing confirmations and project 
       { ...interrogate, prNumber: undefined, revision: undefined },
       data,
     ),
-    /^\/dstack:interrogate Challenge the assumptions and identify risks\. Do not edit code\.\n(?!.*proven by a run)/s,
+    /^Challenge the assumptions and identify risks\. Do not edit code\.\n(?!.*proven by a run)/s,
   );
   assert.match(
     launchPrompt({ ...request, profile: "architect", provider: "codex" }, data),
-    /^\$dstack:architect /,
+    /Before you write:/,
   );
   for (const change of [
     { taskId: "999" },
@@ -735,7 +735,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
   assert.equal(failed.assignment.status, "uncertain");
   assert.ok(!runs[1].includes("--model"));
   assert.ok(!runs[1].includes("--thinking"));
-  assert.match(runs[1].at(-1)!, /^\$dstack:auto /);
+  assert.match(runs[1].at(-1)!, /^Implement /);
   server.close();
   await once(server, "close");
   const again = await start();
@@ -915,7 +915,7 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
     requestId: crypto.randomUUID(),
   };
   const prompt = launchPrompt(request, data);
-  assert.doesNotMatch(prompt, /Asana|Implement the task|dstack:auto/);
+  assert.doesNotMatch(prompt, /Asana|Implement the task/);
   assert.match(prompt, /gh.*comments.*review threads/);
   assert.match(prompt, /verified changes.*recheck.*Never force push/s);
   const reuse = { ...request, existingAgentId: agent.id, prompt };
@@ -1297,7 +1297,7 @@ test("A run on a task without a project clears its earlier agent", async (t) => 
   assert.equal((await f.send("action", startRun(run))).status, 200);
   assert.equal(
     await cleared(),
-    "you started dstack:auto on this task after it",
+    "you started Write the code on this task after it",
   );
 });
 

@@ -689,12 +689,12 @@ test("The commands for Claude and Codex are those of before", async () => {
     };
     const input = {
       ...{ requestId: "one", provider, account, name: "Name" },
-      prompt: "$dstack:auto Do it.",
+      prompt: "$workbench:build Do it.",
     };
     const launched = (...options: string[]) => [
       ...["run", "--json", "--no-wait", "--provider", account, ...options],
       ...["--workspace", "ws", "--label", "ducky=one", "--title", "Name"],
-      ...["--", "$dstack:auto Do it."],
+      ...["--", "$workbench:build Do it."],
     ];
     assert.deepEqual(
       await commands(() =>

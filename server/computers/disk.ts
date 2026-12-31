@@ -118,6 +118,22 @@ export async function readText(disk: Disk, place: string) {
   return bytes.toString("utf8");
 }
 
+// The same, or undefined when it is not there.
+export const textIn = (disk: Disk, place: string) =>
+  readText(disk, place).catch((error) => {
+    if (isMissing(error)) return;
+    throw error;
+  });
+
+// Whether one of these files is there. Rejects when nobody can tell.
+export async function hasOne(disk: Disk, files: string[]) {
+  const found = await disk.infos(files, { follow: true });
+  if (found.some((info) => !("code" in info))) return true;
+  const unread = found.find((info) => !isMissing(info));
+  if (unread) throw failure("code" in unread ? unread.code : "");
+  return false;
+}
+
 const kindOf = (
   of: Record<"isFile" | "isDirectory" | "isSymbolicLink", () => boolean>,
 ): Kind =>

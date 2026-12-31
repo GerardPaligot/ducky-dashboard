@@ -36,6 +36,7 @@ import {
   type Facts,
   type NotPossible,
 } from "./follow-sync.ts";
+import { harnessName, harnessOf, sameHarness, withHarness } from "./harness.ts";
 import { fitsKind, type Bot } from "./schema/bots.ts";
 import { instructionLimit } from "./schema/launch.ts";
 import {
@@ -234,6 +235,10 @@ function effectOf(
   const touched = (from: string) =>
     stable(oldTeam.bots.find((b) => b.id === from)) !==
     stable(team.bots.find((b) => b.id === from));
+  // Another team can bring another one.
+  const [oldHarness, harness] = [before, after].map((p) =>
+    harnessOf(sourceId, p),
+  );
   const nameOf = (from: string) =>
     [...team.bots, ...oldTeam.bots].find((b) => b.id === from)?.name ?? "";
   const work = workDifferences(
@@ -244,6 +249,14 @@ function effectOf(
   // A bot that goes away also leaves a workflow that is the project's own.
   const workflow =
     work.length || sameWork(was, is) ? work : [{ what: "Workflow" }];
+  const harnesses = sameHarness(oldHarness, harness)
+    ? []
+    : [
+        {
+          what: "Harness",
+          ...{ before: harnessName(oldHarness), after: harnessName(harness) },
+        },
+      ];
   const ruleIn = ({ rules }: Team, id: string) =>
     stable(rules.find((r) => r.botId === id));
   const rules = [...new Set([...was.rules, ...is.rules].map((r) => r.botId))];
@@ -280,7 +293,7 @@ function effectOf(
         .filter((bot) => !is.bots.some((b) => b.id === bot.id))
         .map((bot) => ({ ...show(bot), how: "removed" as const, what: [] })),
     ],
-    workflow,
+    workflow: [...workflow, ...harnesses],
     keeps: [
       ...[...links, ...gone].flatMap(({ as, from }) =>
         as && touched(from) ? [{ name: nameOf(from), as }] : [],
@@ -326,6 +339,7 @@ function seenOf(
       // The form can be older than the project, and then it knows no first choice.
       choiceOf(before.workflows?.answering, id) ?? null,
       approverOf(id, before).by,
+      harnessOf(id, before),
     ]),
     // The words of a reason can change.
     all.flatMap((id) =>
@@ -440,6 +454,12 @@ function change(request: TeamRequest, before: Places, facts: Facts): Places {
           ...before,
           follows: before.follows?.filter(
             (f) => f.sourceId !== request.sourceId,
+          ),
+          // What its bots start with stays the same.
+          harnesses: withHarness(
+            before.harnesses,
+            request.sourceId,
+            harnessOf(request.sourceId, before),
           ),
         },
         request.sourceId,

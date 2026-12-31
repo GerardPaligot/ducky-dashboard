@@ -8,6 +8,7 @@ import {
   type OrchestratorId,
   type Tool,
 } from "../../shared/schema/tools.ts";
+import { missingPlugin } from "../../shared/schema/limits.ts";
 import { anyThere } from "../accounts-there.ts";
 import { nameIn } from "../elsewhere.ts";
 import { ok, refuse, type Routes } from "../route.ts";
@@ -57,14 +58,26 @@ export const tools: Routes = ({ bots, services }) => {
             account: accountId.optional(),
             // The bot that waits for it.
             bot: z.uuid().optional(),
+            // The plugin that is missing there, with the account of its starts.
+            plugin: missingPlugin
+              .pick({ name: true, account: true })
+              .optional(),
           })
           .strict()
           .safeParse(value);
         if (!data || !isKnown(data.orchestrator))
           return refuse(400, "Choose a tool.");
-        const { account, bot: id, computer, ...ref } = data;
+        const { account, bot: id, computer, plugin, ...ref } = data;
         const bot = bots.list().find((b) => b.id === id)?.name;
-        await services.tools!.again(ref, computer);
+        let lost: string | undefined;
+        try {
+          lost = await services.tools!.again(ref, computer, plugin);
+        } catch {
+          return refuse(
+            502,
+            `Ducky could not check the plugin ${plugin?.name} on ${nameIn(services, computer)}. Try again in a minute.`,
+          );
+        }
         const found =
           account && computer
             ? await anyThere(services, ref, account, computer, { bot })
@@ -72,7 +85,7 @@ export const tools: Routes = ({ bots, services }) => {
         const lacks =
           found && "problem" in found && lacksAccount(found.state)
             ? found.problem
-            : undefined;
+            : lost;
         return list(ref.orchestrator, computer, (tool) =>
           lacks && tool.id === ref.provider
             ? { ...tool, problem: lacks }

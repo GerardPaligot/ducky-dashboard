@@ -1,10 +1,20 @@
 import { type ComputerId } from "../../shared/places.ts";
+import { type SkillProblem } from "../../shared/schema/harness.ts";
+import { type MissingPlugin } from "../../shared/schema/limits.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ToolRef } from "../../shared/schema/tools.ts";
 import { toolItem, toolName } from "../../shared/tool-names.ts";
 import { waitingForTool, waitingForComputer } from "../../shared/waiting.ts";
 import { nameOf } from "./computers.ts";
 import { type Entry, type QueueItem } from "./work.ts";
+
+// Short, for the list of what waits and the reason of a button.
+export const pluginStates: Record<SkillProblem, string> = {
+  missing: "Plugin missing",
+  off: "Plugin off",
+  noSkill: "Plugin missing",
+  unchecked: "Plugin not checked",
+};
 
 type Waiting = ReturnType<typeof waitingForTool>[number];
 
@@ -13,7 +23,13 @@ export interface MissingTool {
   id: string;
   title: string;
   // `account` is one of this Mac, and `bot` the ID of one that has it.
-  tool: ToolRef & { account?: string; bot?: string; computer?: ComputerId };
+  tool: ToolRef & {
+    account?: string;
+    bot?: string;
+    computer?: ComputerId;
+    // The one of the harness that this account does not have there.
+    plugin?: MissingPlugin;
+  };
   detail?: string;
   since: string;
   items: Waiting[];
@@ -30,8 +46,9 @@ export const toolEntries = (data: Snapshot) =>
       value: {
         ...{ id: toolItem(tool).replace("Tool:", ""), tool, items },
         title:
-          toolName(tool) +
-          (tool.account ? " account" : "") +
+          (tool.plugin
+            ? "Plugin " + tool.plugin.name
+            : toolName(tool) + (tool.account ? " account" : "")) +
           (tool.computer ? " on " + nameOf(data, tool.computer) : ""),
         ...{ detail, since },
       },
@@ -56,7 +73,11 @@ export const computerEntries = (data: Snapshot) =>
 export const toolQueue = (data: Snapshot): QueueItem[] => [
   ...toolEntries(data).map((entry) => ({
     ...{ entry, tone: "waiting" },
-    reason: entry.value.tool.account ? "Account missing" : "Tool missing",
+    reason: entry.value.tool.plugin
+      ? pluginStates[entry.value.tool.plugin.why]
+      : entry.value.tool.account
+        ? "Account missing"
+        : "Tool missing",
   })),
   ...computerEntries(data).map((entry) => ({
     ...{ entry, tone: "waiting" },

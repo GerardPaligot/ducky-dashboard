@@ -7,7 +7,7 @@ In a project, a [bot](bots.md) fills the form. If the bot can do several things 
 A start has the [computer](computers.md) of its work. `useWhichComputer` in `browser/components/WhichComputer.tsx` chooses it for the form, and the tools, accounts and models follow it.
 
 1. The page builds the prompt with `shared/launch.ts` and shows it.
-2. `checkPrompt` in `server/launch-prompt.ts` rebuilds it and refuses a mismatch. It does not compare the starts of a [split](splits.md) (`split` in `Planning`), because Ducky wrote their prompts. `server/runs.ts` starts the runs from outside a project: a task, and a pull request with **Run with dstack**.
+2. `checkPrompt` in `server/launch-prompt.ts` rebuilds it and refuses a mismatch. It does not compare the starts of a [split](splits.md) (`split` in `Planning`), because Ducky wrote their prompts. `server/runs.ts` starts the runs from outside a project: a task, and a pull request with **Start an agent**.
 3. The guard of the tool refuses a task [from outside](outside.md) until the owner confirmed its text. The request ID is reserved in SQLite, then the adapter creates a worktree and starts the agent. On [another computer](computers.md#the-account-there), `chooseAccount` first finds the account of the bot there. `services/orca/at.ts` then selects it. It runs one launch at a time for each provider, because Orca has one active account. A `NotStarted` error releases the ID, since nothing reached an agent.
    - A new agent on a pull request can share the worktree that has its branch. `server/worktrees.ts` finds it for the form, and checks it again before the start.
    - A reviewer of a [workflow](workflows.md) that can share does not choose. The server looks for the worktree, and `fillWorktree` completes its prompt. If the worktree cannot be used, or is taken while the start waits, `NotShared` gives the reason and the same request starts in a new one.
@@ -40,5 +40,18 @@ The code has no list of tools. `tools` of each adapter gives what its orchestrat
 - A click asks `readAccounts` first, which refuses with 409. A start without a click is held in `server/slots.ts`, before the account. The tool can go away just after that, so `chooseAccount` then answers 502, and the start waits too. Its state then has `queue.tool`, and `isHeldBack` in `shared/waiting.ts` is true for it as for an account: it takes no place, and its time does not count.
 - `WithoutChat` means that nothing started. Ducky learns the problem, and the next check holds the start. **Check again**, on the card of the tool and below **Provider** in a form, forgets it and reads the list.
 - `OpenedTerminal` means that an agent started where Ducky cannot read it. The record stays `uncertain` with `terminal`, so the start is never repeated, and its task says where to look. It takes no place.
-- A use that starts with a skill is refused for a tool without skills (`lacksSkill` in `shared/skills.ts`).
+- A tool without a plugin in the harness gets Ducky's instructions, so no use is refused for a tool.
 - A tool that is not Claude or Codex, or a model with a longer name, raises the format of the database to 35, because an older release cannot read it.
+
+## The harness
+
+Four uses have a method: `auto`, `architect`, `challenger` and `perf-improver`. The harness of a project says if they start with Ducky's instructions, in `shared/methods/` and `shared/performance.ts`, or with a skill of a plugin that the owner chose.
+
+- `harnessOf` in `shared/harness.ts` is the only rule for which harness counts: the row of the project, the one of its team, the one of `my-team`, then Ducky's instructions. The server gives it its tables with `setHarnesses`, and the page its snapshot. `chosenIn` gives the skill of one use with one tool.
+- No request and no launch has the harness, because an older release refuses a field that it does not know. The prompt is the only record: `skillIn` reads the skill from its first word. So a step that was approved keeps its skill after a change of the harness.
+- `/api/harness/check` answers the form, but each start checks again. `lacksSkills` in `server/elsewhere.ts` checks the skill of the prompt, on this computer too.
+- A start without a click waits in `missingFor` in `server/slots.ts`, the one place of this wait. Its state has `queue.tool.plugin`. Never put the plugin in `queue.tool.account`, which says that the account itself is missing.
+- A planned start has `compared`: its prompt is compared with the one of now. If the harness changed, it does not wait for the old plugin. The comparison stops it and asks the owner.
+- An error or a slow answer never gives a card, because nothing says that the plugin is missing. A manifest that Ducky cannot understand gives one, and nothing starts.
+- `server/computers/skills.ts` reads the plugins of Claude Code, and `server/computers/codex-plugins.ts` those of Codex. Both only read files. `npm run plugins` tries them with the real accounts of a computer, writes nothing, and prints only **found**, **missing** or **not checked**. Run it on each computer after a change there.
+- `server/storage/harnesses.ts` makes the table at the first start, and gives an installation that was used before the plugin that it always had. An older release ignores the table.

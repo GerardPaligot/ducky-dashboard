@@ -541,7 +541,7 @@ function Details({
             onClick={() => show({ kind: "start", entry })}
           >
             <Zap />
-            Run with dstack
+            Start an agent
           </button>
           <Reason>{problem}</Reason>
         </>
