@@ -1,4 +1,5 @@
 import { agentProblem } from "../lib/computers.ts";
+import { computerOf } from "../../shared/places.ts";
 import { ArrowUpRight } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { canOpen } from "../lib/chats.ts";
@@ -8,16 +9,29 @@ import { appLink } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
-// Asks the Mac to show an agent in its tool, which can show only its folder.
+// Asks the Mac to show an agent in its tool. It can show only the folder of one of the Mac, and
+// the conversation itself of one of another computer.
 export function useOpening() {
   const { notify, report } = useDucky();
   return useMutation({
-    mutationFn: ({ id }: Agent) =>
-      send("/api/action", { type: "open", id }, "Action failed"),
-    onSuccess(_, { chat, orchestrator, talk, title }) {
+    async mutationFn({ id, orchestrator, title }: Agent) {
+      const tool = orchestratorNames[orchestrator];
+      const late = computerOf(id)
+        ? setTimeout(
+            () => report(`${tool} still tries to show “${title}”.`),
+            2000,
+          )
+        : undefined;
+      try {
+        return await send("/api/action", { type: "open", id }, "Action failed");
+      } finally {
+        clearTimeout(late);
+      }
+    },
+    onSuccess(_, { chat, id, orchestrator, talk, title }) {
       const tool = orchestratorNames[orchestrator];
       report(
-        chat
+        chat && !computerOf(id)
           ? `${tool} shows the folder of this ${talk ? "task" : "project"}. Look for “${title}”.`
           : "Opened in " + tool,
       );

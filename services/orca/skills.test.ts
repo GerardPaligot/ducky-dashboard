@@ -1,4 +1,5 @@
 import "../../testing/setup.ts";
+import { folder } from "../../testing/folder.ts";
 import assert from "node:assert/strict";
 import {
   chmodSync,
@@ -90,7 +91,13 @@ function world(answer: (args: string[]) => unknown = () => ({})) {
     }
     return answer(args);
   };
-  const raw = orcaOn(there.link, "pairing", "Linux", ask);
+  const raw = orcaOn(
+    there.link,
+    "pairing",
+    "Linux",
+    { folder: folder("no-orca") },
+    ask,
+  );
   const tool = onComputer(raw, there.computer);
   const write = (path: string, value: unknown) => {
     mkdirSync(dirname(there.path(path)), { recursive: true });
@@ -343,7 +350,8 @@ test("Ducky sends the Orca of another computer nothing that Orca refuses from he
   };
   // Each one goes on to its end, so that no later command is missed.
   for (const [name, part] of Object.entries(parts))
-    if (name === "openFile") await assert.rejects(async () => part());
+    if (["open", "openFile"].includes(name))
+      await assert.rejects(async () => part());
     else await part();
   const { check, originOf } = orcaElsewhere(ask);
   const saved = { ...there.saved, orca: "pairing" };
