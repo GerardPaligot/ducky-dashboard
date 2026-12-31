@@ -18,10 +18,10 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 3. `server/computers/git.ts` sends each question to the Git of its computer. Its table has a line for each question, so a new one does not compile without it.
 4. `createOrcaAt` and `createPaseoAt` are the adapters for one computer. `server/orchestrators/together.ts` makes one tool of them.
 5. What another computer says can be a trap. `placeOn` and the list of a folder refuse `.` and `..`, and `diskOf` refuses a path without a computer that is not absolute, because `join` can take the name away.
-6. A computer that does not answer throws `ComputerAway`. Never turn it into "not there", because Ducky would then delete or repeat work. The pages read the last inventory from `computerStates`, and an action never does.
+6. A computer that does not answer throws `ComputerAway`. Never turn it into "not there", because Ducky would then delete or repeat work. The pages read the last inventory from `computerStates`, and an action never does. One that is only late throws `ComputerSlow`: `isAway` is true for both, and `isSlow` only for this one. `server/computers/tool-states.ts` decides for each tool. A late one is slow for 2 minutes, then silent. One that fails is silent at once.
 7. After a lost connection, a question is refused and never asked again by itself.
 
-The log has the state and the number of the computer in the list, never a name, an address or a path.
+`server/computers/slow-log.ts` writes the lines of the log about a slow computer, with its number in the list, and never a name, an address or a path. These get one: a list of agents that is late, a question at the limit of the connection or of a page, and a command that the helper stopped at its own limit. A command on this Mac, such as each one of Orca, gets none of its own. A late answer gets a second line. A lost connection or a stopped command gives none. The small question that measures SSH is `ping`, which the helper answers outside its pools, and the time that Ducky itself was busy is not in it.
 
 ## The keys
 
@@ -30,6 +30,7 @@ The log has the state and the number of the computer in the list, never a name, 
 ## Starts and waits
 
 - `slots.held` looks at the computer first. When it is away, the queue has `computer`, and it holds back nobody else. A full one has `by: "mac"` and `full`.
+- A slow list never sets `awaySince`, and the last list is enough to go on. A start there waits only for the next check.
 - The time that a computer is away does not count for a limit. Each new wait goes in the [tables of the tests](../quality.md#how-to-add-a-state).
 - `awaySince` in the snapshot says since when the computer, or one of its tools, does not answer. **Needs you** and the waits read the same thing. A computer that SSH cannot reach is not asked in another way either.
 - A start that lost its answer is `uncertain`. `server/unclear.ts` waits 5 minutes, then reads the agents, the worktrees and the branches there. Only when nothing of it is there does it release the ID, and the next check starts it once. On the Mac, the owner looks. A message is never sent again.
