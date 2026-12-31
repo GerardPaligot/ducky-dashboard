@@ -1,6 +1,6 @@
 import { repositoryList } from "../../shared/tasks.ts";
 import { useMutation } from "@tanstack/react-query";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   isTeamId,
@@ -33,6 +33,15 @@ export const teamProject = ({
 
 // The page makes the ID, so the same request twice makes one team.
 export const newTeamId = () => `team-${crypto.randomUUID()}` as const;
+
+// The ID of the copy of each bot, chosen once, so that asking again makes no second one.
+export function useNewIds() {
+  const [ids] = useState(() => new Map<string, string>());
+  return (bot: string) => {
+    if (!ids.has(bot)) ids.set(bot, crypto.randomUUID());
+    return ids.get(bot)!;
+  };
+}
 
 export const isTeam = ({ sourceId }: Pick<DuckyProject, "sourceId">) =>
   isTeamId(sourceId);

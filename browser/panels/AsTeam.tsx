@@ -18,7 +18,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { factsOf } from "../lib/follow.ts";
 import { teamHash } from "../lib/navigation.ts";
 import { type Popup } from "../lib/popup.ts";
-import { newTeamId, useAsk } from "../lib/team.ts";
+import { newTeamId, useAsk, useNewIds } from "../lib/team.ts";
 
 type Props = {
   source: Pick<SourceProject, "id" | "name">;
@@ -35,12 +35,7 @@ function AsTeam({ source, to: asked, name: given }: Props) {
   const [left, setLeft] = useState<string[]>([]);
   // What the owner wrote, by bot.
   const [texts, setTexts] = useState<Record<string, string>>({});
-  // Chosen once, so that asking again makes no second bot.
-  const [ids] = useState(() => new Map<string, string>());
-  const idOf = (id: string) => {
-    if (!ids.has(id)) ids.set(id, crypto.randomUUID());
-    return ids.get(id)!;
-  };
+  const idOf = useNewIds();
   const bots = originals(source.id, data);
   const { teams = [] } = data;
   const link = linkOf(data, source.id);

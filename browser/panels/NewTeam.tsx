@@ -9,7 +9,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { factsOf } from "../lib/follow.ts";
 import { teamHash } from "../lib/navigation.ts";
 import { type Popup } from "../lib/popup.ts";
-import { newTeamId, useAsk } from "../lib/team.ts";
+import { newTeamId, useAsk, useNewIds } from "../lib/team.ts";
 
 type From = "nothing" | "team" | "project";
 
@@ -17,13 +17,9 @@ type From = "nothing" | "team" | "project";
 function NewTeam() {
   const { close, data, finish, report, show } = useDucky();
   const { ask, busy } = useAsk();
-  // Chosen once, so that asking again makes no second team and no second bot.
+  // Chosen once, so that asking again makes no second team.
   const [id] = useState(newTeamId);
-  const [ids] = useState(() => new Map<string, string>());
-  const idOf = (bot: string) => {
-    if (!ids.has(bot)) ids.set(bot, crypto.randomUUID());
-    return ids.get(bot)!;
-  };
+  const idOf = useNewIds();
   const [name, setName] = useState("");
   const [from, setFrom] = useState<From>("nothing");
   const teams = teamsWithBots(data);

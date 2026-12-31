@@ -514,6 +514,25 @@ test("A project that is removed while Ducky asks the tools gets nothing", async 
   assert.deepEqual((await w.read()).follows, []);
 });
 
+for (const by of ["lead", "you"] as const)
+  test(`A project without bots goes to another team with the answers on "${by}"`, async (t) => {
+    const { w } = await twoTeams(t);
+    await setAnswerer(w, by, w.root);
+    await change(w, { type: "stop", sourceId: w.root });
+    for (const { id } of (await at(w, w.root)).bots)
+      await post(w, "bots", { type: "delete", id });
+    const row = () =>
+      rowsOf(w, "answering")
+        .filter((r) => r.sourceId === w.root)
+        .map((r) => JSON.parse(String(r.record)));
+    assert.deepEqual(row(), [{ sourceId: w.root, by }]);
+    await join(w, work, w.root);
+    // Only the choice of the owner for themselves stays. Else it does as its new team.
+    assert.deepEqual(row(), [
+      { sourceId: w.root, by: "you", ...(by === "lead" && { first: true }) },
+    ]);
+  });
+
 test("A project without bots that starts to follow forgets who approved its designs", async (t) => {
   const { w } = await withTeam(t);
   const chosen = async () =>

@@ -21,8 +21,14 @@ const changes = proveDemo(async (demo) => {
   await areaViewsOf(demo)("teams", map.locator(".team-cards"));
   await openTab("poems");
   const poems = async () => {
-    await bot("Builder").waitFor();
-    return bots.allInnerTexts();
+    await bot("Builder").getByText("Not used").waitFor();
+    // The accounts and what each bot did come after the names, each in its own time.
+    for (let last; ;) {
+      const rows = await bots.allInnerTexts();
+      if (rows.join() === last) return rows;
+      last = rows.join();
+      await page.waitForTimeout(300);
+    }
   };
   const before = await poems();
 
@@ -91,7 +97,12 @@ const added = proveDemo(async (demo) => {
       await group.getByLabel(name, { exact: true }).isChecked(),
       name === names[0],
     );
-  await group.getByLabel("Follow " + client).check();
+  // The reason is about the proposed team, so another choice has none.
+  const reason = group.getByText("You chose My team last");
+  for (const name of [names[2], names[1]]) {
+    await group.getByLabel(name, { exact: true }).check();
+    assert.equal(await reason.count(), 0);
+  }
   await group.getByText("Claude in Paseo:").waitFor();
   await group.getByText("Each later change of Client work").waitFor();
   await viewsOf(demo)("add");
@@ -270,4 +281,70 @@ const moved = proveDemo(async (demo) => {
   assert.equal(await card("My team").count(), 1);
 });
 
-await Promise.all([changes, added, shared, copied, whole, moved]);
+// A team without bots says what to do first, and what goes away with it.
+const empty = proveDemo(async (demo) => {
+  const { map, dialog, button } = demo;
+  const { closed, openTeam } = teamOf(demo);
+  await button("Teams").click();
+  await areaViewsOf(demo)("list", map);
+  await button("New team").click();
+  await dialog.getByLabel("Name of the team").fill("Tools");
+  await button("Create team").click();
+  await closed();
+  await map
+    .getByText("Add a bot first. Then choose them on the page")
+    .waitFor();
+  await button("Delete").click();
+  await dialog.getByText("Its workflow goes away.").waitFor();
+  assert.equal(await dialog.getByText("0 bots").count(), 0);
+  await viewsOf(demo)("delete-empty");
+  await button("Delete team").click();
+  await closed();
+  await openTeam();
+  const other = map.getByText("Add a bot first");
+  assert.equal(await other.count(), 0);
+});
+
+// A project leaves its team with a bot of its own, and gives it back when it returns.
+const returned = proveDemo(async (demo) => {
+  const { button, dialog } = demo;
+  const { answer, bot, closed, line, openTab, openTeam, start } = teamOf(demo);
+  const invoices = start("Invoices");
+  // My team then has no bot of the kind of Scribe.
+  await openTeam();
+  await bot("Sage").click();
+  await button("Delete").click();
+  await answer("Update 2 projects").click();
+  await closed();
+  await openTab("invoices");
+  await bot("Scribe").click();
+  await button("Change").click();
+  await dialog.getByLabel(/^Instructions of Client work/).fill("Write less.");
+  await button("Save bot").click();
+  await answer("Only here").click();
+  await closed();
+  await button("Choose another team").click();
+  await line(invoices, "Helper").getByLabel("Keep for this project").check();
+  await button("Follow My team").click();
+  await closed();
+  await bot("Scribe").waitFor();
+
+  await button("Choose another team").click();
+  const twice = invoices.getByText(
+    "Invoices has two bots with the name Scribe",
+  );
+  await twice.waitFor();
+  const scribe = line(invoices, "Scribe");
+  await scribe.getByText("New in this project").waitFor();
+  await scribe.getByLabel("Which bot is it here?").selectOption({ index: 0 });
+  await scribe.getByText("Takes the place of Scribe").waitFor();
+  await scribe.getByLabel("Keep for this project").check();
+  await twice.waitFor({ state: "hidden" });
+  await viewsOf(demo)("returned");
+  await button("Follow " + client).click();
+  await closed();
+  assert.equal(await bot("Scribe").count(), 1);
+});
+
+await Promise.all([changes, added, shared, copied]);
+await Promise.all([whole, moved, empty, returned]);

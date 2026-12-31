@@ -129,10 +129,15 @@ const careful = proveDemo(async (demo) => {
   const count = await bots.count();
   await button("Choose a team").click();
   await start("Plants").getByText("Ducky will merge here after").waitFor();
+  const merges = dialog.getByText(/Ducky merges after the final check\.$/);
+  await merges.waitFor();
   await line(start("Plants"), "Workflow")
     .getByLabel("Keep for this project")
     .check();
   await dialog.getByText("Ducky will merge").waitFor({ state: "hidden" });
+  // Its own workflow is off, so nothing merges by itself.
+  await merges.waitFor({ state: "hidden" });
+  await dialog.getByText(/You merge\.$/).waitFor();
   await viewsOf(demo)("one");
   await send.click();
   await closed();
@@ -595,11 +600,15 @@ const halfway = prove(async (tools) => {
   await button("Change bots").click();
   await dialog.getByLabel("No bots for now").check();
   assert(await button("Add").isEnabled());
+  const known = page.waitForResponse(/\/commenter/);
   server.owner.resolve();
-  // The answer changes nothing that was chosen.
-  await says("This repository belongs to your GitHub account.");
+  await known;
+  // The answer changes nothing that was chosen, and its reason is for the other choice.
+  const reason = dialog.getByText("This repository belongs to your GitHub");
   assert(await dialog.getByLabel("No bots for now").isChecked());
+  assert.equal(await reason.count(), 0);
   await dialog.getByLabel("Follow My team").check();
+  await reason.waitFor();
 
   server.refused = "Paseo does not answer.";
   server.held = Promise.withResolvers();
@@ -650,8 +659,36 @@ const closed = prove(async (tools) => {
   assert.equal(new URL(page.url()).hash, "#agents");
 });
 
+// The owner leaves while the projects of a team stop to follow, and the second one fails.
+const partly = prove(async (tools) => {
+  const { page, base, button } = tools;
+  const { toast, closed } = teamOf(tools);
+  const server = await serve(page);
+  server.follow();
+  await page.goto(base + "/#teams/my-team");
+  await button("Delete").click();
+  server.held = Promise.withResolvers();
+  await button("Stop following").click();
+  await button("Stopping…").waitFor();
+  await page.evaluate(() => (location.hash = "agents"));
+  await closed();
+  const { held } = server;
+  server.held = Promise.withResolvers();
+  held.resolve();
+  while (teamRequests(server).length < 2) await page.waitForTimeout(50);
+  server.refused = "Paseo does not answer.";
+  server.held.resolve();
+  await later(
+    toast.getByText(
+      "1 of 2 projects stopped following My team. The next one did not: Paseo does not answer.",
+    ),
+  );
+  assert.equal(server.changes, 1);
+  assert.equal(new URL(page.url()).hash, "#agents");
+});
+
 await Promise.all([several, careful, adding, keyboard]);
-await Promise.all([meanwhile, lost, behind, halfway, closed]);
+await Promise.all([meanwhile, lost, behind, halfway, closed, partly]);
 console.log(
   "projects start to follow My team, and no change is lost or made twice",
 );

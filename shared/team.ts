@@ -284,6 +284,8 @@ export function whatStarts(
   bots: Bot[],
   // Without a code service, the bots review in Ducky and the work stays on this Mac.
   stays = false,
+  // Who merges, in a sentence. A team does not say it, only each project.
+  merges = "You merge.",
 ): string {
   const { design, review = [], fix, final, conflicts } = workflow;
   const does = [
@@ -307,8 +309,10 @@ export function whatStarts(
           `After you start a bot, the workflow ${listed.format(does)} by itself.`,
         ]
       : []),
-    stays ? "The work stays on this Mac, and you merge." : "You merge.",
-  ].join(" ");
+    stays ? "The work stays on this Mac, and you merge." : merges,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 // The rule of each reviewer of a team that does not always review, in their order.

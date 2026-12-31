@@ -2,6 +2,7 @@ import { isRename } from "../../shared/bot-names.ts";
 import { placeOfEdit } from "../../shared/edits.ts";
 import { wayOf } from "../../shared/follow.ts";
 import { joined, linkOf } from "../../shared/follow-sync.ts";
+import { type Plan } from "../../shared/schema/plans.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   isTeamId,
@@ -9,7 +10,9 @@ import {
   type TeamEffect,
   type TeamRequest,
 } from "../../shared/schema/team.ts";
-import { teamNameOf } from "../../shared/team.ts";
+import { teamNameOf, type Places } from "../../shared/team.ts";
+import { mergesItself } from "../../shared/workflows-deciders.ts";
+import { botsOfSteps } from "../../shared/workflows-runs.ts";
 import { leftBehind } from "./chats.ts";
 import { factsOf, folderName } from "./follow.ts";
 import { reviewedOtherwise } from "./planned.ts";
@@ -101,13 +104,25 @@ export function questionOf(
   };
 }
 
+// The bots that a planned agent starts after itself, or before it for the design.
+const laterBots = ({ request: { designer, workflow } }: Plan) => [
+  designer?.bot?.id,
+  ...(workflow ? botsOfSteps(workflow) : []),
+];
+
 // What still needs a bot that goes away.
 function needsOf(id: string, data: Snapshot): string[] {
   const { chats = [], plans, roadmaps = [], workflows } = data;
   return [
-    ...(plans?.list ?? [])
-      .filter((p) => p.request.bot?.id === id)
-      .map((p) => `The planned agent of “${p.title}” keeps its settings.`),
+    ...(plans?.list ?? []).flatMap((p) =>
+      p.request.bot?.id === id
+        ? [`The planned agent of “${p.title}” keeps its settings.`]
+        : laterBots(p).includes(id)
+          ? [
+              `The planned agent of “${p.title}” still starts it, with the settings that it has now.`,
+            ]
+          : [],
+    ),
     ...roadmaps.flatMap(({ state, steps }) => {
       const waiting = steps
         .filter(
@@ -221,6 +236,28 @@ export function changesOf(effect: TeamEffect, data: Snapshot): Change[] {
         ]
       : []),
   ];
+}
+
+// Who merges in these projects after a change, in one sentence.
+export function whoMerges(
+  sourceIds: string[],
+  after: Places,
+  data: Snapshot,
+): string {
+  const { bots, workflows } = after;
+  const itself = sourceIds.filter((id) =>
+    mergesItself(id, {
+      bots,
+      workflows: workflows && { ...workflows, runs: [] },
+    }),
+  );
+  if (!itself.length) return "You merge.";
+  const names = new Intl.ListFormat("en").format(
+    itself.map((id) => folderName(data, id)),
+  );
+  return itself.length === sourceIds.length
+    ? "Ducky merges after the final check."
+    : `You merge, but in ${names} Ducky merges after the final check.`;
 }
 
 // The projects with the same changes together, because most have the same ones.

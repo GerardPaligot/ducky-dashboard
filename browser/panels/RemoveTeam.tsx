@@ -8,6 +8,7 @@ import { teamsWithBots } from "../../shared/team.ts";
 import { holding } from "../lib/client.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { factsOf, folderName } from "../lib/follow.ts";
+import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
 import { counted } from "../lib/results.ts";
 import { sendTeam, useAsk } from "../lib/team.ts";
@@ -16,8 +17,10 @@ type Props = { team: NamedTeam };
 
 // A team goes away only when no project follows it, so those come first.
 function RemoveTeam({ team: { id, name } }: Props) {
-  const { close, data, finish, go, refresh, report, show } = useDucky();
+  const { close, data, finish, go, notify, refresh, report, show } = useDucky();
+  const gone = useGone();
   const { ask, busy } = useAsk();
+  const { length } = botsOf(data.bots, id);
   const followers = followersOf(data, id, factsOf(data)).map((f) => f.sourceId);
   const others = teamsWithBots(data).filter((t) => t.id !== id);
   const { answering } = data.workflows ?? {};
@@ -28,8 +31,17 @@ function RemoveTeam({ team: { id, name } }: Props) {
     mutationKey: holding("team"),
     async mutationFn(sourceIds: string[]) {
       // Each one is whole by itself, so a failure leaves only the next ones.
-      for (const sourceId of sourceIds)
-        await sendTeam({ type: "stop", sourceId });
+      for (const [i, sourceId] of sourceIds.entries())
+        await sendTeam({ type: "stop", sourceId }).catch((error: Error) => {
+          throw i
+            ? new Error(
+                `${i} of ${sourceIds.length} projects stopped following ${name}. The next one did not: ${error.message}`,
+              )
+            : error;
+        });
+    },
+    onError(error) {
+      if (gone.current) notify(error.message, true);
     },
     onSettled: () => void refresh(),
   });
@@ -58,9 +70,11 @@ function RemoveTeam({ team: { id, name } }: Props) {
         </>
       ) : (
         <p>
-          No project follows it. Its{" "}
-          {counted(botsOf(data.bots, id).length, "bot")} and its workflow go
-          away. No project changes.
+          No project follows it.{" "}
+          {length
+            ? `Its ${counted(length, "bot")} and its workflow go away.`
+            : "Its workflow goes away."}{" "}
+          No project changes.
         </p>
       )}
       {stop.error && (
@@ -100,7 +114,7 @@ function RemoveTeam({ team: { id, name } }: Props) {
           </>
         ) : (
           <button
-            className="primary"
+            className="secondary failed"
             disabled={waits}
             onClick={() =>
               ask({

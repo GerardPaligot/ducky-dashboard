@@ -531,11 +531,15 @@ export function createWorkflows(
 
   // Whether a project of this team gets answers when the team says so, because it has no
   // choice of its own.
-  function wouldAnswer(sourceId: string, of: string) {
+  function wouldAnswer(
+    sourceId: string,
+    of: string,
+    follows: ReturnType<typeof team.follows>,
+  ) {
     const { final, on } = workflowOf(workflows.list(), sourceId);
     return (
       on &&
-      team.follows().some((f) => f.sourceId === sourceId && f.team === of) &&
+      follows.some((f) => f.sourceId === sourceId && f.team === of) &&
       !choiceOf(checks.answering(), sourceId) &&
       !!chiefOf(bots.list(), sourceId, final)
     );
@@ -571,7 +575,7 @@ export function createWorkflows(
             .find(
               (p) =>
                 !named.includes(p.sourceId) &&
-                wouldAnswer(p.sourceId, sourceId),
+                wouldAnswer(p.sourceId, sourceId, follows),
             )
         : undefined;
     if (unnamed)

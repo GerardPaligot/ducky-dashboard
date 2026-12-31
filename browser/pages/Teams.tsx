@@ -29,16 +29,15 @@ function Teams() {
         the projects that follow it. Nothing starts from this page.
       </p>
       <section aria-label="Teams">
-        <h2>
-          Teams<code>{teams.length}</code>
+        <div className="flex justify-end">
           <button
-            className="secondary ml-auto"
+            className="secondary"
             onClick={() => show({ kind: "newTeam" })}
           >
             <Plus />
             New team
           </button>
-        </h2>
+        </div>
         {teams.length ? (
           <ul className="team-cards">
             {teams.map((one) => (

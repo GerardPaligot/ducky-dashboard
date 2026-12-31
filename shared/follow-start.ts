@@ -139,6 +139,22 @@ export function begin(
   return withOwner(next, to, facts.repositoryOf(sourceId));
 }
 
+// The versions of the project that none of these lines replaces.
+export function staying(
+  sourceId: string,
+  lines: FollowStart["bots"],
+  places: Places,
+) {
+  const links = linkOf(places, sourceId)?.bots ?? [];
+  return botsOf(places.bots, sourceId)
+    .map((b) => b.id)
+    .filter(
+      (id) =>
+        links.some((l) => l.id === id && l.as === "own") &&
+        !lines.some((line) => line.id === id),
+    );
+}
+
 // What the form shows first for a project: each bot of the team takes the place of one of its
 // kind. With `keep`, what the project has of its own stays, and what it left out stays out.
 export function firstStart(
@@ -164,10 +180,7 @@ export function firstStart(
       link.bots.some((l) => l.from === b.id && l.as === "left"),
     ),
   );
-  const taken = [...found.values()];
-  const stay = own
-    .filter((b) => isOwn(b.id) && !taken.includes(b.id))
-    .map((b) => b.id);
+  const stay = staying(sourceId, lines, places);
   return {
     sourceId,
     bots: lines.map((line) =>

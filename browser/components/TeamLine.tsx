@@ -102,8 +102,11 @@ export function useTeamLine({
     // Who posts, for a project whose reviews can be posted.
     commenting: code ? commenting : undefined,
     ...{ picked, setLeft, stays: !code, team, teams },
-    // It is no reason to follow.
-    reason: folder.added && picked ? undefined : first.reason,
+    // It is about what Ducky proposes, and not about another choice of the owner.
+    reason:
+      wanted === undefined || wanted === (first.team?.id ?? null)
+        ? first.reason
+        : undefined,
     // The line is there when a team has bots.
     shown: !!follows || (teams.length > 0 && (!idle || kept.length > 0)),
     problem: following ? problem : undefined,
@@ -181,17 +184,19 @@ export function TeamLine({
         ) : (
           <>
             <b>{picked ? `Follow ${picked.name}` : none}</b>
-            <small>
-              {line.reason}{" "}
-              {!picked && poster?.isError && !poster.isFetching && (
-                <button
-                  className="inline-action"
-                  onClick={() => poster.refetch()}
-                >
-                  Retry
-                </button>
-              )}
-            </small>
+            {line.reason && (
+              <small>
+                {line.reason}{" "}
+                {!picked && poster?.isError && !poster.isFetching && (
+                  <button
+                    className="inline-action"
+                    onClick={() => poster.refetch()}
+                  >
+                    Retry
+                  </button>
+                )}
+              </small>
+            )}
             {following && (
               <>
                 <small>

@@ -112,8 +112,8 @@ const showStack = ({
   ...(approvalLost && { approvalLost: true as const }),
 });
 
-// The bots of the approved steps of a run, each one once.
-function botsOfSteps({
+// The bots of approved steps, each one once.
+export function botsOfSteps({
   conflicts,
   final,
   fix,

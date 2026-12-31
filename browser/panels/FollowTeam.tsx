@@ -5,7 +5,7 @@ import { useId, useState, type ReactNode } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { outcomeOf } from "../../shared/follow.ts";
 import { botDifferences, staysIn } from "../../shared/follow-differences.ts";
-import { firstStart } from "../../shared/follow-start.ts";
+import { firstStart, staying } from "../../shared/follow-start.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { linkOf } from "../../shared/follow-sync.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
@@ -28,7 +28,7 @@ import { TeamAccounts } from "../components/TeamAccounts.tsx";
 import { Differences } from "../components/TeamEffects.tsx";
 import { detailsOf } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { changesOf } from "../lib/effects.ts";
+import { changesOf, whoMerges } from "../lib/effects.ts";
 import { factsOf, folderName } from "../lib/follow.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useAsk } from "../lib/team.ts";
@@ -73,13 +73,7 @@ function startOf(
       keep: keep ? (true as const) : undefined,
     };
   });
-  // The versions of the project that no bot of the team replaces.
-  const stay = asIs
-    ? []
-    : (linkOf(data, sourceId)?.bots ?? [])
-        .filter((l) => l.as === "own" && own.some((b) => b.id === l.id))
-        .map((l) => l.id)
-        .filter((id) => !lines.some((line) => line.id === id));
+  const stay = asIs ? [] : staying(sourceId, lines, data);
   return {
     ...{ sourceId, bots: lines },
     ownWorkflow: (ownWorkflow ?? first.ownWorkflow) || undefined,
@@ -115,6 +109,15 @@ function FollowTeam({ sourceIds, team: asked }: Props) {
   const { bots, workflow } = teamAt(team.id, data);
   const stays = sources.every((s) => staysIn(factsOf(data), s.id));
   const outcome = outcomeOf(request, data, factsOf(data));
+  // On this Mac, the owner always merges. Without an outcome, nobody can say it.
+  const merges =
+    "after" in outcome
+      ? whoMerges(
+          sources.map((s) => s.id).filter((id) => !staysIn(factsOf(data), id)),
+          outcome.after,
+          data,
+        )
+      : "";
   const several = sources.length > 1;
   const name = several
     ? `Follow in ${sources.length} projects`
@@ -152,7 +155,7 @@ function FollowTeam({ sourceIds, team: asked }: Props) {
         )}
         <div className="team-notes" role="group" aria-label={teamName}>
           <TeamAccounts bots={bots} />
-          <p>{whatStarts(workflow, bots, stays)}</p>
+          <p>{whatStarts(workflow, bots, stays, merges)}</p>
         </div>
         {there.length > 0 && (
           <p>
@@ -322,7 +325,8 @@ function Start({
               list={own ? botDifferences(own, bot, stays) : []}
               onKeep={(keep) => change(bot.id, { keep })}
             >
-              {same.length > 0 && same.length + rivals.length > 2 && (
+              {/* Also for one that only this project has, when this one is new here. */}
+              {same.length > 0 && (!id || same.length + rivals.length > 2) && (
                 <label>
                   Which bot is it here?
                   <select

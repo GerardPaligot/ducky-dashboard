@@ -64,11 +64,10 @@ export function openTeam(path: string) {
     for (const table of tables)
       db.prepare(`DELETE FROM ${table} WHERE sourceId=?`).run(sourceId);
   };
+  const read = (rows: { record?: unknown }[]) =>
+    rows.map((row): unknown => JSON.parse(z.string().parse(row.record)));
   const recordsOf = (table: string) =>
-    db
-      .prepare(`SELECT record FROM ${table} ORDER BY rowid`)
-      .all()
-      .map((row): unknown => JSON.parse(z.string().parse(row.record)));
+    read(db.prepare(`SELECT record FROM ${table} ORDER BY rowid`).all());
   const list = (): Following[] =>
     tables.flatMap((table) =>
       recordsOf(table).map((row) => following.parse(row)),
@@ -132,6 +131,15 @@ export function openTeam(path: string) {
 
   return {
     follows: list,
+    // Only this checkout, for what runs often.
+    followsOf: (sourceId: string): Following[] =>
+      tables.flatMap((table) =>
+        read(
+          db
+            .prepare(`SELECT record FROM ${table} WHERE sourceId=?`)
+            .all(sourceId),
+        ).map((row) => following.parse(row)),
+      ),
     stop,
     teams,
     // Once at each start, before `relink`: what the update to several teams needs, and what an
@@ -197,8 +205,11 @@ export function openTeam(path: string) {
         for (const sourceId of answering.gone)
           setAnswerer(db, sourceId, "team");
         for (const { by, first, sourceId } of answering.saved)
-          if (first) setFirstAnswerer(db, sourceId);
-          else setAnswerer(db, sourceId, by);
+          if (first) {
+            // It comes in the place of a choice that ends. One that stays is not here.
+            setAnswerer(db, sourceId, "team");
+            setFirstAnswerer(db, sourceId);
+          } else setAnswerer(db, sourceId, by);
         // Without a row, it follows the bots of the project.
         for (const sourceId of approving.gone)
           db.prepare("DELETE FROM approving WHERE sourceId=?").run(sourceId);

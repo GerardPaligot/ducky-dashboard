@@ -27,6 +27,9 @@
   color: var(--text);
   overflow-wrap: anywhere;
 }
+.team-card:hover {
+  border-color: var(--dim);
+}
 .team-card b {
   font-size: 14px;
   font-weight: 560;

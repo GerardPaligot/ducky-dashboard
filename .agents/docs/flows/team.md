@@ -86,7 +86,7 @@ The [new first names](bots.md) of a project that follows go only through its tea
 
 ## The end, and an older release
 
-- `stop` deletes the record, and gives the project the row `first` if it has no choice of its own. [Removing a project](folders.md) does it too, so a project that comes back does not change by surprise. A checkout that is not in Ducky is never changed.
+- `stop` deletes the record, and gives the project the row `first` if it has no choice of its own. [Removing a project](folders.md) deletes only the record, and writes no row in `answering`. `/api/projects` writes `first` when the folder is added again, if no choice is left. So a project that comes back does not change by surprise. A checkout that is not in Ducky is never changed.
 - An older release opens the same database, because the usual records have no new field. It does not know who follows, so its changes make a difference. Nothing is lost: `standing` shows the difference, and `update` repairs it.
 - An older release sees only the first team. The projects of the others follow nothing there, keep their bots, and are on **You** by their row `first`. If the owner makes one follow My team there, it has a row in both tables. The older release wrote the one of `follows` later, so this one wins.
 - **Use as my team** of an older release gives new IDs to the bots of the first team. The start of the server finds them again by their name (`relinked`), and changes no bot.

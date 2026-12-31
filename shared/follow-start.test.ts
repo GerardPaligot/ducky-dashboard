@@ -179,6 +179,32 @@ test("A version of the project without a new bot stays only with Keep, and is th
   );
 });
 
+test("A bot that the project kept when it left a team can be chosen when it comes back", () => {
+  const own = done(
+    { type: "set", sourceId: invoices, bot: id(23), as: "own" },
+    two(),
+  ).after;
+  const scribe = named(own, invoices, "Scribe");
+  const left = starting(teamId, [invoices], own, true);
+  const first = firstStart(invoices, work, left, true);
+  const request = (start: FollowStart): TeamRequest => ({
+    ...{ type: "follow", team: work, projects: [start] },
+  });
+  // The names are the same, so the owner has to say which bot it is.
+  refused(request(first), left, /two bots with the name Scribe/);
+  const bots = first.bots.map((line) =>
+    line.from === id(23)
+      ? { ...line, id: scribe.id, keep: true as const }
+      : line,
+  );
+  const { after } = go(work, { ...first, bots }, left);
+  assert.deepEqual(named(after, invoices, "Scribe"), scribe);
+  assert.equal(
+    linkOf(after, invoices)!.bots.find((l) => l.id === scribe.id)!.as,
+    "own",
+  );
+});
+
 test("An account that cannot be used refuses the change of team, and not a first start", () => {
   const places = two();
   const unusable = (_: string, { name }: { name: string }) => ({

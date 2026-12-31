@@ -39,7 +39,10 @@ export function TeamFollowers({ team: { id, name } }: { team: NamedTeam }) {
         </ul>
       ) : (
         <p>
-          No project follows {name} yet. Choose them on the page{" "}
+          No project follows {name} yet.{" "}
+          {botsOf(data.bots, id).length
+            ? "Choose them on the page"
+            : "Add a bot first. Then choose them on the page"}{" "}
           <a className="inline-link" href={pageHash("Teams")}>
             Teams
           </a>

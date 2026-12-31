@@ -96,11 +96,11 @@ export function chiefFor(
 // before each start and each message.
 export function whyOwner(stores: Rules, run: Run): string | undefined {
   const sourceId = projectOf(stores, run)?.sourceId;
-  const answers = {
+  const answers = sourceId && {
     answering: stores.checks.answering(),
-    follows: stores.team.follows(),
+    follows: stores.team.followsOf(sourceId),
   };
-  if (!sourceId || answererOf(answers, sourceId) !== "lead")
+  if (!answers || answererOf(answers, sourceId) !== "lead")
     return "You answer the blocked agents of this project.";
   if (!workflowOf(stores.workflows.list(), sourceId).on)
     return "The workflow of this project is off, so the Chief of Staff answers no agent.";

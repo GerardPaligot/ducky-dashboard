@@ -643,7 +643,7 @@ Open **Teams**. Below the teams, it lists all your projects with the team of eac
 
 For each project, the form shows what each bot of the team becomes:
 
-- **It takes the place of a bot of the same kind.** This bot keeps its history, its costs and its conversations. If there are several bots of this kind, choose which one. The form lists what changes.
+- **It takes the place of a bot of the same kind.** This bot keeps its history, its costs and its conversations. If there are several bots of this kind, choose which one. You can also choose one that only this project has. The form lists what changes.
 - **It is new**, when the project has no other bot of this kind, or when you choose **None, it is a new bot**.
 - **Keep for this project**, or **Leave it out** for a new one, makes an exception at once. The workflow has the same choice.
 
@@ -654,7 +654,7 @@ The other bots of the project stay as they are. If the repository is not yours, 
 On the tab **Team** of a project that follows, choose **Choose another team**. It is the same form, with two more things:
 
 - If the project has [changes of its own](#make-an-exception-for-one-project), choose **Keep them** or **Use the team as it is**. Words that the project adds to a bot stay with both. A bot that is the project's own and that no new one replaces stays only with **Keep them**. It is then only in this project.
-- The bots that came with the earlier team, and that no new one replaces, go away. The form names them, and the planned agents and the plans that still need them. A bot that was only in this project always stays.
+- The bots that came with the earlier team, and that no new one replaces, go away. The form names them, the planned agents and the plans that still need them, and each task that started with them and keeps them. A bot that was only in this project always stays.
 
 The new bots use their own accounts from the next start. A running agent, a task that already started, a planned agent and an approved plan keep what they have. If the new workflow has no [final check](#end-with-a-final-check), who merges goes back to **You**.
 
@@ -674,7 +674,7 @@ If the project was added but could not follow the team, the project stays. The f
 
 #### Change all the projects at once
 
-Open a team, then change a bot, the workflow or the number of reviewers. Before Ducky saves it, it names the projects that change and what changes in each one, then those that keep their own version. When a bot goes away, it also names the planned agents and the plans that still need it. **Update 3 projects** saves all of it, and **Cancel** changes nothing and keeps what you wrote.
+Open a team, then change a bot, the workflow or the number of reviewers. Before Ducky saves it, it names the projects that change and what changes in each one, then those that keep their own version. When a bot goes away, it also names the planned agents and the plans that still need it, and each task that started with it and keeps it. **Update 3 projects** saves all of it, and **Cancel** changes nothing and keeps what you wrote.
 
 Read its warnings before you confirm. A change can give a project its first [final check](#end-with-a-final-check). If **Who merges?** is **Chief of Staff** there, Ducky then merges by itself. In the same way, a new Chief of Staff can start to [answer the blocked agents](#let-the-chief-of-staff-answer-a-blocked-agent) of a project that already does that, by its own choice or as its team.
 

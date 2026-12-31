@@ -252,7 +252,7 @@ export const stores = strict<Stores>("stores", {
   }),
   bots: strict("bots", { list: () => botsOf(world.kind) }),
   // The project follows no team.
-  team: strict("team", { follows: nothing }),
+  team: strict("team", { followsOf: nothing }),
   checks: strict("checks", {
     merging: () =>
       lead(world.kind.final === "lead").map((m) => ({
