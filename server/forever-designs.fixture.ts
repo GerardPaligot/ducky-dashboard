@@ -441,6 +441,7 @@ export const checkFields = covers<keyof DesignCheck>()({
   answer: "same",
   sent: "compared",
   asked: "same",
+  askedAt: "left out",
 } satisfies Record<keyof DesignCheck, Field>);
 
 export const returnFields = covers<keyof DesignReturn>()({

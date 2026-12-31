@@ -3,6 +3,7 @@ import { runItem } from "../shared/workflows-words.ts";
 import { compare } from "./activity.ts";
 import { type Context } from "./context.ts";
 import { messageFor, type WentBack } from "./push.ts";
+import { remind } from "./reminders.ts";
 import { forgetTexts } from "./reviews.ts";
 import { waits } from "./sources/cache.ts";
 
@@ -190,5 +191,8 @@ export async function observe(ducky: Context) {
         process.stderr.write("A notification could not be sent.\n");
       }
     }),
+  );
+  await remind(ducky, data).catch(() =>
+    process.stderr.write("Ducky could not send the reminders.\n"),
   );
 }

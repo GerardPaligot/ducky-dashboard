@@ -366,6 +366,9 @@ export function toTryOf(run: Pick<Run, "checks">) {
     : undefined;
 }
 
+// Why the owner sees such a task. Nothing waits for it.
+export const toTryReason = "To try yourself";
+
 // The launches of the final checks, and of what they sent back.
 export const checkLaunches = ({ checks = [] }: Pick<Run, "checks">) =>
   checks.flatMap(({ requestId, events }) => [

@@ -95,6 +95,8 @@ const designCheck = z.object({
   sent: z.uuid().optional(),
   // Why the owner decides instead, whatever the answer was.
   asked: text.optional(),
+  // When that happened. Absent for one from before this field.
+  askedAt: at.optional(),
 });
 
 export type DesignCheck = z.infer<typeof designCheck>;

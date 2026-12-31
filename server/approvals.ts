@@ -331,7 +331,7 @@ export function createApprovals(
     designs.change(design.id, {
       checks: [
         ...(own ? checks.slice(0, -1) : checks),
-        { ...check, asked: reason },
+        { ...check, asked: reason, askedAt: now() },
       ],
       hold: undefined,
     });

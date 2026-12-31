@@ -200,7 +200,7 @@ const cases: [
     [4, true],
     { workId: runId },
   ],
-  ["a question of a workflow", { runs: [run({ blocks: [block] })] }, [6, true]],
+  ["a question of a workflow", { runs: [run({ blocks: [block] })] }, [7, true]],
   [
     "a question of a designer",
     {
@@ -212,7 +212,7 @@ const cases: [
       ],
       activity: news("Design:d"),
     },
-    [6, true],
+    [7, true],
   ],
   [
     "a result to decide about",
@@ -421,7 +421,7 @@ test("The list Needs you says the same as the row", () => {
   assert.equal(since(ready, known), waitOf(about, known)?.since);
   assert.equal(since(ready, data({ runs: [ready] })), at(1));
   const asks = run({ blocks: [block] });
-  assert.equal(since(asks, data({ runs: [asks] })), at(6));
+  assert.equal(since(asks, data({ runs: [asks] })), at(7));
 });
 
 test("A plan that does not run says nothing of its steps", () => {

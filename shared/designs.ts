@@ -292,6 +292,18 @@ export function whyYou({
   return last.asked ?? last.answer?.question;
 }
 
+// When the Chief of Staff left this text to the owner, if Ducky knows.
+export function questionAt({
+  checks,
+  state,
+}: Pick<ShownDesign, "checks" | "state">) {
+  const last = checks?.at(-1);
+  if (!last || state.kind !== "review" || last.version !== state.version)
+    return;
+  if (last.asked) return last.askedAt;
+  return last.answer?.kind === "ask" ? last.answer.at : undefined;
+}
+
 export function designLabel({
   byLead,
   checks,

@@ -272,6 +272,12 @@ export function blockState({
   };
 }
 
+// Since when a block that asks the owner waits for them. Its own time is the one of the stop.
+export function askedAt({ answer, at, events }: Block) {
+  const last = events.at(-1);
+  return last?.kind === "asked" ? last.at : (answer?.at ?? at);
+}
+
 type Blocks = Pick<Run, "blocks">;
 
 // The last blocked moment of a workflow, unless it is over.

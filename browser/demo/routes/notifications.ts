@@ -13,7 +13,7 @@ export const notifications: Route[] = [
     method: "POST",
     path: "/api/notifications",
     answer({ value }: Call<{ choices: NotificationChoices } | null>) {
-      choices = value?.choices;
+      choices = value?.choices && { ...choices, ...value.choices };
     },
   },
 ];
