@@ -137,6 +137,19 @@ export function openResults(path: string) {
   const { at: since } = z
     .object({ at })
     .parse(db.prepare("SELECT at FROM resultSince").get());
+  const rowsOf = (
+    table: "resultEnds" | "resultQuestions",
+    ids?: string[],
+    order = "",
+  ) =>
+    ids
+      ? db
+          .prepare(
+            `SELECT * FROM ${table}
+              WHERE requestId IN (SELECT value FROM json_each(?)) ${order}`,
+          )
+          .all(JSON.stringify(ids))
+      : db.prepare(`SELECT * FROM ${table} ${order}`).all();
   const saveJudgment = db.prepare(
     "INSERT OR REPLACE INTO resultJudgments VALUES ($url,$id,$by,$importance,$problem,$at)",
   );
@@ -211,11 +224,12 @@ export function openResults(path: string) {
           saveJudgment.run({ url, by: "you", at, ...row });
       });
     },
-    ends: (): Map<string, SavedEnd> =>
+    // With `ids`, only of these launches.
+    ends: (ids?: string[]): Map<string, SavedEnd> =>
       new Map(
         z
           .array(end)
-          .parse(db.prepare("SELECT * FROM resultEnds").all())
+          .parse(rowsOf("resultEnds", ids))
           .map((row) => [row.requestId, row]),
       ),
     // Once it finished, what the agent does is other work. Before, it can still go on.
@@ -231,12 +245,8 @@ export function openResults(path: string) {
       void db
         .prepare("UPDATE resultEnds SET known=1 WHERE requestId=? AND known=0")
         .run(requestId),
-    questions: (): Question[] =>
-      z
-        .array(question)
-        .parse(
-          db.prepare("SELECT * FROM resultQuestions ORDER BY since").all(),
-        ),
+    questions: (ids?: string[]): Question[] =>
+      z.array(question).parse(rowsOf("resultQuestions", ids, "ORDER BY since")),
     ask: (requestId: string, since: string) =>
       void db
         .prepare("INSERT OR IGNORE INTO resultQuestions VALUES (?,?,NULL)")

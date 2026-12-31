@@ -7,6 +7,7 @@ import {
   mostPulls,
   weeklyPulls,
 } from "../../shared/schema/lessons.ts";
+import { leastSteps, mostSteps } from "../../shared/step-times.ts";
 import { teamName } from "../../shared/team.ts";
 
 export type Explanation = {
@@ -221,6 +222,11 @@ export const explanations = {
     name: "a task from outside",
     text: "Somebody who is not in the project wrote it, so it can hold a trap for an agent. Each agent gets only the text that you confirmed. If it changes, you confirm it again. Only you merge its pull request.",
     chapter: "what-an-agent-can-do-on-this-mac",
+  },
+  usual: {
+    name: "the usual time",
+    text: `From the last ${mostSteps} steps of the same work in this project that ended well, without the shortest and the longest 10%. It needs ${leastSteps} of them. Late means over twice the longest usual time and over 10 minutes.`,
+    chapter: "see-how-long-a-step-takes",
   },
   sameModel: {
     name: "the same model",

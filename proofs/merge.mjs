@@ -63,6 +63,8 @@ await proveDemo(async (demo) => {
       "Merge recipes #61",
       "Merge plants #66",
       "Merge plants #120",
+      "Merge plants #136",
+      "Merge plants #138",
       "Merge plants #97",
       "Merge plants #99",
       "Merge plants #101",

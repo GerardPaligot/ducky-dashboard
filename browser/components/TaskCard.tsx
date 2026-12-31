@@ -22,6 +22,8 @@ import { isStep } from "../lib/planned.ts";
 import { type Need, type Now } from "../lib/stage-now.ts";
 import { placesProblem } from "../lib/run-places.ts";
 import { isLanded } from "../lib/stage-subject.ts";
+import { actionOfStep } from "../lib/step-row.ts";
+import { stepOfWork } from "../lib/steps.ts";
 import {
   agentEntry,
   ago,
@@ -42,6 +44,7 @@ import { OutsideNotice } from "./Outside.tsx";
 import { canPublish, Publish } from "./Publish.tsx";
 import { ResultCard } from "./ResultCard.tsx";
 import { RunCard, type CardProps, type PartProps } from "./RunCard.tsx";
+import { CardTimes } from "./StepTime.tsx";
 import { TaskCleanup } from "./TaskCleanup.tsx";
 import { nobodyYet, PlannedAgent } from "./TaskPlans.tsx";
 import { ProofResult } from "./ProofList.tsx";
@@ -79,6 +82,36 @@ const cards: { [Kind in Now["kind"]]: ComponentType<Of<Kind> & Props> } = {
   ),
   start: StartCard,
 };
+
+// The cards about work that goes on or waits.
+const timed: Now["kind"][] = [
+  "design",
+  "result",
+  "run",
+  "plan",
+  "agent",
+  "pull",
+  "agents",
+];
+
+function SubjectTimes({
+  subject: { run, taskId },
+}: Pick<PartProps, "subject">) {
+  const { data, pulls } = useDucky();
+  const work = { taskId, workId: run?.id };
+  const found = stepOfWork(work, data);
+  return (
+    <CardTimes
+      about={{
+        ...work,
+        step: found && {
+          ...{ plan: found.plan, step: found.step },
+          needsYou: !!actionOfStep(found.step, found.plan, data, pulls),
+        },
+      }}
+    />
+  );
+}
 
 // Where the work is, what it needs from the owner and what to click.
 export function TaskCard({
@@ -129,6 +162,7 @@ export function TaskCard({
         {silence && (
           <p className="waiting">{silence} This is what Ducky knew before.</p>
         )}
+        {timed.includes(now.kind) && <SubjectTimes subject={props.subject} />}
         <Content {...now} {...props} changed={changed} />
         {free && (
           <p className="muted">

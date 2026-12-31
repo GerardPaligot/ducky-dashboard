@@ -426,7 +426,32 @@ The card says what happens now, or what you have to do. It has one main button a
 - **1 agent is working** says since when, if Ducky started this agent.
 - A task without a workflow has the same card. Ducky fills it from its agents and its pull requests.
 
+While the task works or waits, the card also says [how long the step takes](#see-how-long-a-step-takes).
+
 What needs you comes before what goes on. When several things need you, the card has the first one, in the order of the list **Needs you**. The others have one line each at the end of the card, with a workflow that you dismissed and can still answer. Select one to bring it into the card.
+
+### See how long a step takes
+
+The row of a task, in a plan and in the list of the tasks, says how long its present step has worked or waited. The card of the task says it too, with one line for each reviewer at work. The time moves by itself.
+
+| The step                                          | The row says                                                |
+| ------------------------------------------------- | ----------------------------------------------------------- |
+| Works                                             | A bar, **22 min**, and **usually 15–35** below              |
+| Works, with fewer than 20 earlier steps           | The bar and **22 min**                                      |
+| Is late                                           | The same in the warning color, with **Longer than usual**   |
+| Waits for you                                     | **Waiting for you for 2 h**, in the color of what needs you |
+| Waits for CI, a place, an account or another task | **Waiting for 2 h**                                         |
+
+In the bar, the grey part is the usual time, and the line is the time until now. All the bars of a list have the same scale. On a phone, a row has no bar.
+
+- **The usual time** comes from the last 50 steps of the same work in this project that ended well, without the shortest 10% and the longest 10%. It needs at least 20 of them. It is the same for all the bots.
+- **A step is late** when it takes more than twice the longest usual time, and more than 10 minutes. Ducky only shows it. It does not notify you, and it stops nothing.
+- A question does not end a step. The work before the question and after your answer is one step, without the time of the wait. [**Results**](#see-how-the-work-of-a-project-goes) counts them as two, so its times can differ.
+- If you answer within 2 minutes, Ducky can count that wait as work.
+- If one agent waits for you and another one works, the row shows the wait.
+- The time also counts while your Mac sleeps. So after a night, a step can say **Longer than usual** although it did not work.
+- While Paseo or Orca does not answer, its agents have no time.
+- Ducky never says when a step will end. It only knows how long the earlier ones took.
 
 ### Read what the bot understood
 
@@ -1898,7 +1923,7 @@ If the code of two steps conflicts, or if the other step needs you, the step wai
 
 In **Overview**, a small card says [how far the plan is](#find-your-way-in-a-project). Choose **Open the plan** to see the full one, in the tab **Tasks**.
 
-Once you approved the plan, its title says how many steps are done, such as **5 of 15 done**. The bar below it has one part for each step, with the numbers, as in **Overview**.
+Once you approved the plan, its title says how many steps are done, such as **5 of 15 done**. The bar below it has one part for each step, with the numbers, as in **Overview**. Each row also says [how long its step takes](#see-how-long-a-step-takes), beside the usual time.
 
 Each step has one row, with the same columns as the list of the tasks:
 

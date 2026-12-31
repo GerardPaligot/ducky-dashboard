@@ -197,14 +197,14 @@ const partsOf = ({ page, dialog, now }) => {
     async screen() {
       await now.waitFor();
       const texts = (at) => at.allTextContents();
-      // The images, the way to the proof and what else needs the owner are not actions of
-      // the card.
+      // The images, an explanation, the way to the proof and what else needs the owner are
+      // not actions of the card.
       const buttons = await now.locator("button, a").evaluateAll((all) =>
         all
           .filter(
             (el) =>
               el.checkVisibility() &&
-              !el.closest("ul, [role=group], .proof-result"),
+              !el.closest("ul, [role=group], .proof-result, .explain"),
           )
           .map((el) => ({
             name: (el.ariaLabel ?? el.textContent).trim(),

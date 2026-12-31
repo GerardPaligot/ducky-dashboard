@@ -123,6 +123,8 @@ const shownStep = z.object({
   // Why it cannot be approved now.
   problem: text.optional(),
   state: stepState,
+  // Since when it is in this kind of state. Absent for one from before this field.
+  stateAt: z.iso.datetime().optional(),
   // Remembered, because its agent can work again, or be archived.
   finished: z.literal(true).optional(),
   pull: pull.optional(),

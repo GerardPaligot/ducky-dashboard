@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useNow } from "./useNow.ts";
 
 const minute = 60_000;
 
@@ -11,11 +11,7 @@ export function Age({
   // The page is from before the restart of Ducky.
   checking?: boolean;
 }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 5000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow();
   // A new answer can come between two ticks.
   const age = Math.max(now, readAt) - readAt;
   if (checking)

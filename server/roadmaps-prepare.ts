@@ -470,7 +470,9 @@ export function createPreparing(
 
   const versionOf = ({ message, steps }: Roadmap, fixed: Step[]) =>
     digest([
-      steps.map(({ since: _, changes: __, state: ___, ...step }) => step),
+      steps.map(
+        ({ since: _, changes: __, state: ___, stateAt: ____, ...step }) => step,
+      ),
       message && [message.launch, message.problem],
       fixed.map((s) => s.launch.requestId),
     ]);

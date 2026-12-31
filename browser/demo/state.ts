@@ -9,6 +9,7 @@ import * as early from "./data/early-start.ts";
 import * as stacked from "./data/early-stack.ts";
 import * as ended from "./data/completions.ts";
 import * as going from "./data/in-review.ts";
+import * as long from "./data/long-steps.ts";
 import { health } from "./data/health.ts";
 import { assignments } from "./data/launches.ts";
 import * as largest from "./data/largest.ts";
@@ -51,6 +52,7 @@ let data = team.withFollowers({
     ...plants.agents,
     ...checked.agents,
     ...going.agents,
+    ...long.agents,
     ...early.agents,
     ...ended.agents,
     ...largest.agents,
@@ -70,6 +72,7 @@ let data = team.withFollowers({
     ...plants.assignments,
     ...checked.assignments,
     ...going.assignments,
+    ...long.assignments,
     ...early.assignments,
     ...ended.assignments,
     ...largest.assignments,
@@ -176,6 +179,7 @@ let data = team.withFollowers({
       ...blocked.runs,
       ...checked.runs,
       going.run,
+      ...long.runs,
       early.run,
       largest.run,
       ...limited.runs,

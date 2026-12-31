@@ -88,12 +88,14 @@ export function openRoadmaps(path: string) {
       const known = get(id);
       const step = known?.steps.find((s) => s.launch.requestId === launchId);
       if (!known || !step) return;
+      const now = new Date().toISOString();
       const next = { ...step, ...change };
+      if (next.state.kind !== step.state.kind) next.stateAt = now;
       const moved = isOver(next.state) && !isOver(step.state);
       save({
         ...known,
         steps: known.steps.map((s) => (s === step ? next : s)),
-        movedAt: moved ? new Date().toISOString() : known.movedAt,
+        movedAt: moved ? now : known.movedAt,
       });
     },
     // Only the hash, so the database cannot give a key away.

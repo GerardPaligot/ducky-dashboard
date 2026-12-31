@@ -1,6 +1,6 @@
 # The screen of a task
 
-A task, a workflow, a design and a [result](completions.md) have one screen, wherever they open. `browser/lib/stage.ts` and [its parts](../architecture.md#the-parts-of-the-long-features) decide everything that it says, without React. The components only show it.
+A task, a workflow, a design and a [result](completions.md) have one screen, wherever they open. `browser/lib/stage.ts` and [its parts](../architecture.md#the-parts-of-the-long-features) decide everything that it says, without React, except the [time of a step](results.md#how-long-a-step-takes). That one comes from `browser/lib/step-time.ts`, and `timed` in `TaskCard.tsx` has the cards that show it. The components only show it.
 
 1. `subjectOf` gathers what is known about one piece of work: its task, workflow, design, agents, pull requests, plans and launches without an agent. `task` is absent when no list has it.
 2. `stageOf` gives the path, the subject of the card (`Now`), its words, what else needs the owner, and the lines.
@@ -24,6 +24,7 @@ A task, a workflow, a design and a [result](completions.md) have one screen, whe
 2. If it needs the owner, add the item to `queue`, its case to `cardsOf`, and its name to `nameOf` in `TaskCard.tsx`. The types do not ask for the name, and without one the card calls it "Its workflow". If not, give it its place in `restOf`.
 3. Add its key to `idOf`, or two cards of this kind count as one. If it has a place in the path, add it to `placeOfNeed` and `plainPath`.
 4. Give it one `primary` button at most, and two others. What the owner needs less often is a button in `More`, in the same file. A button that is off has its reason in text.
+5. If it is about work that goes on or waits, add its kind to `timed` in `TaskCard.tsx`. The types do not ask for this one.
 
 A new state of a workflow is not a new kind. It goes in `RunCard`.
 

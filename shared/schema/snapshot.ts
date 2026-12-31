@@ -38,6 +38,7 @@ import { task } from "./tasks.ts";
 import { following } from "./team.ts";
 import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
+import { stepTimes } from "./step-times.ts";
 import { shownTalk } from "./talks.ts";
 import { type OrchestratorId } from "./tools.ts";
 import { shownWorkflows } from "./workflows.ts";
@@ -162,6 +163,8 @@ export const snapshot = z.object({
   // refresh could not read completely is missing.
   taskLists: z.record(text, z.array(text)).optional(),
   tasks: z.array(task),
+  // Only the overview has them.
+  times: stepTimes.optional(),
   // The linked projects that are not in `projects`.
   unavailable: z.array(unavailableProject).optional(),
   // How Ducky asks each service that can have a launcher, by its folder. Only the overview has

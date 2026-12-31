@@ -1,3 +1,4 @@
+import { askingBlock } from "../../shared/blocked.ts";
 import { activityLabels, prNeeds, quietDays } from "../../shared/attention.ts";
 import { healthOf, redOf } from "../../shared/health.ts";
 import { pullsProblem, taskPRs } from "../../shared/links.ts";
@@ -5,6 +6,7 @@ import { hasCode } from "../../shared/tasks.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { askedByDesigner } from "./blocked.ts";
 import { projectView } from "./held.ts";
 import { fullName, projectCards } from "./projects.ts";
 import {
@@ -139,7 +141,7 @@ export type Needs = ReturnType<typeof needs>;
 
 // Since when an item waits for the owner, if Ducky knows.
 export function waitsSince({ entry, reason }: QueueItem, data: Snapshot) {
-  const { activity = [], agents } = data;
+  const { activity = [], agents, times } = data;
   const item = key(entry);
   // The agent of a pull request ended without doing what it was asked for.
   const leftAt = (pr: PR) => {
@@ -178,9 +180,19 @@ export function waitsSince({ entry, reason }: QueueItem, data: Snapshot) {
     case "Compass":
     case "Garden":
       return entry.value.at;
+    case "Design": {
+      const asking = askedByDesigner(entry.value);
+      if (asking) return asking.block.at;
+      break;
+    }
     case "Workflow":
     case "Lesson": {
-      const { state } = entry.value;
+      const { id, state } = entry.value;
+      const asking = askingBlock(entry.value);
+      if (asking) return asking.block.at;
+      // Its CI can run again after it was ready, and it does not wait for the owner then.
+      const held = times?.waits.find((w) => w.runId === id);
+      if (held?.for === "you") return held.since;
       if ("at" in state && state.at) return state.at;
     }
   }
