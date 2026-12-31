@@ -470,15 +470,20 @@ async function readProject(ducky: Context, lead: Lead): Promise<Answer> {
       ? await readAnswers(ducky, approved, catalog)
       : undefined;
   return ok(
-    describe(value, project, {
-      limits: limits.get(),
-      free:
-        !catalog || catalog.errors.length
-          ? undefined
-          : slots.free(catalog, project.sourceId),
-      readAt: new Date(Date.now() - age).toISOString(),
-      ...{ approved, proposed, said },
-      notEarly: notEarlyIn(project, ducky),
-    }),
+    // With the launches of other projects, which say whose an agent is.
+    describe(
+      { ...value, assignments: ducky.projects.allAssignments() },
+      project,
+      {
+        limits: limits.get(),
+        free:
+          !catalog || catalog.errors.length
+            ? undefined
+            : slots.free(catalog, project.sourceId),
+        readAt: new Date(Date.now() - age).toISOString(),
+        ...{ approved, proposed, said },
+        notEarly: notEarlyIn(project, ducky),
+      },
+    ),
   );
 }

@@ -8,6 +8,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Services } from "./services.ts";
 import { createContext } from "./context.ts";
 import { openStores } from "./storage/index.ts";
+import { linkProject } from "./whole-page.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 
 function ducky(t: TestContext, dbPath: string, more: Partial<Services> = {}) {
@@ -57,16 +58,20 @@ test("A failed source does not empty the saved page", async (t) => {
     ...{ url: "https://github.com/example/app/pull/4" },
     ...{ isCrossRepository: false, review: "unknown", draft: false },
   };
+  const id = linkProject(dbPath);
   // One refresh of a Ducky that started just now, and what it left on disk.
   const after = async (prs: PR[], errors: Record<string, string> = {}) => {
-    const readSources = async () => ({ tasks: [], prs, errors });
-    const started = ducky(t, dbPath, { readSources });
-    await started.work.next();
+    const read = async () => ({ tasks: [], prs, errors });
+    const started = ducky(t, dbPath, {
+      ...{ readSources: read, readProjectSources: read },
+    });
+    await started.projectView(id).next();
     started.stop();
     const next = ducky(t, dbPath);
-    const saved = await next.work.show();
+    const saved = await next.projectView(id).show();
     assert.equal(saved.checking, true);
     next.stop();
+    assert.ok("prs" in saved.value);
     return saved.value.prs.length;
   };
   assert.equal(await after([pull]), 1);

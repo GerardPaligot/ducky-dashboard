@@ -19,12 +19,17 @@ import {
   uuid,
   world,
 } from "../../server/workflows.fixture.ts";
+import { pagesOf } from "../../server/whole-page.fixture.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { listServices, suggestedTracker } from "../../shared/tasks.ts";
 import { owner, repository, sampleHub } from "./hub.fixture.ts";
 
 const taskId = repository + "/1";
 
 const url = "https://sample.test/example/app/changes/7";
+
+const whole = (w: Awaited<ReturnType<typeof world>>): Promise<Snapshot> =>
+  pagesOf(w.page().origin, w.dbPath)();
 
 test("A task goes from its start to its merge in a service that Ducky does not know", async (t) => {
   const hub = sampleHub();
@@ -41,7 +46,7 @@ test("A task goes from its start to its merge in a service that Ducky does not k
   );
   w.sql("INSERT INTO merges VALUES (?,?)", repository, "squash");
   await setMerger(w, "lead");
-  const seen = await w.read();
+  const seen = await whole(w);
   assert.deepEqual(seen.errors, {});
   assert.equal(seen.projects![0].repository, repository);
   assert.deepEqual(
@@ -84,14 +89,17 @@ test("A task goes from its start to its merge in a service that Ducky does not k
 
   // The final check says that it is ready, and Ducky merges it.
   assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
-  w.state.pull = { ...(await w.read()).prs[0], headRefOid: head };
+  w.state.pull = {
+    ...(await whole(w)).prs[0],
+    headRefOid: head,
+  };
   await answer(w, { ...merge, reason: "It works." });
   await w.observe();
   assert.deepEqual(
     hub.state.asked.filter(([what]) => what === "merge"),
     [["merge", repository, "7", "squash", head]],
   );
-  const after = await w.read();
+  const after = await whole(w);
   assert.ok(
     after.activity!.some((a) => a.kind === "workflow-merged" && a.url === url),
   );
@@ -125,15 +133,15 @@ test("A service that does not answer is a notice, and never an empty list", asyn
     idOf: (number) => `${repository}/${number}`,
     reads: createSources(hub.run),
   });
-  await w.read();
+  await whole(w);
   hub.state.down = true;
   w.pass(5);
   // The lists stay, and the second failure is a notice.
-  await w.read();
+  await whole(w);
   w.pass(1);
-  await w.read();
+  await whole(w);
   w.pass(1);
-  const seen = await w.read();
+  const seen = await whole(w);
   assert.equal(seen.tasks.length, 3);
   assert.match(seen.errors.sampleTasks!, /Sample/);
 });
@@ -167,6 +175,6 @@ test("A bot names its branch in a service that Ducky does not know", async (t) =
   await w.observe();
   assert.equal(await w.at(), "waiting review");
   assert.deepEqual(record()!.pulls, [7]);
-  const [pr] = (await w.read()).prs;
+  const [pr] = (await whole(w)).prs;
   assert.deepEqual([pr.branch, pr.remote], [local, chosen]);
 });

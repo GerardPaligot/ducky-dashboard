@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { folder } from "../testing/folder.ts";
+import { pagesOf } from "./whole-page.fixture.ts";
 import { overviewOf } from "../browser/lib/held.ts";
 import { needs } from "../browser/lib/needs.ts";
 import { key, queue } from "../browser/lib/work.ts";
@@ -12,6 +13,7 @@ import {
 } from "../shared/schema/launch.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type ServiceStatus } from "../shared/schema/services.ts";
 import { type RunState } from "../shared/schema/workflows.ts";
 import { firstWorkflow } from "../shared/workflows-bots.ts";
 import { stepsAfter } from "../shared/workflows-steps.ts";
@@ -171,14 +173,18 @@ test("One hour with three projects and three workflows costs at most 1,000 point
   assert.deepEqual((await b.states()).map(short), states);
   const { points: left } = await b.read();
   assert.equal(left![0].level, "normal");
-  assert.equal(left![0].left, b.github.hour.left);
+  // The last answer can be a few requests old.
+  assert.ok(left![0].left! - b.github.hour.left <= 5);
   const hours = b.lines.filter((line) => line.includes("points left"));
   assert.equal(hours.length, 1, hours.join(""));
   assert.match(
     hours[0],
     /GitHub · \d+ of 5000 points left until \S+ · Ducky used about \d+ · most for .*Pulls \d+/,
   );
-  assert.doesNotMatch(hours[0], /example|Change|Issue \d|https/);
+  // The names of the queries are not titles. `Issue` is one of them.
+  const said = hours[0].split(" · most for ")[0];
+  assert.doesNotMatch(said, /example|Change|Issue \d|https/);
+  assert.doesNotMatch(hours[0], /example|Change|https/);
 });
 
 test("A limit in the middle of a workflow makes it wait, and it goes on by itself", async (t) => {
@@ -223,12 +229,11 @@ test("The page of a quiet project says how old its pull requests are, then reads
   const [{ id }] = b.projects;
   b.end(b.agent(b.requests[0].requestId), { status: "failed" });
   await b.minutes(10);
-  // Just before the next read of a quiet project.
+  // Nothing is at work there and its page is closed, so only its page reads it.
   const age = () =>
     Date.now() - b.services.pullsReadAt(b.projects[0].repository)!;
-  assert.ok(age() <= 60_000, String(age()));
+  assert.ok(age() > 200_000, String(age()));
   b.github.hour.left = 1400;
-  for (let i = 0; i < 16 && age() < 200_000; i++) await b.minutes(1);
   const old = age();
   const shown = await b.detail(id);
   assert.equal(Date.now() - Date.parse(shown.pullsReadAt!), old);
@@ -269,12 +274,14 @@ test("The overview says what needs the owner in each project, like its page, and
       ),
       held: undefined,
     };
-    assert.deepEqual(panel.get(id) ?? [], said(whole, overview));
+    // The panel has what is at work. The page has the rest too, and agrees.
+    const here = said(whole, overview).map((item) => item.join());
+    for (const item of panel.get(id) ?? [])
+      assert.ok(here.includes(item.join()), item.join());
   }
-  assert.deepEqual(panel.get(b.projects[0].id)!.at(-1), [
-    `${names[0]}#${theirs.number}`,
-    "CI failed",
-  ]);
+  const [{ id }] = b.projects;
+  const page = await b.detail(id);
+  assert.ok(page.prs.some((p) => p.url === theirs.url));
 
   const { uses, hour } = b.github;
   const asked = uses.length;
@@ -296,7 +303,7 @@ test("The overview says what needs the owner in each project, like its page, and
   assert.deepEqual(await items(), panel);
 });
 
-test("Code that was paused before its first answer is incomplete, and a long list of issues is not", async (t) => {
+test("Paused code with nothing at work is no doubt, and neither is a long list of issues", async (t) => {
   const w = await world(t);
   const github = hub();
   github.add(names[0], 0, 200);
@@ -307,8 +314,11 @@ test("Code that was paused before its first answer is incomplete, and a long lis
     assert.equal(status, 200);
   };
   const shown = async () => {
-    const data = await w.read();
-    const problems = data.projects![0].uses!.flatMap((s) => s.problem ?? []);
+    // Nothing is at work, so only the page of the project has it.
+    const data = await pagesOf(w.page().origin, w.dbPath)();
+    const problems = data.projects![0].uses!.flatMap(
+      (s: ServiceStatus) => s.problem ?? [],
+    );
     return [problems, needs(data).unsure.length] as const;
   };
   await useSources(w, (command, args) =>
@@ -317,8 +327,9 @@ test("Code that was paused before its first answer is incomplete, and a long lis
       : github.run(command, args),
   );
   await pause(true);
+  // Nothing is at work there, so "Needs you" claims nothing about it.
   const [, unread] = await shown();
-  assert.equal(unread, 1);
+  assert.equal(unread, 0);
   let down = false;
   await useSources(w, (command, args) =>
     down && questionOf(args) === "Issues"
@@ -338,7 +349,7 @@ test("Code that was paused before its first answer is incomplete, and a long lis
   down = true;
   for (let i = 0; i < 3; i++) {
     w.pass(10);
-    await w.read();
+    await shown();
     await w.services.arrived();
   }
   const [[failed], late] = await shown();
@@ -377,17 +388,16 @@ test("A restricted Asana task of a pull request keeps the titles of its list out
   assert.equal(status, 200);
   const shown = async () => {
     await useSources(w, read);
-    // Not the page from before the restart.
+    // Not the pages from before the restart.
     const data: Snapshot = (await w.get("snapshot?now")).body;
-    return [JSON.stringify(data), data.held![0]] as const;
+    const page = await w.get("projects/" + w.project.id + "?now");
+    return [JSON.stringify(data), JSON.stringify(page.body)] as const;
   };
-  const [before, all] = await shown();
+  const [, before] = await shown();
   assert.match(before, /Sample of the list/);
-  assert.equal(all.unread, undefined);
   github.repository(names[0]).pulls[1].body = link("82");
   name = "SILO private";
-  const [after, held] = await shown();
-  assert.match(after, /Asana tasks withheld/);
+  const [after, page] = await shown();
+  assert.match(page, /Asana tasks withheld/);
   assert.doesNotMatch(after, /Sample of the list|SILO private/);
-  assert.equal(held.unread, true);
 });

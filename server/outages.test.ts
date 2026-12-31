@@ -3,7 +3,7 @@ import { wholePage } from "./whole-page.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { comparing } from "./bug-tests.fixture.ts";
 import { judges, judging } from "./completions.fixture.ts";
-import { fakeServices, usualTools } from "./services.fixture.ts";
+import { fakeServices, usualTools, singlyOf } from "./services.fixture.ts";
 import {
   bearer,
   commandName,
@@ -165,6 +165,7 @@ async function world(
     failures: createFailureLog((l) => l.includes("A refresh") || lines.push(l)),
     dbPath: join(folder("outages"), "projects.sqlite"),
     orchestrators: [tool("orca"), tool("paseo")],
+    ...singlyOf(() => sources),
     readSources: async () => ({ ...sources }),
     readProjectSources: async () => sources,
     readTaskDetail: async (id) => ({
@@ -208,7 +209,9 @@ async function world(
         },
         body: JSON.stringify(body),
       });
-    return { get, post, snapshot, observe, close: () => local.close() };
+    // Only what is at work, which reads each tool once.
+    const work = async (): Promise<Snapshot> => (await get("snapshot")).json();
+    return { get, post, snapshot, work, observe, close: () => local.close() };
   }
   const names = included("orca", "paseo", "both").filter(
     (name) => orca !== "absent" || name !== "orca",
@@ -318,10 +321,11 @@ describe("Outages", { concurrency: 5 }, () => {
         const before = await w.snapshot();
         assert.deepEqual(shown(before), everyProject);
         assert.equal(outageOf(before, w.ids[tool]), undefined);
+        const worked = await w.work();
         w.state[tool] = failure;
         // One failure says nothing yet, and hides nothing.
-        const once = await w.snapshot();
-        assert.deepEqual(untimed(once), untimed(before));
+        const once = await w.work();
+        assert.deepEqual(untimed(once), untimed(worked));
         assert.deepEqual(agentIds(once), agentIds(before));
         const during = await w.snapshot();
         assert.deepEqual(shown(during), everyProject);
@@ -571,7 +575,10 @@ describe("Outages", { concurrency: 5 }, () => {
     const removal = { sourceId: w.roots.orca };
     assert.equal((await w.post("projects/remove", removal)).status, 200);
     assert.deepEqual(shown(await w.snapshot()), ["both", "paseo"]);
-    assert.deepEqual(await listed(), [w.roots.both, w.roots.paseo].sort());
+    assert.deepEqual(
+      (await listed()).sort(),
+      [w.roots.both, w.roots.paseo].sort(),
+    );
   });
 
   test("A project that no tool lists stays, and says if a tool is silent", async (t) => {
@@ -688,8 +695,10 @@ describe("Outages", { concurrency: 5 }, () => {
     });
     assert.equal(linked.status, 200);
     w.state.orca = "fails";
-    const once = await w.snapshot();
-    assert.deepEqual(shown(once), everyProject);
+    const once = await w.work();
+    // Nothing of the new one is at work yet, so only what Ducky knows names it.
+    const known = (await (await w.get("known")).json()) as Snapshot;
+    assert.deepEqual(shown(known), everyProject);
     assert.deepEqual(once.unavailable, []);
     const during = await w.snapshot();
     assert.deepEqual(shown(during), everyProject);
@@ -699,7 +708,7 @@ describe("Outages", { concurrency: 5 }, () => {
 
   test("A tool that was never installed hides nothing", async (t) => {
     const w = await world(t, { orca: "absent" });
-    const before = await w.snapshot();
+    const before = await w.work();
     assert.deepEqual(before.errors, {});
     assert.deepEqual(shown(before), ["both", "paseo"]);
     w.state.removed = "paseo";
@@ -845,6 +854,8 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ["/api/projects/:id/author", mine + "/author?pr=7"],
       ["/api/projects/:id/commenter", mine + "/commenter"],
       ["/api/projects/:id/merged", mine + "/merged"],
+      ["/api/projects/:id/pulls", mine + "/pulls"],
+      ["/api/known", "/api/known"],
       ["/api/projects/:id/start", mine + "/start"],
       ["/api/projects/:id/tasks/:task", `${mine}/tasks/${task}`],
       ["/api/projects/:id/tasks/:task", theirs + "/tasks/42"],
@@ -1085,7 +1096,12 @@ test("An answer says why something is missing when a source, a tool or a store f
       const compare = (name: string, after: typeof before) => {
         for (const [i, { body, status }] of after.entries()) {
           const known = new Set(reasonsIn(before[i].body));
-          const gone = lost(before[i].body, body);
+          // The pages of the projects compare the pull requests and say why they cannot.
+          // The tasks at work only show what was last found.
+          const gone = lost(before[i].body, body).filter(
+            (part) =>
+              scene.asked[i][1] !== "/api/snapshot" || part !== ".overlaps",
+          );
           if (status === 200 && !gone.length) continue;
           if (!reasonsIn(body).some((reason) => !known.has(reason)))
             silent.push(`${name} · ${scene.asked[i][1]} · ${gone.join(" ")}`);

@@ -3,6 +3,7 @@ import { withPaths } from "../shared/history.ts";
 import { type Known } from "../shared/schema/known.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { openProjects } from "./storage/projects.ts";
+import { withServices } from "../shared/services.ts";
 
 function union<T>(key: (item: T) => string, lists: (T[] | undefined)[]) {
   const found = new Map<string, T>();
@@ -55,6 +56,41 @@ export async function wholePage(
       (a) => a.requestId,
       all.map((a) => a.assignments),
     ),
+    // What a project learned that asks nothing of the owner is only on its page.
+    ...(data.garden && {
+      garden: {
+        looks: union(
+          (l) => l.id,
+          all.map((a) => a.garden?.looks),
+        ),
+        cleanups: union(
+          (c) => c.id,
+          all.map((a) => a.garden?.cleanups),
+        ),
+        starts: union(
+          (s) => s.projectId,
+          all.map((a) => a.garden?.starts),
+        ),
+      },
+    }),
+    ...(data.lessons && {
+      lessons: {
+        list: union(
+          (l) => l.projectId,
+          all.map((a) => a.lessons?.list),
+        ),
+        weekly: union(
+          (id) => id,
+          all.map((a) => a.lessons?.weekly),
+        ),
+      },
+    }),
+    ...(data.compass && {
+      compass: union(
+        (c) => c.projectId,
+        all.map((a) => a.compass),
+      ),
+    }),
     taskLists: Object.assign({}, ...all.map((a) => a.taskLists).reverse()),
     errors: Object.assign({}, ...all.map((a) => a.errors)),
   };
@@ -78,6 +114,19 @@ export const responsesOf =
     url === "/api/snapshot"
       ? Response.json(await pagesOf(origin, dbPath)())
       : fetch(origin + url);
+
+// A linked project of `example/app`, without a tool. Its ID is one that an address can name.
+export function linkProject(dbPath: string): string {
+  const store = openProjects(dbPath);
+  const project = {
+    ...{ id: "abc", name: "App", repository: "example/app" },
+    ...{ sourceId: "app", workspaceId: "app", workspaceName: "app" },
+  };
+  store.save(withServices({ ...project, tasks: { tracker: "github" } }));
+  store.enable(project.sourceId);
+  store.close();
+  return project.id;
+}
 
 // Opens the page of each project, with all of it read again.
 export async function openPages(

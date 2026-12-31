@@ -63,7 +63,8 @@ export function createKnown(
           ? [
               {
                 ...{ projectId: id, readAt: iso(list.at) },
-                tasks: list.value.filter((t) => !t.completed),
+                // Other people's issues are only in their project.
+                tasks: list.value.filter((t) => !(t.completed || t.author)),
               },
             ]
           : [];

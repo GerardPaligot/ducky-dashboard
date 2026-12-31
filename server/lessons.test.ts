@@ -1,3 +1,4 @@
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -360,7 +361,10 @@ test("Rules whose agent stopped wait for the owner, and its workflow ends when t
   assert.equal(await l.kind(), "applied");
   const { id } = (await l.last())!;
   assert.equal((await l.send({ type: "reopen", id })).status, 200);
-  assert.equal((await l.w.run()).dismissed, true);
+  // A closed one is on the page of its project.
+  const { body } = await l.w.get("projects/" + l.w.project.id);
+  const closed = (body as Snapshot).workflows!.runs.find((r) => r.lessons);
+  assert.equal(closed!.dismissed, true);
 });
 
 test("No other agent learns before a pull request has the accepted rules, also without a workflow", async (t) => {

@@ -374,6 +374,18 @@ export function createSnapshots(
       ...fetched.filter((p): p is PR => !!p),
       ...data.prs,
     ]);
+    // A pull request at work can name a task that no agent has.
+    if (atWork) {
+      const held = new Set(data.tasks.map((t) => t.id));
+      const named = current
+        .flatMap((pr) => pr.taskIds ?? [])
+        .filter((id) => !held.has(id));
+      if (named.length) {
+        const more = await services.readAtWork([...new Set(named)], resting);
+        data.tasks = [...data.tasks, ...more.tasks];
+        data.errors = { ...data.errors, ...more.errors };
+      }
+    }
     // A task of a list has this already.
     if (atWork)
       data.tasks = await services.withoutClosedPRs(data.tasks, current);
@@ -504,15 +516,7 @@ export function createSnapshots(
       ? workflows
           .runs()
           .filter((r) => r.projectId === own.id || taskIds.has(r.taskId ?? ""))
-      : [
-          ...new Map(
-            [
-              ...openRuns,
-              ...workflows.ofTasks([...atWork!.taskIds]),
-              ...workflows.toTry(),
-            ].map((r) => [r.id, r]),
-          ).values(),
-        ];
+      : workflows.shown([...atWork!.taskIds]);
     const kept = clear(
       result,
       unchecked,
@@ -553,7 +557,11 @@ export function createSnapshots(
     );
     const times = showTimes(
       stores,
-      { agents, assignments, runs: stored, errors: work.errors },
+      // The usual time of a step comes from all the earlier ones.
+      {
+        ...{ agents, runs: stored, errors: work.errors },
+        assignments: linked.assignments,
+      },
       Date.now(),
     );
     await setImmediate();

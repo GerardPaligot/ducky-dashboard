@@ -178,9 +178,11 @@ test("Nothing is finished while Git or GitHub cannot be checked", async (t) => {
   assert.equal(pulls.label, "Not checked");
   assert.match(JSON.stringify(pulls.agent.progress), /pull requests/);
   f.state.outcomes = [];
-  f.state.listError = "Unavailable";
+  // The tasks at work ask which pull request has the branch.
+  const { branchPRs } = f.state;
+  f.state.branchPRs = () => Promise.reject(Error("secret"));
   assert.equal(await label(s), "Not checked");
-  f.state.listError = undefined;
+  f.state.branchPRs = branchPRs;
   f.state.outcomes = [outcome("MERGED")];
   f.commit();
   f.github.down = true;

@@ -355,6 +355,8 @@ test("A project without a tool does not hear that this tool is silent", async (t
   const w = await world(t, automatic);
   await saved(w, { tools: ["paseo"] });
   const other = await w.addProject();
+  // An open page reads both tools, so each is known to have the new folder.
+  await whole(w);
   w.state.down = ["orca"];
   await w.launch();
   await w.observe();

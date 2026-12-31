@@ -1,3 +1,5 @@
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { wholePage } from "./whole-page.fixture.ts";
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
@@ -97,7 +99,11 @@ test("the same path is another project on another computer", async (t) => {
   const { project } = answer.body;
   assert.equal(project.sourceId, place);
   assert.deepEqual(f.state.projects.paseo, [w.root]);
-  const data = await w.read();
+  // One with nothing at work is only in what Ducky knows of the projects.
+  const data = await wholePage(
+    async (route) => (await w.get(route)).body as Snapshot,
+    w.dbPath,
+  );
   assert.deepEqual(
     data.projects!.map((p) => p.sourceId).sort(),
     [w.root, place].sort(),

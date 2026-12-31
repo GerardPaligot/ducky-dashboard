@@ -530,15 +530,33 @@ test("A merge without a workflow is noted for the task that its pull request had
     c.spend(w.agent(request.requestId), 3);
     w.write(request);
     // Its description has the link, or only its agent says the task.
-    w.openPull(request, linked ? { taskIds: [taskId] } : {});
+    // Only those of the owner are news of an open project.
+    w.openPull(request, { mine: true, ...(linked && { taskIds: [taskId] }) });
     w.state.listed = true;
     if (linked) w.state.agents.length = 0;
+    // An open project says what is new only with the time of its read.
+    const { readProjectSources, readSources } = w.services;
+    const timed = <T extends object>(found: T) => {
+      const readAt = new Date().toISOString();
+      const code = new Map([["example/app", { readAt }]]);
+      return { ...found, states: { tasks: new Map(), code } };
+    };
+    w.services.readProjectSources = async (...asked) =>
+      timed(await readProjectSources(...asked));
+    w.services.readSources = async (...asked) =>
+      timed(await readSources(...asked));
+    // Without its agent, only the open project has the pull request.
+    const look = () => w.get("projects/" + w.project.id + "?now");
+    await look();
     await w.observe();
     // The agent can be gone before the merge.
     w.state.agents.length = 0;
     await w.observe();
     await w.restart();
+    await look();
+    await w.observe();
     w.state.pullState = "MERGED";
+    await look();
     await w.observe();
     await w.observe();
     const { merged, periods } = await c.project();

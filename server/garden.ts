@@ -42,7 +42,6 @@ import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";
 import { rootAt, rootOfWork } from "./located.ts";
-import { type ReadProject } from "./project-read.ts";
 
 // How many merged pull requests and accepted cleanups one agent gets at most.
 const most = 50;
@@ -113,7 +112,8 @@ const textsIn = ({ enforced, places, rule, ...own }: CleanupText) => ({
 export function createGarden(
   deps: Proposing & { stores: Stores },
   slots: Slots,
-  readProject: ReadProject,
+  // The page of one project, which has the workflows and what each agent still has to do.
+  pageOf: (projectId: string) => Promise<Snapshot | undefined>,
 ) {
   const { directory, services, stores } = deps;
   const { compass, garden, projects, workflows } = stores;
@@ -298,8 +298,9 @@ export function createGarden(
 
   // The open work, with the project as it is now.
   async function workOf(projectId: string) {
-    const found = await readProject(projectId).catch(() => undefined);
-    return found && readOpenWork(services, found.project, found.data);
+    const data = await pageOf(projectId);
+    const project = data?.projects?.find((p) => p.id === projectId);
+    return project && readOpenWork(services, project, data!);
   }
 
   // What the agent reads before it proposes something.

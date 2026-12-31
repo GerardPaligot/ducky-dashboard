@@ -469,7 +469,10 @@ export function createContext(
   const choiceEngine = createChoices(stores);
   const correctionEngine = createCorrections(choiceEngine, stores);
   const lessonEngine = createLessons(proposing, slots, correctionEngine);
-  const gardenEngine = createGarden(proposing, slots, (id) => readProject(id));
+  const gardenEngine = createGarden(proposing, slots, async (id) => {
+    const value = await projectView(id).recent();
+    return "status" in value ? undefined : value;
+  });
   const compassEngine = createCompass(proposing, choiceEngine);
   const bugTestEngine = createBugTests({
     ...{ services, stores, slots, directory, address },
@@ -567,7 +570,7 @@ export function createContext(
     openNews: newsOfOpen,
     close: closeViews,
   } = createViews({
-    ...{ services, stores, changes, snapshots, aftermathEngine },
+    ...{ services, stores, changes, snapshots, aftermathEngine, costEngine },
     ...{ catalogs, catalogAfter, workScope, viewProject, projectScope },
     ...{ keptView, lastView: () => lastView },
   });

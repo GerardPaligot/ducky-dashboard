@@ -34,11 +34,12 @@ async function start(t: TestContext) {
       ...answer,
     };
   };
-  w.services.readAssignedPR = async () => undefined;
   w.state.listed = true;
   w.state.health = mainAt("a", { kind: "passed" });
   const c = await counting(w);
   const observe = async () => {
+    // The merges of a project are read with its page.
+    await w.get(`projects/${w.project.id}?now`);
     await w.observe();
     await w.noted();
   };

@@ -663,8 +663,10 @@ describe("Adding a project", { concurrency: 5 }, () => {
     const read = async () => {
       const { agents, bots, projects } = (await w.get("snapshot")).body;
       // Every overview has the time when each service was read.
-      for (const project of projects)
+      for (const project of projects) {
         for (const service of project.uses) delete service.readAt;
+        delete project.outage?.readAt;
+      }
       return { agents, bots, projects };
     };
     const before = await read();

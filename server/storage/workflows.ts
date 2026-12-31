@@ -265,26 +265,18 @@ export function openWorkflows(path: string) {
         )
         .all()
         .map((row) => parsedRun(row.id, row.record)),
-    // The latest one of each of these tasks.
-    ofTasks: (taskIds: string[]): Run[] =>
-      db
-        .prepare(
-          `SELECT id, record FROM workflowRuns WHERE rowid IN
-            (SELECT max(rowid) FROM workflowRuns
-              WHERE record ->> '$.taskId' IN (SELECT value FROM json_each(?))
-              GROUP BY record ->> '$.taskId')`,
-        )
-        .all(JSON.stringify(taskIds))
-        .map((row) => parsedRun(row.id, row.record)),
-    // The merged ones that the owner still has to try.
-    toTry: (): Run[] =>
+    // What `runs` gives for these tasks, without the other finished ones.
+    shown: (taskIds: string[]): Run[] =>
       db
         .prepare(
           `SELECT id, record FROM workflowRuns
-            WHERE record ->> '$.dismissed' IS NOT NULL AND ${toTry}
+            WHERE ${notDismissed} OR (${toTry}) OR rowid IN
+              (SELECT max(rowid) FROM workflowRuns
+                WHERE record ->> '$.taskId' IN (SELECT value FROM json_each(?))
+                GROUP BY record ->> '$.taskId')
             ORDER BY rowid DESC`,
         )
-        .all()
+        .all(JSON.stringify(taskIds))
         .map((row) => parsedRun(row.id, row.record)),
     // Every one since this time, also those that `runs` leaves out, the oldest first.
     since: (at: string): Run[] =>

@@ -12,6 +12,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type Message } from "../push.ts";
 import { createDucky } from "../server.ts";
 import { type Services } from "../services.ts";
+import { linkProject } from "../whole-page.fixture.ts";
 
 const publicOrigin = "https://ducky.example.com";
 const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)";
@@ -23,6 +24,22 @@ async function listen(t: TestContext, server: Server) {
   const address = server.address();
   assert.ok(address && typeof address === "object");
   return address.port;
+}
+
+const page = "/api/projects/abc";
+
+// Only a task at work or an open project has a pull request.
+function withProject(pr: () => PR) {
+  const dbPath = join(folder("devices"), "db");
+  linkProject(dbPath);
+  const read = async () => {
+    const readAt = new Date().toISOString();
+    const code = new Map([["example/app", { readAt }]]);
+    const states = { tasks: new Map(), code };
+    return { tasks: [], prs: [{ ...pr(), mine: true }], errors: {}, states };
+  };
+  const reads = { readProjectSources: read, readSources: read };
+  return { dbPath, reads };
 }
 
 // fetch cannot set Host, which is what the public listener checks.
@@ -241,20 +258,15 @@ test("Only a paired device can hide that a pull request is quiet", async (t) => 
     review: "pending",
     mine: true,
   };
-  const { mac, device, csrf } = await start(t, publicOrigin, undefined, {
-    readSources: async () => ({
-      tasks: [],
-      prs: [pr],
-      errors: {},
-    }),
-  });
+  const { dbPath, reads } = withProject(() => pr);
+  const { mac, device, csrf } = await start(t, publicOrigin, dbPath, reads);
   const token = { "x-ducky-token": csrf };
   const hide = (headers: Record<string, string>) =>
     device
       .post("/api/quiet", { url, updatedAt }, headers)
       .then((r) => r.status);
   const hidden = async () =>
-    (await mac.get("/api/snapshot")).json().prs[0].quietHidden;
+    (await mac.get(page + "?now")).json().prs[0].quietHidden;
   const { key } = (await mac.post("/api/devices/key")).json();
   const cookie = cookieOf((await device.post("/api/pair", { key })).cookie);
   assert.equal(await hide(token), 401);
@@ -333,25 +345,19 @@ async function watched(t: TestContext) {
   const sent: Message[] = [];
   let answer: () => boolean = () => true;
   let ci: PR["ci"] = "pending";
-  const started = await start(t, publicOrigin, undefined, {
+  const { dbPath, reads } = withProject(() => ({
+    ...{ number: 7, title: "Private title", branch: "fix", ci },
+    url: "https://github.com/example/app/pull/7",
+    review: "pending",
+  }));
+  const started = await start(t, publicOrigin, dbPath, {
+    ...reads,
     async sendPush(_, message, keys, subject) {
       assert.equal(subject, publicOrigin);
       assert.ok(keys.privateKey);
       if (!answer()) return false;
       sent.push(message);
       return true;
-    },
-    async readSources() {
-      const url = "https://github.com/example/app/pull/7";
-      const pr: PR = {
-        number: 7,
-        title: "Private title",
-        url,
-        branch: "fix",
-        ci,
-        review: "pending",
-      };
-      return { tasks: [], prs: [pr], errors: {} };
     },
   });
   const pair = async () => {
@@ -363,11 +369,15 @@ async function watched(t: TestContext) {
     };
   };
   // CI fails between two refreshes.
+  const look = async () => {
+    await started.mac.get(page + "?now");
+    await started.observe();
+  };
   const fail = async () => {
     ci = "pending";
-    await started.observe();
+    await look();
     ci = "failed";
-    await started.observe();
+    await look();
   };
   return {
     ...started,

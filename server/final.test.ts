@@ -970,12 +970,12 @@ test("New commits do not start checks without end", async (t) => {
   }
   assert.equal(checkers(w).length, 6);
   assert.match(await lastState(w), /^asks: Ducky already did 6 final checks/);
-  // Nothing is left to decide, so Ducky does not ask GitHub about it alone.
+  // It can get a new commit, so Ducky asks about this one pull request, once.
   w.state.listed = true;
   await w.observe();
   const { reads } = w.state;
   await w.observe();
-  assert.equal(w.state.reads, reads);
+  assert.equal(w.state.reads, reads + 1);
   const { id, checks } = await w.run();
   const check = checks!.at(-1)!.requestId;
   await w.post("workflows", { type: "recheck", id, check });

@@ -13,8 +13,7 @@ import { endTask } from "./workflows-states.ts";
 import { type Pull } from "./workflows-types.ts";
 import { rootOfWork } from "./located.ts";
 import { why } from "./refreshes.ts";
-import { showRuns } from "./shown-runs.ts";
-import { nameIn } from "./elsewhere.ts";
+import { showRun } from "../shared/workflows-runs.ts";
 
 // The workflows that ended, and those that wait until something changes.
 export function createWatch(
@@ -125,11 +124,8 @@ export function createWatch(
       plans: { paused: stores.plans.paused(), list: [] },
       workflows: {
         saved: workflows.list(),
-        runs: await showRuns(
-          stores,
-          watched,
-          watched.flatMap((run) => projects.launchesOfRun(run)),
-          (id) => nameIn(services, id),
+        runs: watched.map((run) =>
+          showRun(run, (id) => !!projects.assignment(id)),
         ),
       },
     };

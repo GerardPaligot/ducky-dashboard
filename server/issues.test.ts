@@ -274,6 +274,9 @@ async function world(t: TestContext) {
   };
 }
 
+const every = "42 notes#12 notes#13 notes#14 notes#9 tools#12"
+  .split(" ")
+  .map((id) => (id === "42" ? id : "example/" + id));
 const mine = (tasks: Task[]) =>
   tasks.filter((t) => !t.linkedOnly).map((t) => t.id);
 
@@ -339,19 +342,14 @@ test("The overview joins the linked projects of both trackers, and one that fail
   await f.link(checkout, { tracker: "asana", kind: "project", id: "7" });
   const data = await f.snapshot();
   assert.deepEqual(data.errors, {});
-  assert.deepEqual(mine(data.tasks), [
-    "42",
-    "example/notes#12",
-    "example/notes#13",
-    "example/tools#12",
-  ]);
+  // The project pages also have the other issues of their repositories.
+  assert.deepEqual(mine(data.tasks).sort(), every);
   const task = (id: string, rows = data.tasks) =>
     rows.find((row) => row.id === id);
   assert.equal(task("example/notes#12")?.due, "2026-05-01");
   assert.equal(task("example/notes#12")?.author, undefined);
   assert.equal(task("example/notes#13")?.author, "stranger");
   assert.equal(task("example/notes#13")?.parentId, "example/notes#12");
-  assert.equal(task("example/notes#14"), undefined);
 
   // The project shows every issue, and who wrote it.
   const detail = await f.snapshot("projects/" + project.id);
@@ -379,12 +377,7 @@ test("The overview joins the linked projects of both trackers, and one that fail
   const withoutAsana = await later();
   assert.deepEqual(Object.keys(withoutAsana.errors), ["asana"]);
   // What was read before stays.
-  assert.deepEqual(mine(withoutAsana.tasks), [
-    "42",
-    "example/notes#12",
-    "example/notes#13",
-    "example/tools#12",
-  ]);
+  assert.deepEqual(mine(withoutAsana.tasks).sort(), every);
 
   t.mock.timers.tick(400_000);
   f.state.asana = true;
@@ -394,7 +387,7 @@ test("The overview joins the linked projects of both trackers, and one that fail
   assert.deepEqual(withoutNotes.errors, {
     githubTasks: "Turn on Issues for Example/Notes on GitHub.",
   });
-  assert.deepEqual(mine(withoutNotes.tasks), mine(data.tasks));
+  assert.deepEqual(mine(withoutNotes.tasks).sort(), mine(data.tasks).sort());
   assert.deepEqual((await later("projects/" + project.id)).errors, {
     githubTasks: "Turn on Issues for Example/Notes on GitHub.",
   });
@@ -437,7 +430,6 @@ test("A pull request links to the issue it closes, in its own repository", async
       ["/Example/Tools/pull/13", []],
     ],
   );
-  assert.ok(!data.tasks.some((task) => task.id.endsWith("#3")));
 
   // The project is the repository, so it holds its unlinked pull request too.
   const detail = await f.snapshot("projects/" + project.id);

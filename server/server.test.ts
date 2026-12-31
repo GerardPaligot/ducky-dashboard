@@ -1959,14 +1959,15 @@ test("An assigned PR leaves Overview with its project and reports a failed looku
   });
   const urls = async () =>
     (await f.get("snapshot")).prs.map((p: PR) => p.url.split("/")[4]);
-  assert.deepEqual(await urls(), ["tools", "checkout"]);
+  // The pull request of no task at work is not in the Overview.
+  assert.deepEqual(await urls(), ["tools"]);
   f.state.prFails = true;
   const failed = await f.get("snapshot");
   assert.ok(failed.errors.github);
   assert.doesNotMatch(JSON.stringify(failed), /secret/);
   f.state.prFails = false;
   await f.send("projects/remove", { sourceId: f.toolsRepo });
-  assert.deepEqual(await urls(), ["checkout"]);
+  assert.deepEqual(await urls(), []);
 });
 
 test("Removing a project leaves the others in Ducky", async (t) => {

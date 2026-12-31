@@ -523,6 +523,16 @@ export function createCosts(
       turns.some(isWanted) ? [id] : [],
     );
 
+  // Saves the tasks of each open pull request, to know them after its merge.
+  function linkPulls(data: Snapshot) {
+    const agents = prAgents(data);
+    for (const pr of data.prs) {
+      const own = pullTaskIds(pr, [], data).concat(pr.taskIds ?? []);
+      // Its agents can also have worked for other tasks, which this merge does not end.
+      const theirs = pullTaskIds(pr, agents.get(pr.url) ?? [], data);
+      costs.linkPull(pr.url, own.length || theirs.length > 1 ? own : theirs);
+    }
+  }
   return {
     async ofTask(projectId: string, taskId: string): Promise<TaskCosts> {
       const isWanted = (t: Turn) =>
@@ -655,6 +665,8 @@ export function createCosts(
         })
       );
     },
+    // Only an open project has the pull requests of a task that is not at work.
+    link: linkPulls,
     // Notes the tasks whose pull request was merged, as `observe` found it.
     follow(found: Found[], data: Snapshot) {
       for (const { id, checks = [] } of workflows.checked())
@@ -663,13 +675,7 @@ export function createCosts(
           const taskId = workflows.run(id)?.taskId;
           if (taskId) costs.setMerged(taskId, event.at);
         }
-      const agents = prAgents(data);
-      for (const pr of data.prs) {
-        const own = pullTaskIds(pr, [], data).concat(pr.taskIds ?? []);
-        // Its agents can also have worked for other tasks, which this merge does not end.
-        const theirs = pullTaskIds(pr, agents.get(pr.url) ?? [], data);
-        costs.linkPull(pr.url, own.length || theirs.length > 1 ? own : theirs);
-      }
+      linkPulls(data);
       const urls = found.flatMap(({ kind, url }) =>
         kind === "pr-merged" && url ? [url.toLowerCase()] : [],
       );

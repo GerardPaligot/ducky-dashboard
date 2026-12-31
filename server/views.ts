@@ -6,6 +6,7 @@ import { type createAftermath } from "./aftermath.ts";
 import { tasksAtWork } from "./at-work.ts";
 import { fillLists } from "./lists.ts";
 import { openNews } from "./open-news.ts";
+import { type createCosts } from "./costs.ts";
 import { type Catalog, type Scoped } from "./orchestrators/index.ts";
 import { keepPages, pageText } from "./pages.ts";
 import { projectAnswer } from "./project-answer.ts";
@@ -28,6 +29,7 @@ export function createViews({
   changes,
   snapshots,
   aftermathEngine,
+  costEngine,
   catalogs,
   catalogAfter,
   workScope,
@@ -41,6 +43,7 @@ export function createViews({
   changes: Changes;
   snapshots: ReturnType<typeof createSnapshots>;
   aftermathEngine: ReturnType<typeof createAftermath>;
+  costEngine: Pick<ReturnType<typeof createCosts>, "link">;
   // One for the answers about the tasks at work that are built at the same time.
   catalogs: { next: () => Promise<Catalog> };
   catalogAfter: (touch: Touch) => Promise<Catalog>;
@@ -134,6 +137,7 @@ export function createViews({
                   snapshots.projectSnapshot(project, catalog, true),
                 ]);
                 const answer = projectAnswer(whole, page);
+                costEngine.link(answer);
                 // In the background, as after a refresh of the tasks at work.
                 if (services.limits.level() !== "reserve")
                   void aftermathEngine.follow(answer);

@@ -38,7 +38,12 @@ test("What Ducky knows of a project is said with its age, without a read", (t) =
     unavailable: [],
   });
   const task = { id: "Example/App#1", title: "Rename the tabs", url: "" };
-  saveList(stores, "app", [task, { ...task, id: "2", completed: true }]);
+  // Neither a completed task nor another person's issue is work of the owner.
+  saveList(stores, "app", [
+    task,
+    { ...task, id: "2", completed: true },
+    { ...task, id: "3", author: "sample-reader" },
+  ]);
   const first = known.answer();
   assert.deepEqual(
     first.lists.map((l) => [l.readAt, l.tasks.map((x) => x.id)]),

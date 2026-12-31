@@ -531,7 +531,8 @@ test("An agent on the branch of an unlisted pull request does not join the one o
   f.pr.branch = "mine";
   f.paseo.agents.push(f.paseoAgent("guest", { labels: { asana: "42" } }));
   const s = await serve(t, f);
-  const views = ["snapshot", "projects/" + s.projectId];
+  // Only the list of the project has a pull request that only names its task.
+  const views = ["projects/" + s.projectId];
   const read = async (route: string) => {
     const view: Snapshot = await s.get(route);
     const agents = prAgents(view).get(f.pr.url) ?? [];
