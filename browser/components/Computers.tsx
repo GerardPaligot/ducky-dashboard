@@ -21,6 +21,7 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { useChoices, useClick, useOff } from "../lib/clicking.ts";
+import { slowText } from "../lib/computers.ts";
 import { read, remote } from "../lib/connection.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Explain } from "./Explain.tsx";
@@ -134,6 +135,7 @@ function ComputerCard({
   const now = last ?? computer;
   const on = onComputer(id);
   const off = useOff(on);
+  const slow = slowText(computer);
   const scope = "computer " + id;
   const { label, tone } = !now.on
     ? states.off
@@ -172,6 +174,9 @@ function ComputerCard({
           />
         )}
       </div>
+      {slow && now.on && (
+        <small className="muted">{slow[0].toUpperCase() + slow.slice(1)}</small>
+      )}
       {ssh && <small className="wrap-anywhere">SSH name · {ssh}</small>}
       {reason && now.on && <small className="waiting">{reason}</small>}
       {!remote && !now.on && (

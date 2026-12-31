@@ -2,6 +2,7 @@ import { toolOf } from "../services/index.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { plain } from "../shared/names.ts";
 import { type Agent } from "../shared/schema/agents.ts";
+import { computerOf } from "../shared/places.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { ownsTask, taskRepository } from "../shared/tasks.ts";
@@ -11,7 +12,7 @@ import { type ToolReads } from "./orchestrators/guarded.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { hashOf } from "./leads.ts";
 import { type Projects } from "./services.ts";
-import { linkedProjects } from "./linked.ts";
+import { awayFrom, linkedProjects } from "./linked.ts";
 import { noteWaits } from "./overdue.ts";
 import { type ReviewedIn } from "./reviews.ts";
 
@@ -52,7 +53,10 @@ export function createAgents(
     // An old answer teaches nothing new about a launch.
     const isOld = (id?: string) =>
       found.some(
-        (a) => a.id === id && [...errors, ...older].includes(a.orchestrator),
+        (a) =>
+          a.id === id &&
+          ([...errors, ...older].includes(a.orchestrator) ||
+            awayFrom(catalog, computerOf(id), a.orchestrator)),
       );
     // Several conversations can start in one main folder, also for two projects. Only
     // a launch that nobody confirmed needs this, so the launches are read once for it.

@@ -14,20 +14,27 @@ export const notFound = () =>
 
 type LastOf = (tool: OrchestratorId, computer: ComputerId) => Last | undefined;
 
-// With what the computers said last that do not answer now. Only a page shows it, and no agent
-// of it can take a message or a task.
+// With what the computers said last that do not answer now. Only a page shows it. No agent of
+// a computer that is away can take a message or a task. A slow one still answers, so its last
+// list stands for the new one.
 function withLast(tool: OrchestratorId, found: Inventory, lastOf: LastOf) {
   if (!found.away?.length) return found;
   const shown = { ...found };
   shown.away = found.away.map((row) => {
     const last = lastOf(tool, row.computer);
     if (!last) return row;
-    const { agents, projects, workspaces } = last.inventory;
+    const { agents, ambiguous, busy, projects, workspaces } = last.inventory;
+    if (row.slow) {
+      shown.busy = [...shown.busy, ...busy];
+      shown.ambiguous = [...(shown.ambiguous ?? []), ...(ambiguous ?? [])];
+    }
     shown.projects = [...shown.projects, ...projects];
     shown.workspaces = [...shown.workspaces, ...workspaces];
     shown.agents = [
       ...shown.agents,
-      ...agents.map((a) => ({ ...a, reusable: false, crowded: undefined })),
+      ...(row.slow
+        ? agents
+        : agents.map((a) => ({ ...a, reusable: false, crowded: undefined }))),
     ];
     return { ...row, at: last.at };
   });

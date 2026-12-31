@@ -14,6 +14,7 @@ import { resumedAt } from "../shared/services.ts";
 import { whyOwner } from "./blocks.ts";
 import { type isGone } from "./computers/disk.ts";
 import { isAway } from "./computers/away.ts";
+import { noAnswer } from "./computers/words.ts";
 import { nameIn } from "./elsewhere.ts";
 import { decisionOn } from "./decisions.ts";
 import { hiddenIn } from "./linked.ts";
@@ -101,20 +102,20 @@ export function createLooking(
     place: string | undefined,
     path: string,
     who?: string,
-  ): Promise<{ away?: true; found?: Awaited<ReturnType<typeof readSpec>> }> {
+  ): Promise<{ away?: unknown; found?: Awaited<ReturnType<typeof readSpec>> }> {
     if (!place) return {};
     try {
       return { found: await readSpec(disk, place, path, who) };
     } catch (error) {
-      if (isAway(error)) return { away: true };
+      if (isAway(error)) return { away: error };
       throw error;
     }
   }
 
   // Its file is on a computer that does not answer, which says nothing about the design.
-  const unreadOn = ({ computer }: Assignment) => ({
+  const unreadOn = ({ computer }: Assignment, error: unknown) => ({
     ...{ kind: "working" as const, unread: true as const },
-    note: `${nameIn(services, computer)} does not answer.`,
+    note: noAnswer(nameIn(services, computer), error),
   });
 
   // Whether an agent did not end in its time. Not while it waits for the owner in its tool.
@@ -197,7 +198,7 @@ export function createLooking(
             : end,
       };
     const working =
-      workOf(launch, catalog) ?? (away ? unreadOn(launch) : undefined);
+      workOf(launch, catalog) ?? (away ? unreadOn(launch, away) : undefined);
     if (working) return { state: working, place, now };
     if (now)
       return {
@@ -316,7 +317,8 @@ export function createLooking(
     const who = nameOf(launch.botId, "The teammate");
     const { away, found } = await readAt(place, path, who);
     const working =
-      workOf(launch, catalog, who) ?? (away ? unreadOn(launch) : undefined);
+      workOf(launch, catalog, who) ??
+      (away ? unreadOn(launch, away) : undefined);
     if (working) {
       const state = limited(working, design, launch, "The second opinion");
       return { path, who, shown: { ...shown, state } };

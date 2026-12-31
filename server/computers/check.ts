@@ -14,11 +14,12 @@ import { waits } from "../sources/cache.ts";
 import { notInstalled } from "../orchestrators/index.ts";
 import { Refusal } from "../refusal.ts";
 import { type Adapter } from "../sources/roles.ts";
-import { ComputerAway, isAway } from "./away.ts";
+import { ranTooLong } from "../sources/problems.ts";
+import { ComputerAway, isAway, isSlow } from "./away.ts";
 import { type Computers } from "./index.ts";
 import { type Link } from "./link.ts";
 import { askAccount, canAsk } from "./sign-in.ts";
-import { reasonText } from "./words.ts";
+import { noAnswer, reasonText } from "./words.ts";
 
 // Whether another computer has what an agent needs there. Each answer says what to do.
 
@@ -40,6 +41,13 @@ async function settled(link: Link) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   return link.state();
 }
+
+// A command that reached its own limit, or one of several. That says nothing about what is
+// missing there.
+const isLate = (error: unknown): boolean =>
+  error instanceof AggregateError
+    ? error.errors.some(isLate)
+    : ranTooLong(error);
 
 export function createChecks(
   computers: Computers,
@@ -109,27 +117,26 @@ export function createChecks(
     try {
       const rest = await Promise.all(
         checksOf(saved, link).map(async ({ run, help, ...item }) => {
-          const problem = await run().then(
-            () => undefined,
-            (error) => {
-              if (isAway(error) || link.state().kind !== "ready")
-                throw new ComputerAway(saved.id);
-              // Some know better what is wrong.
-              return error instanceof Refusal ? error.message : help;
-            },
-          );
-          return {
-            ...{ ...item, ok: problem === undefined },
-            ...(problem !== undefined && { help: problem }),
-          };
+          try {
+            await run();
+            return { ...item, ok: true };
+          } catch (error) {
+            if (link.state().kind !== "ready") throw new ComputerAway(saved.id);
+            if (isAway(error)) throw error;
+            const late = `${item.what} on ${saved.name} was too slow. Check again.`;
+            // Some know better what is wrong.
+            const why = error instanceof Refusal ? error.message : help;
+            return { ...item, ok: false, help: isLate(error) ? late : why };
+          }
         }),
       );
       return [...first, ...rest];
     } catch (error) {
       if (!isAway(error)) throw error;
-      return [
-        { what: "SSH", ok: false, help: reasonText(saved.name, undefined) },
-      ];
+      const help = isSlow(error)
+        ? `${noAnswer(saved.name, error)} Check again.`
+        : reasonText(saved.name, undefined);
+      return [{ what: "SSH", ok: false, help }];
     }
   }
 

@@ -10,9 +10,20 @@ import paseo from "../../services/paseo/server.ts";
 import { type Adapter } from "../sources/roles.ts";
 import { createChecks } from "./check.ts";
 import { computersWith, linux, pretend } from "./pretend.fixture.ts";
+import { ComputerSlow } from "./away.ts";
 import { type Reason } from "./ssh.ts";
 
 const orcaCommand = "/opt/Orca/resources/bin/orca-ide";
+
+const tooLong = (how: object) => () => {
+  throw Object.assign(Error("Command failed"), how);
+};
+
+// One of them is late, and the other one is not there.
+function signsInLate({ there }: ReturnType<typeof world>) {
+  there.programs.claude = tooLong(stopped);
+  delete there.programs.codex;
+}
 
 function world(t: TestContext, saved: SavedComputer = linux) {
   const there = pretend(saved);
@@ -24,7 +35,10 @@ function world(t: TestContext, saved: SavedComputer = linux) {
   const asked: string[][] = [];
   // Outside the home folder, which a test removes.
   const own = orcaThere(there, orcaCommand);
-  const tool = { reachable: true, pairings: [] as object[] };
+  const tool = {
+    ...{ reachable: true, pairings: [] as object[] },
+    status: () => {},
+  };
   const checks = createChecks(
     computers,
     new Map<string, Pick<Adapter, "elsewhere">>([
@@ -35,6 +49,7 @@ function world(t: TestContext, saved: SavedComputer = linux) {
         {
           elsewhere: orcaElsewhere(async (args, environment) => {
             asked.push([...args, environment ?? "local"]);
+            tool.status();
             return args[0] === "environment"
               ? { environments: tool.pairings }
               : { runtime: { reachable: tool.reachable, runtimeId } };
@@ -111,6 +126,39 @@ test("An Orca without its command there says so, before a start needs its accoun
     await w.checks.problem(linux.id, { ...start, tool: "paseo" }),
     undefined,
   );
+});
+
+// How a command ends at its own limit. The second one caught the signal.
+const stopped = { killed: true, signal: "SIGTERM", code: null };
+const caught = { killed: true, code: 143 };
+
+for (const [what, by] of [
+  ["Paseo", (w) => (w.there.programs.paseo = tooLong(stopped))],
+  ["Paseo", (w) => (w.there.programs.paseo = tooLong(caught))],
+  ["Orca", (w) => (w.tool.status = tooLong(stopped))],
+  ["Agent tools", signsInLate],
+] as [string, (w: ReturnType<typeof world>) => unknown][])
+  test(`${what} was too slow, which says nothing about what is missing`, async (t) => {
+    const w = world(t);
+    by(w);
+    const late = `${what} on The Linux computer was too slow. Check again.`;
+    assert.deepEqual(
+      (await w.failed()).map((i) => [i.what, i.help]),
+      [[what, late]],
+    );
+  });
+
+test("a question at the limit of the connection is slow too, and not a silent computer", async (t) => {
+  const w = world(t);
+  w.there.programs.gh = () => {
+    throw new ComputerSlow(linux.id);
+  };
+  assert.deepEqual(await w.failed(), [
+    {
+      ...{ what: "SSH", ok: false },
+      help: "The Linux computer was too slow. Check again.",
+    },
+  ]);
 });
 
 for (const [what, reason, says] of [

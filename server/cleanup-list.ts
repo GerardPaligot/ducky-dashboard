@@ -25,7 +25,7 @@ import {
   titleOf,
   unreadable,
 } from "./cleanup-groups.ts";
-import { isAway } from "./computers/away.ts";
+import { isAway, isSlow } from "./computers/away.ts";
 import { type Disk, isGone } from "./computers/disk.ts";
 import { notSetUp } from "./elsewhere.ts";
 import { computerOf, type ComputerId } from "../shared/places.ts";
@@ -103,13 +103,15 @@ export async function openPlaces(
       const end = decisionOn(design, projects);
       const place = projects.assignment(design.id)?.workspaceId;
       if (end?.kind !== "approved" || !place) return;
+      let why = "";
       const now = await readSpec(disk, place, design.path).catch((error) => {
         if (!isAway(error)) throw error;
+        why = isSlow(error) ? "was too slow" : "does not answer";
       });
       if (!now)
         places.set(
           place,
-          "Its computer does not answer, so Ducky cannot tell if its design changed.",
+          `Its computer ${why}, so Ducky cannot tell if its design changed.`,
         );
       else if ("version" in now && now.version !== end.version)
         places.set(

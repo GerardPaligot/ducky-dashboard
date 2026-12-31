@@ -7,7 +7,7 @@ import { type SavedComputer } from "../../shared/schema/computers.ts";
 import { type Git } from "../git.ts";
 import { createRepositories } from "../repositories.fixture.ts";
 import { openSettings } from "../storage/settings.ts";
-import { ComputerAway } from "./away.ts";
+import { ComputerAway, ComputerSlow } from "./away.ts";
 import { type Disk, diskHere, failure, type Part } from "./disk.ts";
 import { openComputers } from "./index.ts";
 import { type Events, type Link, type LinkState, type Row } from "./link.ts";
@@ -60,8 +60,11 @@ export function pretend(saved = linux) {
     reason: undefined as LinkState["reason"],
     // Before each answer.
     wait: undefined as Promise<void> | undefined,
-    // The next command does its work, or not, and nobody hears the answer.
-    lost: undefined as "after" | "before" | undefined,
+    // The next command does its work, or not, and nobody hears the answer. With "late", only
+    // the answer comes too late.
+    lost: undefined as "after" | "before" | "late" | undefined,
+    // The answers to these questions come too late.
+    late: undefined as RegExp | undefined,
     // What was asked, to see that nothing was.
     asked: [] as string[],
   };
@@ -76,6 +79,7 @@ export function pretend(saved = linux) {
     state.asked.push(what);
     await state.wait;
     check();
+    if (state.late?.test(what)) throw new ComputerSlow(computer);
     return answer();
   }
 
@@ -137,6 +141,7 @@ export function pretend(saved = linux) {
       const program = programs[command.argv[0]];
       if (!program) throw failure("ENOENT");
       const answer = await program(command);
+      if (lost === "late") throw new ComputerSlow(computer);
       if (lost) throw new ComputerAway(computer);
       const stdout =
         typeof answer === "string" ? answer : JSON.stringify(answer);
@@ -171,6 +176,8 @@ export function pretend(saved = linux) {
       ...{ kind: state.kind, reason: state.reason, since: state.since },
     }),
     there: () => there,
+    pulse: async () =>
+      state.kind === "ready" ? { ms: 0, busy: 0 } : undefined,
     rename: (from, to) =>
       ask("rename", async () => {
         if (existsSync(real(to))) throw failure("EEXIST");
