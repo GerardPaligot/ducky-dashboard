@@ -1,7 +1,7 @@
 import { Reason, ActButton } from "./ui.tsx";
 import { DoneButton, FinishedWork, TakeWork } from "./FinishedWork.tsx";
 import { ArrowUpRight, RotateCcw, Send } from "lucide-react";
-import { askingBlock } from "../../shared/blocked.ts";
+import { askingBlock, canCheckAgain } from "../../shared/blocked.ts";
 import { lastCheck } from "../../shared/final.ts";
 import { mergeRefusal } from "../../shared/merge.ts";
 import { progressOf } from "../../shared/progress.ts";
@@ -79,7 +79,12 @@ function Asked(props: Props) {
   if (asking)
     return (
       <>
-        <AgentAnswer {...{ id: run.id, asking, change, written, write }} />
+        <AgentAnswer
+          {...{ id: run.id, asking, change, written, write }}
+          checks={
+            canCheckAgain(asking.block, local) ? run.projectId : undefined
+          }
+        />
         {local?.unanswered && <Unanswered {...props} besides />}
       </>
     );

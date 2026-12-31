@@ -13,7 +13,12 @@ import {
   type Place,
   runningOn,
 } from "../shared/limits.ts";
-import { type ComputerId } from "../shared/places.ts";
+import {
+  accountOn,
+  type ComputerId,
+  computerOf,
+  idOf,
+} from "../shared/places.ts";
 import { pausedNote } from "../shared/plans.ts";
 import { openChoice } from "../shared/reviewer-choice.ts";
 import { overQuota, quotaNote, quotaOf } from "../shared/quotas.ts";
@@ -22,6 +27,7 @@ import {
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
 import { type Block } from "../shared/schema/blocks.ts";
+import { type Bot } from "../shared/schema/bots.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type Publication } from "../shared/schema/publish.ts";
@@ -42,6 +48,7 @@ import { type Projects } from "./services.ts";
 import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
 import { type Listener } from "./talking.ts";
+import { usualAccount, type Where } from "./tools.ts";
 import { worksOf } from "./works.ts";
 
 export const silent = (catalog: Catalog, tool: OrchestratorId) =>
@@ -121,6 +128,11 @@ export const withOwner = <T extends NonNullable<Launcher>>(
     ? { ...launcher, byOwner: true }
     : launcher;
 
+// The account of an agent, with its computer in front. Its ID there can be the one of another
+// account of this Mac.
+const thereOf = (agentId: string, account: string | undefined) =>
+  account && accountOn(computerOf(agentId), idOf(account));
+
 // The blocked agent, which keeps its account. Undefined for the one that wrote the code, as
 // for its other messages.
 export function answeredBy(
@@ -134,7 +146,7 @@ export function answeredBy(
     return;
   return {
     ...{ orchestrator: orchestrator!, provider: provider!, model },
-    account: projects.agentAccount(agentId) ?? account,
+    account: thereOf(agentId, projects.agentAccount(agentId) ?? account),
   };
 }
 
@@ -145,7 +157,7 @@ export const heardBy = (
 ): Launcher => ({
   ...{ orchestrator: launch.orchestrator, provider: launch.provider! },
   model: launch.model,
-  account: projects.agentAccount(agentId) ?? launch.account,
+  account: thereOf(agentId, projects.agentAccount(agentId) ?? launch.account),
 });
 
 // What makes a launch a message to that conversation, which keeps its account and its model.
@@ -154,6 +166,13 @@ export const toTalk = ({ agentId, launch }: Listener) => ({
   provider: launch.provider!,
   ...{ account: undefined, model: undefined, reasoning: undefined },
 });
+
+// A bot that starts, which the reason of a missing account names.
+const asLauncher = (bot: Bot | undefined): Launcher =>
+  bot && {
+    ...bot.settings,
+    bot: { id: bot.id, instructions: bot.instructions },
+  };
 
 // The agents that the step of a run still has to start.
 export function toStart(
@@ -171,7 +190,7 @@ export function toStart(
     const { block, state } = blocked;
     if (state.kind === "looking")
       return missing({ requestId: block.id })
-        ? [chiefFor(stores, run)?.settings]
+        ? [asLauncher(chiefFor(stores, run))]
         : [];
     return state.kind === "sent" && missing(state)
       ? [answeredBy(run, block, projects)]
@@ -181,7 +200,7 @@ export function toStart(
   const choice = openChoice(run);
   if (choice)
     return missing({ requestId: choice.id })
-      ? [chiefFor(stores, run)?.settings]
+      ? [asLauncher(chiefFor(stores, run))]
       : [];
   const { local, open, fix, conflicts } = next;
   switch (state.step) {
@@ -302,16 +321,11 @@ export function createSlots(
     | "workflows"
   >,
   // Why this tool cannot start now.
-  missing: (
-    ref: ToolRef,
-    where: {
-      computer?: ComputerId;
-      profile?: LaunchRequest["profile"];
-      sourceId?: string;
-    },
-  ) => string | undefined = () => undefined,
+  missing: (ref: ToolRef, where: Where) => string | undefined = () => undefined,
   // What the owner calls another computer.
   nameOf: (computer: ComputerId) => string = () => "another computer",
+  // Whether `missing` is about the account of the start.
+  lacksAccount: (ref: ToolRef, where: Where) => boolean = () => false,
 ) {
   const starts = createStarts({ plans, roadmaps });
   const works = () => worksOf({ designs, projects, workflows });
@@ -453,21 +467,43 @@ export function createSlots(
     );
   }
 
+  // The name of a bot, for one check. The list of the bots is read once, and only if a start
+  // has one.
+  function createBotNames() {
+    let all: ReturnType<typeof bots.list> | undefined;
+    return (id: string | undefined) =>
+      id && (all ??= bots.list()).find((b) => b.id === id)?.name;
+  }
+
   // The tool of this start, when it is missing. For a message, the one of its agent.
   function missingFor(
     owner: string,
     launcher: Launcher,
     computer: ComputerId | undefined,
     sourceId: string | undefined,
+    botNames: ReturnType<typeof createBotNames>,
   ) {
     const { orchestrator, provider } =
       launcher ?? projects.assignment(owner) ?? {};
     if (!orchestrator || !provider) return;
     const tool = { orchestrator, provider };
-    const profile = launcher?.profile;
-    const note = missing(tool, { computer, profile, sourceId });
+    // A message goes to an agent that has its account already.
+    const account = launcher && (launcher.account ?? usualAccount);
+    const bot = launcher?.bot?.id;
+    const where = {
+      ...{ computer, profile: launcher?.profile, sourceId, account },
+      // Only the reasons of another computer have it.
+      bot: computer && botNames(bot),
+    };
+    const note = missing(tool, where);
     if (note === undefined) return;
-    return { tool: { ...tool, ...(computer && { computer }) }, note };
+    return {
+      tool: {
+        ...{ ...tool, ...(computer && { computer }) },
+        ...(lacksAccount(tool, where) && { account, ...(bot && { bot }) }),
+      },
+      note,
+    };
   }
 
   // The account that can hold back a start of this plan or run, with its model. Undefined
@@ -512,7 +548,7 @@ export function createSlots(
     if (last?.answer?.kind === "approve" && !returns?.length) return build;
     const sourceId = checkoutsOf().get(projectId);
     const { final } = workflowOf(workflows.list(), sourceId ?? "");
-    return chiefOf(bots.list(), sourceId ?? "", final)?.settings ?? build;
+    return asLauncher(chiefOf(bots.list(), sourceId ?? "", final)) ?? build;
   }
 
   // The plans, the steps of the roadmaps, the designs, the agents of the week, the tests on
@@ -523,6 +559,7 @@ export function createSlots(
     catalog: Catalog,
     checkouts: ReturnType<typeof checkoutsOf>,
     over: ReturnType<typeof createOver>,
+    botNames: ReturnType<typeof createBotNames>,
   ) {
     const countOf = (
       owner: string,
@@ -532,7 +569,10 @@ export function createSlots(
     ) =>
       starts.filter(
         (launcher) =>
-          !missingFor(owner, launcher, computer, checkouts.get(projectId)) &&
+          !missingFor(
+            ...([owner, launcher, computer] as const),
+            ...([checkouts.get(projectId), botNames] as const),
+          ) &&
           !over(
             accountOf(
               ...([owner, checkouts.get(projectId), launcher] as const),
@@ -594,7 +634,7 @@ export function createSlots(
       const sourceId = checkouts.get(projectId);
       const bot = sourceId && botOf(bots.list(), sourceId);
       const at = usual(projectId);
-      const count = bot ? countOf(id, projectId, [bot.settings], at) : 0;
+      const count = bot ? countOf(id, projectId, [asLauncher(bot)], at) : 0;
       return [{ ...state.queue, id, createdAt, count, of: projectId, at }];
     });
     // Each one starts one message at a time.
@@ -701,7 +741,10 @@ export function createSlots(
       const silent = away(catalog, computer, tool);
       if (silent) return silent;
       if (plans.paused()) return { by: "switch", note: pausedNote };
-      const gone = missingFor(owner, launcher, computer, sourceId);
+      const botNames = createBotNames();
+      const gone = missingFor(
+        ...([owner, launcher, computer, sourceId, botNames] as const),
+      );
       if (gone) return gone;
       const over = createOver();
       const account = accountOf(
@@ -717,7 +760,7 @@ export function createSlots(
       // Each read parses every run that is kept.
       const runs = works();
       const places = placesOf(catalog, runs, id);
-      const queue = waiting(runs, catalog, checkouts, over);
+      const queue = waiting(runs, catalog, checkouts, over, botNames);
       const own = queue.findIndex((w) => w.id === owner);
       // With its own record, it already passed those that waited longer. Only its tool
       // makes it wait now.

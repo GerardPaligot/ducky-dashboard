@@ -12,6 +12,7 @@ import { adapters } from "../adapters.ts";
 import { program } from "../git.ts";
 import { waits } from "../sources/cache.ts";
 import { notInstalled } from "../orchestrators/index.ts";
+import { Refusal } from "../refusal.ts";
 import { type Adapter } from "../sources/roles.ts";
 import { ranTooLong } from "../sources/problems.ts";
 import { ComputerAway, isAway, isSlow } from "./away.ts";
@@ -123,7 +124,9 @@ export function createChecks(
             if (link.state().kind !== "ready") throw new ComputerAway(saved.id);
             if (isAway(error)) throw error;
             const late = `${item.what} on ${saved.name} was too slow. Check again.`;
-            return { ...item, ok: false, help: isLate(error) ? late : help };
+            // Some know better what is wrong.
+            const why = error instanceof Refusal ? error.message : help;
+            return { ...item, ok: false, help: isLate(error) ? late : why };
           }
         }),
       );

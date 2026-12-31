@@ -41,6 +41,8 @@ export function eventText(event: CheckEvent, name?: string) {
         : `Ducky sent it to ${who}.`;
     }
     case "again":
+      if (event.unchanged)
+        return `The agent changed no code. You asked for a new final check of the same commit${event.text ? `: “${event.text}”` : "."}`;
       if (event.failed !== undefined)
         return `${event.failed} Ducky started a new final check once.`;
       if (event.talk)
@@ -51,6 +53,8 @@ export function eventText(event: CheckEvent, name?: string) {
     case "outdated":
       if (event.reported)
         return "Its agent ended, so a new final check follows.";
+      if (event.unchanged)
+        return "The agent changed no code, so a new final check of the same commit follows.";
       return "The work has a new commit, so this answer does not count any more.";
     case "merging":
       return `Ducky asked ${codeName()} to merge it.`;

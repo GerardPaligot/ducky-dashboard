@@ -44,7 +44,11 @@ export const startOf = (
 
 // A refused request can mean that the accounts in the form are out of date.
 export const refreshAccounts = () =>
-  client.invalidateQueries({ queryKey: ["accounts"] });
+  Promise.all(
+    ["accounts", "setups", "stand-ins"].map((name) =>
+      client.invalidateQueries({ queryKey: [name] }),
+    ),
+  );
 
 // What to add to a notice when an agent may use another account.
 export const accountWarning = (changed: boolean, tool: OrchestratorId) =>

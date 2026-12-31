@@ -3,7 +3,11 @@ import { type TestContext } from "node:test";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
-import { type LaunchInput, type Orchestrator } from "../orchestrators/index.ts";
+import {
+  type KnownAccount,
+  type LaunchInput,
+  type Orchestrator,
+} from "../orchestrators/index.ts";
 import {
   type Inventory,
   type InventoryAgent,
@@ -72,7 +76,13 @@ export async function farWorld(
         ]) as Inventory["workspaces"],
     started: [] as LaunchInput[],
     sent: [] as { id: string; prompt: string }[],
-    accounts: ["codex", "claude"],
+    // By its ID, which is also its owner, or a whole one.
+    accounts: ["codex", "claude"] as (string | KnownAccount)[],
+    tools: usualTools,
+    // Its accounts cannot be read.
+    unread: false,
+    // The accounts that its agents started with, in order.
+    used: [] as string[],
     // What the account there has. Undefined when it has every skill.
     skills: undefined as string[] | undefined,
     // The plugin of those that it lacks is only turned off, or its files cannot be read.
@@ -118,17 +128,18 @@ export async function farWorld(
   const work = (
     id: OrchestratorId,
     path: string,
-    { prompt, provider, requestId }: LaunchInput,
+    { account, prompt, provider, requestId }: LaunchInput,
   ) => {
     const agentId = "far-" + requestId;
     state.agents.push({
-      ...{ id: agentId, tool: id, provider, account: "codex" },
+      ...{ id: agentId, tool: id, provider, account },
       ...{ title: "Work", parsableTitle: "", status: "running" },
       ...{ updatedAt: now(), cwd: path, path, reusable: true, unread: false },
       launchId: requestId,
     });
     state.started.push({ prompt, requestId } as LaunchInput);
-    return { agentId, account: "codex" };
+    state.used.push(account);
+    return { agentId, account };
   };
   const begins = () => {
     const { loses } = state;
@@ -171,9 +182,16 @@ export async function farWorld(
             handle: root,
           });
       },
-      tools: usualTools,
-      accounts: async () =>
-        state.accounts.map((one) => ({ id: one, name: one, usable: true })),
+      tools: () => state.tools(),
+      accounts: () =>
+        ask(id, () => {
+          if (state.unread) throw Error("private");
+          return state.accounts.map((one) =>
+            typeof one === "string"
+              ? { id: one, name: one, usable: true, owner: one }
+              : one,
+          );
+        }),
       models: async () => [],
       async launchIn(
         path: string,

@@ -497,7 +497,7 @@ export function createReviews(
       !wasStarted("final", check.requestId);
     if (last && !unsent && !["again", "outdated"].includes(check!.kind)) {
       const at = new Date().toISOString();
-      workflows.note(id, last, { kind: "again", at }, more);
+      workflows.note(id, last, { kind: "again", at, newer: true }, more);
     } else workflows.change(id, more);
   }
 

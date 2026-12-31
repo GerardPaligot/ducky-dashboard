@@ -28,11 +28,12 @@ export function toolName({ orchestrator, provider }: ToolRef): string {
 
 // The item of its notification, and the key of its card.
 export const toolItem = ({
+  account,
   computer,
   orchestrator,
   provider,
-}: ToolRef & { computer?: ComputerId }) =>
-  `Tool:${orchestrator}/${provider}${computer ? "@" + computer : ""}`;
+}: ToolRef & { account?: string; computer?: ComputerId }) =>
+  `Tool:${orchestrator}/${provider}${account ? "/" + account : ""}${computer ? "@" + computer : ""}`;
 
 // Why nothing can start with a tool that its orchestrator does not list.
 export const goneTool = (ref: ToolRef) =>

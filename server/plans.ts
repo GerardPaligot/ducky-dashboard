@@ -650,7 +650,9 @@ export function createPlanner(
       if (services.limits.held(codeOf(project.repository)))
         return unreadCode(project);
       const error = errorIn(answer) ?? "The start was refused.";
-      return answer.status === 502 ? wait(error) : stop(error);
+      if (answer.status !== 502) return stop(error);
+      const lacks = slots.held(catalog, place);
+      return lacks?.tool ? queue(plan, lacks) : wait(error);
     } catch {
       if (settle(plan)) return;
       return services.limits.held(codeOf(project.repository))

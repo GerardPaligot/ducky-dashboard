@@ -164,5 +164,7 @@ export async function startAgent(
       ...([approved, planning] as const),
     ),
   );
-  return held ?? answer;
+  if (held || answer.status !== 502) return held ?? answer;
+  const lacks = slots.held(catalog, place);
+  return lacks?.tool ? lacks : answer;
 }

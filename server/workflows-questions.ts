@@ -2,6 +2,7 @@ import { pausedReason } from "../shared/services.ts";
 import { randomUUID } from "node:crypto";
 import {
   askingBlock,
+  canCheckAgain,
   openBlock,
   inOneMessage,
   isOfOwner,
@@ -11,7 +12,7 @@ import { type BlockEvent } from "../shared/schema/blocks.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type WorkflowRequest } from "../shared/schema/workflows.ts";
 import { resumedState } from "../shared/workflows-runs.ts";
-import { whyOwner } from "./blocks.ts";
+import { checkAgain, whyOwner } from "./blocks.ts";
 import { type DesignEngine } from "./designs.ts";
 import { accessTo } from "./linked.ts";
 import { whereOf } from "./located.ts";
@@ -197,5 +198,29 @@ export function createQuestions(
     );
     return ok();
   }
-  return { advanceDesign, answerBlocked, asksInTask, mayAsk, noteWaiting };
+
+  // The owner says that a blocked agent has nothing left to do.
+  function settleBlocked(
+    id: string,
+    {
+      block: seen,
+      text,
+    }: Pick<
+      Extract<WorkflowRequest, { type: "nothingLeft" }>,
+      "block" | "text"
+    >,
+    talk?: true,
+  ) {
+    const run = workAt(stores, id);
+    const block = run && askingBlock(run)?.block;
+    return block?.id === seen &&
+      canCheckAgain(block, run!.next.local) &&
+      checkAgain(stores, id, block, "you", { talk, text })
+      ? ok()
+      : changed();
+  }
+  return {
+    ...{ advanceDesign, answerBlocked, asksInTask, mayAsk, noteWaiting },
+    settleBlocked,
+  };
 }

@@ -16,6 +16,7 @@ import { onComputer } from "../../server/orchestrators/together.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Provider } from "../../shared/schema/tools.ts";
 import { orcaElsewhere, orcaOn } from "./server.ts";
+import { orcaThere, runtimeId } from "./there.fixture.ts";
 
 // The skills of another computer with Orca, and what Ducky never asks its Orca.
 
@@ -72,7 +73,7 @@ function answers([group, action]: string[]): unknown {
     case "repo list":
       return { repos: [] };
     default:
-      return { runtime: { reachable: true } };
+      return { runtime: { reachable: true, runtimeId } };
   }
 }
 
@@ -110,9 +111,18 @@ function world(answer: (args: string[]) => unknown = () => ({})) {
       ...(on !== undefined && { enabledPlugins: { [id]: on } }),
     });
   };
-  const find = async (name: string, provider: Provider = "claude") => {
+  const find = async (
+    name: string,
+    provider: Provider = "claude",
+    account?: string,
+  ) => {
     const [found] = await tool.skills!({
-      ...{ provider, names: [name], root: there.computer + ":" + root },
+      ...{
+        provider,
+        account,
+        names: [name],
+        root: there.computer + ":" + root,
+      },
     });
     return found;
   };
@@ -191,26 +201,6 @@ test("A plugin has only the skills that are in its folder", async () => {
   rmSync(there.path(plugin), { recursive: true });
   assert.equal(await find("plug:go"), "missing");
   assert.deepEqual(asked, []);
-});
-
-test("The name of an account there comes from the folder of its skills", async () => {
-  const { there, tool, write } = world();
-  const seen: unknown[] = [];
-  there.programs.claude = ({ set }) => {
-    seen.push(set);
-    return { loggedIn: true, email: "me@example.com" };
-  };
-  const home = data + "/claude-profiles/one/home";
-  const pointer = data + "/claude-profiles/selected-host";
-  const nameOf = async () => (await tool.accounts("claude"))[0].name;
-  assert.equal(await nameOf(), "me@example.com");
-  write(pointer, home);
-  assert.equal(await nameOf(), "me@example.com");
-  assert.deepEqual(seen, [undefined, { CLAUDE_CONFIG_DIR: home }]);
-  // Nobody knows the folder, so no other account gives its name.
-  write(pointer, "somewhere");
-  assert.equal(await nameOf(), "Signed-in account");
-  assert.equal(seen.length, 2);
 });
 
 test("An account of Claude that Orca manages has its own skills and plugins", async () => {
@@ -300,6 +290,7 @@ test("Files that cannot be read never make a skill missing", async (t) => {
 
 test("Ducky sends the Orca of another computer nothing that Orca refuses from here", async () => {
   const { ask, asked, there, tool } = world(answers);
+  const own = orcaThere(there);
   there.folder(root);
   there
     .database(data + "/agent-session-domain.db")
@@ -358,18 +349,69 @@ test("Ducky sends the Orca of another computer nothing that Orca refuses from he
   const saved = { ...there.saved, orca: "pairing" };
   await check!.run(saved, there.link);
   await originOf!(saved, root);
+  // The accounts are asked with the command of that computer.
+  assert.ok(own.asked.some(([group]) => group === "account"));
   assert.deepEqual(asked.filter(isOnlyHere), []);
 });
 
-test("Another account there starts nothing, and never changes the one of this Mac", async () => {
-  const { asked, there, tool } = world();
+test("The skills are those of the account of the start, whichever one Orca uses now", async () => {
+  const { find, there, write } = world();
+  const homeOf = (account: string) => `${data}/claude-profiles/${account}/home`;
+  write(homeOf("one") + "/settings.json", {});
+  write(homeOf("two") + "/skills/own/SKILL.md", "Do it.");
+  write(data + "/claude-profiles/selected-host", homeOf("one"));
+  const own = (account?: string) => find("own", "claude", account);
+  assert.equal(await own("two"), "there");
+  assert.equal(await own("one"), "missing");
+  // Without a choice, the one of now.
+  assert.deepEqual([await own("active"), await own()], ["missing", "missing"]);
+  write(data + "/claude-profiles/selected-host", homeOf("two"));
+  assert.deepEqual([await own("active"), await own()], ["there", "there"]);
+  assert.equal(await own("one"), "missing");
+  // The own sign-in of Claude Code has the usual folder.
+  assert.equal(await own("system"), "missing");
+  write(usual + "/skills/own/SKILL.md", "Do it.");
+  assert.equal(await own("system"), "there");
+  // Nobody knows where the skills of this one are.
+  assert.equal(await own("gone"), "unknown");
+
+  const codex = (account: string) => find("mine", "codex", account);
+  assert.equal(await codex("four"), "unknown");
+  write(data + "/orca-profile-index.json", { activeProfileId: "main" });
+  const db = there.database(data + "/profiles/main/profile-state.db");
+  db.exec("CREATE TABLE profile_state_documents (domain TEXT, payload TEXT)");
+  db.prepare("INSERT INTO profile_state_documents VALUES ('settings', ?)").run(
+    JSON.stringify({
+      codexManagedAccounts: ["three", "four"].map((id) => ({
+        ...{ id, managedHomePath: `/account/${id}` },
+      })),
+      activeCodexManagedAccountId: "three",
+    }),
+  );
+  db.close();
+  write("/account/four/skills/mine/SKILL.md", "Do it.");
+  assert.deepEqual(
+    [await codex("four"), await codex("three"), await codex("system")],
+    ["there", "missing", "missing"],
+  );
+  assert.equal(await codex("gone"), "unknown");
+});
+
+test("The accounts there are chosen by its own command, and never through this Mac", async () => {
+  const { asked, there, tool } = world(answers);
+  const own = orcaThere(there);
+  own.accounts = ["one", "two"].map((id) => ({
+    ...{ id, email: id + "@example.com", organizationUuid: id },
+  }));
+  own.active = "one";
+  there.folder(root);
   const input = {
-    ...{ requestId: "r", provider: "claude", account: "mine" },
+    ...{ requestId: "r", provider: "claude", account: "two" },
     ...{ name: "Agent", prompt: "Fix it" },
   };
-  await assert.rejects(
-    tool.launchIn(there.computer + ":" + root, input, async () => {}),
-    /Ducky cannot choose a Claude account in Orca on another computer/,
-  );
-  assert.deepEqual(asked, []);
+  const place = there.computer + ":" + root;
+  const { account } = await tool.launchIn(place, input, async () => {});
+  assert.deepEqual([account, own.active], ["two", "two"]);
+  assert.ok(asked.some(([group]) => group === "agent"));
+  assert.deepEqual(asked.filter(isOnlyHere), []);
 });

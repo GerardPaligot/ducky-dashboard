@@ -2,6 +2,7 @@ import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
+import { type AccountRef } from "../../shared/schema/quotas.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ClickKind, type Kind } from "./click-kinds.ts";
 import { clickOn, createClicks, type Act, type Message } from "./clicks.ts";
@@ -13,6 +14,7 @@ class Answer extends Error {
   status: number;
   changed?: { run: string; at: number };
   confirm?: string;
+  account?: AccountRef;
   constructor(
     status: number,
     message = "",
@@ -32,6 +34,7 @@ const failureOf = (error: unknown) =>
         reason: error.message || undefined,
         changed: error.changed,
         confirm: error.confirm,
+        account: error.account,
       }
     : { refused: false };
 
@@ -558,6 +561,25 @@ test("A refusal that waits for a text is over once the owner confirmed it", asyn
     p.clicks.list().map((c) => c.on),
     [["b#2"]],
   );
+});
+
+test("A refusal and an answer that is not sure keep the account that is missing", async () => {
+  const account: AccountRef = {
+    ...{ orchestrator: "paseo", provider: "codex", account: "codex" },
+  };
+  for (const [status, phase] of [
+    [409, "failed"],
+    [502, "checking"],
+  ] as const) {
+    const p = page();
+    await p.merge();
+    p.requests[0].refuse(
+      Object.assign(new Answer(status, "It is not there."), { account }),
+    );
+    await setImmediate();
+    const [click] = p.clicks.list();
+    assert.deepEqual([click.phase, click.account], [phase, account]);
+  }
 });
 
 test("Another tab has no note about a failure", async () => {

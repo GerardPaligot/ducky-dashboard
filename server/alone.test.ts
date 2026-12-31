@@ -250,7 +250,7 @@ test("The final check reads the work without a pull request, and sends it back",
     return label;
   };
   await sends({
-    ...{ answer: "back", to: "findings", commit: first },
+    ...{ answer: "back", to: "findings", newCommit: true, commit: first },
     ...{ reason: "A test is missing.", decisions: [] },
   });
   await l.observe();

@@ -121,4 +121,12 @@ test("a check that asked for a proof says so, and what comes after", () => {
     eventText({ ...over, reported: true }),
     "Its agent ended, so a new final check follows.",
   );
+  assert.equal(
+    eventText({ ...over, unchanged: true }),
+    "The agent changed no code, so a new final check of the same commit follows.",
+  );
+  assert.equal(
+    eventText({ kind: "again", at, unchanged: true }),
+    "The agent changed no code. You asked for a new final check of the same commit.",
+  );
 });

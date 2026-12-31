@@ -133,20 +133,15 @@ export async function launch(
   let account: string | undefined;
   if (!existingAgentId) {
     const chosen = await chooseAccount(
-      services.tools,
+      services,
       orchestrator,
       projects,
       project.sourceId,
       request,
-      planning.planned,
-      !!planning.workflow ||
-        !!planning.learns ||
-        bots
-          .list()
-          .some(
-            ({ id, settings }) =>
-              id === request.bot?.id && settings.account === request.account,
-          ),
+      {
+        planned: planning.planned,
+        bot: bots.list().find(({ id }) => id === request.bot?.id)?.name,
+      },
     );
     if (typeof chosen !== "string") return chosen;
     account = chosen;
