@@ -12,7 +12,7 @@ import {
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { folder } from "../../testing/folder.ts";
+import { folder, temporaryName } from "../../testing/folder.ts";
 import { OwnedFailure, runOwned, stopOwned } from "./owner-command.ts";
 
 // Each command here is invented, and works only in a temporary folder.
@@ -114,7 +114,7 @@ test("A command gets only the names of the list", async () => {
     .filter((name) => !/^(PWD|OLDPWD|SHLVL|_|__CF.*|GIT_TRACE2.*)$/.test(name));
   const known = [
     ...["HOME", "USER", "LOGNAME", "SHELL", "PATH", "LANG", "LC_ALL"],
-    ...["LC_CTYPE", "TZ", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME"],
+    ...["LC_CTYPE", "TZ", temporaryName, "XDG_CONFIG_HOME", "XDG_DATA_HOME"],
     ...["XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"],
     // A random mark that opens nothing.
     "DUCKY_GUARD",

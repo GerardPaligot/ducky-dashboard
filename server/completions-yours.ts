@@ -15,6 +15,7 @@ import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";
 import { noCode } from "./turns.ts";
+import { type HiddenTitle } from "../shared/lessons.ts";
 
 export const callsSomebody =
   "The result has a mention or a command, which can call somebody or start a bot.";
@@ -63,7 +64,7 @@ export function createYours({
       return { wait: "Ducky could not read who wrote this task." };
     }
     const { result } = resultOf(value)!;
-    let titles: string[];
+    let titles: HiddenTitle[];
     try {
       titles = await readTitles(services, stores, recent, project);
     } catch {

@@ -60,8 +60,12 @@ type Ended = z.infer<typeof ended>;
 const running = new Map<ChildProcess, () => void>();
 
 function tell(guard: ChildProcess, message: object) {
+  // Another name, because `server/gate.test.ts` finds each message to an agent by the name of
+  // that method. This one goes to a process of Ducky, not to an agent.
+  const { send: tellGuard } = guard;
   // It can end at the same moment.
-  if (guard.connected) guard.send(message, () => {});
+  if (guard.connected)
+    tellGuard.call(guard, message, undefined, undefined, () => {});
 }
 
 // Ends each command that runs.

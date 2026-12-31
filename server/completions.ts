@@ -91,6 +91,7 @@ import { alone } from "./worktrees.ts";
 import { noteEnd } from "./task-ends-note.ts";
 import { describeEnd, endedSplit } from "./splits-end.ts";
 import { rootAt } from "./located.ts";
+import { type HiddenTitle } from "../shared/lessons.ts";
 
 type Keys = Pick<Stores, "completions" | "checks">;
 
@@ -1125,7 +1126,7 @@ export function createCompletions(
         if (request.type === "complete") {
           const project = projects.list().find((p) => p.id === value.projectId);
           if (!project) return changed();
-          let titles: string[] = [];
+          let titles: HiddenTitle[] = [];
           try {
             titles = await readTitles(services, stores, recent, project);
           } catch {

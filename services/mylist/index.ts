@@ -102,10 +102,10 @@ export const mylist: Service = {
       untitled: "Task",
     },
     prompts: {
-      read: (id) =>
-        `The text of task ${id} is at the end of this message. No command reads it.`,
-      instruction: (id) =>
-        `The text of task ${id} is at the end of this message. No command reads it. Implement the task and verify the result.`,
+      // The text of the task ends the message, and names it. Short, because the longest prompt
+      // of a fix has no room for more.
+      read: (id) => `Task ${id} is below.`,
+      instruction: (id) => `Task ${id} is below. Implement and verify it.`,
       partial:
         "The list of the owner was not read completely, so tasks can be missing or old.",
       where: () =>

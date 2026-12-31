@@ -33,7 +33,7 @@ import {
 } from "../shared/schema/compass.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { hasCode } from "../shared/tasks.ts";
+import { hasCode, meetsOwnLists } from "../shared/tasks.ts";
 import { type ChoiceEngine } from "./choices.ts";
 import { countsOf } from "./compass-counts.ts";
 import { checkAnswer, howToPropose, principlesFrom } from "./compass-check.ts";
@@ -90,7 +90,10 @@ export function createCompass(
     use: "compass-finder",
     store,
     botOf: learnerOf,
-    fill: (prompt, address, key) => prompt + "\n" + finderMethod(address, key),
+    fill: (prompt, address, key, { projectId }) => {
+      const ownLists = meetsOwnLists(projectOf(projectId));
+      return prompt + "\n" + finderMethod(address, key, ownLists);
+    },
     decided: (value) => ({ refused: refusalsOf(value), forget: [] }),
     undone: (value) => refusalsOf(value).map((r) => r.id),
     parts: ({ goals, principles }) => [...principles, ...goals],
@@ -390,7 +393,7 @@ export function createCompass(
       const titles = await titlesOf(project).catch(() => {
         throw new Refusal(
           502,
-          `Ducky could not compare this line with the titles in ${privateNames()}. Try again.`,
+          `Ducky could not compare this line with the titles in ${privateNames(meetsOwnLists(project))}. Try again.`,
         );
       });
       const leak = Object.values(fields)

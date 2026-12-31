@@ -18,7 +18,7 @@ import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { type StepTimes } from "../../../shared/schema/step-times.ts";
 import { olderProblem, reviewsSecurity } from "../../../shared/security.ts";
 import { chainsOf, workingIn } from "../../../shared/step-times.ts";
-import { taskRepository } from "../../../shared/tasks.ts";
+import { taskRepository, withOwnLists } from "../../../shared/tasks.ts";
 import { whyUnavailable } from "../../../shared/unavailable.ts";
 import { followedAs } from "../../../shared/workflows-runs.ts";
 import { merged, unreadable } from "../data/agents.ts";
@@ -115,9 +115,9 @@ function overview(): Snapshot {
     },
   );
   const prs = data.prs.filter((p) => shown(repositoryOf(p.url)));
-  const projects = data
-    .projects!.filter((p) => inDucky(p.sourceId))
-    .map((p) => ({ ...p, uses: servicesOf(p, data) }));
+  const projects = withOwnLists(
+    data.projects!.filter((p) => inDucky(p.sourceId)),
+  ).map((p) => ({ ...p, uses: servicesOf(p, data) }));
   const own = new Set(projects.flatMap(tasksOf).map((t) => t.id));
   const linked = new Set([
     ...agents.flatMap((a) => taskIds(a, data)),

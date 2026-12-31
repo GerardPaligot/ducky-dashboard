@@ -1,4 +1,10 @@
-import { codeOf, tasksIn, tasksOf, taskServices } from "../services/index.ts";
+import {
+  codeOf,
+  privateServices,
+  tasksIn,
+  tasksOf,
+  taskServices,
+} from "../services/index.ts";
 import { writtenIn } from "../services/none/index.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { taskId, type Task, type TaskSource } from "./schema/tasks.ts";
@@ -136,13 +142,33 @@ const sourceText = (source: TaskSource) => tasksIn(source).toText(source);
 export const sameSource = (a: TaskSource, b: TaskSource) =>
   sourceText(a) === sourceText(b);
 
+// The projects, each with whether its agents can meet a list of the owner.
+export function withOwnLists<P extends DuckyProject>(projects: P[]): P[] {
+  const own = projects.filter((p) => tasksIn(p.tasks).commands);
+  const isNear = (p: P) =>
+    own.some(
+      (o) =>
+        o.sourceId === p.sourceId ||
+        o.repository.toLowerCase() === p.repository.toLowerCase(),
+    );
+  return projects.map((p) => (isNear(p) ? { ...p, ownLists: true } : p));
+}
+
+// Whether a text for this project or about this task names the lists of the owner.
+export const meetsOwnLists = (
+  project?: Pick<DuckyProject, "ownLists">,
+  taskId?: string,
+) => !!project?.ownLists || (!!taskId && !!tasksOf(taskId).commands);
+
 // The tasks that nothing on another service may show. `taskId` is the one of the reader, and
 // only its agents get what the owner wrote in Ducky.
-export const privateTasks = (taskId?: string) =>
+export const privateTasks = (taskId?: string, ownLists?: boolean) =>
   [
-    ...taskServices().flatMap((s) =>
-      s.private ? "a task on " + s.private.site : [],
-    ),
+    // Named once, because the longest prompt of a fix has no room for more.
+    "a task on " +
+      privateServices(ownLists)
+        .map((s) => s.private!.site)
+        .join(" or "),
     ...(taskId && isWritten(taskId) ? ["the task that the owner wrote"] : []),
   ].join(" or ");
 

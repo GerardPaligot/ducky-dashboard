@@ -31,6 +31,10 @@ An end is one row of `taskEnds`, for one task whose work is over. `noteEnd` in `
 
 `server/task-ends.ts` looks each minute with its own timer. The ends that wait share one answer of the agent tools in each pass, and one that starts asks again. After a return to an older database, `holdOwn` in `server/storage/starts-own.ts` removes `confirmedAt`, and each end that is `wanted` or `running` becomes `unknown`. When the replaced database can be read, commands that are the same there keep their confirmation, and its ends replace those of the copy, so they can run at once.
 
+## What the agents read
+
+The tasks of such a list are private, and the checks of titles, IDs and links know every one. A text names the list only for a task from one, or for a project that `withOwnLists` in `shared/tasks.ts` marks: it, or another project of its repository or folder, has such a list. Every other text stays as it was. `shared/own-lists.test.ts` and `server/own-lists.test.ts` have both cases and the longest prompts.
+
 ## Tests
 
 `services/mylist/*.test.ts` has the lines, the pace and the examples of the guide. `server/sources/owner-command.test.ts` starts real processes. `server/task-commands.test.ts` has the refusals, `server/task-ends.test.ts` the ends, and `proofs/own-list.mjs` the page. Use invented commands in a temporary folder, without the network and without Git.

@@ -1,5 +1,6 @@
 import {
   applyProblem,
+  hiddenTitle,
   leakIn,
   learnerOf,
   noLearner,
@@ -146,7 +147,7 @@ function check(request: LessonRequest) {
     case "decide": {
       const { rules, state } = known(request.id);
       const titles = read().tasks.flatMap((t) =>
-        tasksOf(t.id).private ? [t.title] : [],
+        tasksOf(t.id).private ? [hiddenTitle(t.id, t.title)] : [],
       );
       const leak = leakIn(request.text ?? "", titles);
       if (leak)
