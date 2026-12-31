@@ -33,7 +33,7 @@ await proveDemo(async (demo) => {
 
   await button("Worktrees").click();
   await page.reload();
-  await shows(4, 6, 27);
+  await shows(5, 6, 28);
   assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
   // Measured after the list.
   await row("worktrees/notes-search").getByText("96 MB").waitFor();
@@ -62,14 +62,14 @@ await proveDemo(async (demo) => {
   await page
     .getByText("Demo · Not kept any more. Find it under Ready to clean.")
     .waitFor();
-  await shows(5, 6, 26);
+  await shows(6, 6, 27);
   await button("Keep · Compare two ways to search in notes").click();
   await page.getByText("Demo · Kept. Find it under In use.").waitFor();
-  await shows(4, 6, 27);
+  await shows(5, 6, 28);
 
   await all.check();
   await map.getByLabel("perf/startup-trace").check();
-  await bar.getByText("5 selected · 9.5 GB").waitFor();
+  await bar.getByText("6 selected · 12 GB").waitFor();
   await bar
     .getByText(/deleted.*Paseo and Orca close.*branches stay\./)
     .waitFor();
@@ -90,12 +90,13 @@ await proveDemo(async (demo) => {
     exact: true,
   });
   assert(!(await recent.isChecked()));
-  assert.equal(await section("In use").getByRole("checkbox").count(), 1);
+  // The other one is the reading folder.
+  assert.equal(await section("In use").getByRole("checkbox").count(), 2);
   await row("worktrees/android-flaky-test")
     .getByText("Nothing to lose, but used in the last 7 days. Last used on")
     .waitFor();
   await recent.check();
-  await bar.getByText("6 selected · 11 GB").waitFor();
+  await bar.getByText("7 selected · 14 GB").waitFor();
   await bar
     .getByText("1 is from In use, because it was used in the last 7 days.")
     .waitFor();
@@ -110,14 +111,14 @@ await proveDemo(async (demo) => {
   );
   await shot("recent-mobile");
   await wide();
-  await button("Clean up 6 worktrees").dblclick();
+  await button("Clean up 7 worktrees").dblclick();
   assert.equal(await dialog.count(), 0);
-  await bar.getByText("Removing 1 of 6…").waitFor();
+  await bar.getByText("Removing 1 of 7…").waitFor();
   await map.evaluate((el) => el.scrollTo(0, 0));
   await shot("removing-dark");
-  await later(page.getByText("Demo · 5 of 6 worktrees removed"));
+  await later(page.getByText("Demo · 6 of 7 worktrees removed"));
   await map
-    .getByText("5 worktrees removed, 1 stayed. About 8.3 GB freed.")
+    .getByText("6 worktrees removed, 1 stayed. About 11 GB freed.")
     .waitFor();
   await row("worktrees/android-tab-colors")
     .getByText("Android · It has a new file that is not committed.")
@@ -130,11 +131,11 @@ await proveDemo(async (demo) => {
   await section("Ready to clean")
     .getByText("No worktree is ready to clean.")
     .waitFor();
-  await shows(0, 5, 26);
+  await shows(0, 5, 27);
   await map.evaluate((el) => el.scrollTo(0, 0));
   await shot("result-dark");
   await map.getByText("Show the removed worktrees").click();
-  assert.equal(await map.locator(".cleanup li").count(), 5);
+  assert.equal(await map.locator(".cleanup li").count(), 6);
   await narrow();
   assert(await fits(map));
   await shot("result-mobile");
@@ -143,10 +144,10 @@ await proveDemo(async (demo) => {
   await shot("result-light");
   await button("Dismiss").click();
   // The one that stayed is now in use.
-  await shows(0, 5, 27);
+  await shows(0, 5, 28);
   await page.reload();
   await all.check();
-  await bar.getByText("4 selected · 6.8 GB").waitFor();
+  await bar.getByText("5 selected · 9.4 GB").waitFor();
   await shot("selected-light");
   await narrow();
   await shot("selected-mobile-light");
@@ -257,9 +258,9 @@ await proveDemo(async (demo) => {
   await shows(2, 2, 4);
   assert.equal(await button("Show all").count(), 0);
   await nav.getByRole("button", { name: "Worktrees", exact: true }).click();
-  await shows(4, 6, 27);
+  await shows(5, 6, 28);
   await page.evaluate(() => (location.hash = "#worktrees/task/%zz"));
-  await shows(4, 6, 27);
+  await shows(5, 6, 28);
   assert.equal(await button("Show all").count(), 0);
 
   // Its result is in its own view.
@@ -288,21 +289,21 @@ await proveDemo(async (demo) => {
 
   // The line of the home page opens this one, with nothing selected.
   await nav.getByRole("button", { name: "Overview", exact: true }).click();
-  await map.getByText("3 worktrees to remove · 6.4 GB").waitFor();
+  await map.getByText("4 worktrees to remove · 9 GB").waitFor();
   await shot("overview-dark");
   await narrow();
   assert(await fits(map));
   await shot("overview-mobile");
   await wide();
   await button("Clean up").click();
-  await shows(3, 6, 27);
+  await shows(4, 6, 28);
   assert(page.url().endsWith("#worktrees"));
   assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
   // One that the owner keeps leaves the line.
   await button("Keep · Compare two ways to search in notes").click();
-  await shows(2, 6, 28);
+  await shows(3, 6, 29);
   await nav.getByRole("button", { name: "Overview", exact: true }).click();
-  await map.getByText("2 worktrees to remove · 6.3 GB").waitFor();
+  await map.getByText("3 worktrees to remove · 8.9 GB").waitFor();
 });
 
 // A paired phone can do the same as the Mac.

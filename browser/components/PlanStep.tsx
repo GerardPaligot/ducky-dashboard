@@ -1,9 +1,16 @@
-import { ChevronRight, ListChecks, RotateCcw, SkipForward } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronRight,
+  ListChecks,
+  RotateCcw,
+  SkipForward,
+} from "lucide-react";
 import { type ReactNode } from "react";
 import { chiefOf } from "../../shared/blocked.ts";
 import {
   hasStarted,
   isOver,
+  nameOf,
   needsOwner,
   stepLabel,
 } from "../../shared/roadmaps.ts";
@@ -16,6 +23,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
 import { type Subject } from "../../shared/state/stage-subject.ts";
 import { nowOfStep } from "../../shared/state/step-row.ts";
+import { losers } from "../../shared/state/plans-between.ts";
 import {
   earlierSteps,
   namesOf,
@@ -118,15 +126,63 @@ export function RetryOrLeave({
         <RotateCcw />
         Try again
       </ActButton>
+      <LeaveOut off={busy} title={title} ask={() => ask("leave")} />
+    </>
+  );
+}
+
+const LeaveOut = ({
+  off,
+  title,
+  ask,
+}: {
+  off?: string;
+  title: string;
+  ask: () => void;
+}) => (
+  <ActButton
+    className="secondary"
+    {...{ off, title: off }}
+    aria-label={"Leave out: " + title}
+    onClick={ask}
+  >
+    <SkipForward />
+    Leave out
+  </ActButton>
+);
+
+// For a step whose wait for another plan can no longer end.
+export function GoOnOrLeave({
+  plan: { id },
+  step: { launchId, title },
+}: {
+  plan: ShownRoadmap;
+  step: ShownStep;
+}) {
+  const { show } = useDucky();
+  const { act, off } = useRoadmapChange(id);
+  return (
+    <>
       <ActButton
         className="secondary"
-        {...{ off: busy, title: busy }}
-        aria-label={"Leave out: " + title}
-        onClick={() => ask("leave")}
+        {...{ off, title: off }}
+        aria-label={"Go on without it: " + title}
+        onClick={() => act({ type: "without", id, launchId })}
       >
-        <SkipForward />
-        Leave out
+        <ArrowRight />
+        Go on without it
       </ActButton>
+      <LeaveOut
+        off={off}
+        title={title}
+        ask={() =>
+          show({
+            kind: "roadmapChange",
+            id,
+            change: { type: "leave", launchId },
+          })
+        }
+      />
     </>
   );
 }
@@ -149,31 +205,39 @@ export function PlanStep({ subject }: { subject: Subject }) {
   const next = waitingFor(step.key, plan);
   const tasks = [...shown.tasks, ...data.tasks];
   const stuck = plan.state.kind === "running" && needsOwner(state);
+  const isLost = state.kind === "stopped" && !!state.lost;
+  // The same row for a step of this plan and for one of another plan.
+  const others = [
+    ...next.map((other) => ({ step: other, plan })),
+    ...losers(plan, data, step.key),
+  ];
   return (
     <div className="plan-step">
       <p>
         Step {number} of {plan.steps.length}
+        {plan.name && ` in the plan “${plan.name}”`}
       </p>
       <StepReasons plan={plan} step={step} />
       {state.kind === "waiting" && <p>{now.text}</p>}
       {now.why && <p className={now.tone}>{now.why}</p>}
-      {next.length > 0 ? (
+      {others.length > 0 ? (
         <section>
           <h3>Waiting for this step</h3>
-          {next.map((other) => {
+          {others.map(({ step: other, plan: from }) => {
             const task = tasks.find((t) => t.id === other.taskId);
-            const at = plan.steps.findIndex((s) => s.key === other.key) + 1;
+            const at = from.steps.findIndex((s) => s.key === other.key) + 1;
             const said = (
               <>
                 <b>
-                  Step {at} · {other.title}
+                  Step {at}
+                  {from !== plan && ` of “${nameOf(from)}”`} · {other.title}
                 </b>
                 <span>{stepLabel(other, pulls).label}</span>
               </>
             );
             return task ? (
               <button
-                key={other.key}
+                key={other.launchId}
                 className="row relation"
                 onClick={() => open(taskEntry(task))}
               >
@@ -181,7 +245,7 @@ export function PlanStep({ subject }: { subject: Subject }) {
                 <ChevronRight />
               </button>
             ) : (
-              <div key={other.key} className="row relation">
+              <div key={other.launchId} className="row relation">
                 {said}
               </div>
             );
@@ -191,7 +255,12 @@ export function PlanStep({ subject }: { subject: Subject }) {
         !isOver(state) && <p>No step waits for it.</p>
       )}
       <div className="now-buttons">
-        {stuck && <RetryOrLeave plan={plan} step={step} />}
+        {stuck &&
+          (isLost ? (
+            <GoOnOrLeave plan={plan} step={step} />
+          ) : (
+            <RetryOrLeave plan={plan} step={step} />
+          ))}
         <button
           className="secondary"
           onClick={() => open(roadmapEntry(plan))}
@@ -201,7 +270,7 @@ export function PlanStep({ subject }: { subject: Subject }) {
           Open the plan
         </button>
       </div>
-      {stuck && (
+      {stuck && !isLost && (
         <Reason projectId={plan.projectId}>
           {offIn(plan.projectId, data)}
         </Reason>

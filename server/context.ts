@@ -71,6 +71,7 @@ import { createChanges, share } from "./refresh.ts";
 import { waits } from "./sources/cache.ts";
 import { keepPages, pageText } from "./pages.ts";
 import { showRuns } from "./shown-runs.ts";
+import { createReading } from "./reading.ts";
 import { createRefreshLog, timed, timedCalls } from "./refresh-log.ts";
 import { historyFor } from "../shared/history.ts";
 import { createRemover } from "./removals.ts";
@@ -507,6 +508,7 @@ export function createContext(
   );
   const proposing = {
     ...{ services, stores, turnOf: workflowEngine.turnOf, directory, address },
+    reading: createReading({ services, stores, directory: everyTool }),
     projectSnapshot: (project: DuckyProject, catalog: Catalog) =>
       snapshots.projectSnapshot(project, catalog),
   };

@@ -646,7 +646,9 @@ export function createPlanner(
                 : // The owner can change a part until its agent starts.
                   now && now.request.prompt !== plan.request.prompt
                   ? "Its text changed, so Ducky checks again."
-                  : undefined);
+                  : now?.state.kind === "stopped"
+                    ? "What it waits for changed, so Ducky checks again."
+                    : undefined);
             others = checkOthers(plan, seen);
             return (
               late ??

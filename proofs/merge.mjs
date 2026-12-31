@@ -184,7 +184,7 @@ await proveDemo(async (demo) => {
   assert(page.url().endsWith("#worktrees/pull/example/android/8428"));
   // Nothing was removed. An address without a number gives the full list.
   await page.evaluate(() => (location.hash = "#worktrees/pull/example"));
-  await map.getByText("Select all 5").waitFor();
+  await map.getByText("Select all 6").waitFor();
   assert.equal(await only.count(), 0);
 
   // The other one of the same repository starts with that method.
@@ -384,7 +384,7 @@ await proveDemo(async (demo) => {
   const inTasks = async () => {
     await map.getByRole("heading", { name: "notes", level: 1 }).waitFor();
     await map
-      .getByRole("heading", { name: /^(Not in the plan|Tasks and)/ })
+      .getByRole("heading", { name: /^(Not in a plan|Tasks and)/ })
       .waitFor();
     assert.equal(await chosen.getAttribute("aria-pressed"), "true");
   };

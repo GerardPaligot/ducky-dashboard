@@ -25,14 +25,18 @@ export function createJoins<F extends Found>({
   ask,
   commitOf,
   countLines,
+  detach,
   find,
   history,
   idOf,
   keepTree,
+  others,
   treeOf,
 }: {
   // Moves the branch of a worktree to this commit, with its files.
   advance(cwd: string, id: string, keep?: true): void;
+  // Leaves the branch where it is.
+  detach(cwd: string, id: string): void;
   ask<T>(name: string, cwd: string, answer: () => T): Promise<T>;
   commitOf(objects: Objects, id: string): Commit;
   countLines(
@@ -44,6 +48,8 @@ export function createJoins<F extends Found>({
   history(objects: Objects, ...starts: string[]): Set<string>;
   idOf(found: F, name: string): string;
   keepTree(objects: Objects, tree: Tree): string;
+  // The files that Git does not follow.
+  others(cwd: string): { found: { path: string; ignored?: boolean }[] };
   treeOf(objects: Objects, commit: string): Tree;
 }) {
   let made = 0;
@@ -226,6 +232,20 @@ export function createJoins<F extends Found>({
       }),
     moveTo: (cwd, commit) =>
       ask("moveTo", cwd, () => advance(cwd, idOf(find(cwd), commit), true)),
+    detachAt: (cwd, commit) =>
+      ask("detachAt", cwd, () => {
+        const found = find(cwd);
+        const id = idOf(found, commit);
+        const next = treeOf(found.repo, id);
+        // `checkout` has this code when it refuses, also for an ignored file.
+        if (others(cwd).found.some((f) => f.ignored && next.has(f.path)))
+          throw failed(1);
+        try {
+          detach(cwd, id);
+        } catch {
+          throw failed(1);
+        }
+      }),
     treeOf: (cwd, commit) =>
       ask("treeOf", cwd, () => {
         const found = find(cwd);

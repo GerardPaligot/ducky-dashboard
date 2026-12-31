@@ -15,7 +15,19 @@ import { taskId } from "./tasks.ts";
 // hold more.
 export const stepLimit = 30;
 
+// The plans of one project that run at the same time.
+export const planLimit = 5;
+
 export const reasonLimit = 300;
+
+export const planNameLimit = 40;
+
+// The short name of what a plan is about.
+export const planName = text
+  .trim()
+  .min(1)
+  .max(planNameLimit)
+  .regex(/^[^\x00-\x1f]*$/u);
 
 // The name that the lead gives to a step, so that other steps can wait for it.
 export const stepKey = text.regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
@@ -31,6 +43,22 @@ export type Until = z.infer<typeof until>;
 const after = z.array(z.strictObject({ step: stepKey, until }));
 
 export type After = z.infer<typeof after>;
+
+// The steps of other plans that a step waits for. `plan` is what stays the same in every
+// version of that plan. It is a field of its own, because the entries of `after` are strict,
+// so an older release could not read them.
+const afterPlans = z.array(
+  z.strictObject({ plan: z.uuid(), step: stepKey, until }),
+);
+
+export type AfterPlans = z.infer<typeof afterPlans>;
+
+// A file or a folder, from the folder of the project.
+const filePath = text
+  .trim()
+  .min(1)
+  .max(200)
+  .regex(/^(?!\/)(?!(?:.*\/)?\.\.(?:\/|$))[^\x00-\x1f]*$/u);
 
 const direction = instructions.trim().max(instructionLimit.project);
 
@@ -54,11 +82,14 @@ export const proposedStep = z.strictObject({
   after: after.default([]),
   // Why this task needs no design, in a project whose tasks start with one.
   without: reason.optional(),
+  afterPlans: afterPlans.max(30).optional(),
+  // What it may change. The lead guesses it.
+  files: z.array(filePath).min(1).max(20).optional(),
 });
 
 export type ProposedStep = z.infer<typeof proposedStep>;
 
-// What the lead sends. It takes the place of its earlier one that waits for an answer.
+// What the lead sends. It takes the place of its earlier one for the same plan.
 export const proposal = z.strictObject({
   // The refusal of a long one says how many to remove, so this accepts it.
   steps: z.array(proposedStep).min(1),
@@ -70,6 +101,10 @@ export const proposal = z.strictObject({
       reason,
     })
     .optional(),
+  // Starts a new plan with this name.
+  name: planName.optional(),
+  // The plan that this is a new version of.
+  changes: z.uuid().optional(),
 });
 
 export type Proposal = z.infer<typeof proposal>;
@@ -113,6 +148,8 @@ export type StepState = z.infer<typeof stepState>;
 const shownStep = z.object({
   ...proposedStep.shape,
   direction: text,
+  // Without a limit, because it also gets the waits of a step that is left out.
+  afterPlans: afterPlans.optional(),
   // The title of its task.
   title: text,
   url: text,
@@ -137,6 +174,8 @@ const shownStep = z.object({
   launchId: z.uuid(),
   // The Architect that it starts with.
   designerId: z.uuid().optional(),
+  // The work that already runs and that changed the same files.
+  changedBy: z.array(z.object({ taskId, title: text })).optional(),
 });
 
 export type ShownStep = z.infer<typeof shownStep>;
@@ -181,14 +220,24 @@ const head = {
   // Changes with everything that the owner approves.
   version: text,
   state: roadmapState,
+  // These are absent in a plan from before a project had several.
+  name: planName.optional(),
+  // The ID of its first version, which the later ones keep.
+  topic: z.uuid().optional(),
+  // The owner took it off the page, and a step of another plan still reads it.
+  dismissed: z.literal(true).optional(),
+  // Ducky could not read all the work that runs, so `changedBy` can lack some.
+  filesUnread: z.literal(true).optional(),
 };
 
-// At most two for each project: one that the owner approved, and one that waits for an
-// answer or that was refused.
+// For each plan of a project: one that the owner approved, and one that waits for an answer
+// or that was refused.
 export const shownRoadmap = z.object({
   ...head,
   steps: z.array(shownStep),
   message: message.optional(),
+  // The steps of other plans that lose what they wait for with the approval of this one.
+  loses: z.array(z.object({ plan: z.uuid(), step: stepKey })).optional(),
 });
 
 export type ShownRoadmap = z.infer<typeof shownRoadmap>;
@@ -250,6 +299,7 @@ export const roadmapRequest = z.discriminatedUnion("type", [
           direction: true,
           after: true,
           without: true,
+          afterPlans: true,
         }),
       )
       .min(1)
@@ -270,6 +320,13 @@ export const roadmapRequest = z.discriminatedUnion("type", [
     id: z.uuid(),
     launchId: z.uuid(),
   }),
+  // For a step whose wait for another plan was lost.
+  z.strictObject({
+    type: z.literal("without"),
+    id: z.uuid(),
+    launchId: z.uuid(),
+  }),
+  z.strictObject({ type: z.literal("rename"), id: z.uuid(), name: planName }),
   // Takes one that ended, or that was refused, off the page.
   z.strictObject({ type: z.literal("dismiss"), id: z.uuid() }),
 ]);

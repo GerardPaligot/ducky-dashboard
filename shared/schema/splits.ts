@@ -113,7 +113,7 @@ export type WholeAnswer = z.infer<typeof wholeAnswer>;
 export const walkStep = step.pick({
   ...{ key: true, taskId: true, title: true, after: true, launch: true },
   ...{ state: true, since: true, stateAt: true, finished: true, pull: true },
-  ...{ again: true, unseenSince: true },
+  ...{ again: true, unseenSince: true, afterPlans: true },
 });
 
 export type WalkStep = z.infer<typeof walkStep>;

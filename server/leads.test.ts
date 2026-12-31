@@ -170,7 +170,7 @@ test("The state says what it holds, when it was read and what is missing", async
     ],
   );
   assert.deepEqual(body.places, {
-    ...{ paused: false, free: 3, stepsThatYouCanAdd: 30 },
+    ...{ paused: false, free: 3, plansThatYouCanAdd: 5 },
     atTheSameTime: { onThisMac: 3, inThisProject: "the same" },
   });
   w.state.down = ["orca"];
@@ -195,7 +195,7 @@ test("The state says what each teammate does in a step and in a planned agent", 
   });
   const { body } = await l.ask("GET");
   const work = ({ use, does }: { use: string; does: string }) => [use, does];
-  assert.deepEqual(body.proposal.steps.map(work), [
+  assert.deepEqual(body.proposals[0].steps.map(work), [
     ["auto", "Write the code"],
     ["investigator", "Find a cause"],
   ]);

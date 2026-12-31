@@ -7,8 +7,11 @@ import { useRef, useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import {
   inOrder,
+  isOver,
+  nameOf,
   stepUse,
   stepUses,
+  topicOf,
   withoutStep,
 } from "../../shared/roadmaps.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
@@ -17,6 +20,7 @@ import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
 import {
   reasonLimit,
   type After,
+  type AfterPlans,
   type ShownRoadmap,
   type ShownStep,
   type Until,
@@ -33,7 +37,9 @@ import {
   earlierSteps,
   opensLate,
   opensLateNote,
+  otherSteps,
   stacksIn,
+  type Between,
 } from "../../shared/state/steps.ts";
 
 type Props = { id: string };
@@ -48,6 +54,7 @@ type Draft = Pick<
   | "use"
   | "direction"
   | "after"
+  | "afterPlans"
   | "without"
 >;
 
@@ -62,11 +69,16 @@ function EditRoadmap({ id }: Props) {
   );
 }
 
-const pick = ({ key, botId, use, direction, after, without }: Draft) => ({
-  ...{ key, botId, use, after },
-  direction: direction.trim(),
-  without: without?.trim(),
-});
+const pick = (step: Draft) => {
+  const { key, botId, use, direction, after, afterPlans, without } = step;
+  return {
+    ...{ key, botId, use, after },
+    // Ducky keeps the waits for other plans when a page does not name them.
+    afterPlans: afterPlans ?? [],
+    direction: direction.trim(),
+    without: without?.trim(),
+  };
+};
 
 function Form({ opened }: { opened: ShownRoadmap }) {
   const { close, data } = useDucky();
@@ -97,6 +109,7 @@ function Form({ opened }: { opened: ShownRoadmap }) {
   );
   const stale = now?.version !== version || now.state.kind !== "proposed";
   const earlier = earlierSteps(opened, data);
+  const others = otherSteps(opened, data);
   const edited =
     sends !== !!message ||
     JSON.stringify(steps.map(pick)) !== JSON.stringify(first.map(pick));
@@ -125,6 +138,7 @@ function Form({ opened }: { opened: ShownRoadmap }) {
             bots={data.bots ?? []}
             steps={steps}
             earlier={earlier}
+            others={others}
             designer={designer}
             noCodeWait={noCodeWait}
             stacks={stacksIn(project?.sourceId, data)}
@@ -187,6 +201,7 @@ function StepFields({
   bots,
   steps,
   earlier,
+  others,
   designer,
   noCodeWait,
   stacks,
@@ -201,6 +216,8 @@ function StepFields({
   bots: Bot[];
   steps: Draft[];
   earlier: Pick<ShownStep, "key" | "state" | "title" | "use">[];
+  // The steps of the other plans that run.
+  others: Between[];
   // Who designs each task of the project first.
   designer?: Bot;
   // Why no step of the project can wait for code that is not merged yet.
@@ -210,7 +227,8 @@ function StepFields({
   edit: (part: Partial<Draft>) => void;
   remove: () => void;
 }) {
-  const { after, botId, use, direction, reason, taskId, title, without } = step;
+  const { after, afterPlans = [], botId, use, direction } = step;
+  const { reason, taskId, title, without } = step;
   const old = bots.find((b) => b.id === botId);
   const mate = team.find((b) => b.id === botId);
   // What it had stays a choice, also when the bot is of another kind now.
@@ -313,7 +331,7 @@ function StepFields({
       )}
       <div className="step-waits" role="group" aria-label="What it waits for">
         <small>
-          {after.length
+          {after.length || afterPlans.length
             ? "It starts when all of this is done:"
             : "It starts at once."}
         </small>
@@ -330,26 +348,12 @@ function StepFields({
                 </option>
               ))}
             </select>
-            <select
-              aria-label="Until"
-              value={until}
-              onChange={(e) => change(i, { until: e.target.value as Until })}
-            >
-              <option value="finished">Its agent finishes</option>
-              <option
-                value="code"
-                disabled={!!noCodeWait || !canMerge(other)}
-                title={
-                  noCodeWait ??
-                  (canMerge(other) ? undefined : "Its teammate writes no code.")
-                }
-              >
-                Its code is ready
-              </option>
-              <option value="merged" disabled={!canMerge(other)}>
-                Its pull request is merged
-              </option>
-            </select>
+            <UntilField
+              until={until}
+              canMerge={canMerge(other)}
+              noCodeWait={noCodeWait}
+              change={(until) => change(i, { until })}
+            />
             <button
               className="secondary"
               aria-label={`Do not wait for ${name(other)}`}
@@ -359,6 +363,7 @@ function StepFields({
             </button>
           </div>
         ))}
+        <OtherWaits {...{ afterPlans, noCodeWait, others, edit }} />
         {opensLate(after, [...steps, ...earlier], stacks) && (
           <small>{opensLateNote}</small>
         )}
@@ -374,6 +379,24 @@ function StepFields({
           >
             <Plus />
             Wait for a step
+          </button>
+        )}
+        {freeOf(others, afterPlans).length > 0 && (
+          <button
+            className="secondary"
+            aria-label={`Wait for another plan before step ${number}`}
+            onClick={() => {
+              const [first] = freeOf(others, afterPlans);
+              edit({
+                afterPlans: [
+                  ...afterPlans,
+                  { ...keyOf(first), until: "finished" },
+                ],
+              });
+            }}
+          >
+            <Plus />
+            Wait for another plan
           </button>
         )}
         <button
@@ -392,6 +415,118 @@ function StepFields({
         </button>
       </div>
     </fieldset>
+  );
+}
+
+const keyOf = ({ plan, step }: Between) => ({
+  ...{ plan: topicOf(plan), step: step.key },
+});
+
+const idOf = ({ plan, step }: { plan: string; step: string }) =>
+  plan + "/" + step;
+
+// Those that it does not wait for yet.
+const freeOf = (others: Between[], waits: AfterPlans) =>
+  others.filter(
+    (o) =>
+      !isOver(o.step.state) && !waits.some((w) => idOf(w) === idOf(keyOf(o))),
+  );
+
+// The waits for steps of other plans.
+function OtherWaits({
+  afterPlans,
+  noCodeWait,
+  others,
+  edit,
+}: {
+  afterPlans: AfterPlans;
+  noCodeWait?: string;
+  others: Between[];
+  edit: (part: Partial<Draft>) => void;
+}) {
+  const find = (id: string) => others.find((o) => idOf(keyOf(o)) === id);
+  const canMerge = (id: string) => {
+    const does = find(id)?.step.use;
+    return !does || profileOf(does).edits;
+  };
+  const name = (id: string) => {
+    const found = find(id);
+    return found
+      ? `${found.step.title} (${nameOf(found.plan)})`
+      : "A step that is gone";
+  };
+  const change = (at: number, part: Partial<AfterPlans[number]>) =>
+    edit({
+      afterPlans: afterPlans.map((a, i) => (i === at ? { ...a, ...part } : a)),
+    });
+  return afterPlans.map((wait, i) => {
+    const id = idOf(wait);
+    return (
+      <div key={id}>
+        <select
+          aria-label="Step of another plan to wait for"
+          value={id}
+          onChange={(e) => change(i, keyOf(find(e.target.value)!))}
+        >
+          {[id, ...freeOf(others, afterPlans).map((o) => idOf(keyOf(o)))].map(
+            (key) => (
+              <option key={key} value={key}>
+                {name(key)}
+              </option>
+            ),
+          )}
+        </select>
+        <UntilField
+          until={wait.until}
+          canMerge={canMerge(id)}
+          noCodeWait={noCodeWait}
+          change={(until) => change(i, { until })}
+        />
+        <button
+          className="secondary"
+          aria-label={`Do not wait for ${name(id)}`}
+          onClick={() =>
+            edit({ afterPlans: afterPlans.filter((_, at) => at !== i) })
+          }
+        >
+          <X />
+        </button>
+      </div>
+    );
+  });
+}
+
+function UntilField({
+  until,
+  canMerge,
+  noCodeWait,
+  change,
+}: {
+  until: Until;
+  canMerge: boolean;
+  noCodeWait?: string;
+  change: (until: Until) => void;
+}) {
+  return (
+    <select
+      aria-label="Until"
+      value={until}
+      onChange={(e) => change(e.target.value as Until)}
+    >
+      <option value="finished">Its agent finishes</option>
+      <option
+        value="code"
+        disabled={!!noCodeWait || !canMerge}
+        title={
+          noCodeWait ?? (canMerge ? undefined : "Its teammate writes no code.")
+        }
+      >
+        Its code is ready
+      </option>
+      <option value="merged" disabled={!canMerge}>
+        Its pull request is merged
+      </option>
+    </select>
   );
 }
 

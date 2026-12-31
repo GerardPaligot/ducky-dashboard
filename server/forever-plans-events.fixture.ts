@@ -1,8 +1,8 @@
 // Every answer and every change that can come in the world of `forever-plans.fixture.ts`.
 import { randomUUID } from "node:crypto";
-import { isOver, needsOwner } from "../shared/roadmaps.ts";
+import { isOver, needsOwner, topicOf } from "../shared/roadmaps.ts";
 import { type Roadmap, type Step } from "../shared/schema/roadmaps.ts";
-import { uuid } from "./forever-team.fixture.ts";
+import { projectId, uuid } from "./forever-team.fixture.ts";
 import { at, pass, type Row, other } from "./forever.fixture.ts";
 import { outagesFor, type Event } from "./forever-explore.fixture.ts";
 import {
@@ -15,7 +15,9 @@ import {
   lifeOf,
   load,
   now,
-  planOf,
+  planId,
+  plansOf,
+  runningOf,
   save,
   set,
   setLife,
@@ -43,7 +45,7 @@ const opens = (id: string) => {
 
 type Deed = [what: string, does: () => void, more?: Partial<Event>];
 
-function ofStep(step: Step): Event[] {
+function ofStep(step: Step, plan: Roadmap): Event[] {
   const id = step.launch.requestId;
   const use = kindOf(step);
   const { back, design, end, pull, run } = lifeOf(id);
@@ -272,9 +274,15 @@ function ofStep(step: Step): Event[] {
     ] as const)
       deeds.push([
         what,
-        () => createEngine().answers.solve(type, planOf().id, id) as never,
+        () => createEngine().answers.solve(type, plan.id, id) as never,
         owner,
       ]);
+  if (step.state.kind === "stopped" && step.state.lost)
+    deeds.push([
+      "goes on without the other plan, because the owner says so",
+      () => void createEngine().answers.goOnWithout(plan.id, id),
+      owner,
+    ]);
   return deeds.map(([what, run, more]) => ({
     ...{ name: `${name} ${what}`, by: "agent" as const, run },
     ...more,
@@ -282,13 +290,16 @@ function ofStep(step: Step): Event[] {
 }
 
 // The Chief of Staff proposes it and the owner approves it, while the steps go on.
-async function approveVersion(change: (waiting: Step[]) => Step[]) {
+async function approveVersion(
+  plan: Roadmap,
+  change: (waiting: Step[]) => Step[],
+) {
   const { answers, preparing } = createEngine();
   const { fixedIn, versionOf } = preparing;
-  const plan = planOf();
   const fixed = fixedIn(plan);
   const next: Roadmap = {
     ...{ ...plan, id: randomUUID(), movedAt: undefined, version: "" },
+    topic: topicOf(plan),
     state: { kind: "proposed", revises: plan.id },
     steps: change(plan.steps.filter((s) => !fixed.includes(s))),
   };
@@ -298,39 +309,86 @@ async function approveVersion(change: (waiting: Step[]) => Step[]) {
   if (status !== 200) throw Error(JSON.stringify(body));
 }
 
-export function eventsOf(): Event[] {
-  const plan = planOf();
-  if (plan.state.kind !== "running") return [];
+const owner = (name: string, run: Event["run"]): Event => ({
+  ...{ name: "the owner " + name, by: "owner", run },
+});
+
+// Whether a step of the other plan waits for this one.
+const isAwaited = (plan: Roadmap, { key }: Step) =>
+  runningOf().some((r) =>
+    r.steps.some((s) =>
+      s.afterPlans?.some((a) => a.plan === topicOf(plan) && a.step === key),
+    ),
+  );
+
+function ofPlan(plan: Roadmap): Event[] {
+  const which = topicOf(plan) === planId ? "the plan" : "the other plan";
   const { preparing } = createEngine();
+  const { isRead, loseWaits } = preparing.between;
+  if (plan.dismissed) return [];
+  if (plan.state.kind !== "running")
+    return [
+      owner(`dismisses ${which}`, () => {
+        if (isRead(plan)) save({ ...plan, dismissed: true });
+        else set({ roadmaps: now().roadmaps.filter((r) => r !== plan) });
+        loseWaits(projectId, plan);
+      }),
+    ];
   const fixed = preparing.fixedIn(plan);
   const free = plan.steps.filter((s) => !fixed.includes(s));
-  const owner = (name: string, run: Event["run"]): Event => ({
-    ...{ name: "the owner " + name, by: "owner", run },
-  });
+  const version = (
+    name: string,
+    change: Parameters<typeof approveVersion>[1],
+  ) =>
+    owner(
+      `approves a version ${which === "the plan" ? "" : `of ${which} `}${name}`,
+      () => approveVersion(plan, change),
+    );
+  const awaited = free.find((s) => isAwaited(plan, s));
   return [
-    ...plan.steps.filter((s) => !isOver(s.state)).flatMap(ofStep),
-    owner("stops the plan", () =>
-      save({ ...planOf(), state: { kind: "stopped", at: at() } }),
-    ),
-    ...(free.some((s) => s.after.length)
+    ...plan.steps
+      .filter((s) => !isOver(s.state))
+      .flatMap((s) => ofStep(s, plan)),
+    owner(`stops ${which}`, () => {
+      save({ ...plan, state: { kind: "stopped", at: at() } });
+      loseWaits(projectId);
+    }),
+    ...(free.some((s) => s.after.length || s.afterPlans)
       ? [
-          owner("approves a version whose steps wait for nothing", () =>
-            approveVersion((all) => all.map((s) => ({ ...s, after: [] }))),
+          version("whose steps wait for nothing", (all) =>
+            all.map((s) => ({ ...s, after: [], afterPlans: undefined })),
           ),
         ]
       : []),
     ...(free.length > 1
       ? [
-          owner("approves a version without the next step", () =>
-            approveVersion(([gone, ...all]) =>
-              all.map((s) => ({
-                ...s,
-                after: s.after.filter((a) => a.step !== gone.key),
-              })),
-            ),
+          version("without the next step", ([gone, ...all]) =>
+            all.map((s) => ({
+              ...s,
+              after: s.after.filter((a) => a.step !== gone.key),
+            })),
           ),
         ]
       : []),
+    // Its task stays, but the other plan waits for a step that is not there any more.
+    ...(awaited
+      ? [
+          version("without the step that is waited for", (all) =>
+            all.map((s) => ({
+              ...s,
+              key: s === awaited ? s.key + "-again" : s.key,
+            })),
+          ),
+        ]
+      : []),
+  ];
+}
+
+export function eventsOf(): Event[] {
+  const running = runningOf();
+  if (!running.length) return [];
+  return [
+    ...plansOf().flatMap(ofPlan),
     now().gone
       ? owner("repairs the project", () => set({ gone: undefined }))
       : {
@@ -340,7 +398,7 @@ export function eventsOf(): Event[] {
           },
           run: () => set({ gone: now().now }),
         },
-    ...(plan.steps.some((step) => step.state.kind === "waiting")
+    ...(running.some((r) => r.steps.some((s) => s.state.kind === "waiting"))
       ? [
           {
             ...{ name: "nothing happens for 15 days", by: "surprise" as const },
@@ -372,9 +430,10 @@ export const rules = {
   startsOf: ({ launches }: PlanWorld) =>
     launches.filter((l) => !l.existingAgentId).length,
   endOf: (world: PlanWorld) => {
-    const { state, steps } = planOf(world);
-    return state.kind === "running"
+    return runningOf(world).length
       ? undefined
-      : [state.kind, ...steps.map((s) => s.state.kind)].join();
+      : plansOf(world)
+          .flatMap((r) => [r.state.kind, ...r.steps.map((s) => s.state.kind)])
+          .join();
   },
 };

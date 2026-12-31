@@ -193,6 +193,20 @@ export async function farWorld(
           );
         }),
       models: async () => [],
+      createWorkspace: (
+        _: unknown,
+        base: string,
+        branch: string,
+        name: string,
+      ) =>
+        ask(id, () => {
+          const path = there.folder("/srv/trees/" + branch.split("/").at(-1));
+          repositories.addWorktree(there.path(root), there.path(path), {
+            ...{ create: branch, from: base },
+          });
+          state.workspaces.push({ path, root, name, handle: path });
+          return { id: path, name };
+        }),
       async launchIn(
         path: string,
         input: LaunchInput,
