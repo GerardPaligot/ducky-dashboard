@@ -1,4 +1,3 @@
-// The corrections of a review in Ducky while one of its reviewers still works.
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -12,6 +11,8 @@ import {
   type StepId,
 } from "./schema/workflows.ts";
 import { runLabel, stepState } from "./workflows-words.ts";
+
+// The corrections of a review in Ducky while one of its reviewers still works.
 
 const at = "2026-01-01T00:00:00.000Z";
 const commit = "a".repeat(40);

@@ -1,5 +1,3 @@
-// The author corrects the first findings of a review in Ducky while a slow reviewer, in a
-// folder of its own, still works.
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -34,6 +32,9 @@ import {
   world,
   type World,
 } from "./workflows.fixture.ts";
+
+// The author corrects the first findings of a review in Ducky while a slow reviewer, in a
+// folder of its own, still works.
 
 const [reader, tester, third] = [uuid(2), uuid(5), uuid(6)];
 
