@@ -9,7 +9,7 @@ import { teamNameOf, teamsWithBots } from "../../shared/team.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { factsOf } from "../../shared/state/follow.ts";
 import { teamHash } from "../lib/navigation.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { useAsk } from "../lib/team.ts";
 import { BesideName } from "./BotTag.tsx";
 import { Explain, Over } from "./Explain.tsx";

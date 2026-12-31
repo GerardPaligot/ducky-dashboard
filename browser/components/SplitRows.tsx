@@ -3,7 +3,7 @@ import { type ShownPart, type ShownSplit } from "../../shared/schema/splits.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { partOfTask } from "../../shared/splits.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type LineId } from "../lib/navigation.ts";
+import { type LineId } from "../../shared/state/stage-line.ts";
 import { workersOf } from "../../shared/state/planned.ts";
 import { useSplitChange } from "../lib/split-clicks.ts";
 import {

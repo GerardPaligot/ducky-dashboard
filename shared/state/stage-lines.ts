@@ -1,4 +1,3 @@
-import { type LineId } from "../../browser/lib/navigation.ts";
 import { agentsLine } from "./stage-line-agents.ts";
 import { commentsLine } from "./stage-line-comments.ts";
 import { costsLine } from "./stage-line-costs.ts";
@@ -13,7 +12,7 @@ import { reportsLine } from "./stage-line-reports.ts";
 import { screensLine } from "./stage-line-screens.ts";
 import { stepsLine } from "./stage-line-steps.ts";
 import { tasksLine } from "./stage-line-tasks.ts";
-import { type Line, type Said } from "./stage-line.ts";
+import { type Line, type Said, type LineId } from "./stage-line.ts";
 import { type Now } from "./stage-now.ts";
 import { type Part, type PartId } from "./stage-path.ts";
 import { type Subject } from "./stage-subject.ts";

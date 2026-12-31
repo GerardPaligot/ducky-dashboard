@@ -20,7 +20,7 @@ import { advance } from "../demo/routes/roadmaps.ts";
 import { demoMode } from "../lib/connection.ts";
 import { onRoadmap } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type LineId } from "../lib/navigation.ts";
+import { type LineId } from "../../shared/state/stage-line.ts";
 import { workersOf } from "../../shared/state/planned.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
 import {

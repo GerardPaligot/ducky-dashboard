@@ -10,7 +10,7 @@ import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
 import { clicks, useClicks } from "./clicking.ts";
-import { clickOn } from "./clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 import { read, readSnapshot, Refused, setChecking } from "./connection.ts";
 import { Unreachable } from "./connection.ts";
 import { designerOf } from "../../shared/state/designs.ts";

@@ -8,7 +8,7 @@ import {
 } from "../../shared/schema/compass.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { ago, projectProblem } from "../../shared/state/work.ts";
 import { CompassFailed } from "./CompassLine.tsx";
 import { Explain } from "./Explain.tsx";

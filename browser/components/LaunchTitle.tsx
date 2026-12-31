@@ -6,7 +6,7 @@ import { type Task } from "../../shared/schema/tasks.ts";
 import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { acceptedIn } from "../../shared/lessons.ts";
 import { taskLabel } from "../../shared/tasks.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { type Entry } from "../../shared/state/work.ts";
 import { type Draft } from "./AgentActions.tsx";
 import { FormNote } from "./ClickNotes.tsx";

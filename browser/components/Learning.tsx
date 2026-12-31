@@ -6,7 +6,7 @@ import { type Lesson } from "../../shared/schema/lessons.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { unwritten, writerOf } from "../../shared/state/lessons.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import {
   agentEntry,
   ago,

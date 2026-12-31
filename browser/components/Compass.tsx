@@ -17,7 +17,7 @@ import {
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { compassEntry, writerOfCompass } from "../../shared/state/compass.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { agentEntry, ago, projectProblem } from "../../shared/state/work.ts";
 import { BotTag } from "./BotTag.tsx";
 import { CompassFailed, CompassLine, Fields } from "./CompassLine.tsx";

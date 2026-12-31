@@ -6,29 +6,10 @@ import { isTeamId, teamId } from "../../shared/schema/team.ts";
 import { type pages } from "../pages/index.ts";
 import type * as dialogs from "../panels/index.ts";
 import { type Popup } from "./popup.ts";
+import { lineIds, type LineId } from "../../shared/state/stage-line.ts";
 import { type Entry } from "../../shared/state/work.ts";
 
 export type Page = (typeof pages)[number]["name"];
-
-// The lines of the screen of a task, by their name in its address.
-const lineIds = [
-  "design",
-  "decisions",
-  "proof",
-  "reports",
-  "comments",
-  "screens",
-  "steps",
-  "plan",
-  "agents",
-  "pulls",
-  "overlaps",
-  "tasks",
-  "costs",
-  "history",
-] as const;
-
-export type LineId = (typeof lineIds)[number];
 
 // `line` is the one of a task to open and to go to.
 export type Open = (entry: Entry, line?: LineId) => void;

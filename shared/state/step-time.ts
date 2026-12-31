@@ -8,7 +8,7 @@ import { type UsualTime } from "../schema/step-times.ts";
 import { isLate } from "../step-times.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { waitsSince } from "./needs.ts";
-import { timeText } from "../../browser/lib/results.ts";
+import { timeText } from "./times.ts";
 import { isLanded } from "./stage-subject.ts";
 import {
   designEntry,

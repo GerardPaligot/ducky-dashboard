@@ -4,7 +4,7 @@ import { taskServices } from "../../services/index.ts";
 import { taskPRs } from "../links.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { type Task } from "../schema/tasks.ts";
-import { clickOn } from "../../browser/lib/clicks.ts";
+import { clickOn } from "./clicked.ts";
 import { isPart } from "./splits.ts";
 import { blockers, taskState } from "./work.ts";
 

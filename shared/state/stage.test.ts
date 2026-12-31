@@ -24,7 +24,7 @@ import { withServices } from "../services.ts";
 import { pictures } from "../schema/pictures.ts";
 import { read } from "../../browser/demo/state.ts";
 import { overviewOf } from "./held.ts";
-import { type LineId } from "../../browser/lib/navigation.ts";
+import { type LineId } from "./stage-line.ts";
 import { onSplitCard } from "./splits.fixture.ts";
 import { lastCommitOf } from "./stage-line-comments.ts";
 import { settle } from "./stage-lines.ts";

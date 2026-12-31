@@ -40,7 +40,7 @@ import { type Lesson } from "../schema/lessons.ts";
 import { compassItem } from "../compass.ts";
 import { gardenItem } from "../garden.ts";
 import { answered, withAnswers, withNothingLeft } from "./blocked-answers.ts";
-import { clickOn } from "../../browser/lib/clicks.ts";
+import { clickOn } from "./clicked.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
 import { lessonQueue } from "./lessonsWork.ts";

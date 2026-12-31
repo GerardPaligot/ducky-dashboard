@@ -4,7 +4,7 @@ import { type NamedTeam } from "../../shared/schema/team.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { factsOf } from "../../shared/state/follow.ts";
 import { teamHash } from "../lib/navigation.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { BotPicture } from "./BotTag.tsx";
 import { TeamAccounts } from "./TeamAccounts.tsx";
 

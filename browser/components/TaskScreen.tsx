@@ -15,7 +15,7 @@ import { demoMode } from "../lib/connection.ts";
 import { useResultChange } from "../lib/completions.ts";
 import { useDrafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type LineId } from "../lib/navigation.ts";
+import { type LineId } from "../../shared/state/stage-line.ts";
 import { focusIn, placeIn, type Linked } from "../lib/screen.ts";
 import { lastSplit } from "../../shared/state/splits.ts";
 import { settle } from "../../shared/state/stage-lines.ts";

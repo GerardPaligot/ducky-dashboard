@@ -1,4 +1,22 @@
-import { type LineId } from "../../browser/lib/navigation.ts";
+// The lines of the screen of a task, by their name in its address.
+export const lineIds = [
+  "design",
+  "decisions",
+  "proof",
+  "reports",
+  "comments",
+  "screens",
+  "steps",
+  "plan",
+  "agents",
+  "pulls",
+  "overlaps",
+  "tasks",
+  "costs",
+  "history",
+] as const;
+
+export type LineId = (typeof lineIds)[number];
 
 export type Line = { id: LineId; result: string; tone?: string };
 

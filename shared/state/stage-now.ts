@@ -11,7 +11,6 @@ import { type ShownRun } from "../schema/workflows.ts";
 import { agentsOf } from "../workflows-runs.ts";
 import { runLabel } from "../workflows-words.ts";
 import { askedByDesigner } from "./blocked.ts";
-import { type Asker } from "../../browser/lib/drafts.ts";
 import { isStep, type Planned } from "./planned.ts";
 import {
   isLanded,
@@ -40,6 +39,10 @@ import {
   type QueueItem,
   type TaskState,
 } from "./work.ts";
+
+// Who asks: the workflow of a task, its design before that, or its result without a pull
+// request.
+export type Asker = ShownRun | ShownDesign | ShownCompletion;
 
 // What the card is about.
 export type Now =

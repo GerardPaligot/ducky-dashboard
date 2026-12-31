@@ -3,11 +3,10 @@ import { askingBlock } from "../../shared/blocked.ts";
 import { lastCheck } from "../../shared/final.ts";
 import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { finalAnswer } from "../../shared/workflows-runs.ts";
 import { askedByDesigner } from "../../shared/state/blocked.ts";
 import { stored } from "./connection.ts";
-import { type Now } from "../../shared/state/stage-now.ts";
+import { type Asker, type Now } from "../../shared/state/stage-now.ts";
 import { type Subject } from "../../shared/state/stage-subject.ts";
 
 // What the owner wrote for one question, until it is sent. `check` is the final check or
@@ -25,10 +24,6 @@ export type Draft = {
 export type GoalDraft = { at?: string; text: string };
 
 type Question = Pick<Draft, "check" | "events">;
-
-// Who asks: the workflow of a task, its design before that, or its result without a pull
-// request.
-export type Asker = ShownRun | ShownDesign | ShownCompletion;
 
 const isDesign = (asker: Asker): asker is ShownDesign => "designer" in asker;
 

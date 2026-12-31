@@ -27,7 +27,7 @@ import { MergeButton } from "../components/Merge.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { RunActions } from "../components/TaskWorkflow.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
-import { clickOn } from "../lib/clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 import { reviewLabel } from "../../shared/state/labels.ts";
 import { type SilentComputer } from "../../shared/state/missingTools.ts";
 import { splitNeed } from "../../shared/state/splits.ts";

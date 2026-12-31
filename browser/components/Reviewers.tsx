@@ -22,7 +22,8 @@ import {
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { guideAt } from "../lib/guide.ts";
-import { botCostText, counted, dayText, perBugText } from "../lib/results.ts";
+import { botCostText, dayText, perBugText } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { FindingList, Periods, ResultState } from "./Results.tsx";
 import { CostBot, deleted } from "./TaskCosts.tsx";
 import { useProjectCosts } from "./useCosts.ts";

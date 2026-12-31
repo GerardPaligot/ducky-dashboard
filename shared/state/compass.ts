@@ -6,7 +6,7 @@ import {
 } from "../schema/compass.ts";
 import { type Lesson } from "../schema/lessons.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
-import { type WorkflowLine } from "../../browser/lib/workflowLines.ts";
+import { type WorkflowLine } from "./setup-line.ts";
 import { writerOf } from "./lessons.ts";
 import { type Entry, type QueueItem } from "./work.ts";
 

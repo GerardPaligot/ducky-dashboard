@@ -15,12 +15,8 @@ import {
   type Workflow,
 } from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
-import {
-  cannotWork,
-  setupOf,
-  workflowLines,
-  type WorkflowLineId,
-} from "./workflowLines.ts";
+import { cannotWork, setupOf, workflowLines } from "./workflowLines.ts";
+import { type WorkflowLineId } from "../../shared/state/setup-line.ts";
 
 const project: DuckyProject = withServices({
   id: "00000000-0000-4000-8000-000000000009",

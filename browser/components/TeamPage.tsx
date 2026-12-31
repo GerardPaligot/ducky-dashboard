@@ -7,7 +7,7 @@ import { runsOnOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { factsOf } from "../../shared/state/follow.ts";
 import { pageHash } from "../lib/navigation.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { teamProject } from "../lib/team.ts";
 import { setupKey } from "./BotState.tsx";
 import { Explain } from "./Explain.tsx";

@@ -3,7 +3,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { healthLabel, healthOf, redOf, repairOf } from "../../shared/health.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { below } from "../../shared/stacks.ts";
-import { clickOn } from "../lib/clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 import { useClicks, useOff } from "../lib/clicking.ts";
 import { key, label, prEntry, type Entry } from "../../shared/state/work.ts";
 import { mergeRefusal } from "../../shared/merge.ts";

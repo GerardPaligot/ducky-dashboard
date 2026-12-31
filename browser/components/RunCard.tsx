@@ -16,7 +16,7 @@ import {
 import { type useResultChange } from "../lib/completions.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { fixingOf, fixingText, queuedText } from "../../shared/state/fixing.ts";
-import { type LineId } from "../lib/navigation.ts";
+import { type LineId } from "../../shared/state/stage-line.ts";
 import { isOver } from "../../shared/state/stage-path.ts";
 import { isLanded, type Subject } from "../../shared/state/stage-subject.ts";
 import { type Stage } from "../../shared/state/stage.ts";

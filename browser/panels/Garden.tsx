@@ -13,7 +13,7 @@ import { useKeptFocus } from "../components/useKeptFocus.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { gardenTitle } from "../../shared/state/garden.ts";
 import { type Popup } from "../lib/popup.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 
 type Props = { projectId: string };
 

@@ -9,7 +9,7 @@ import {
   gardenHead,
   gardenHolds,
 } from "../../shared/state/garden.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { agentEntry, ago, projectProblem } from "../../shared/state/work.ts";
 import { BotTag } from "./BotTag.tsx";
 import { Choose } from "./Choose.tsx";

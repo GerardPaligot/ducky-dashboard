@@ -14,13 +14,8 @@ import {
   unsureText,
   wordsFor,
 } from "./click-words.ts";
-import {
-  clickOn,
-  createClicks,
-  type Act,
-  type Click,
-  type Message,
-} from "./clicks.ts";
+import { createClicks, type Act, type Click, type Message } from "./clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 import { demoMode, failureOf, sendChange, stored } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { dropForm } from "./forms.ts";

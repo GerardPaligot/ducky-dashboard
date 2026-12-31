@@ -16,7 +16,6 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type Drafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { reviewLabel, unresolvedLabel } from "../../shared/state/labels.ts";
-import { type LineId } from "../lib/navigation.ts";
 import {
   kindsOf,
   lastCommitOf,
@@ -25,7 +24,10 @@ import { historyOf } from "../../shared/state/stage-line-history.ts";
 import { workOf } from "../../shared/state/stage-line-overlaps.ts";
 import { screensOf } from "../../shared/state/stage-line-screens.ts";
 import { familyOf } from "../../shared/state/stage-line-tasks.ts";
-import { type Line as TaskLineState } from "../../shared/state/stage-line.ts";
+import {
+  type Line as TaskLineState,
+  type LineId,
+} from "../../shared/state/stage-line.ts";
 import { askersOf } from "../../shared/state/stage-now.ts";
 import { runWords } from "../../shared/state/stage-words.ts";
 import {
