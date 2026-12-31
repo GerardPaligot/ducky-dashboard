@@ -26,7 +26,7 @@ Every query asks for `rateLimit { cost }` and has a name. A query without a name
 
 `server/sources/pace.ts` says how long an older answer is enough, by the level and by what the project needs. The caches ask it as `rest`, and only for a caller with `late`. So an action, a step or a merge never gets an older answer because of the points.
 
-- `follow` gets the projects where an agent works, and those where a step waits for GitHub (`waitingForCode` in `server/snapshots.ts`), at each overview. A project keeps its pace for 5 minutes after its last agent.
+- `follow` gets the projects where an agent works, and those where a step waits for GitHub (`waitingForCode` in `server/snapshots.ts`), at each work refresh. A project keeps its pace for 5 minutes after its last agent.
 - `opened` is for the page of a project, and `clicked` for **Refresh**. A click also ends the 5 and 10 minutes above.
 - Each read says what it is for. The list of pull requests, the single pull requests of agents and the outcomes are `pulls`. The branches and the findings are `step`. The issues and the health of the default branch are `page`.
 - A project where a step waits has its `pulls` and `step` reads as often as ever, on each level, also below 500 points. The steps read the rest themselves, without `late`.

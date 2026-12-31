@@ -152,13 +152,15 @@ Ducky uses a service for a role. The three roles are **agents**, **tasks** and *
 
 ## A refresh
 
+Three refreshes read, each on its own: the **work** (the tasks at work, `server/at-work.ts`), the open **project**, and one request for the reviews (`server/review-requests.ts`). `server/views.ts` owns the first two, and `server/known.ts` answers `/api/known` without a read. Each read has a reason that `server/refreshes.ts` lists. A feature that reads by itself chooses the work or the project refresh. The only exception is the request for reviews. A decision reads its project with `readProject` in `server/project-read.ts`.
+
 1. `server/access.ts` checks the caller, and `server/snapshots.ts` builds the answer. `server/orchestrators/index.ts` gives it the projects, workspaces and agents of the role agents, and merges the tools by checkout path. A page reads `view()`, where the last known answer replaces a missing one.
 2. `server/sources/sources.ts` asks the other roles for tasks and pull requests. Each service keeps its own caches. It reads only [what the projects use](flows/services.md).
 3. `server/connections.ts` links agents to tasks and pull requests.
 4. `snapshot` in `shared/schema/snapshot.ts` validates the result. The page parses it with the same schema.
 5. `queue` in `browser/lib/work.ts` decides [what needs the owner](flows/needs.md).
 
-Every page, phone and minute check shares one refresh:
+Every page, phone and minute check shares these refreshes:
 
 - `server/refresh.ts` keeps the last result and answers a page with it at once. A new refresh starts 14 seconds after the last one, while a page asks. The result says its age in `refresh`.
 - A change says what it touches, also when it fails (`server/touched.ts`, and `touches` of a route). A page then gets those projects read again and the rest as it was, and a full refresh starts just after. `recent()` and `recentShown()`, which decide things, only give a full refresh. `GET /api/snapshot?now` waits for one too.
@@ -166,7 +168,7 @@ Every page, phone and minute check shares one refresh:
 - Each task and pull request says when it was read and changed. The server (`server/latest.ts`) and the page (`browser/lib/replace.ts`) keep the newest state with the rule of `shared/latest.ts`, so an older list never takes its place.
 - A page gets the small form of the result (`forOverview` in `shared/history.ts`), and reads the rest of what the owner opens from `GET /api/history`. The server keeps the whole result. Paths that repeat are sent once, as is the other name of a branch without a pull request, and `withPaths` gives them back to the page.
 - A page lays the [clicks of the owner](flows/clicks.md) over each answer until one that is newer than the action. The header `X-Ducky-Changed` of a change says when it ended.
-- The overview and the pages of the 8 projects read last are kept in `server/storage/pages.ts`. After a restart, a page gets one at once, marked as `checking`. Until the first full refresh ends, `send` in `browser/lib/connection.ts` refuses what it posts, but for pairing, the removal of a device, notifications and updates. The server does not refuse it. A page is not kept over one that has a list of pull requests or tasks that it lacks, while a source of it fails.
+- The answer about the work, the pages of the projects, and the last task list and main branch of each project are kept in `server/storage/pages.ts`. After a restart, a page gets one at once, marked as `checking`. Until the first full refresh ends, `send` in `browser/lib/connection.ts` refuses what it posts, but for pairing, the removal of a device, notifications and updates. The server does not refuse it. A page is not kept over one that has a list of pull requests or tasks that it lacks, while a source of it fails.
 - `server/refresh-log.ts` writes one line when full refreshes take more than 5 seconds, and one when they are fast again.
 - `server/sources/cache.ts` keeps each list. A page passes `late` and gets the last good answer while the new one is read. No new one is read while `rest` says that the last one is [still enough](flows/github.md#what-waits). A change passes nothing and gets an answer that has not expired, or the failure. Never pass `late` to decide something. After a merge, `outdate` and `renew` make a list old: a page that follows the action still gets it at once.
 - `git` in the catalog of a page asks Git each question once in a refresh. The catalog of an action asks each time.
@@ -175,7 +177,7 @@ Every page, phone and minute check shares one refresh:
 
 ## A change
 
-1. Every minute, `server/observe.ts` takes the shared snapshot, also without a page. If it found lists that expired, it waits for the new ones and takes another. Before that, the plans of the leads, the planned agents, the designs and the workflows share one list of the agents (`listedOnce`). A start always makes its own.
+1. Every minute, `server/observe.ts` takes the work refresh, also without a page. It adds what the open projects say (`server/open-news.ts`). If it found lists that expired, it waits for the new ones and takes another. Before that, the plans of the leads, the planned agents, the designs and the workflows share one list of the agents (`listedOnce`). A start always makes its own.
 2. `server/activity.ts` compares it with what the previous one showed. A source that failed reports nothing, and neither does the first read of a task list.
 3. The changes and the new state are saved together in SQLite, so a restart repeats nothing.
 4. `server/push.ts` sends them to the devices that asked. The page shows them in **Since you left**, using times kept in the browser.
