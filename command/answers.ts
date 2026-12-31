@@ -35,6 +35,7 @@ const work = {
   name: text,
   title: text,
   state: z.object({
+    kind: z.string(),
     label: text,
     tone: z.string(),
     detail: text.optional(),

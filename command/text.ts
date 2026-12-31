@@ -93,21 +93,33 @@ export const tasksText = (answer: WorkAnswer) =>
 const isWorking = ({ path, state }: Work) =>
   state.tone === "running" || !!path?.some((p) => p.state === "now");
 
+// A plan that did not start needs the owner, so it is said there.
+const isPlanned = ({ state }: Work) =>
+  state.kind === "plan" && state.tone === "idle";
+
 const running = (task: Work) =>
   taskLine(task) + (task.next ? `. Next: ${task.next.name}` : "");
 
 export function statusText(needs: NeedsAnswer, work: WorkAnswer) {
   const outside = work.outside.filter(isWorking);
+  const planned = (name: string, tasks: Work[]) => {
+    const next = tasks.filter((task) => !isWorking(task) && isPlanned(task));
+    return next.length ? [`Next in ${name}`, ...next.map(taskLine)] : [];
+  };
   const said = new Set(about(needs));
   return paragraphs(
     ...needParts(needs),
-    ...work.projects.map(({ name, tasks }) => {
+    ...work.projects.flatMap(({ name, tasks }) => {
       const now = tasks.filter(isWorking);
-      return now.length
-        ? [`Now in ${name}`, ...now.map(running)]
-        : [`Nothing runs in ${name}.`];
+      return [
+        now.length
+          ? [`Now in ${name}`, ...now.map(running)]
+          : [`Nothing runs in ${name}.`],
+        planned(name, tasks),
+      ];
     }),
     outside.length ? ["Now in no project", ...outside.map(running)] : [],
+    planned("no project", work.outside),
     [...said, ...about(work).filter((line) => !said.has(line))],
   );
 }

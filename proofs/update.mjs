@@ -361,10 +361,12 @@ try {
   await page.reload();
   await command.getByText(path, { exact: true }).waitFor();
   assert.equal(await command.locator(".waiting").count(), 0);
-  const problem = "Add this line to ~/.zshrc: export PATH=sample";
-  status = { ...status, command: { path, problem } };
+  const problem = "Add this line to ~/.zshrc:";
+  const line = "export PATH=sample";
+  status = { ...status, command: { path, problem, line } };
   await page.reload();
   await command.getByText(problem, { exact: true }).waitFor();
+  assert.equal(await command.locator("pre").innerText(), line);
   await shot("command");
   await change.click();
   const name = dialog.getByLabel("Repository", { exact: true });

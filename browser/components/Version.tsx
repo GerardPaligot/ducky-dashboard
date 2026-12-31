@@ -217,6 +217,7 @@ export function Version() {
               {command.problem && (
                 <small className="waiting">{command.problem}</small>
               )}
+              {command.line && <pre>{command.line}</pre>}
             </span>
           </div>
         )}

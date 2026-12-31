@@ -5,11 +5,29 @@
 .event {
   display: grid;
   gap: 2px;
-  padding: 9px 16px;
+  padding: 9px 16px 9px 38px;
   font-size: 12px;
 }
 summary.event {
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 8px;
+  padding-left: 16px;
   cursor: pointer;
+}
+summary.event:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+summary.event > :not(svg) {
+  grid-column: 2;
+}
+summary.event > svg {
+  width: 14px;
+  height: 20px;
+  color: var(--dim);
+}
+details[open] > summary.event > svg {
+  transform: rotate(90deg);
 }
 .event b {
   font-weight: 460;
@@ -18,17 +36,19 @@ summary.event {
   overflow-wrap: anywhere;
 }
 .event-text {
+  color: var(--mid);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .event small {
+  font-size: 12px;
   color: var(--mid);
 }
 .events pre {
   max-height: 40vh;
   margin: 0;
-  padding: 4px 16px 12px;
+  padding: 4px 16px 12px 38px;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

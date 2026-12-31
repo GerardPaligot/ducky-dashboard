@@ -27,12 +27,35 @@ await proveDemo(async ({ page, base, map, narrow, fits, shot }) => {
   await events.scrollIntoViewIfNeeded();
   await shot("open");
 
-  await events.getByRole("button", { name: "Show all" }).click();
+  // The keyboard reaches the row and its text, and the arrow turns.
+  const arrow = first.locator("svg");
+  const turned = () => arrow.evaluate((e) => getComputedStyle(e).transform);
+  assert.notEqual(await turned(), "none");
+  await first.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await turned(), "none");
+  const outline = await first.evaluate((e) => getComputedStyle(e).outlineStyle);
+  assert.equal(outline, "solid");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  const text = events.getByLabel("Text of the event").first();
+  assert(await text.evaluate((e) => e === document.activeElement));
+
+  const more = events.getByRole("button", { name: "Show all" });
+  assert.equal(await more.getAttribute("aria-expanded"), "false");
+  await more.focus();
+  await page.keyboard.press("Enter");
   assert.equal(await rows.count(), 6);
-  assert.equal(await events.getByRole("button").count(), 0);
+  // The same button stays, with the focus.
+  const less = events.getByRole("button", { name: "Show less" });
+  assert(await less.evaluate((e) => e === document.activeElement));
+  assert.equal(await less.getAttribute("aria-expanded"), "true");
+  await less.click();
+  assert.equal(await rows.count(), 5);
+  await more.click();
   for (const theme of ["light", "dark"]) {
     await useTheme(page, theme);
-    for (const text of await events.locator("b, small, pre").all())
+    for (const text of await events.locator("b, small, pre, .event-text").all())
       if (await text.isVisible()) assert((await contrast(text)) >= 4.5);
     await shot(theme);
   }
@@ -75,4 +98,17 @@ await prove(async ({ page, base, map, shot }) => {
   await page.clock.runFor(61_000);
   await events.getByText("ci.failed").waitFor();
   await shot("arrived");
+  const small = events.locator("small");
+  assert.equal(
+    await small.evaluate((e) => getComputedStyle(e).fontSize),
+    "12px",
+  );
+
+  // A failed read keeps the title, so the message says what it is about.
+  await page.unroute("**/api/events?*");
+  await page.route("**/api/events?*", (route) => route.abort());
+  await page.reload();
+  await events.getByRole("heading", { name: "Events" }).waitFor();
+  await events.getByRole("alert").waitFor();
+  await shot("failed");
 });

@@ -217,6 +217,23 @@ test("A design that an agent writes is work that runs", async (t) => {
   assert.doesNotMatch(status, /Nothing runs/);
 });
 
+test("The status names the agent that is planned next, also when nothing runs", async (t) => {
+  const w = await world(t);
+  w.state.listed = true;
+  await w.plan("earlier");
+  await shown(w);
+  const { ducky } = terminal(w);
+  const status = await ducky("status");
+  const [, planned] = /\nState: (.+ is planned)/.exec(
+    await ducky("task", "1"),
+  )!;
+  assert.match(
+    status,
+    /Nothing runs in [^\n]+\n\nNext in [^\n]+\n  example\/app#1 /,
+  );
+  assert.ok(status.includes(planned), status);
+});
+
 test("Text of a task cannot change the terminal", async (t) => {
   const w = await world(t);
   w.state.listed = true;

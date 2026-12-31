@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { eventsAnswer, type DuckyEvent } from "../../shared/schema/events.ts";
 import { ago } from "../../shared/state/work.ts";
@@ -22,19 +23,28 @@ export function Events({ projectId }: { projectId: string }) {
   });
   const events = data?.events ?? [];
   if (!events.length)
-    return error ? <p className="muted">{error.message}</p> : null;
+    return error ? (
+      <section aria-label="Events">
+        <h2>Events</h2>
+        <p role="alert" className="failed">
+          {error.message}
+        </p>
+      </section>
+    ) : null;
+  const other = all ? "Show less" : "Show all";
   return (
     <section aria-label="Events">
       <h2>
         Events
         <code>{events.length}</code>
-        {events.length > most && !all && (
+        {events.length > most && (
           <button
             className="textbtn ml-auto"
-            aria-label="Show all events"
-            onClick={() => setAll(true)}
+            aria-label={other + " of the events"}
+            aria-expanded={all}
+            onClick={() => setAll(!all)}
           >
-            Show all
+            {other}
           </button>
         )}
       </h2>
@@ -63,8 +73,13 @@ function EventRow({ at, lastAt, more, text, type }: DuckyEvent) {
   if (!text) return <div className="event">{summary}</div>;
   return (
     <details>
-      <summary className="event">{summary}</summary>
-      <pre>{text}</pre>
+      <summary className="event">
+        <ChevronRight />
+        {summary}
+      </summary>
+      <pre tabIndex={0} aria-label="Text of the event">
+        {text}
+      </pre>
     </details>
   );
 }

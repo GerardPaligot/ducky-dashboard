@@ -35,7 +35,10 @@ test("The link is made, made again for another place, and removed", () => {
   assert.deepEqual(link(home, other, PATH), { path });
   assert.equal(readlinkSync(file), other);
   assert.deepEqual(readdirSync(dirname(file)), ["ducky"]);
-  assert.match(link(home, other, "/usr/bin").problem!, /export PATH=/);
+  const { line, problem } = link(home, other, "/usr/bin");
+  assert.equal(line, 'export PATH="$HOME/.local/bin:$PATH"');
+  // The page shows the line alone, to copy it.
+  assert.ok(!problem!.includes("export"));
   unlink(home);
   assert.deepEqual(readdirSync(dirname(file)), []);
   unlink(home);

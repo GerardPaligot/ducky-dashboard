@@ -200,8 +200,11 @@ export async function install({ orca } = {}) {
       );
     }
   say(ready);
-  const { problem } = linkState(homedir());
-  if (problem) say(process.platform === "linux" ? said(problem) : problem);
+  const { line, problem } = linkState(homedir());
+  if (problem) {
+    const text = line ? `${problem} ${line}` : problem;
+    say(process.platform === "linux" ? said(text) : text);
+  }
   return true;
 }
 
