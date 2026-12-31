@@ -32,12 +32,14 @@ export const PlanLines = ({
               aria-expanded={children && isOpen}
               onClick={() => choose(line)}
             >
-              <ChevronRight />
+              {children && <ChevronRight />}
               <b>{name}</b>
               <span>
                 <small>{progress}</small>
                 <Status tone={tone}>{label}</Status>
               </span>
+              {/* It leads to another tab, as the other rows with it at the end. */}
+              {!children && <ChevronRight />}
             </button>
             {isOpen && children?.(line)}
           </li>

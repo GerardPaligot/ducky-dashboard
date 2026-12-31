@@ -64,6 +64,10 @@
   display: grid;
   gap: 8px;
 }
+/* Its chevron is at the end, because it leads to another tab. */
+.plan-line:not([aria-expanded]) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
 .plan-line > b {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -247,6 +251,11 @@
   }
   .roadmap-actions > button,
   .roadmap > h2 > .secondary {
+    min-height: 40px;
+  }
+  .plan-rename {
+    justify-content: center;
+    min-width: 40px;
     min-height: 40px;
   }
 }

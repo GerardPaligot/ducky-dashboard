@@ -191,6 +191,47 @@ await proveDemo(async (demo) => {
     await wide();
   }
 
+  // The longest name leaves its progress whole on a phone, and its pencil is easy to hit.
+  await narrow();
+  await project();
+  await enter(inPlan(speed, "Rename the plan"));
+  const long = "Speed of every screen on an old phone ab";
+  const name = dialog.getByLabel("Name");
+  await name.fill(long);
+  const [label, input] = await Promise.all([
+    dialog.getByText("Name", { exact: true }).boundingBox(),
+    name.boundingBox(),
+  ]);
+  assert(input.y > label.y + 10, "The label is above its field");
+  await page.keyboard.press("Enter");
+  await toast("Plan renamed");
+  const heading = card(long + " · Plan at work").locator("h2");
+  const done = heading.getByText("0 of 4 done", { exact: true });
+  assert((await done.boundingBox()).height < 30, "The progress is on one line");
+  const pencil = await inPlan(heading, "Rename the plan").boundingBox();
+  assert(pencil.width >= 40 && pencil.height >= 40, "The pencil is large");
+  assert(await fits(map));
+  await heading.scrollIntoViewIfNeeded();
+  await shot("long-name-phone");
+  // The first tab keeps it short, with the progress of each plan at the end of its line.
+  await enter(tabs.getByRole("button", { name: "Overview" }));
+  await line(long).waitFor();
+  const ends = await lines.evaluateAll((all) =>
+    all.map((row) => {
+      const [text, arrow] = [...row.children].slice(1);
+      const right = (el) => el.getBoundingClientRect().right;
+      return [right(text), right(arrow), right(row)].map(Math.round);
+    }),
+  );
+  for (const [text, arrow, row] of ends) {
+    assert.deepEqual([text, arrow], ends[0].slice(0, 2));
+    assert(text < arrow && arrow < row);
+  }
+  assert(await fits(map));
+  await plans.scrollIntoViewIfNeeded();
+  await shot("long-name-overview-phone");
+  await wide();
+
   // The form of a proposal has the steps of the plans that run.
   await project();
   await enter(line("Accounts"));

@@ -64,7 +64,7 @@ function RenameRoadmap({ id }: Props) {
 }
 
 export const renameRoadmap: Popup<Props> = {
-  className: "project-form",
+  className: "project-form launch-form",
   form: ({ id }) => "rename:" + id,
   Content: RenameRoadmap,
 };

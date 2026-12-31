@@ -144,7 +144,7 @@ function Roadmap({ roadmap }: Shown) {
   const over = steps.filter((s) => isOver(s.state));
   return (
     <section className="roadmap" aria-label={title} tabIndex={-1} ref={card}>
-      <h2>
+      <h2 className="flex-wrap">
         {title}
         {(state.kind === "running" || state.kind === "proposed") && (
           <RenamePlan id={id} />
