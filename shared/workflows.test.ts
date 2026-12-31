@@ -463,7 +463,7 @@ test("A trigger says why it refuses a bot", () => {
     /Conflicts.*an Implementer.*Bot 2 is a Reviewer/,
   );
   assert.match(misfit("fix", reviewer)!, /Findings.*Bot 2/);
-  // Every kind that can post its findings fits, so not Interrogate.
+  // Every kind that can post its findings fits, so not Challenge.
   assert.equal(misfit("review", bot(5, "perf-reviewer")), undefined);
   assert.equal(misfit("review", bot(5, "simplifier")), undefined);
   assert.equal(misfit("review", bot(5, "tester")), undefined);

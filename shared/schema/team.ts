@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { oneLineOf, resourceId, text } from "./basics.ts";
 import { bot, botRequest } from "./bots.ts";
+import { savedHarness } from "./harness.ts";
 import { instructionLimit, instructions } from "./launch.ts";
 import { limitRequest, limits } from "./limits.ts";
 import { shownWorkflows, workflowRequest } from "./workflows.ts";
@@ -245,6 +246,7 @@ export type TeamEffect = z.infer<typeof teamEffect>;
 const saved = z.object({
   bots: z.array(bot),
   follows: z.array(following),
+  harnesses: z.array(savedHarness).optional(),
   limits,
   teams: z.array(team),
   workflows: shownWorkflows.pick({

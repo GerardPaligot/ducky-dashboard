@@ -139,8 +139,8 @@ export function whyStuck(answer: string) {
 }
 
 // The skill has its own steps for a design, for several versions and for other agents.
-export const designFirst = (none: boolean) =>
-  "The rules of this message come before those of the skill dstack:auto. The design takes the place of its steps that look for a design, compare several or give the code to another agent. Do yourself what it gives to another agent. " +
+export const designFirst = (none: boolean, skill: string) =>
+  `The rules of this message come before those of the skill ${skill}. The design takes the place of its steps that look for a design, compare several or give the code to another agent. Do yourself what it gives to another agent. ` +
   (none
     ? "Its steps to check the work stay. Leave out those for a pull request, because this project has none."
     : "Its steps to check the work stay, and so do those to open the pull request, once you may open one.");
@@ -150,7 +150,8 @@ export const designFirst = (none: boolean) =>
 export const buildMethod = (
   repository: string | undefined,
   follow: boolean,
-  skill: boolean,
+  // The one that its message starts, as "plugin:skill".
+  skill?: string,
 ) => {
   const { none } = codeOf(repository);
   const where = none ? "your answer or a commit" : "the pull request";
@@ -164,7 +165,7 @@ export const buildMethod = (
           "Do not compare approaches again, and start no other agent. You can make a small choice that the design does not cover. Name each one in " +
             where +
             ".",
-          ...(skill ? [designFirst(!!none)] : []),
+          ...(skill ? [designFirst(!!none, skill)] : []),
           `If the design cannot work, build nothing else instead. Leave your work in this worktree, and end your turn with a line that begins with "${cannotWork}" and says why, with what you found.`,
           "Never name or link this file in " +
             where +

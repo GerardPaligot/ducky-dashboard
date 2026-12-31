@@ -11,6 +11,7 @@ import { counted } from "../../shared/state/stage-line.ts";
 import { teamProject } from "../lib/team.ts";
 import { setupKey } from "./BotState.tsx";
 import { Explain } from "./Explain.tsx";
+import { HarnessSetting } from "./Harness.tsx";
 import { ProjectBots } from "./ProjectBots.tsx";
 import { ProjectWorkflow } from "./ProjectWorkflow.tsx";
 import { SetupsThere } from "./SetupsThere.tsx";
@@ -53,12 +54,14 @@ export function TeamPage({ team }: { team: NamedTeam }) {
             from this page.
           </p>
           <ProjectBots project={project} />
+          <HarnessSetting project={project} />
           <ProjectWorkflow project={project} />
           <OtherComputers team={team} />
         </>
       ) : (
         <>
           <NoBots team={team} />
+          <HarnessSetting project={project} />
           {/* The choice stays when the last bot goes away, and so does the way back. */}
           {letsChief(choiceOf(data.workflows?.answering, team.id)) && (
             <section>

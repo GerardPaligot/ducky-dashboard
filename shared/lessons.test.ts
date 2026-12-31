@@ -7,10 +7,16 @@ import {
   copiesWords,
   leakIn,
   lessonMethod,
+  ruleLines,
   sameWords,
 } from "./lessons.ts";
 import { instructionLimit, promptLimit } from "./schema/launch.ts";
-import { mostRules, type Lesson, type LessonRule } from "./schema/lessons.ts";
+import {
+  lessonAnswer,
+  mostRules,
+  type Lesson,
+  type LessonRule,
+} from "./schema/lessons.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 import { ruleTextLimit } from "./schema/rule-parts.ts";
 import { withServices } from "./services.ts";
@@ -154,8 +160,60 @@ test("Each stronger way comes first, and says what its text and its proof need",
     accepted({ replaces }),
     /takes the place of the text in `docs\/a\.md` that says:\n {3}> Use a zone\./,
   );
+  // A check has no text that goes away, so it is changed at its place.
+  const today = {
+    ...{ text: "Use a zone.", file: "docs/a.md", how: "test" },
+    quote: "use a zone",
+    ...{ since: { count: 3, of: 10 }, before: { count: 3, of: 10 } },
+  };
+  const given = lessonWith([add(1, { answer: "accepted", replaces, today })]);
+  assert.match(
+    promptOf("auto", "", given),
+    /If the words of a rule in the project are of another rule, leave them/,
+  );
+  const check = accepted({ replaces, today });
+  assert.match(
+    check,
+    /nothing of the old version stays beside it\. That one is in `docs\/a\.md` and says:\n {3}> Use a zone\./,
+  );
+  assert.doesNotMatch(check, /Its words there/);
+  // An agent chose the words of the place, so they can be of another rule.
+  const other = { ...today, how: "text", quote: "Never log a key." };
+  const removed = { type: "remove", text: today.text, file: today.file };
+  for (const prompt of [
+    accepted({ replaces, today: other }),
+    ruleLines({ ...removed, today: other } as LessonRule),
+  ]) {
+    assert.match(prompt, /(takes the place of|Remove) th/);
+    assert.match(
+      prompt,
+      /> Use a zone\.\n {3}Its words there:\n {3}> Never log a key\./,
+    );
+  }
   // The principles are written as texts, and their prompt stays as it was.
   assert.doesNotMatch(accepted({ how: "text" }), proof);
+});
+
+test("The agent that learns looks at the followed rules first, and keeps one line to call Ducky", () => {
+  const parts = {
+    ...{ address: "http://ducky.example", key: "k" },
+    ...{ principles: "docs/principles.md", repository: "acme/garden" },
+  };
+  const lines = lessonMethod(parts).split("\n");
+  const steps = lines.flatMap((l) => /^(\d+)\. /.exec(l)?.[1] ?? []);
+  assert.deepEqual(
+    steps.map(Number),
+    steps.map((_, i) => i + 1),
+  );
+  const at = (part: string) => lines.findIndex((l) => l.includes(part));
+  assert.ok(at("followedRules") < at("Put together the comments"));
+  // Its examples are answers that Ducky reads.
+  const examples = lines.flatMap(
+    (l) =>
+      /\{"rules":\[\{.*\}/.exec(l)?.[0].replace(/<id[^>]*>/g, uuid(1)) ?? [],
+  );
+  for (const e of examples) lessonAnswer.parse(JSON.parse(e));
+  assert.equal(examples.length, 2);
 });
 
 test("Six words in a row are a copy, whatever their signs", () => {
@@ -178,6 +236,19 @@ test("The longest instructions fit with the job to learn, and five long rules wi
   const rules = Array.from({ length: mostRules }, (_, i) =>
     add(i, { answer: "accepted", text: long(ruleTextLimit) }),
   );
-  const { length } = promptOf("auto", long(1500), lessonWith(rules));
-  assert.ok(length <= promptLimit.project, String(length));
+  // Each can also change a rule that Ducky follows.
+  const seen = { count: 100, of: 200 };
+  const today = {
+    ...{ text: long(ruleTextLimit), file: "docs/a.md", how: "test" },
+    ...{ since: seen, before: seen, quote: "y".repeat(200) },
+  };
+  const replaces = { file: today.file, text: today.quote };
+  for (const [more, limit] of [
+    [{}, promptLimit.project],
+    [{ today, replaces }, promptLimit.opens],
+  ] as const) {
+    const all = rules.map((r) => ({ ...r, ...more }) as LessonRule);
+    const { length } = promptOf("auto", long(1500), lessonWith(all));
+    assert.ok(length <= limit, String(length));
+  }
 });

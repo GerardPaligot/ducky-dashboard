@@ -569,11 +569,16 @@ export function App() {
             <ClickNotices />
             {notice.text && (
               <div
-                className="toast"
+                className={"toast" + (notice.stays ? " click-notice" : "")}
                 role={notice.isSaid ? undefined : "status"}
               >
                 {notice.failed ? <TriangleAlert /> : <Check />}
-                {notice.text}
+                {notice.stays ? <p>{notice.text}</p> : notice.text}
+                {notice.stays && (
+                  <button className="secondary" onClick={notice.close}>
+                    Close
+                  </button>
+                )}
               </div>
             )}
           </div>

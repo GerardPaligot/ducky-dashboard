@@ -9,6 +9,7 @@ import { reviewPlaceOf } from "../../shared/local.ts";
 import { chooserNames } from "../../shared/reviewer-choice.ts";
 import { hasUse } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type RuleState } from "../../shared/schema/rule-parts.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { isTeamId } from "../../shared/schema/team.ts";
 import {
@@ -271,6 +272,14 @@ function compass(project: DuckyProject, data: Snapshot): WorkflowLine {
   };
 }
 
+// Such as "14 rules · 2 come back". Nothing when the project has none of them any more.
+function followedText({ back, early, less, never }: Record<RuleState, number>) {
+  const total = back + early + less + never;
+  if (!total) return;
+  const returns = back && `${back} ${back === 1 ? "comes" : "come"} back`;
+  return [counted(total, "rule"), returns].filter(Boolean).join(" · ");
+}
+
 // How far the rules from the reviews are.
 function lessons(project: DuckyProject, data: Snapshot): WorkflowLine {
   const line = { id: "lessons", title: "Rules from the reviews" } as const;
@@ -298,7 +307,11 @@ function lessons(project: DuckyProject, data: Snapshot): WorkflowLine {
   }
   if (!learnerOf(data.bots, project.sourceId))
     return { ...line, mark: "off", says: nobody };
+  const followed = data.lessons?.followed?.find(
+    (f) => f.projectId === project.id,
+  );
+  const says = followed && followedText(followed.states);
   return data.lessons?.weekly.includes(project.id)
-    ? { ...line, mark: "on", says: "Every week" }
-    : { ...line, mark: "off", says: "When you ask" };
+    ? { ...line, mark: "on", says: says ?? "Every week" }
+    : { ...line, mark: "off", says: says ?? "When you ask" };
 }

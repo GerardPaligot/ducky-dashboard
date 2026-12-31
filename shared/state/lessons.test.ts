@@ -81,6 +81,21 @@ test("a project learns every week until the owner turns it off", () => {
   assert.deepEqual(weekly(on, false).lessons!.weekly, []);
 });
 
+test("a choice keeps the numbers of the rules that Ducky follows", () => {
+  const states = { back: 1, early: 0, less: 0, never: 0, gone: 0 };
+  const followed = [{ projectId: project.id, states }];
+  const old = data(lesson(proposed));
+  const next = { ...old, lessons: { ...old.lessons!, followed } };
+  const { id } = lesson(proposed);
+  for (const request of [
+    { type: "weekly", projectId: project.id, on: true },
+    { type: "decide", id, rule: first.id, answer: "accepted" },
+    { type: "reopen", id },
+    { type: "close", id },
+  ] as const)
+    assert.deepEqual(withLesson(next, request).lessons!.followed, followed);
+});
+
 test("the proposals can come back only when nobody writes the rules any more", () => {
   const applied = lesson({ kind: "applied", at, launch }, decided);
   const assignment: Assignment = {

@@ -11,7 +11,7 @@ import { type Snapshot } from "../schema/snapshot.ts";
 import { type Task } from "../schema/tasks.ts";
 import { orchestratorNames } from "../schema/tools.ts";
 import { type NextMate } from "./step-row.ts";
-import { namesOf, startsWhen } from "./steps.ts";
+import { namesOf, startsWhen, waitsBetween } from "./steps.ts";
 import { type ChiefAtWork } from "./talks.ts";
 import { byProgress, type Entry } from "./work.ts";
 
@@ -166,7 +166,13 @@ export function planSummary(plan: Planned, overview: Snapshot) {
   const { state } = plan;
   const tool = toolOfPlan(plan, overview);
   const starts = () => {
-    if (isStep(plan)) return startsWhen(plan.step.after, namesFor(plan));
+    if (isStep(plan)) {
+      const { roadmap, step } = plan;
+      return startsWhen(
+        ...([step.after, namesFor(plan)] as const),
+        waitsBetween(step, roadmap.projectId, overview),
+      );
+    }
     if (plan.afterOthers) return "Starts when " + nobodyThere;
     const { name: awaited, happens } = awaitedOf(plan, overview);
     return `Starts when ${awaited} ${happens}`;

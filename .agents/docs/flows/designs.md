@@ -19,11 +19,11 @@ A task can start with a design. A bot writes it, the owner or the Chief of Staff
 
 `defaultFormat` asks for a part for who approves, then for one under the heading `Steps for the builder`. `partsOf` cuts a text there. `countWords` counts the first part only. A format of the owner is never changed: `hasSteps` lets its form say that it has no second part, and `withSteps` adds it after a click. The builder gets the whole file.
 
-## The skill of the builder
+## The method of the builder
 
-A builder whose use has a skill, which is `auto` or `perf-improver`, starts with `dstack:auto`, with or without a design. The skill has its own steps for a design, for several versions and for other agents, so `designFirst` in `shared/designs.ts` says that the rules of the design come first. A new version of the design is a message to the same agent, without the skill.
+A builder whose use is `auto` or `perf-improver` starts with the [harness](launch.md#the-harness) of its project, with or without a design. A skill can have its own steps for a design, for several versions and for other agents, so `designFirst` in `shared/designs.ts` takes the name of the skill and says that the rules of the design come first. A new version of the design is a message to the same agent, without the skill.
 
-A planned start or a step that was approved before this rule has a prompt without the skill. `withoutSkill` in `shared/launch.ts` makes that prompt again, so `server/launch-prompt.ts` accepts it and still sees every other change. A design that was open then keeps this prompt too, so its builder starts without the skill. A start without a design gets today's prompt.
+A planned start or a step that was approved before this rule has a prompt without the skill. `withoutSkill` in `shared/launch-methods.ts` makes that prompt again, so `server/launch-prompt.ts` accepts it and still sees every other change. A design that was open then keeps this prompt too, so its builder starts without the skill. A start without a design gets today's prompt.
 
 ## Without a click
 

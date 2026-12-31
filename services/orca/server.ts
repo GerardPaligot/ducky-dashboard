@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { ComputerAway, isAway } from "../../server/computers/away.ts";
-import { diskHere } from "../../server/computers/disk.ts";
+import { diskHere, failure } from "../../server/computers/disk.ts";
 import { type Link, type Row } from "../../server/computers/link.ts";
 import { removeTimeout } from "../../server/git.ts";
 import { Refusal } from "../../server/refusal.ts";
@@ -21,6 +21,7 @@ import { createOrcaCommand, statusAnswer } from "./command.ts";
 import { findOrca } from "./find.mjs";
 import { places } from "./places.mjs";
 import { settingsThere } from "./settings.ts";
+import { type Desktop, showThere } from "./show-there.ts";
 
 // On Linux, `orca` alone can start the screen reader, so only a command that was found counts.
 function commandHere() {
@@ -77,14 +78,17 @@ export async function orca(
     .parse(JSON.parse(stdout)).result;
 }
 
+// Where the Orca of this computer keeps its data.
+const folderHere = () =>
+  process.env.ORCA_USER_DATA_PATH ||
+  join(
+    homedir(),
+    places[process.platform === "linux" ? "linux" : "darwin"].folder,
+  );
+
 export function createOrca(
   run: typeof orca = orca,
-  // Where Orca keeps its data.
-  folder = process.env.ORCA_USER_DATA_PATH ||
-    join(
-      homedir(),
-      places[process.platform === "linux" ? "linux" : "darwin"].folder,
-    ),
+  folder = folderHere(),
 ): Orchestrator {
   return createOrcaAt({
     run: (args) => run(args),
@@ -100,8 +104,28 @@ export function createOrca(
         db.close();
       }
     },
+    settings: (provider, account) =>
+      settingsThere(
+        ...([{ disk: diskHere, query: queryHere }, homedir()] as const),
+        ...([folder, provider, account] as const),
+      ),
   });
 }
+
+// One question to a database of this computer, which it only reads. It fails as on another one.
+const queryHere: Link["query"] = async (path, sql, values = []) => {
+  if (!existsSync(path)) throw failure("ENOENT");
+  try {
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      return db.prepare(sql).all(...values) as Row[];
+    } finally {
+      db.close();
+    }
+  } catch {
+    throw failure("ESQLITE");
+  }
+};
 
 const database = "agent-session-domain.db";
 
@@ -165,6 +189,8 @@ export function orcaOn(
   environment: string,
   // What the owner calls the computer.
   name: string,
+  // The Orca of this Mac, which shows its agents. A test always names an invented one.
+  desktop: Omit<Desktop, "ask">,
   ask: typeof orca = orca,
 ): Orchestrator {
   const { computer, disk, query, there } = link;
@@ -175,11 +201,6 @@ export function orcaOn(
   );
   const turns = turnsOn.get(link) ?? createTurns();
   turnsOn.set(link, turns);
-  const cannotShow = (what: string) =>
-    new Refusal(
-      409,
-      `Orca cannot show this ${what} from here. Open it in Orca on ${name}.`,
-    );
   const homeThere = () => {
     const known = there();
     if (!known) throw new ComputerAway(computer);
@@ -202,27 +223,25 @@ export function orcaOn(
         return ids.map((agentId) => ({ agentId }));
       }
     },
+    async settings(provider, account) {
+      const home = homeThere();
+      return settingsThere(
+        ...([{ disk, query }, home, dataThere()] as const),
+        ...([provider, account] as const),
+      );
+    },
     there: {
-      async settings(provider, account) {
-        const home = homeThere();
-        return settingsThere(
-          { disk, query },
-          home,
-          dataThere(),
-          provider,
-          account,
-        );
-      },
-      async open(path) {
-        await ask([
-          ...["open", "--new-window", "path:" + path],
-          ...["--host", "runtime:" + environment],
-        ]).catch(() => {
-          throw cannotShow("agent");
-        });
-      },
+      open: ({ id, title, workspace }) =>
+        showThere(
+          { ...desktop, ask },
+          { computer: name, pairing: environment },
+          { id, title, workspace: workspace!.name },
+        ),
       async openFile() {
-        throw cannotShow("file");
+        throw new Refusal(
+          409,
+          `Orca cannot show this file from here. Open it in Orca on ${name}.`,
+        );
       },
     },
   };
@@ -246,7 +265,7 @@ export default {
   hasWindow,
   agents: (computers) =>
     together(createOrca(), computers, ({ name, orca = "" }, link) =>
-      orcaOn(link, orca, name),
+      orcaOn(link, orca, name, { folder: folderHere() }),
     ),
   elsewhere: orcaElsewhere(),
 } satisfies Adapter;

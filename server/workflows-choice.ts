@@ -26,7 +26,7 @@ import { chiefFor } from "./blocks.ts";
 import { hashOf, newKey } from "./leads.ts";
 import { ownChange, ownWork } from "./own-changes.ts";
 import { type Services } from "./services.ts";
-import { heardBy, toTalk } from "./slots.ts";
+import { heardBy, toTalk } from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createTalking } from "./talking.ts";
 import { isAtWork, isStarted, noCode, wait } from "./turns.ts";

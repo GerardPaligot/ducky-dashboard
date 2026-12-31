@@ -1,4 +1,5 @@
 import { FormNote } from "../components/ClickNotes.tsx";
+import { Losers } from "../components/PlanNotes.tsx";
 import { ActButton, Reason } from "../components/ui.tsx";
 import { toolNames } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
@@ -7,6 +8,7 @@ import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
+import { losers } from "../../shared/state/plans-between.ts";
 import { agentsAtWork, waitingFor } from "../../shared/state/steps.ts";
 
 type Props = {
@@ -58,14 +60,17 @@ function Stop({ roadmap }: { roadmap: ShownRoadmap }) {
   const { data } = useDucky();
   const count = agentsAtWork(roadmap, data).length;
   return (
-    <p>
-      Ducky starts no other step, and you cannot start this plan again.{" "}
-      {count === 0
-        ? "None of its agents works now."
-        : count === 1
-          ? "1 agent works now. It goes on, and the card then links to it."
-          : `${count} agents work now. They go on, and the card then links to each one.`}
-    </p>
+    <>
+      <p>
+        Ducky starts no other step, and you cannot start this plan again.{" "}
+        {count === 0
+          ? "None of its agents works now."
+          : count === 1
+            ? "1 agent works now. It goes on, and the card then links to it."
+            : `${count} agents work now. They go on, and the card then links to each one.`}
+      </p>
+      <Losers list={losers(roadmap, data)} />
+    </>
   );
 }
 
@@ -78,12 +83,14 @@ function Stuck({
   type: "retry" | "leave";
   launchId: string;
 }) {
+  const { data } = useDucky();
   const step = roadmap.steps.find((s) => s.launchId === launchId);
   if (!step)
     return <p>This step changed. Close this, then look at the plan.</p>;
   const { key, state, title } = step;
   const next = waitingFor(key, { ...roadmap, steps: inOrder(roadmap.steps) });
   const started = state.kind === "held";
+  const others = losers(roadmap, data, key);
   return (
     <>
       <p>{title}</p>
@@ -108,7 +115,9 @@ function Stuck({
               " Its agent and its pull request stay as they are."}{" "}
             {next.length
               ? "These steps then start without its work, once the rest that they wait for is done:"
-              : "No step waits for it."}
+              : others.length
+                ? "No step of this plan waits for it."
+                : "No step waits for it."}
           </p>
           {next.length > 0 && (
             <ul className="mb-4 list-disc pl-5">
@@ -117,6 +126,7 @@ function Stuck({
               ))}
             </ul>
           )}
+          <Losers list={others} />
         </>
       )}
     </>

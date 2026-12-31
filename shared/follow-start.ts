@@ -9,6 +9,7 @@ import {
   withLink,
   type Facts,
 } from "./follow-sync.ts";
+import { harnessOf, sameHarness, withHarness } from "./harness.ts";
 import { mergingOf } from "./final.ts";
 import {
   type Following,
@@ -129,6 +130,13 @@ export function begin(
   };
   let next = own.length ? places : withoutChoices(places, sourceId);
   if (changes) next = withoutEarlier(next, earlier, start);
+  // The team already gives this one. Another one stays, because the project chose it.
+  const chosen = places.harnesses?.find((h) => h.place === sourceId);
+  if (chosen && sameHarness(chosen.harness, harnessOf(to, places)))
+    next = {
+      ...next,
+      harnesses: withHarness(places.harnesses, sourceId, null),
+    };
   next = sync(withLink(next, link), link, team, facts, { strict: changes });
   if (
     changes &&

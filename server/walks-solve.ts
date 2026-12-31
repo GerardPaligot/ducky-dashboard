@@ -44,6 +44,8 @@ export function createSolving(
       changeStep({ state: { kind: "left" } });
       return ok();
     }
+    if (step.state.kind === "stopped" && step.state.lost)
+      return refuse(409, "Choose Go on without it, or leave it out.");
     const again = {
       ...{ state: { kind: "waiting" as const }, again: true as const },
       since: new Date().toISOString(),

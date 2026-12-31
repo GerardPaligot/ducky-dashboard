@@ -47,7 +47,7 @@ import {
 } from "./orchestrators/index.ts";
 import { ok } from "./route.ts";
 import { type Services } from "./services.ts";
-import { reviewerAsked } from "./slots.ts";
+import { reviewerAsked } from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
 import { noCode, stop, wait, withoutProject } from "./turns.ts";
 import { createTalking, type Listener } from "./talking.ts";
