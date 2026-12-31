@@ -1,3 +1,4 @@
+import { isRename } from "../../../shared/bot-names.ts";
 import { outcomeOf } from "../../../shared/follow.ts";
 import {
   type TeamAnswer,
@@ -22,7 +23,12 @@ export const team: Route[] = [
         return {
           confirm: { seen, changed: shown ? true : undefined, projects },
         };
-      change((old) => rename({ ...old, ...after }, old.bots ?? []));
+      const titled = value.type !== "all" || !isRename(value.edit);
+      change((old) =>
+        titled
+          ? rename({ ...old, ...after }, old.bots ?? [])
+          : { ...old, ...after },
+      );
       const { bots, follows, limits, workflows } = read();
       return {
         saved: {

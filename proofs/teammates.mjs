@@ -153,10 +153,10 @@ await proveDemo(async (demo) => {
   await known.fill("Keep the links.");
   await views("no-bot");
   await addBot();
-  assert(await mate("Implementer").isChecked());
+  assert(await mate("Executor").isChecked());
   assert.equal(await known.inputValue(), "Keep the links.");
   assert.equal(await team.count(), 0);
-  await button("Start Implementer").click({ trial: true });
+  await button("Start Executor").click({ trial: true });
   await button("Cancel").click();
   await page.keyboard.press("Escape");
 });

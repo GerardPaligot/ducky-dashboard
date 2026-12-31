@@ -39,7 +39,7 @@ await proveDemo(async (demo) => {
 
   // Known bugs come from pull requests, so a project without them has no test.
   await tab("clock", "Team");
-  await row("Night watch").click();
+  await row("Bug Hunter").click();
   await dialog.getByRole("tab", { name: "Results" }).waitFor();
   assert.equal(await test().count(), 0);
   await page.keyboard.press("Escape");
@@ -251,5 +251,5 @@ await proveDemo(async (demo) => {
   await tab("clock", "Workflow");
   const final = workflowIn(page).line("Final check");
   await final.open();
-  await final.says("Same model as Clockmaker");
+  await final.says("Same model as Executor");
 });

@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { freeName, withRenames } from "../../shared/bot-names.ts";
 import {
   botsOf,
   deletedBot,
@@ -18,12 +19,17 @@ import { withMore } from "./effects.ts";
 import { useEdit } from "./team.ts";
 import { replaceSnapshot } from "./replace.ts";
 
-function botsAfter(bots: Bot[], request: BotRequest) {
+function botsAfter(
+  bots: Bot[],
+  request: Exclude<BotRequest, { type: "keepNames" }>,
+) {
   switch (request.type) {
     case "save":
       return withBots(bots, request.bots);
     case "delete":
       return bots.map((b) => (b.id === request.id ? deletedBot(b) : b));
+    case "rename":
+      return withRenames(bots, request.names);
     case "keep":
       return keptBots(bots, request);
   }
@@ -38,10 +44,14 @@ export function useBotChange(done: (request: BotRequest) => void) {
     async mutationFn(request: BotRequest) {
       await send("/api/bots", request, "The bot was not saved.");
       // A refresh can take seconds, and the form chooses the new bot at once.
-      replaceSnapshot((old) => ({
-        ...old,
-        bots: botsAfter(old.bots ?? [], request),
-      }));
+      replaceSnapshot((old) =>
+        request.type === "keepNames"
+          ? {
+              ...old,
+              keptNames: [...(old.keptNames ?? []), request.sourceId],
+            }
+          : { ...old, bots: botsAfter(old.bots ?? [], request) },
+      );
     },
     onSuccess(_, request) {
       done(request);
@@ -53,7 +63,8 @@ export function useBotChange(done: (request: BotRequest) => void) {
     isPending: isPending || edit.busy,
     // `more` is what the project adds to the instructions of this bot.
     mutate(request: BotRequest, more?: string) {
-      if (request.type === "keep") mutate(request);
+      if (request.type === "keep" || request.type === "keepNames")
+        mutate(request);
       else
         edit.send({
           ...{ edit: { on: "bots", request }, more },
@@ -64,6 +75,10 @@ export function useBotChange(done: (request: BotRequest) => void) {
   };
 }
 
+// Its kind, unless its name already says it.
+export const detailsOf = ({ name, kind }: Pick<Bot, "name" | "kind">) =>
+  name === kindOf(kind).name ? [] : [kindOf(kind).name];
+
 // What the first bot of a kind is told, where that helps a new project.
 const firsts: Partial<Record<KindId, string>> = {
   assistant: assistant.instructions,
@@ -72,16 +87,16 @@ const firsts: Partial<Record<KindId, string>> = {
 
 // A name and a picture that no other bot of the project has.
 export function firstLook(bots: Bot[], sourceId: string, kind: KindId) {
-  const usual: { name: string; picture: Picture } = kindOf(kind);
+  const usual: { firstName: string; picture: Picture } = kindOf(kind);
   const others = botsOf(bots, sourceId);
-  let { name } = usual;
-  for (let n = 2; namesake(bots, { id: "", sourceId, name }); n++)
-    name = `${usual.name} ${n}`;
   const free = [usual.picture, ...pictures].find(
     (p) => !others.some((b) => b.picture === p),
   );
   return {
-    name,
+    name: freeName(
+      usual.firstName,
+      others.map((b) => b.name),
+    ),
     picture: free ?? usual.picture,
     instructions: others.some((b) => b.kind === kind)
       ? ""

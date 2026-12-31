@@ -3,8 +3,7 @@ import { type ReactNode } from "react";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { author, type Worker } from "../../shared/schema/workflows.ts";
 import { authorName } from "../../shared/workflows-words.ts";
-import { detailsOf } from "./BotChoice.tsx";
-import { BotPicture } from "./BotTag.tsx";
+import { BesideName, BotPicture } from "./BotTag.tsx";
 
 // The bots that fit a step. A click chooses one, or takes it away where several fit.
 export function BotList({
@@ -67,10 +66,10 @@ export function BotList({
         return option(
           <>
             <BotPicture picture={bot.picture} />
-            <b>{bot.name}</b>
-            {detailsOf(bot).map((kind) => (
-              <small key={kind}>{kind}</small>
-            ))}
+            <span className="named-bot">
+              <b>{bot.name}</b>
+              <BesideName bot={bot} />
+            </span>
           </>,
           picked,
           bot.id,

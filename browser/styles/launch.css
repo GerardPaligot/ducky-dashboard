@@ -224,6 +224,10 @@
   font-weight: 450;
   text-decoration: line-through;
 }
+.member:has(input:not(:checked)) .beside-name {
+  color: var(--dim);
+  text-decoration: line-through;
+}
 .member:has(input:not(:checked)) .mark {
   background: var(--dim);
 }

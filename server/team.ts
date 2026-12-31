@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { isRename } from "../shared/bot-names.ts";
 import { editProblem, placeOfEdit } from "../shared/edits.ts";
 import { outcomeOf, wayOf, type Facts } from "../shared/follow.ts";
 import { type Bot } from "../shared/schema/bots.ts";
@@ -22,8 +23,10 @@ import { ok, refuse, type Answer } from "./route.ts";
 import { type Projects } from "./services.ts";
 
 // Whether bots and their workflow can be saved here: in a project, or in My team.
-const takesBots = (projects: Pick<Projects, "enabled">, sourceId: string) =>
-  sourceId === teamId || projects.enabled().has(sourceId);
+export const takesBots = (
+  projects: Pick<Projects, "enabled">,
+  sourceId: string,
+) => sourceId === teamId || projects.enabled().has(sourceId);
 
 const placesOf = ({ bots, checks, limits, team, workflows }: Context) =>
   ({
@@ -172,7 +175,8 @@ export async function changeTeam(
       confirm: { seen, changed: shown ? true : undefined, projects },
     } satisfies TeamAnswer);
   ducky.team.save(before, after);
-  await renameChats(ducky, before.bots, after.bots ?? []);
+  if (request.type !== "all" || !isRename(request.edit))
+    await renameChats(ducky, before.bots, after.bots ?? []);
   const { workflows, ...saved } = placesOf(ducky);
   const { runs: _, ...work } = workflows;
   return ok({ saved: { ...saved, workflows: work } } satisfies TeamAnswer);

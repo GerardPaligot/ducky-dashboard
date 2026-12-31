@@ -66,13 +66,13 @@ const copyRequest = z
 
 export type CopyRequest = z.infer<typeof copyRequest>;
 
-const [saveBots, deleteBot] = botRequest.options;
+const [saveBots, deleteBot, renameBots] = botRequest.options;
 
 // One change of the bots or the workflow, of My team or of a project.
 export const teamEdit = z.discriminatedUnion("on", [
   z.strictObject({
     on: z.literal("bots"),
-    request: z.discriminatedUnion("type", [saveBots, deleteBot]),
+    request: z.discriminatedUnion("type", [saveBots, deleteBot, renameBots]),
   }),
   z.strictObject({
     on: z.literal("workflow"),

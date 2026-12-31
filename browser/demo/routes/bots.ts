@@ -1,3 +1,4 @@
+import { renameProblem, withRenames } from "../../../shared/bot-names.ts";
 import {
   deletedBot,
   keptBots,
@@ -21,7 +22,16 @@ export const bots: Route[] = [
         const taken = value.bots.find((b) => namesake(next, b));
         if (taken) throw new Refusal(409, nameTaken(taken));
         change((old) => rename({ ...old, bots: next }, bots));
-      } else if (value.type === "keep")
+      } else if (value.type === "rename") {
+        const problem = renameProblem(value, bots);
+        if (problem) throw new Refusal(409, problem);
+        change((old) => ({ ...old, bots: withRenames(bots, value.names) }));
+      } else if (value.type === "keepNames")
+        change(({ keptNames = [], ...old }) => ({
+          ...old,
+          keptNames: [...new Set([...keptNames, value.sourceId])],
+        }));
+      else if (value.type === "keep")
         change((old) => ({ ...old, bots: keptBots(bots, value) }));
       else
         change((old) => ({

@@ -93,6 +93,8 @@ export const snapshot = z.object({
   fixes: z.array(fix).optional(),
   // The checkouts that follow My team. Only the overview has them.
   follows: z.array(following).optional(),
+  // The places whose owner keeps the earlier names of the bots. Only the overview has them.
+  keptNames: z.array(text).optional(),
   // What the Gardener found. Only the overview has it.
   garden: shownGarden.optional(),
   // What the bots that write code understood of their tasks. Only the overview has them.

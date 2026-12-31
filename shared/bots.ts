@@ -15,7 +15,7 @@ import { withServices } from "./services.ts";
 export const botsOf = (bots: Bot[] = [], sourceId?: string) =>
   bots.filter((b) => !b.deleted && b.sourceId === sourceId);
 
-const plain = (name: string) => name.trim().normalize().toLowerCase();
+export const plain = (name: string) => name.trim().normalize().toLowerCase();
 
 // The other bot of the project that has this name.
 export const namesake = (

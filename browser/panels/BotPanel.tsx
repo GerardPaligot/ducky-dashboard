@@ -5,13 +5,12 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
 import { Pencil, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { detailsOf } from "../components/BotChoice.tsx";
 import { concurrency, Uses } from "../components/BotForm.tsx";
 import { BotSummary } from "../components/BotNumbers.tsx";
 import { BotState, setupKey } from "../components/BotState.tsx";
 import { BotResults } from "../components/BotResults.tsx";
 import { BugTests } from "../components/BugTests.tsx";
-import { BotPicture, useBotOf } from "../components/BotTag.tsx";
+import { BesideName, BotPicture, useBotOf } from "../components/BotTag.tsx";
 import { CommenterNote, useCommenter } from "../components/Commenter.tsx";
 import {
   BotStanding,
@@ -59,7 +58,10 @@ function BotPanel({ project, id, deleting, results }: Props) {
       <p className="label">{project.name} · Bot</p>
       <Dialog.Title className="bot-title">
         <BotPicture picture={bot.picture} />
-        {bot.name}
+        <span className="named-bot">
+          {bot.name}
+          <BesideName bot={bot} />
+        </span>
       </Dialog.Title>
     </>
   );
@@ -163,9 +165,6 @@ function Details({
   });
   return (
     <>
-      {detailsOf(bot).map((kind) => (
-        <p key={kind}>{kind}</p>
-      ))}
       <Uses kind={bot.kind} stays={stays} />
       <BotState key={setupKey(bot)} bot={bot} project={project} />
       {standing && (

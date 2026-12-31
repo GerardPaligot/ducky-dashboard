@@ -211,7 +211,7 @@ await proveDemo(async (demo) => {
   assert(await follow.isChecked());
   assert.deepEqual(await team(), [
     "Cook opens the pull request",
-    "Reviewers for this task Taster Stopwatch review",
+    "Reviewers for this task Taster · Reviewer Stopwatch · Reviewer review",
     "Mender fixes the findings",
     "You merge",
   ]);
@@ -274,7 +274,7 @@ await proveDemo(async (demo) => {
   // Without a review, there is nothing to fix.
   assert.deepEqual(await team(), [
     "Cook opens the pull request",
-    "Reviewers for this task Taster Stopwatch review",
+    "Reviewers for this task Taster · Reviewer Stopwatch · Reviewer review",
     "You merge",
   ]);
   assert.equal(await dialog.getByText("Reviews are posted as").count(), 0);

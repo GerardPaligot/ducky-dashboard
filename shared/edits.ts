@@ -1,6 +1,7 @@
 // The changes of the bots and the workflow of one place: a project, or My team. The server
 // refuses here what no form sends, and everything that follows My team is computed from the
 // result.
+import { renameProblem, withRenames } from "./bot-names.ts";
 import { botsOf, deletedBot, namesake, nameTaken, withBots } from "./bots.ts";
 import { limitsOf, reviewersName, withLimit } from "./limits.ts";
 import { alwaysNote, alwaysReviews } from "./rules.ts";
@@ -41,6 +42,7 @@ export function placeOfEdit(edit: TeamEdit, places: Places) {
   }
   const { request } = edit;
   if (request.type === "save") return request.bots[0].sourceId;
+  if (request.type === "rename") return request.sourceId;
   return places.bots?.find((b) => b.id === request.id && !b.deleted)?.sourceId;
 }
 
@@ -120,6 +122,7 @@ export function editProblem(
   }
   const { request } = edit;
   if (request.type === "delete") return;
+  if (request.type === "rename") return renameProblem(request, known);
   const { bots } = request;
   if (new Set(bots.map((b) => b.sourceId)).size > 1)
     return "Change the bots of one project at a time.";
@@ -156,6 +159,8 @@ export function withEdit(places: Places, edit: TeamEdit): Places {
   }
   if (edit.on === "bots") {
     const { request } = edit;
+    if (request.type === "rename")
+      return { ...places, bots: withRenames(bots, request.names) };
     return {
       ...places,
       bots:

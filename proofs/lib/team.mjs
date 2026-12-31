@@ -17,7 +17,9 @@ export const teamOf = ({ page, map, dialog }) => {
     following: map.getByRole("region", { name: "My team", exact: true }),
     // One project of the form that makes projects follow, and one of its bots.
     start: (name) => dialog.getByRole("region", { name, exact: true }),
-    line: (area, name) => area.getByRole("group", { name, exact: true }),
+    // The kind of the bot can be after its name.
+    line: (area, name) =>
+      area.getByRole("group", { name: new RegExp(`^${name}( · |$)`) }),
     toast: page.locator(".toast"),
     // While the question is open, nothing below it has a role.
     async closed() {

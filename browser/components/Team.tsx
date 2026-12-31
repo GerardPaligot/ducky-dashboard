@@ -5,7 +5,7 @@ import { conditionOf } from "../../shared/rules.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type Picture } from "../../shared/schema/pictures.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { Round } from "./BotTag.tsx";
+import { BesideName, Round } from "./BotTag.tsx";
 import { CommenterNote } from "./Commenter.tsx";
 import { type useNextSteps } from "./NextSteps.tsx";
 import { PlaceChoice } from "./WhereReview.tsx";
@@ -258,7 +258,10 @@ const Choice = ({
           onChange={(e) => want(bot.id, e.target.checked)}
         />
         <Round picture={bot.picture} />
-        <b>{bot.name}</b>
+        <span className="named-bot">
+          <b>{bot.name}</b>
+          <BesideName bot={bot} />
+        </span>
         <span className="mark" aria-hidden>
           {wanted.includes(bot) ? <Check /> : <X />}
         </span>

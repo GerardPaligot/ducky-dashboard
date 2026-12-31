@@ -347,7 +347,7 @@ await proveDemo(async (demo) => {
   await notes.fill("Keep both versions");
   await shot("no-bot-dark");
   await addBot();
-  assert(await mate("Implementer").isChecked());
+  assert(await mate("Executor").isChecked());
   assert.equal(await notes.inputValue(), "Keep both versions");
   await adjust();
   await dialog.getByLabel(/^Include parent and subtask IDs/).check();
@@ -355,9 +355,9 @@ await proveDemo(async (demo) => {
     await readPrompt(),
     /Read GitHub issue https:\/\/github\.com\/example\/notes\/issues\/13 with gh\.\n.*`Fixes #13`[\s\S]*Parent task example\/notes#12/,
   );
-  await button("Start Implementer").click();
-  await button("Start Implementer").waitFor({ state: "detached" });
+  await button("Start Executor").click();
+  await button("Start Executor").waitFor({ state: "detached" });
   const agents = await openLine("Agents");
-  await agents.getByText("#13 · Implementer", { exact: true }).waitFor();
+  await agents.getByText("#13 · Executor", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
 });

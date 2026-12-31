@@ -1,6 +1,7 @@
 import { codeOf } from "../services/index.ts";
 // The usual bots and workflow of the owner, and how a project becomes them. The page, the
 // server and the demo share this. `follow.ts` says what the projects take from it.
+import { usualNumber } from "./bot-names.ts";
 import { botsOf } from "./bots.ts";
 import { limitsOf, withLimit } from "./limits.ts";
 import { reviewPlaceOf } from "./local.ts";
@@ -181,7 +182,7 @@ export function replacedBy(from: string, places: Places): Map<string, string> {
 }
 
 // Which bot of the second list each one of the first list becomes: the one that `known`
-// says, else one of the same kind, best with the same name.
+// says, else one of the same kind, best with the same name or the same first name.
 export function pairs(
   first: Bot[],
   second: Bot[],
@@ -204,6 +205,20 @@ export function pairs(
     }
   };
   match((a, b) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase());
+  // One can still have the earlier first name of its kind. A name that was taken moves the
+  // numbers, but not their order.
+  for (const kind of new Set(first.map((b) => b.kind))) {
+    const taken = new Set(found.values());
+    const usual = (bots: Bot[], isPaired: (id: string) => boolean) =>
+      bots
+        .filter((b) => b.kind === kind && usualNumber(b) && !isPaired(b.id))
+        .sort((a, b) => usualNumber(a)! - usualNumber(b)!);
+    const ours = usual(first, (id) => found.has(id));
+    const theirs = usual(second, (id) => taken.has(id));
+    if (ours.length === theirs.length)
+      ours.forEach((bot, i) => found.set(bot.id, theirs[i].id));
+  }
+  match((a, b) => !!usualNumber(a) && usualNumber(a) === usualNumber(b));
   match(() => true);
   return found;
 }

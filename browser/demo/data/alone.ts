@@ -54,9 +54,9 @@ const bot = (name: string, more: Partial<Bot>): Bot => ({
   ...more,
 });
 
-const maker = bot("Clockmaker", { picture: "snail" });
-const reader = bot("Night watch", { picture: "cat", kind: "reviewer" });
-const chief = bot("Foreman", { picture: "dog", kind: "chief" });
+const maker = bot("Executor", { picture: "snail" });
+const reader = bot("Bug Hunter", { picture: "cat", kind: "reviewer" });
+const chief = bot("Chief of Staff", { picture: "dog", kind: "chief" });
 
 export const bots = [maker, reader, chief];
 

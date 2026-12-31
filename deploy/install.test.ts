@@ -224,11 +224,11 @@ test(
     await dialog.getByRole("button", { name: /^(Start|New agent)$/ }).click();
     await button(/^Create a bot/).click();
     await button("Create bot").click();
-    await button("Start Implementer").click();
+    await button("Start Executor").click();
     await dialog.getByText("1 agent is working").waitFor();
     assert.deepEqual(
       w.started().map(({ name }) => name),
-      ["#1 · Implementer"],
+      ["#1 · Executor"],
     );
     await page.keyboard.press("Escape");
 

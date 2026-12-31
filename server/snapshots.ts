@@ -666,6 +666,7 @@ export function createSnapshots(
       screenshots,
       bots: bots.list(),
       suggestions: bots.suggestions(),
+      keptNames: bots.keptNames(),
       follows: team.follows(),
       starred: stars.list(),
     });

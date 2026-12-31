@@ -9,8 +9,7 @@ import {
   whatStarts,
   type Team,
 } from "../../shared/team.ts";
-import { detailsOf } from "./BotChoice.tsx";
-import { BotPicture } from "./BotTag.tsx";
+import { BesideName, BotPicture } from "./BotTag.tsx";
 import { CommenterNote, type useCommenter } from "./Commenter.tsx";
 
 // The bots of a form that takes several at once. The owner can leave out each of them.
@@ -47,14 +46,14 @@ export const PickedBots = ({
               }
             />
             <BotPicture picture={bot.picture} />
-            <b>{bot.name}</b>
+            <span className="named-bot">
+              <b>{bot.name}</b>
+              <BesideName bot={bot} />
+            </span>
             {isLeft && <small>Left out</small>}
           </label>
           {!isLeft && (
             <>
-              {detailsOf(bot).map((kind) => (
-                <small key={kind}>{kind}</small>
-              ))}
               {children(bot)}
               {bot.comments && !inDucky && (
                 <small>Posts its reviews on {codeName()}</small>

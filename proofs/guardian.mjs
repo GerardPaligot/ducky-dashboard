@@ -33,7 +33,7 @@ await proveDemo(async (demo) => {
   await field("Kind").focus();
   await page.keyboard.type("Gu");
   assert.equal(await field("Kind").inputValue(), "guardian");
-  assert.equal(await dialog.getByLabel("Name").inputValue(), "Guardian 2");
+  assert.equal(await dialog.getByLabel("Name").inputValue(), "Red Teamer");
   const uses = dialog.getByRole("list", { name: "What Guardian means" });
   const lines = await uses.getByRole("listitem").allInnerTexts();
   assert.deepEqual(
@@ -50,7 +50,7 @@ await proveDemo(async (demo) => {
   await views("form", dialog, uses);
   await button("Create bot").focus();
   await page.keyboard.press("Enter");
-  await rows.getByText("Guardian 2", { exact: true }).waitFor();
+  await rows.getByText("Red Teamer", { exact: true }).waitFor();
 
   // It reviews with the others, and only when the change needs it.
   await tabs.getByText("Workflow").click();
@@ -153,7 +153,7 @@ await proveDemo(async (demo) => {
   await button("Create bot").click();
   // Two projects follow My team, so they get it too.
   await button("Update 2 projects").click();
-  await rows.getByText("Guardian", { exact: true }).waitFor();
+  await rows.getByText("Red Teamer", { exact: true }).waitFor();
   console.log("a Guardian has its form, its button, its place and its label");
 });
 
