@@ -1,8 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { type Git } from "./git.ts";
 import { noteOfIdea } from "./ideas.ts";
-import { jobsOf } from "../shared/bug-tests.ts";
-import { completionLaunches } from "../shared/completions.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -24,12 +22,12 @@ import { removeWorktree } from "./cleanup-remove.ts";
 import { findEnd, findJudge, giveEnd } from "./completions.ts";
 import { namesOf } from "./compass-files.ts";
 import { createCosts } from "./costs.ts";
-import { undecided } from "./decisions.ts";
 import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
 import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
 import { nameIn } from "./elsewhere.ts";
+import { createToolsOf } from "./context-tools.ts";
 import { createCorrections } from "./corrections.ts";
 import { createGarden } from "./garden.ts";
 import { createKeyCleaner, removeStrays } from "./keys-end.ts";
@@ -80,7 +78,6 @@ import { type Services } from "./services.ts";
 import { createScreenshots } from "./screenshots.ts";
 import { createSplits } from "./splits.ts";
 import { findSplit, giveSplitKey, noteOfSplit } from "./splits-answers.ts";
-import { createStarts } from "./starts.ts";
 import { createSlots } from "./slots.ts";
 import { createSizes, measureWith } from "./sizes.ts";
 import { createSnapshots } from "./snapshots.ts";
@@ -253,81 +250,7 @@ export function createContext(
     catalog: Catalog,
   ) => talks.mark(chats.mark(agents, catalog));
   const memory = createMemory();
-  // The tools that its workflows and its open designs use, also for what the owner
-  // started on their pull requests. While something is planned, also those of its other
-  // launches, because a planned start waits until Ducky knows that nobody works there.
-  const toolsOf = (projectId: string) => {
-    const live = workflows
-      .runs()
-      .filter((run) => !run.dismissed && run.state.kind !== "stopped");
-    const pulls = new Set(live.flatMap((run) => run.pull?.number ?? []));
-    const steps = live
-      .filter((run) => run.projectId === projectId)
-      .flatMap(({ id, next: { review, fix, final, conflicts } }) => [
-        ...[projects.assignment(id), ...(review ?? []), fix, conflicts],
-        ...[final?.check, final?.author, final?.findings, final?.ci],
-      ]);
-    const planned = !!createStarts({ plans, roadmaps, splits }).list().length;
-    const launches =
-      pulls.size || planned
-        ? projects
-            .allAssignments()
-            .filter(
-              (a) =>
-                a.projectId === projectId &&
-                (pulls.has(a.prNumber!) || (planned && !a.ended)),
-            )
-        : [];
-    const learners = stores.lessons
-      .list()
-      .filter((l) => l.projectId === projectId && l.state.kind === "working")
-      .map((l) => projects.assignment(l.id));
-    const gardeners = stores.garden.looks
-      .list()
-      .filter((l) => l.projectId === projectId && l.state.kind === "working")
-      .map((l) => projects.assignment(l.id));
-    const guides = [
-      ...stores.compass.proposals.list(),
-      ...stores.compass.tests.list(),
-    ]
-      .filter((c) => c.projectId === projectId)
-      .flatMap(({ id, state }) =>
-        state.kind === "working" || state.kind === "writing"
-          ? [id]
-          : state.kind === "testing"
-            ? [state.launch]
-            : [],
-      )
-      .map((id) => projects.assignment(id));
-    const testers = stores.bugTests
-      .running()
-      .filter((test) => test.projectId === projectId)
-      .flatMap((test) => jobsOf(test))
-      .filter((job) => job.state === "working")
-      .map((job) => projects.assignment(job.id));
-    const enders = stores.completions
-      .open()
-      .filter((c) => c.projectId === projectId && c.events.length > 0)
-      .flatMap((c) => [c.id, ...completionLaunches(c)])
-      .map((id) => projects.assignment(id))
-      .filter((a) => a && !a.ended);
-    const designers = undecided(stores)
-      .filter((design) => design.projectId === projectId)
-      .flatMap(({ id, opinions = [] }) => [id, ...opinions.map((o) => o.id)])
-      .map((id) => projects.assignment(id));
-    return new Set(
-      [
-        ...steps,
-        ...launches,
-        ...designers,
-        ...enders,
-        ...learners,
-        ...gardeners,
-        ...guides,
-        ...testers,
-      ].flatMap((step) => step?.orchestrator ?? []),
-    );
-  };
+  const toolsOf = createToolsOf(stores);
   const { lastSeen, settleLeaving } = createLeaving(projects, toolsOf);
   const read = async (
     orchestrators: ToolReads[],
