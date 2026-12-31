@@ -6,7 +6,10 @@ import { tasksOf, withSubtasks } from "./projects.ts";
 
 function answer(): Known {
   const data = read();
-  const projects = data.projects ?? [];
+  // As Ducky, only those that are still linked.
+  const projects = (data.projects ?? []).filter((p) =>
+    data.sources?.some((s) => s.id === p.sourceId),
+  );
   const readAt = new Date().toISOString();
   return {
     version: "demo",

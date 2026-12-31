@@ -168,7 +168,10 @@ export function useSnapshots(
     ),
     found,
   );
-  const data = withPulls(overview, useProjectPulls(overview.projects, false));
+  // A list of a project can be older than a merge, so it goes through the same check.
+  const data = withLatest(
+    withPulls(overview, useProjectPulls(overview.projects, false)),
+  );
   // A finished workflow is short until its history is here.
   const reading = !!opened && older.isPending;
   const project = data.projects?.find((p) => p.id === projectId);

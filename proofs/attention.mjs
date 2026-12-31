@@ -274,7 +274,7 @@ await prove(async (tools) => {
       id: "/work/safe-" + i,
       title: "Task safe-" + i,
       project: "Android",
-      sourceIds: ["/work/android"],
+      sourceIds: ["p1"],
       main: false,
       branch: "topic/safe-" + i,
       head: "a".repeat(40),
@@ -312,6 +312,9 @@ await prove(async (tools) => {
     page.waitForEvent(event, {
       predicate: (r) => r.url().endsWith("/api/worktrees/check"),
     });
+  // Nothing asks by the clock. The page asks again when the owner comes back to it.
+  const comeBack = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await page.goto(base);
   const line = map.getByText(/worktrees? to remove/);
 
@@ -326,19 +329,19 @@ await prove(async (tools) => {
   assert.equal(await map.getByRole("alert").count(), 0);
   // Neither does the first check while it runs, nor one that finds nothing safe.
   for (const [answer, wait] of [
-    [check(undefined, []), 61000],
+    [check(undefined, []), 0],
     [check([open, kept, recent], []), 3000],
   ]) {
     known = answer;
     const read = next("requestfinished");
-    await page.clock.runFor(wait);
+    await (wait ? page.clock.runFor(wait) : comeBack());
     await read;
     assert.equal(await line.count(), 0);
   }
 
   const all = safe(12);
   known = check([...all, open, kept, recent], [], true);
-  await page.clock.runFor(61000);
+  await comeBack();
   await map.getByText("12 worktrees to remove", { exact: true }).waitFor();
   // The sizes follow soon.
   known = check([...all, open, kept, recent], sizesOf(all.slice(1), 7e8), true);
@@ -351,7 +354,7 @@ await prove(async (tools) => {
   await page.clock.runFor(3000);
   await map.getByText("12 worktrees to remove · at least 11 GB").waitFor();
   known = check([...all, open, kept, recent], sizesOf(all, (2 / 3) * 1e9));
-  await page.clock.runFor(61000);
+  await comeBack();
   await map
     .getByText("12 worktrees to remove · 8 GB", { exact: true })
     .waitFor();
@@ -368,11 +371,11 @@ await prove(async (tools) => {
   // The last result stays when Ducky does not answer.
   known = undefined;
   const lost = next("requestfailed");
-  await page.clock.runFor(61000);
+  await comeBack();
   await lost;
   await line.waitFor();
   known = check(safe(1), []);
-  await page.clock.runFor(61000);
+  await comeBack();
   await map.getByText("1 worktree to remove", { exact: true }).waitFor();
   // The board of a project has no such line, and asks for no check.
   await attention("Example project");

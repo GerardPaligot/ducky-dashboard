@@ -2965,7 +2965,7 @@ Open an agent and read **Changes**. It lists the files that differ from the defa
 
 ## Find forgotten work and clean up worktrees
 
-A worktree is a copy of a project where an agent works. Open **Worktrees** to choose the ones to clean and the ones to keep. The page lists every worktree of the projects in Ducky, including the ones without an agent. Ducky checks them when you open the page, then every five minutes. Checking many worktrees can take a while, and the other pages keep refreshing. Try it in the [demo](http://127.0.0.1:4179/?demo#worktrees).
+A worktree is a copy of a project where an agent works. Open **Worktrees** to choose the ones to clean and the ones to keep. The page lists every worktree of the projects in Ducky, including the ones without an agent. Ducky checks them project by project when you open the page or choose **Refresh**. Checking many worktrees can take a while, and the other pages keep refreshing. Try it in the [demo](http://127.0.0.1:4179/?demo#worktrees).
 
 | Section            | What it holds                                                                                                                                                                                                                                     |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

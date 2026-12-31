@@ -536,6 +536,9 @@ await prove(async (tools) => {
   await page.route("**/api/worktrees/check", (route) =>
     checked ? route.fulfill({ json: checked }) : route.abort(),
   );
+  // Nothing asks by the clock. The page asks again when the owner comes back to it.
+  const comeBack = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   const nextCheck = (event) =>
     page.waitForEvent(event, {
       predicate: (r) => r.url().endsWith("/api/worktrees/check"),
@@ -646,7 +649,7 @@ await prove(async (tools) => {
   const works = { group: "active", removable: false, reason: undefined };
   checked = check(false, worktree("one", first, works));
   const reading = nextCheck("requestfinished");
-  await page.clock.runFor(61000);
+  await comeBack();
   await reading;
   assert.equal(await offers.count(), 0);
   // It is done when a later check runs. The other one never offers what is not safe.
@@ -659,7 +662,7 @@ await prove(async (tools) => {
     worktree("five", first, { group: "recent", reason: undefined }),
     worktree("four", last),
   );
-  await page.clock.runFor(61000);
+  await comeBack();
   await offerOf(page, "#42").getByText("1 worktree to remove").waitFor();
 
   // What Ducky knew before this merge is not shown, not even while it checks again.

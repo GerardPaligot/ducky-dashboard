@@ -613,15 +613,22 @@ export function useWorktrees(
     preload(project?: Project) {
       if (!known?.list) return;
       const { list, since } = known;
-      if (!project)
-        return client.setQueryData<Read>(queryKey, { ...list, askedAt: 0 });
-      const isOwn = isFrom(project);
-      client.setQueryData<Read>([...queryKey, project.sourceId], {
-        worktrees: list.worktrees.filter(isOwn),
-        errors: list.errors.filter(isOwn),
-        // A check of every project from before the merge must not replace it.
-        askedAt: since,
-      });
+      const sourceIds = project
+        ? [project.sourceId]
+        : new Set(list.worktrees.flatMap((w) => w.sourceIds));
+      for (const sourceId of sourceIds) {
+        const isOwn = isFrom({ sourceId });
+        // A later read of the project stays.
+        client.setQueryData<Read>([...queryKey, sourceId], (old) =>
+          old && old.askedAt >= since
+            ? old
+            : {
+                worktrees: list.worktrees.filter(isOwn),
+                errors: list.errors.filter(isOwn),
+                askedAt: since,
+              },
+        );
+      }
     },
     // One at a time.
     offer: offers.at(0),
