@@ -54,16 +54,18 @@ export function mergesOf(
   let checked: Checked;
   if (hasCode({ repository })) {
     const landed = aftermath.landed(repository);
-    const numbersOf = (taskId: string) =>
-      new Set([
-        ...[...tasksOf].flatMap(([n, ids]) => (ids.has(taskId) ? n : [])),
-        ...costs
-          .pullsOfTask(taskId)
-          .filter((url) => repositoryOf(url) === repository.toLowerCase())
-          .map((url) => Number(url.split("/").at(-1))),
-      ]);
+    const numbersOf = new Map<string, Set<number>>();
+    const link = (taskId: string, number: number) =>
+      numbersOf.set(
+        taskId,
+        (numbersOf.get(taskId) ?? new Set<number>()).add(number),
+      );
+    for (const [number, ids] of tasksOf) for (const id of ids) link(id, number);
+    for (const { taskId, url } of costs.links())
+      if (repositoryOf(url) === repository.toLowerCase())
+        link(taskId, Number(url.split("/").at(-1)));
     merged = noticed.map(({ at, taskId }) => {
-      const pulls = [...numbersOf(taskId)].map((number) => ({
+      const pulls = [...(numbersOf.get(taskId) ?? [])].map((number) => ({
         ...{ number, at: landed.get(number) },
       }));
       const times = pulls.flatMap((p) => p.at ?? []).sort();

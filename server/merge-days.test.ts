@@ -88,6 +88,40 @@ test("A merge that Ducky sees the next morning stays on its day", async (t) => {
   );
 });
 
+test("The same number in another project says nothing about this one", async (t) => {
+  const f = await start(t);
+  const at = await f.merge();
+  const { w } = f;
+  const other = await w.addProject();
+  await w.restart(() => {
+    // Only the launches say which task has this pull request.
+    w.sql("DELETE FROM costPulls");
+    // The oldest run is the last one that is read.
+    w.sql(
+      `INSERT INTO workflowRuns(rowid, id, record) SELECT -1, ?1, json_set(record, '$.id', ?1, '$.projectId', ?2, '$.taskId', ?3) FROM workflowRuns`,
+      ...[crypto.randomUUID(), other.id, "example/other#1"],
+    );
+  });
+  const [merge] = mergesIn(daysIn(await f.c.project(), 7));
+  assert.deepEqual([merge.taskId, merge.pull, merge.at], [taskId, 7, at]);
+});
+
+test("A merge from before the first read keeps its own problem", async (t) => {
+  const f = await start(t);
+  const early = new Date(Date.now() - 40 * 24 * hour * 60_000).toISOString();
+  f.w.sql(
+    "INSERT INTO costPulls VALUES (?,?)",
+    ...["https://github.com/example/app/pull/5", taskId],
+  );
+  f.answer.reverts = [{ number: 5, at: early, commit: "c".repeat(40) }];
+  const at = await f.merge();
+  const found = daysIn(await f.c.project(), 30);
+  assert.deepEqual(mergesIn(found), [
+    { taskId, at, pull: 7, counted: true, reasons: [] },
+  ]);
+  assert.equal(found.problems, 0);
+});
+
 test("The chart and Merged tasks agree at the edge of a period", async (t) => {
   const f = await start(t);
   await f.merge(9 * hour);
@@ -218,9 +252,9 @@ test("A task is merged with its last pull request, and one elsewhere does not co
       state: () => undefined,
     },
     costs: {
-      pullsOfTask: () => [
-        "https://github.com/example/app/pull/8",
-        "https://github.com/example/other/pull/9",
+      links: () => [
+        { taskId, url: "https://github.com/example/app/pull/8" },
+        { taskId, url: "https://github.com/example/other/pull/9" },
       ],
     },
     results: { causes: () => [], since: at(1) },

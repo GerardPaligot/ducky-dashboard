@@ -133,6 +133,59 @@ test("A revert by Git counts in a merge, in a squash and in a direct push", asyn
   ]);
 });
 
+test("A line that somebody wrote in a merged pull request takes back nothing", async (t) => {
+  const { read } = world(t, {
+    merged: [
+      // Its branch says that it is from the button, but of another one.
+      { number: 4, at: 5, body: "Reverts example/app#1", head: "revert-2-a" },
+      { number: 3, at: 10, body: "Reverts example/app#1", head: "work" },
+      { number: 2, at: 20 },
+      { number: 1, at: 30 },
+    ],
+  });
+  assert.deepEqual(backs(await read()), []);
+});
+
+test("One text cannot use the points of the hour", async (t) => {
+  const many = (count: number, from = 0) =>
+    Array.from({ length: count }, (_, i) =>
+      said(sha(String(from + i).padStart(6, "0"))),
+    ).join("\n");
+  const { ago, g, read } = world(t, {
+    merged: [
+      { number: 2, at: 10, commits: [{ id: "f", message: many(25) }] },
+      { number: 1, at: 30, commits: [{ id: "000003" }] },
+    ],
+  });
+  const names = () => g.asked.filter((a) => a === "names").length;
+  const all = await read();
+  assert.deepEqual([backs(all), all.from], [[[1, 2]], ago(30 * day)]);
+  assert.equal(names(), 1);
+  // Those that Ducky did not ask about can be missing, so it says so.
+  g.merged[0].commits![0].message = many(500);
+  const cut = await read();
+  assert.deepEqual([backs(cut), cut.from], [[[1, 2]], ago(0)]);
+  assert.equal(names(), 2);
+  for (let i = 1; i <= 20; i++)
+    g.merged.push({
+      ...{ number: 10 + i, at: 40 },
+      commits: [{ id: "f", message: many(25, i * 1000) }],
+    });
+  await read();
+  assert.equal(names(), 2 + 10);
+});
+
+test("A direct revert counts also when it was made long before its push", async (t) => {
+  const { read } = world(t, {
+    commits: [
+      { id: "c", at: 40, message: said(sha("a")) },
+      { id: "b", at: 50, pull: { number: 2 }, checks: green },
+      { id: "a", at: 60, pull: { number: 1 }, checks: green },
+    ],
+  });
+  assert.deepEqual(backs(await read(20)), [[1, sha("c")]]);
+});
+
 test("A revert inside its own pull request takes back nothing", async (t) => {
   const { read } = world(t, {
     merged: [
@@ -179,7 +232,7 @@ test("Only what came into the default branch takes back, or is taken back", asyn
       // GitHub does not have the first one.
       {
         ...{ number: 3, at: 7 },
-        body: "Reverts example/app#77\nReverts example/app#3\nReverts example/app#1",
+        ...{ body: "Reverts example/app#1", head: "revert-1-work" },
       },
       { number: 2, at: 20, base: "next" },
       { number: 1, at: 30 },
@@ -324,7 +377,6 @@ test("What is older than the start only says if the branch passed before", async
     found.breaks.map((b) => b.number),
     [3],
   );
-  assert.deepEqual(found.reverts, []);
 });
 
 test("A commit whose checks did not start yet can still break the branch", async (t) => {

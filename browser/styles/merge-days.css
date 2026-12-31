@@ -1,9 +1,13 @@
 .merge-days {
+  container-type: inline-size;
   position: relative;
   margin-top: 18px;
 }
 .merge-days:first-child {
   margin-top: 0;
+}
+.merge-days h3 {
+  font-weight: 560;
 }
 .merge-chart {
   --bars: 80px;
@@ -39,16 +43,30 @@
   text-align: center;
 }
 /* The date of a Monday is wider than its place. */
-.merge-places small:not(:has(br)) {
+.merge-places .monday {
   display: flex;
   justify-content: center;
   white-space: nowrap;
 }
-.merge-places > :nth-child(-n + 2) small:not(:has(br)) {
+.merge-places > :nth-child(-n + 2) .monday {
   justify-content: start;
 }
-.merge-places > :nth-last-child(-n + 2) small:not(:has(br)) {
+.merge-places > :nth-last-child(-n + 2) .monday {
   justify-content: end;
+}
+.merge-places .each-date {
+  display: none;
+}
+.each-date span {
+  display: block;
+}
+@container (min-width: 520px) {
+  .merge-places .each-date {
+    display: block;
+  }
+  .merge-places .monday {
+    display: none;
+  }
 }
 button.merge-place {
   display: flex;
@@ -80,8 +98,8 @@ button.merge-place:focus-visible {
 .merge-place:is(.none, .part) {
   background-image: repeating-linear-gradient(
     135deg,
-    var(--stroke) 0 2px,
-    transparent 2px 6px
+    var(--dim) 0 1px,
+    transparent 1px 6px
   );
 }
 .merge-bar {
@@ -131,7 +149,7 @@ button.merge-place:focus-visible {
   margin-bottom: 6px;
 }
 .merge-day h4 {
-  flex: 1 1 200px;
+  flex: 1;
   font-weight: 560;
 }
 .merge-day li {
@@ -139,7 +157,7 @@ button.merge-place:focus-visible {
   border-top: 1px solid var(--stroke);
 }
 .merge-day a {
-  padding-inline: 0;
+  margin-inline: -7px;
   color: var(--accent);
   overflow-wrap: anywhere;
 }

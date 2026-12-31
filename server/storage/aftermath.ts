@@ -135,7 +135,8 @@ export function openAftermath(path: string) {
       head: string,
     ) {
       transaction(db, () => {
-        for (const { at, number } of merges)
+        // A merge from before the first read is only known by its problem.
+        for (const { at, number } of [...merges, ...reverts, ...breaks])
           db.prepare("INSERT OR REPLACE INTO landedPulls VALUES (?,?)").run(
             urlOf(repository, number),
             at,

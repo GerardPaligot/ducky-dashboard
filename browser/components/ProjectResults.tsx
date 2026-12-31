@@ -27,6 +27,7 @@ import {
   timeText,
 } from "../lib/results.ts";
 import { Brought } from "./Brought.tsx";
+import { CostState } from "./TaskCosts.tsx";
 import { MergeDays } from "./MergeDays.tsx";
 import { LastAnswers } from "./LastAnswers.tsx";
 import { Figure, ProjectCosts } from "./ProjectCosts.tsx";
@@ -139,9 +140,6 @@ function HowItGoes({
             )}
           />
         </dl>
-        {period?.mergeDays && (
-          <MergeDays mergeDays={period.mergeDays} project={project} />
-        )}
         {period && <Designs period={period} />}
         {compared ? (
           <p className="muted">“Before” is the {days} days before these.</p>
@@ -162,6 +160,9 @@ function HowItGoes({
             ? `You found ${counted(now.problems, "problem")} after a merge in these days.`
             : "You noted no problem after a merge in these days."}
         </p>
+        {period?.mergeDays && (
+          <MergeDays mergeDays={period.mergeDays} project={project} />
+        )}
       </div>
     </section>
   );
@@ -171,11 +172,13 @@ function HowItGoes({
 const HowItEnds = ({
   period,
   project,
-  missing,
+  error,
+  retry,
 }: {
   period?: CostPeriod;
   project: DuckyProject;
-  missing: string;
+  error: Error | null;
+  retry: () => void;
 }) => (
   <section className="project-results" aria-label={first}>
     <h2>{first}</h2>
@@ -183,7 +186,7 @@ const HowItEnds = ({
       {period?.mergeDays ? (
         <MergeDays mergeDays={period.mergeDays} project={project} />
       ) : (
-        <p className="muted">{missing}</p>
+        <CostState error={error} retry={retry} />
       )}
     </div>
   </section>
@@ -371,7 +374,11 @@ export function ProjectResults({
           {code ? (
             <HowItGoes {...shown} period={period} missing={missing} />
           ) : (
-            <HowItEnds {...{ period, project, missing }} />
+            <HowItEnds
+              {...{ period, project }}
+              error={costs.error}
+              retry={() => void costs.refetch()}
+            />
           )}
           <TheWorkflow {...shown} />
           <TheChief {...shown} asked={toAnswers} />

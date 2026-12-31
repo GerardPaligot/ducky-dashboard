@@ -57,6 +57,8 @@ export type MergedPull = {
   merge?: { id: string; message: string };
   // How many commits it has, when the list is cut.
   total?: number;
+  // Its branch. Without one, a body that takes something back is from the button of GitHub.
+  head?: string;
   // Not merged yet, so no list has it.
   open?: true;
 };
@@ -215,7 +217,7 @@ export function branch(commits: Commit[], me = "Owner") {
   });
   const checksOf = (query: string) => ({
     repository: Object.fromEntries(
-      [...new Set(query.match(/[0-9a-f]{40}/g))].map((id) => {
+      [...query.matchAll(/oid: "([0-9a-f]{40})"/g)].map(([, id]) => {
         const commit = g.commits.find((c) => sha(c.id) === id);
         return ["c" + id, commit ? rollup(commit) : null];
       }),
@@ -246,6 +248,8 @@ export function branch(commits: Commit[], me = "Owner") {
           nodes: nodes.map((p) => ({
             ...{ title: p.title ?? "Change", ...landed(p) },
             ...{ updatedAt: ago(p.updated ?? p.at), body: p.body ?? "" },
+            headRefName:
+              p.head ?? `revert-${p.body?.match(/#(\d+)/)?.[1] ?? 0}-work`,
             mergeCommit: p.merge
               ? { oid: sha(p.merge.id), message: p.merge.message }
               : null,

@@ -74,6 +74,13 @@ test("The same answer twice changes nothing", (t) => {
   assert.deepEqual(all(), before);
 });
 
+test("A merge from before the first read is known by its problem", (t) => {
+  const { store } = open(t);
+  const early = { ...whole, merges: [{ number: 12, at: at(2) }] };
+  store.save(app, found(early), at(10), "");
+  assert.equal(store.landed(app).get(1), at(1));
+});
+
 test("Each repository has its own merges", (t) => {
   const { store } = open(t);
   store.save(app, found(whole), at(10), "");

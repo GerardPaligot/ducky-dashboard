@@ -1,11 +1,9 @@
 import { useState } from "react";
-import { repairsSomething } from "../../shared/results.ts";
 import { type CausedItem } from "../../shared/schema/merge-days.ts";
 import { type Results } from "../../shared/schema/results.ts";
 import { causeOf, counted, pullLink } from "../lib/results.ts";
-import { ClickNote } from "./ClickNotes.tsx";
+import { CauseFrame } from "./CauseFrame.tsx";
 import { PullLink, ResultState } from "./Results.tsx";
-import { useKeptFocus } from "./useKeptFocus.ts";
 import { useResults, useSuspects, useVerdict } from "./useResults.ts";
 
 // The pull requests that last changed the same lines. Asked only once the owner looks.
@@ -125,66 +123,42 @@ export function CausedBy({
   pull?: number;
   title: string;
 }) {
-  const [open, setOpen] = useState(false);
   const form = `verdict:cause:${projectId}:${JSON.stringify(items[0])}`;
   const act = useVerdict(title, "Cause saved", form);
-  const area = useKeptFocus<HTMLElement>("button");
   const current = causeOf(results, items);
   const own = items.flatMap((item) => ("pull" in item ? [item.pull] : []));
-  function record(cause?: number) {
+  const record = (cause?: number) => {
     const item = current?.item ?? items[0];
     act({ type: "cause", projectId, cause, item });
-    setOpen(false);
-  }
+  };
   return (
-    <section className="caused-by" aria-label="Caused by" {...area}>
-      {(open || current || repairsSomething(title)) && <h3>Caused by</h3>}
-      {current && (
-        <p className="cause">
+    <CauseFrame
+      {...{ title, form }}
+      current={
+        current && (
           <PullLink
             url={pullLink(results, current.cause)}
             number={current.cause}
           />
-          {!open && (
-            <>
-              <button className="secondary" onClick={() => setOpen(true)}>
-                Change
-              </button>
-              <button className="secondary" onClick={() => record()}>
-                Remove
-              </button>
-            </>
-          )}
-        </p>
-      )}
-      {!current &&
-        !open &&
-        (repairsSomething(title) ? (
+        )
+      }
+      remove={() => record()}
+      offer="Choose the pull request"
+      question="Did a pull request cause this problem?"
+    >
+      {(close) => {
+        const choose = (cause: number) => {
+          record(cause);
+          close();
+        };
+        return (
           <>
-            <p className="muted">
-              This seems to repair something. Ducky records nothing without your
-              choice.
-            </p>
-            <button className="secondary" onClick={() => setOpen(true)}>
-              Choose the pull request
-            </button>
+            <Suspects {...{ projectId, results, pull, own, choose }} />
+            <Other {...{ own, choose }} />
           </>
-        ) : (
-          <button className="textbtn" onClick={() => setOpen(true)}>
-            Did a pull request cause this problem?
-          </button>
-        ))}
-      {open && (
-        <>
-          <Suspects {...{ projectId, results, pull, own }} choose={record} />
-          <Other own={own} choose={record} />
-          <button className="textbtn" onClick={() => setOpen(false)}>
-            Cancel
-          </button>
-        </>
-      )}
-      <ClickNote form={form} />
-    </section>
+        );
+      }}
+    </CauseFrame>
   );
 }
 

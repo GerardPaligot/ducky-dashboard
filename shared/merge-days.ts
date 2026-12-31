@@ -24,6 +24,10 @@ export type Checked =
 // Two tasks can have the same merge.
 const mergeOf = ({ pull, taskId }: DayMerge) => pull ?? taskId;
 
+// The merged tasks. An earlier merge of the same task does not count.
+export const countedIn = (merges: DayMerge[]) =>
+  merges.filter((m) => m.counted).length;
+
 // The merges with a problem, each one once.
 export const problemsIn = (merges: DayMerge[]) =>
   new Set(merges.flatMap((m) => (m.reasons.length ? [mergeOf(m)] : []))).size;
@@ -126,7 +130,7 @@ export function mergeDaysOf({
         ...(from < Date.parse(start) && { cut: true }),
       };
     }),
-    merged: rows.filter((m) => m.counted).length,
+    merged: countedIn(rows),
     problems: problemsIn(rows),
     ...(atLeast && { atLeast: true }),
   };

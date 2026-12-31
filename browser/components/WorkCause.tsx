@@ -1,15 +1,12 @@
-import { useState } from "react";
-import { repairsSomething } from "../../shared/results.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Results } from "../../shared/schema/results.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { taskHash } from "../lib/navigation.ts";
 import { dayText, titleOf } from "../lib/results.ts";
-import { ClickNote } from "./ClickNotes.tsx";
+import { CauseFrame } from "./CauseFrame.tsx";
 import { ResultState } from "./Results.tsx";
 import { useProjectCosts } from "./useCosts.ts";
-import { useKeptFocus } from "./useKeptFocus.ts";
 import { useVerdict } from "./useResults.ts";
 
 // The tasks that were finished in the last 30 days, without this one.
@@ -71,63 +68,37 @@ export function WorkCause({
   results: Results;
 }) {
   const { shown } = useDucky();
-  const [open, setOpen] = useState(false);
   const form = `verdict:cause:${project.id}:${task.id}`;
   const act = useVerdict(task.title, "Cause saved", form);
-  const area = useKeptFocus<HTMLElement>("button");
   const current = results.workCauses.find((c) => c.item.taskId === task.id);
-  function record(cause?: string) {
-    const item = { taskId: task.id };
-    act({ type: "cause-work", projectId: project.id, item, cause });
-    setOpen(false);
-  }
-  const repairs = repairsSomething(task.title);
+  const record = (cause?: string) =>
+    act({
+      ...{ type: "cause-work", projectId: project.id, cause },
+      item: { taskId: task.id },
+    });
   return (
-    <section className="caused-by" aria-label="Caused by" {...area}>
-      {(open || current || repairs) && <h3>Caused by</h3>}
-      {current && (
-        <p className="cause">
+    <CauseFrame
+      {...{ title: task.title, form }}
+      current={
+        current && (
           <a href={taskHash(project.id, current.cause)}>
             {titleOf(shown, current.cause)}
           </a>
-          {!open && (
-            <>
-              <button className="secondary" onClick={() => setOpen(true)}>
-                Change
-              </button>
-              <button className="secondary" onClick={() => record()}>
-                Remove
-              </button>
-            </>
-          )}
-        </p>
+        )
+      }
+      remove={() => record()}
+      offer="Choose the task"
+      question="Did another task cause this problem?"
+    >
+      {(close) => (
+        <Finished
+          {...{ project, taskId: task.id }}
+          choose={(cause) => {
+            record(cause);
+            close();
+          }}
+        />
       )}
-      {!current &&
-        !open &&
-        (repairs ? (
-          <>
-            <p className="muted">
-              This seems to repair something. Ducky records nothing without your
-              choice.
-            </p>
-            <button className="secondary" onClick={() => setOpen(true)}>
-              Choose the task
-            </button>
-          </>
-        ) : (
-          <button className="textbtn" onClick={() => setOpen(true)}>
-            Did another task cause this problem?
-          </button>
-        ))}
-      {open && (
-        <>
-          <Finished project={project} taskId={task.id} choose={record} />
-          <button className="textbtn" onClick={() => setOpen(false)}>
-            Cancel
-          </button>
-        </>
-      )}
-      <ClickNote form={form} />
-    </section>
+    </CauseFrame>
   );
 }

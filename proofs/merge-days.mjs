@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { proveDemo } from "./lib/demo.mjs";
+import { folderRepository } from "../services/none/index.ts";
+import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
+import { answerProject } from "./lib/server.mjs";
 import { isFocused } from "./lib/team.mjs";
 import { areaViewsOf, contrast, useTheme } from "./lib/views.mjs";
 
@@ -93,8 +95,16 @@ await proveDemo(async (demo) => {
     await wide();
   }
 
-  // The marks are visible in both themes, on the bar and behind it.
+  // Each day has its date. A phone has room for the Mondays only.
   await period(30).click();
+  const dates = chart.locator(".each-date");
+  assert.equal(await dates.filter({ visible: true }).count(), 31);
+  await narrow();
+  assert.equal(await dates.filter({ visible: true }).count(), 0);
+  assert(await chart.locator(".monday").filter({ visible: true }).count());
+  await wide();
+
+  // The marks are visible in both themes, on the bar and behind it.
   for (const value of ["light", "dark"]) {
     await useTheme(page, value);
     for (const sign of [".merge-mark", ".merge-bar"])
@@ -129,12 +139,17 @@ await proveDemo(async (demo) => {
   // Each day has the tasks of its bar, and the reasons of its marks.
   const found = await rows();
   const reasons = [];
+  const untitled = [];
   let again = 0;
   let twice;
   for (let i = last; i >= 0; i--) {
     const [day, merged, problems, recorded] = found[i];
     await open.getByRole("heading", { name: day, exact: true }).waitFor();
     const items = open.getByRole("listitem");
+    // Only a task that the page does not know has its ID.
+    untitled.push(
+      ...(await items.filter({ hasText: "example/" }).allInnerTexts()),
+    );
     const old = items.filter({ hasText: "Merged again later" });
     const marked = items.filter({ has: page.locator(".problem-reason") });
     assert.equal((await items.count()) - (await old.count()), Number(merged));
@@ -159,6 +174,7 @@ await proveDemo(async (demo) => {
     if (i) await press(page, "Enter");
   }
   assert.equal(again, 1);
+  assert.deepEqual(untitled, ["example/plants#71"]);
   assert.equal(await previous.getAttribute("aria-disabled"), "true");
   for (const kind of [
     /^Taken back by #\d+$/,
@@ -196,6 +212,7 @@ await proveDemo(async (demo) => {
   await task.focus();
   await press(page, "Enter");
   await dialog.waitFor();
+  assert.equal(await dialog.getByText("This task is not in").count(), 0);
   await press(page, "Escape");
   await dialog.waitFor({ state: "detached" });
   await chart.waitFor();
@@ -278,4 +295,34 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
   await goTo("projects/clock/results");
   await says(0);
+});
+
+// Without the costs, the project says why, and the owner can try again.
+await prove(async ({ page, map, base }) => {
+  const { projectId, synthetic } = await answerProject(page);
+  const [project] = synthetic.projects;
+  const repository = folderRepository(project.sourceId);
+  Object.assign(project, { repository });
+  project.services.code = { repository };
+  await page.route("**/api/results*", (route) =>
+    route.fulfill({
+      json: {
+        ...{ since: new Date().toISOString(), repository },
+        ...{ steps: [], findings: [], pulls: [], works: [], checks: [] },
+        ...{ causes: [], workCauses: [] },
+      },
+    }),
+  );
+  let asked = 0;
+  await page.route("**/api/costs/project*", (route) => {
+    asked++;
+    return route.fulfill({ status: 500, json: { error: "It did not work." } });
+  });
+  await page.goto(`${base}/#projects/${projectId}/results`);
+  const area = map.getByRole("region", { name: "How the work goes" });
+  await area.getByRole("alert").getByText("It did not work.").waitFor();
+  const before = asked;
+  await area.getByRole("button", { name: "Retry" }).click();
+  await area.getByRole("alert").waitFor();
+  assert(asked > before);
 });

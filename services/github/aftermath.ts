@@ -5,13 +5,7 @@ import { said } from "../../server/sources/problems.ts";
 import { type Aftermath } from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
 import { graphql, nodesOf, notFoundAnswer } from "./api.ts";
-import {
-  checksAnswer,
-  checksOf,
-  checksQuery,
-  judge,
-  mainline,
-} from "./health.ts";
+import { checksOn, checksOf, checksQuery, judge, mainline } from "./health.ts";
 import { isRepository } from "./index.ts";
 
 // What became of the merged pull requests: which ones were taken back, and which ones broke
@@ -22,6 +16,10 @@ const day = 24 * 60 * 60_000;
 // How many pages of each list are read, and how many things one request asks about.
 const most = { pulls: 20, commits: 10 };
 const size = { checks: 20, names: 25 };
+
+// The author of a merged pull request can still change it, and each name costs points. So a
+// read asks for no more of one pull request, and of all of them.
+const mostNames = { each: 25, all: 250 };
 
 const time = z.iso.datetime();
 
@@ -40,6 +38,7 @@ const pull = z.object({
   updatedAt: time,
   mergedAt: time,
   baseRefName: z.string(),
+  headRefName: z.string(),
   body: z.string(),
   mergeCommit: commit.nullable(),
   // The oldest first.
@@ -64,7 +63,7 @@ const pullsQuery = (
     defaultBranchRef { name }
     pullRequests(states: MERGED, first: 50${after(cursor)}, orderBy: { field: UPDATED_AT, direction: DESC }) {
       nodes {
-        number updatedAt mergedAt baseRefName body mergeCommit { oid message }
+        number updatedAt mergedAt baseRefName headRefName body mergeCommit { oid message }
         commits(first: 100) { totalCount nodes { commit { oid message } } }
       }
       pageInfo { hasNextPage endCursor }
@@ -134,6 +133,11 @@ const namesAnswer = z.object({
   }),
 });
 
+// Null for a commit that a forced push took away. Only a doubted one can be gone.
+const answerOfChecks = z.object({
+  data: z.object({ repository: z.record(z.string(), checksOn.nullable()) }),
+});
+
 const iso = (date: string | number) => new Date(date).toISOString();
 
 const isSame = (id: string, oid: string) => oid.startsWith(id);
@@ -178,6 +182,13 @@ function takenBackBy({ commits, mergeCommit }: Pull) {
   return found;
 }
 
+// The pull request that the button of GitHub takes back. Its author can write the same line
+// later, but not change the branch of a merged pull request.
+function takenBackByButton({ body, headRefName }: Pull, repository: string) {
+  const number = Number(headRefName.match(/^revert-(\d+)-/)?.[1]);
+  return revertsIn(body, repository).pulls.includes(number) ? [number] : [];
+}
+
 type Back = { by: { pull: number } | { commit: string } } & (
   { number: number } | { id: string }
 );
@@ -219,16 +230,21 @@ export async function readAftermath(
     !!p.mergedAt && p.baseRefName === branch;
   const broken = await readBreaks(ask, isLanded, start, now, doubted);
 
+  let isCut = false;
+  const first = <T>(all: T[], count: number) => {
+    isCut ||= all.length > count;
+    return all.slice(0, count);
+  };
   const back: Back[] = [
     ...pulls
       .filter((p) => p.baseRefName === branch)
       .flatMap((p): Back[] => {
         const by = { pull: p.number };
         return [
-          ...revertsIn(p.body, repository).pulls.map((number) => ({
-            ...{ by, number },
+          ...takenBackByButton(p, repository).map((number) => ({ by, number })),
+          ...first([...new Set(takenBackBy(p))], mostNames.each).map((id) => ({
+            ...{ by, id },
           })),
-          ...takenBackBy(p).map((id) => ({ by, id })),
         ];
       }),
     ...broken.direct.flatMap(({ message, oid }) =>
@@ -239,7 +255,7 @@ export async function readAftermath(
     "id" in b
       ? `object(expression: "${b.id}") { ... on Commit { associatedPullRequests(first: 5) { nodes { ${landedFields} } } } }`
       : `pullRequest(number: ${b.number}) { ${landedFields} }`;
-  const names = [...new Set(back.map(nameOf))];
+  const names = first([...new Set(back.map(nameOf))], mostNames.all);
   const found = new Map<string, z.infer<typeof landed>[]>();
   for (let i = 0; i < names.length; i += size.names) {
     const batch = names.slice(i, i + size.names);
@@ -256,14 +272,13 @@ export async function readAftermath(
   }
   const reverts = new Map<string, Aftermath["reverts"][number]>();
   for (const b of back) {
-    const [first] = found
-      .get(nameOf(b))!
+    const [oldest] = (found.get(nameOf(b)) ?? [])
       .filter((p) => isLanded(p) && !("pull" in b.by && b.by.pull === p.number))
       .sort((x, y) => Date.parse(x.mergedAt!) - Date.parse(y.mergedAt!));
     // GitHub and Git often both say it.
-    if (first)
-      reverts.set(JSON.stringify([first.number, b.by]), {
-        ...{ number: first.number, at: iso(first.mergedAt!) },
+    if (oldest)
+      reverts.set(JSON.stringify([oldest.number, b.by]), {
+        ...{ number: oldest.number, at: iso(oldest.mergedAt!) },
         ...b.by,
       });
   }
@@ -273,7 +288,8 @@ export async function readAftermath(
     reverts: [...reverts.values()],
     breaks: broken.breaks,
     passed: broken.passed,
-    from: iso(Math.max(oldest, broken.from)),
+    // Without some of the names, nobody can say that nothing is missing.
+    from: iso(isCut ? now : Math.max(oldest, broken.from)),
     to: iso(broken.to),
   };
 }
@@ -304,7 +320,7 @@ async function readBreaks(
       await readChecks(ids.slice(0, half));
       return readChecks(ids.slice(half));
     }
-    const { repository } = checksAnswer.parse(answer).data;
+    const { repository } = answerOfChecks.parse(answer).data;
     for (const id of ids) {
       const checks = repository["c" + id]?.statusCheckRollup ?? null;
       const { nodes, totalCount } = checks?.contexts ?? {
@@ -390,7 +406,8 @@ async function readBreaks(
   return {
     breaks,
     passed: doubted.filter((id) => kindOf(id, 0) === "passed"),
-    direct: known.filter((c) => timeOf(c) >= start && !mergeOf(c)),
+    // Also those with an older date, because a commit can be pushed long after it was made.
+    direct: mainline(all).filter((c) => !mergeOf(c)),
     from: !isBlind ? start : first < 0 ? to : timeOf(order[first].c),
     to,
   };

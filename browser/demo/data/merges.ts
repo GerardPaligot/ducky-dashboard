@@ -8,7 +8,7 @@ import { type WorkCause } from "../../../shared/schema/results.ts";
 import { toTask } from "../../../shared/written.ts";
 import { project as clock } from "./alone.ts";
 import { ago, commitId, days } from "./basics.ts";
-import { project as plants } from "./roadmaps.ts";
+import { project as plants, task } from "./roadmaps.ts";
 
 // The merges of the plants over almost a month, beside those that have a cost. Nobody here
 // did this work. Nothing is random, so that a proof can count on it.
@@ -78,12 +78,37 @@ export const finished = [
   work(3, "Choose a color for the hands", days(1)),
 ];
 
-export const tasks = finished.map(({ at, id, title }): Task =>
+// Each task of the chart has a title and its screen. The numbers from 1033 are the works of
+// the last 30 days in `results.ts`.
+const deeds = [
+  ...["Sort", "Count", "Print", "Share", "Rename"],
+  ...["Group", "Hide", "Copy", "Search", "Export"],
+];
+const things = [
+  ...["the pots", "the herbs", "the trees", "the roses"],
+  ...["the seedlings", "the vegetables", "the garden beds"],
+];
+const numbered = [
+  ...Array.from({ length: 25 }, (_, i) => 1057 - i),
+  ...merges.map((m) => Number(m.taskId.split("#")[1])),
+];
+const done = numbered.map((number, i) =>
+  task(
+    number,
+    `${deeds[i % deeds.length]} ${things[i % things.length]}`,
+    plants.name,
+    { completed: true },
+  ),
+);
+
+const works = finished.map(({ at, id, title }): Task =>
   toTask({
     ...{ id, title, text: title, doneAt: at },
     ...{ projectId: clock.id, sourceId: clock.sourceId },
   }),
 );
+
+export const tasks = [...done, ...works];
 
 export const workCauses: WorkCause[] = [
   {

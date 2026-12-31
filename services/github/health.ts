@@ -149,14 +149,11 @@ const historyQuery = (
 
 type History = z.infer<typeof historyAnswer>;
 
-export const checksAnswer = z.object({
-  data: z.object({
-    // Null for a commit that a forced push took away.
-    repository: z.record(
-      z.string(),
-      z.object({ statusCheckRollup: rollup }).nullable(),
-    ),
-  }),
+// The checks of one commit.
+export const checksOn = z.object({ statusCheckRollup: rollup });
+
+const checksAnswer = z.object({
+  data: z.object({ repository: z.record(z.string(), checksOn) }),
 });
 
 export const checksQuery = (commits: string[]) =>

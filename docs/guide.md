@@ -245,7 +245,7 @@ What is different from a project on GitHub:
 - **A new worktree** starts from this default branch. If the folder has an origin that answers, it starts from the default branch there, unless yours already has all of it, or the two have no commit in common.
 - **There is no CI.** The bot that writes the code runs the checks of the project before it commits. The task says **No CI**, and never that CI passed.
 - **Ducky never merges**, and does not fix conflicts with the default branch.
-- **There is no pull request**, so the tab **Code** has only the worktrees. The tab **Results** has the steps, the Chief of Staff and the costs, but not what counts merges and comments. The agent that [learns from the reviews](#learn-from-the-reviews) and the [Gardener](#let-a-gardener-find-what-to-clean) are not there either.
+- **There is no pull request**, so the tab **Code** has only the worktrees. The tab **Results** has a [chart of the finished tasks](#see-how-the-work-of-a-project-goes) of each day, the steps, the Chief of Staff and the costs, but not what counts merges and comments. A task has a mark in the chart when you say in **Caused by** of another task that it caused the problem. The agent that [learns from the reviews](#learn-from-the-reviews) and the [Gardener](#let-a-gardener-find-what-to-clean) are not there either.
 - **A worktree is safe to remove** only when the default branch contains its work. After a squash, Ducky cannot tell, so the worktree stays in **Needs a look**.
 
 GitHub Issues needs GitHub for the code. The tasks can be in Asana, or you [write the work yourself](#write-the-work-yourself). For a task in Asana, **Done** ends the work in Ducky, and you complete the task there.
@@ -2357,7 +2357,7 @@ Each number says how much it changed since the period before, with the same numb
 
 Under the numbers, a chart has a bar for each day, with the merged tasks of that day. Its title says how many were merged, and how many of these merges had a problem. A task that was merged twice counts once, on the day of its last merge, as in **Merged tasks**. A red diamond above a bar is a merge with a problem. More than three have a **+**. A merge gets a mark for one of these reasons:
 
-- **Taken back by**: another pull request or a commit on the default branch took it back, with the words that GitHub or Git writes for a revert.
+- **Taken back by**: another pull request or a commit on the default branch took it back, with the **Revert** button of GitHub or with `git revert`. A sentence about a revert is not enough.
 - **The main branch was broken since this merge**: CI passed on the default branch before the merge, and failed on it. Ducky looks at the checks again later, so a check that passes on a second try removes this mark.
 - **You said that it caused the problem in** another pull request or task, in [**Caused by**](#say-which-pull-request-caused-a-problem).
 

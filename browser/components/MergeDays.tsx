@@ -1,10 +1,11 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
-import { problemsIn } from "../../shared/merge-days.ts";
+import { countedIn, problemsIn } from "../../shared/merge-days.ts";
 import {
   type MergeDay,
   type MergeDays as Days,
@@ -19,8 +20,7 @@ import { titleOf } from "../lib/results.ts";
 
 const mostMarks = 3;
 
-const countIn = ({ merges }: MergeDay) =>
-  merges.filter((m) => m.counted).length;
+const countIn = ({ merges }: MergeDay) => countedIn(merges);
 
 // "YYYY-MM-DD" alone would be a moment in UTC, which can be another day here.
 function dateOf(date: string) {
@@ -74,8 +74,17 @@ function contentOf(day: MergeDay, { done, none }: Words) {
   ].join(", ");
 }
 
-// The date under a day: each one of a week, and the Mondays of a month.
-function DateUnder({ day, isShort }: { day: MergeDay; isShort: boolean }) {
+// The date under a day. In a month, each day has its number, and the first one of the chart
+// and of a month has the name of the month. On a phone there is only room for the Mondays.
+function DateUnder({
+  day,
+  isShort,
+  isFirst,
+}: {
+  day: MergeDay;
+  isShort: boolean;
+  isFirst: boolean;
+}) {
   const date = dateOf(day.date);
   const say = (options: Intl.DateTimeFormatOptions) =>
     date.toLocaleDateString([], options);
@@ -87,9 +96,21 @@ function DateUnder({ day, isShort }: { day: MergeDay; isShort: boolean }) {
         {date.getDate()}
       </small>
     );
-  return date.getDay() === 1 ? (
-    <small>{say({ month: "short", day: "numeric" })}</small>
-  ) : null;
+  return (
+    <>
+      <small className="each-date">
+        {date.getDate()}
+        {(isFirst || date.getDate() === 1) && (
+          <span>{say({ month: "short" })}</span>
+        )}
+      </small>
+      {date.getDay() === 1 && (
+        <small className="monday">
+          {say({ month: "short", day: "numeric" })}
+        </small>
+      )}
+    </>
+  );
 }
 
 function OpenDay({
@@ -112,17 +133,19 @@ function OpenDay({
         <h4 aria-live="polite">{nameOf(day)}</h4>
         <button
           className="secondary"
+          aria-label="Previous day"
           aria-disabled={!move.before}
           onClick={move.before}
         >
-          Previous day
+          <ChevronLeft />
         </button>
         <button
           className="secondary"
+          aria-label="Next day"
           aria-disabled={!move.after}
           onClick={move.after}
         >
-          Next day
+          <ChevronRight />
         </button>
       </div>
       {merges.length ? (
@@ -143,7 +166,9 @@ function OpenDay({
           ))}
         </ul>
       ) : (
-        <p>{recorded === "none" ? "Not recorded" : words.none}</p>
+        <p className="muted">
+          {recorded === "none" ? "Not recorded" : words.none}
+        </p>
       )}
       {recorded === "part" && (
         <p className="muted">Ducky did not record all of this day.</p>
@@ -238,7 +263,7 @@ export function MergeDays({
                   )}
                   {count > 0 && <i className="merge-bar" />}
                 </button>
-                <DateUnder {...{ day, isShort }} />
+                <DateUnder {...{ day, isShort }} isFirst={!i} />
               </div>
             );
           })}

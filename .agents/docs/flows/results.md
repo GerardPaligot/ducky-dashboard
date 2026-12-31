@@ -1,6 +1,6 @@
 # Results
 
-What each bot brought to a project: its steps, its findings, the time and the rounds of each task. `shared/schema/results.ts` has the facts, and `shared/results.ts` has every number that follows from them. The page, the demo and the export share that file, so never add up a number in a component.
+What each bot brought to a project: its steps, its findings, the time and the rounds of each task. `shared/schema/results.ts` has the facts, and `shared/results.ts` has every number that follows from them, except those of the merges of each day, which are in `shared/merge-days.ts`. The page, the demo and the export share these files, so never add up a number in a component.
 
 Ducky compares and never decides. Nothing here may start, skip or remove a bot.
 
@@ -80,7 +80,7 @@ The chart of the merges in **How the work goes** has the rows of `mergeDaysOf` i
 - `mergeProblems` has why a merge had a problem: `reverted` or `broke`, with the number or the commit that shows it. A row stays when the problem is repaired. Only a `broke` goes away, when the same commit passes later.
 - `aftermathReads` has, for each repository, since when nothing is missing, until when everything was decided, and how the last read ended. A merge outside these two times, or a failure, makes the chart say **at least**.
 
-`revertsIn` in `services/github/aftermath.ts` knows only the exact lines that GitHub and Git write. A title or a quote is not enough. A merge broke the branch only when the commit decided before it passed. The rules of the checks are those of the health, `judge` in `services/github/health.ts`.
+`revertsIn` in `services/github/aftermath.ts` knows only the exact lines that GitHub and Git write. A title or a quote is not enough. The line of GitHub counts only with the branch that its **Revert** button makes, `revert-<number>-…`, because the author of a merged pull request can still change its text. A commit counts whatever its date is, because it can be pushed later. A merge broke the branch only when the commit decided before it passed. The rules of the checks are those of the health, `judge` in `services/github/health.ts`.
 
 What the owner says is not there. It is in `resultCauses`, and in `resultWorkCauses` for a project without a code service, where the cause must be a finished work of the project.
 
