@@ -9,8 +9,8 @@ import { dbPath, expandHome } from "../server/config.ts";
 import { recordServices } from "../server/storage/release.ts";
 import { openSettings, settingsFile } from "../server/storage/settings.ts";
 import { checkFolder, writeGateway } from "./gateway.mjs";
+import { domain } from "./launchd.mjs";
 import {
-  domain,
   files,
   key,
   labels,
@@ -64,13 +64,17 @@ function isListen(text) {
   );
 }
 
+if (process.platform === "linux")
+  stop([
+    "The access from other devices works only on macOS for now. Nothing changed.",
+  ]);
 const given = read();
 const { only } = given;
 // The versions of Ducky compare this file with their own.
 const services = fileURLToPath(new URL("mac-services.mjs", import.meta.url));
 // What the services of today say, for a setup from before the settings had it.
 const service = readService("server");
-const running = service?.EnvironmentVariables ?? {};
+const running = service?.env ?? {};
 const settings = openSettings(settingsFile(dbPath));
 let known;
 try {
@@ -80,9 +84,7 @@ try {
 }
 const origin = given.origin ?? known?.origin ?? running.DUCKY_PUBLIC_ORIGIN;
 const server =
-  given.server ??
-  known?.server ??
-  readService("tunnel")?.ProgramArguments?.at(-1);
+  given.server ?? known?.server ?? readService("tunnel")?.args.at(-1);
 const folder = given.folder ?? known?.gateway?.folder;
 const listen = given.listen ?? known?.gateway?.listen;
 const allow = given.allow ?? known?.gateway?.allow;
@@ -136,14 +138,14 @@ if (server) {
 if (!only) {
   const localPort =
     process.env.DUCKY_REMOTE_PORT || running.DUCKY_REMOTE_PORT || "4180";
-  writeServer(
+  await writeServer(
     serverEnv(running, {
       ...process.env,
       DUCKY_PUBLIC_ORIGIN: origin,
       DUCKY_REMOTE_PORT: localPort,
     }),
   );
-  const line = writeTunnel(server, localPort);
+  const line = await writeTunnel(server, localPort);
   recordServices(live, services);
   console.log(`Prepared, not started:
 ${[key, ...Object.values(files())].map((path) => "  " + path).join("\n")}

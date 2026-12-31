@@ -10,6 +10,7 @@ import {
 import { join } from "node:path";
 import { test } from "node:test";
 import { folder } from "../../testing/folder.ts";
+import { databases } from "./databases.fixture.ts";
 import { diskHere, exists, isGone, readText } from "./disk.ts";
 
 // Everything else in `server/` reads the files of a project, which can be on another
@@ -75,4 +76,8 @@ test("a link, a folder and a missing file are told apart", async () => {
   assert.equal(part.bytes.toString(), "3456");
   assert.equal(part.size, 10);
   await assert.rejects(diskHere.write(file, ""), { code: "EEXIST" });
+});
+
+test("a database is read without a trace, also while another program has it open", async () => {
+  await databases(diskHere);
 });

@@ -6,9 +6,8 @@ import { type ComponentProps } from "react";
 import { recommendationOf } from "../../shared/asking.ts";
 import { lastCheck, toTryOf } from "../../shared/final.ts";
 import { pausedNote } from "../../shared/plans.ts";
-import { progressOf } from "../../shared/progress.ts";
-import { reportLabel } from "../../shared/reports.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   author,
   type ShownRun,
@@ -16,7 +15,6 @@ import {
 } from "../../shared/schema/workflows.ts";
 import { conflictsNote } from "../../shared/workflows-conflicts.ts";
 import {
-  agentsOf,
   canResume,
   canReview,
   canStop,
@@ -33,7 +31,12 @@ import {
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { fixingOf, fixingText, queuedText } from "../../shared/state/fixing.ts";
-import { stepOf } from "../../shared/state/stage-path.ts";
+import {
+  runStepOf,
+  stepLabel,
+  stepNow,
+  testsOf,
+} from "../../shared/state/run-step.ts";
 import { type Entry, offIn } from "../../shared/state/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { DesignSteps } from "./DesignSteps.tsx";
@@ -41,58 +44,40 @@ import { LimitLink } from "./Limits.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { GoesOn } from "./Quotas.tsx";
 import { reportTone } from "./Reports.tsx";
-import { needsYou, StepBot, StepRow, states } from "./Steps.tsx";
+import { type Look, needsYou, StepBot, StepRow, states } from "./Steps.tsx";
 import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
-// Several reviewers work at once, so each one has its own state.
-const reviews = {
-  waiting: { ...states.next, label: "Waiting to start" },
-  working: { ...states.now, label: "Working" },
-  done: { ...states.done, label: "Finished" },
-  failed: { icon: CircleX, tone: "failed", label: "Failed" },
-  unsure: { icon: CirclePause, tone: "waiting", label: "Check its agent" },
+type Became = ReturnType<typeof stepNow>;
+
+const looks: Record<Exclude<Became, "silent">, Omit<Look, "label">> = {
+  ...states,
+  "needs-you": needsYou,
+  nothing: states.skipped,
+  waiting: states.next,
+  "not-started": states.next,
+  asks: states.stopped,
+  "review-waiting": states.next,
+  "review-working": states.now,
+  "review-done": states.done,
+  "review-failed": { icon: CircleX, tone: "failed" },
+  "review-unsure": { icon: CirclePause, tone: "waiting" },
 };
 
-function stateOf(run: ShownRun, step: ShownRun["steps"][number]) {
-  const { state } = run;
-  const became = stepOf(run, step);
-  // A check of the tests says its number, or that it could not check them, also after the
-  // other steps.
-  const report = run.reports?.find((r) => r.id === step.requestId);
-  if (report?.tests && (became === "done" || became === "review-done"))
-    return {
-      ...reviews.done,
-      ...{ tone: reportTone(report), label: reportLabel(report) },
-    };
-  switch (became) {
-    case "asks":
-      return { ...states.stopped, label: "Asks you" };
-    case "review-working":
-      return reviews.working;
-    case "review-done":
-      return reviews.done;
-    case "review-failed":
-      return reviews.failed;
-    case "review-unsure":
-      return reviews.unsure;
-    case "review-waiting": {
-      const { waiting } = reviews;
-      const queue = state.kind === "waiting" ? state.queue : undefined;
-      return queue?.tool
-        ? { ...waiting, label: "Waiting for the tool" }
-        : queue?.account
-          ? { ...waiting, label: "Waiting for the account" }
-          : ["mac", "project"].includes(queue?.by ?? "")
-            ? { ...waiting, label: "Waiting for room" }
-            : waiting;
-    }
-  }
-  // A review in Ducky waits for the owner at this step.
-  if (run.local && became === "now" && state.kind === "waiting" && state.you)
-    return needsYou;
-  return state.kind === "stopped" && became === "next"
-    ? { ...states.next, label: "Not started" }
-    : states[became];
+function lookOf(
+  run: ShownRun,
+  step: ShownRun["steps"][number],
+  data: Snapshot,
+): Look {
+  const became = stepNow(run, step, data);
+  const label = stepLabel(run, step, data);
+  if (became === "silent")
+    return { ...looks[runStepOf(run, step)], tone: "waiting", label };
+  const report = testsOf(run, step, became);
+  return {
+    ...looks[became],
+    ...(report && { tone: reportTone(report) }),
+    label,
+  };
 }
 
 // What the owner can still do without the workflow.
@@ -365,21 +350,7 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
   const off = offIn(run.projectId, data);
   const design = data.designs?.find((d) => d.builder.requestId === run.id);
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id)?.name;
-  const asksYou = (step: ShownRun["steps"][number]) => {
-    const ids = agentsOf({ steps: [step] }, data.assignments);
-    return data.agents.some(
-      (a) => ids.has(a.id) && progressOf(a).kind === "needs-you",
-    );
-  };
   const corrections = fixingOf(run, data);
-  const lookOf = (step: ShownRun["steps"][number]) => {
-    const look = stateOf(run, step);
-    if (step.id !== "fix" || !corrections || corrections.kind === "working")
-      return look;
-    return corrections.kind === "waiting"
-      ? reviews.waiting
-      : { ...look, tone: "waiting", label: "No answer yet" };
-  };
   return (
     <div className="run-steps">
       {run.choosing && (
@@ -401,12 +372,7 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
           const { id, by, left, reason, requestId, review, use } = step;
           const nothing = id === "fix" ? uncorrected(run) : undefined;
           const fixing = id === "fix" ? corrections : undefined;
-          const look = asksYou(step)
-            ? needsYou
-            : {
-                ...(nothing ? states.skipped : lookOf(step)),
-                ...(nothing && { label: nothing.label }),
-              };
+          const look = lookOf(run, step, data);
           return (
             <StepRow key={requestId ?? id} look={look} title={stepNames[id]}>
               <small>

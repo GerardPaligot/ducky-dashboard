@@ -7,6 +7,7 @@ import { z } from "zod";
 import { toolOf } from "../services/index.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { adapters } from "./adapters.ts";
+import { createCannotShow } from "./cannot-show.ts";
 import { dbPath } from "./config.ts";
 import { diskOf } from "./computers/disk-there.ts";
 import { diskHere } from "./computers/disk.ts";
@@ -76,6 +77,12 @@ const ways = openWays(settings, fromBefore, (names) =>
     note: failures.note,
   }),
 );
+const tools = [...new Set(chosen.data)].map((id) => ({
+  id,
+  adapter: adapters.get(toolOf(id).folder)!,
+}));
+// A Mac has the Finder, and each tool shows its window there.
+const isLinux = process.platform === "linux";
 const read = guard(createCommands({ start, ...ways }), failures, limits);
 const services = {
   ...createSources(read, failures, limits, settings),
@@ -88,13 +95,15 @@ const services = {
   records: openRecords(
     ...([disk, undefined] as const),
     (computer) => computers.link(computer)?.there()?.home,
+    failures.note,
   ),
-  orchestrators: [...new Set(chosen.data)].map((id) =>
-    adapters.get(toolOf(id).folder)!.agents!(computers),
-  ),
+  orchestrators: tools.map(({ adapter }) => adapter.agents!(computers)),
   relay: openRelay({ dbPath, note: failures.note }),
   sendPush,
-  openFolder: (path: string) => read("open", ["-a", "Finder", path]),
+  openFolder: isLinux
+    ? undefined
+    : (path: string) => read("open", ["-a", "Finder", path]),
+  cannotShow: isLinux ? createCannotShow(tools) : undefined,
   updates: openUpdates({
     readMain: (repository) => readMain(read, repository),
     own: ownRepository,

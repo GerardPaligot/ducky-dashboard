@@ -123,6 +123,7 @@ export function messages(
       globalPrompt(
         { ...base, requestId: uuid, orchestrator: "paseo" },
         computer,
+        project.sourceId,
       ),
     );
     for (const design of [

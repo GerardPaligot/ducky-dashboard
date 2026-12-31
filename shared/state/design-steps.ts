@@ -8,6 +8,16 @@ import { designEntry, projectFor } from "./work.ts";
 export type DesignStep =
   "done" | "now" | "next" | "skipped" | "stopped" | "you";
 
+// The words of a step, also of a workflow.
+export const stepWords: Record<DesignStep, string> = {
+  done: "Done",
+  now: "Now",
+  next: "Next",
+  skipped: "Not needed",
+  stopped: "Stopped here",
+  you: "Needs you",
+};
+
 // Where the two steps before the code are.
 export function designSteps(
   design: ShownDesign,

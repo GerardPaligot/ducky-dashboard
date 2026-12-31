@@ -1,6 +1,6 @@
 # What the reviews teach
 
-One agent reads the comments that the reviewers wrote on the merged pull requests, and what the owner wrote to correct a bot. It proposes rules for the project. The owner decides about each one, and another agent writes the accepted ones in one pull request. `shared/schema/lessons.ts` has the shapes, `shared/lessons.ts` the prompts and what a rule can hold, and `server/lessons.ts` the rest. The start, the end and **Close** are in `server/proposals.ts`, and **Apply** and `reopen` in `server/proposals-writing.ts`. The [principles and goals](compass.md) and the [Gardener](garden.md) use them too.
+One agent reads the comments that the reviewers wrote on the merged pull requests, and what the owner wrote to correct a bot. It proposes rules for the project. The owner decides about each one, and another agent writes the accepted ones in one pull request. `shared/schema/lessons.ts` has the shapes, `shared/lessons.ts` the prompts and what a rule can hold, and `server/lessons.ts` the rest. [What came back after a rule](#if-a-rule-worked) has its own files. The start, the end and **Close** are in `server/proposals.ts`, and **Apply** and `reopen` in `server/proposals-writing.ts`. The [principles and goals](compass.md) and the [Gardener](garden.md) use them too.
 
 The numbers of the reviewers in the **Results** tab are not part of this. They come from the [results](results.md), with `broughtIn` in `shared/results.ts`. Never count them in another place.
 
@@ -24,7 +24,7 @@ The numbers of the reviewers in the **Results** tab are not part of this. They c
 
 ## What Ducky checks
 
-- A rule has comments from three pull requests, two corrections of the owner, or one with **Never again**.
+- A rule has comments from three pull requests, two corrections of the owner, or one with **Never again**. A change of a rule that [comes back](#if-a-rule-worked) needs no proof from the agent, because Ducky has its comments (`behind`).
 - Each comment of a rule is in the list of these pull requests and was fixed (`fateOf` in `server/results-findings.ts`). Ducky counts them and makes the links, so a number is never what the agent says.
 - The file is a path inside the repository.
 - A text says in `why` why no check or test can do it. `ruleOrder` in `shared/lessons.ts` tells the agent to take the first way that works: structure, type, check, test, text. When a stronger way takes the place of a text, `replaces` names that text, and it goes away in the same pull request.
@@ -43,14 +43,29 @@ The numbers of the reviewers in the **Results** tab are not part of this. They c
 
 ## A refused rule
 
-`refusedRules` keeps it with its comments and corrections, and with their count when the owner refused it. A new rule in the same words is refused. The agent sends what is new about it in `again`, also when it is little, and Ducky adds it. With twice as many, or with a new **Never again**, the rule is proposed again with the same ID, if one of the five places is free. A refused removal has no comments, so it never comes back.
+`refusedRules` keeps it with its comments and corrections, and with their count when the owner refused it. A new rule in the same words is refused. The agent sends what is new about it in `again`, also when it is little, and Ducky adds it. With twice as many, or with a new **Never again**, the rule is proposed again with the same ID, if one of the five places is free. A refused removal has no comments, so it never comes back, except one with `changes`.
+
+## If a rule worked
+
+`server/lessons-rules.ts` follows the merged rules and counts, `server/lessons-changes.ts` checks what an answer says about them, and `shared/learned-rules.ts` has the states. The tables are `learnedRules`, one row for each merged rule, and `ruleLooks`, what each lesson found about each rule. They have numbers and IDs, never the text of a comment. The words of a rule stay in its lesson.
+
+1. `follow` looks for the merge of the accepted rules, before each look and at most every six hours in `tick`. A row has the merge commit, the subjects and `before`, the numbers of the pull requests that led to the rule. A rule from an older version of Ducky gets its row in the same way.
+2. The agent gets the rules in `followedRules`, and answers for each one in `followed`: a quote and its file, or `gone`. Ducky looks for the quote at `defaultCommit`, because the writer can change the accepted words. `hasWords` compares without the case, the spaces and the signs.
+3. A pull request counts for a rule when `readStarts` says that its first commit is later than the merge, when the parent of that commit has the merge (`git.contains`), and when a review of the same subject has `findings: "known"`. The date leaves out work that was rebased, because its start has the merge then. The parent leaves out new work on old code. A start that Git does not have cannot count, and a Git that does not answer is 502. `subjectsOf` gives the subject from the use of the bot, never from its name.
+4. `ruleStateOf` gives the state from these numbers. A comment that is about a followed rule, or that the agent is not sure about, can support no other rule.
+5. A rule that comes back needs a proposal with `changes`, unless a refused one is kept or an accepted one waits for its merge. Ducky fills `replaces`, `today` and the comments of all looks. A removal needs as many returns as before, or more, also when a refused one comes back. A refused change comes back by `neededFor`, like a refused rule. It counts all the comments that the rule had at the refusal. Ducky cannot tell if a quote is of that rule, so `today` has the accepted words and the quote, and the owner and the writer see both.
+6. When the pull request of a change is merged, the old rule gets its `end` and the new one starts at zero.
+
+An answer saves its lesson, its looks and what changed in the rules in one transaction. When GitHub or Git does not answer, it is 502 and nothing is saved. `GET /api/lessons/rules` gives the list to the page, and the snapshot has only how many are in each state. `rulesInProject` gives the rules that the project has now. Use it, and never read the tables elsewhere.
+
+`node scripts/rule-numbers.mjs <database>` prints how many pull requests could count for each rule. It is a command of the owner, for their own database. It reads a copy, asks no service, and prints only numbers.
 
 ## Every week
 
-`tick` runs after the workflows, each minute. The start without a click is in [`server/proposals-queue.ts`](garden.md#the-two-parts-to-use-again). A project that learns every week gets a lesson seven days after the last one, if ten pull requests were merged since. GitHub is asked at most once an hour for this, or again at the next check when it did not answer. Below [500 points](github.md#what-waits), it is not asked, so the lesson waits.
+`tick` runs after the workflows, each minute. It also looks for [merged rules](#if-a-rule-worked). The start without a click is in [`server/proposals-queue.ts`](garden.md#the-two-parts-to-use-again). A project that learns every week gets a lesson seven days after the last one, if ten pull requests were merged since. GitHub is asked at most once an hour for this, or again at the next check when it did not answer. Below [500 points](github.md#what-waits), it is not asked, so the lesson waits.
 
 It starts without a click, so it waits like a [planned agent](plans.md): `held` in `server/slots.ts` holds it back for the switch, for its [account](quotas.md) and for a [place](workflows.md#the-limits). Its launch is `planned`, so it takes a place too. A click on **Learn from the reviews** takes the place of one that waits. That start counts in no limit, like every other click.
 
 ## An older release
 
-The use `lesson-finder` and the run of accepted rules raise the format of the database to 16. A rule that is a structure or a type raises it to 32. The tables do not, because an older release ignores them.
+The use `lesson-finder` and the run of accepted rules raise the format of the database to 16. A rule that is a structure or a type raises it to 32. The tables do not, and neither does a proposal with `changes`, because an older release ignores them.

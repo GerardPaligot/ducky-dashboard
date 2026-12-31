@@ -13,6 +13,7 @@ import { stable, type Places } from "../../shared/team.ts";
 import { freeName } from "../../shared/bot-names.ts";
 import { saveBot } from "./bots.ts";
 import { setAnswerer, setFirstAnswerer, setMerger } from "./checks.ts";
+import { removeHarness, saveHarness } from "./harnesses.ts";
 import { saveLimit } from "./limits.ts";
 import { has } from "./starts-rows.ts";
 import { transaction } from "./transaction.ts";
@@ -186,6 +187,11 @@ export function openTeam(path: string) {
       const answering = changes(was?.answering, is?.answering, placeOf);
       const approving = changes(was?.approving, is?.approving, placeOf);
       const follows = changes(before.follows, after.follows, placeOf);
+      const harnesses = changes(
+        before.harnesses,
+        after.harnesses,
+        (h) => h.place,
+      );
       const named = changes(before.teams, after.teams, (t) => t.id);
       transaction(db, () => {
         // Only a team does it. A project keeps the row for the names of its agents.
@@ -215,6 +221,8 @@ export function openTeam(path: string) {
           db.prepare("DELETE FROM approving WHERE sourceId=?").run(sourceId);
         for (const sourceId of follows.gone) stop(sourceId);
         follows.saved.forEach(write);
+        for (const place of harnesses.gone) removeHarness(db, place);
+        for (const one of harnesses.saved) saveHarness(db, one);
         named.saved.forEach((one) => saveTeam(db, one));
         // What a team that is gone had.
         for (const [table, ids] of [

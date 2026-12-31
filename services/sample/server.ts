@@ -324,6 +324,10 @@ function create({ gate, read, watched }: Tools) {
         to: new Date().toISOString(),
       };
     },
+    async readStarts(repository) {
+      await readChanges(repository);
+      return [];
+    },
     readEnded: async () => [],
     readPersonComments: async () => [],
     async readMerge(repository, number) {

@@ -12,13 +12,16 @@ import { type Snapshot } from "../schema/snapshot.ts";
 import { type Task } from "../schema/tasks.ts";
 import { type Refusal, isRefusal } from "./answers.ts";
 import { needsAnswer, taskAnswer, workAnswer } from "./answers.ts";
-import { approverOf, designSteps } from "./design-steps.ts";
+import { approverOf, designSteps, stepWords } from "./design-steps.ts";
 import { detailOf } from "./details.ts";
 import { needs, waitsSince } from "./needs.ts";
-import { newestIn, pageOf, withHistory } from "./page.ts";
+import { newestIn, pageOf, pullsIn, withHistory } from "./page.ts";
 import { stageOf } from "./stage.ts";
 import { needsOf } from "./stage-now.ts";
-import { partTitles, stepOf } from "./stage-path.ts";
+import { partTitles } from "./stage-path.ts";
+import { stepLabel } from "./run-step.ts";
+import { aboutWork } from "./step-row.ts";
+import { waitOf } from "./step-time.ts";
 import { subjectOf } from "./stage-subject.ts";
 import { busyTasks, key, queue, type Entry, type QueueItem } from "./work.ts";
 import { historyOfTask, savedOf, world } from "./world.fixture.ts";
@@ -71,7 +74,7 @@ const reasons: Record<Entry["kind"], string[]> = {
   ],
   Garden: ["2 cleanups to decide"],
   Branch: ["Broken", "Not tested"],
-  Tool: ["Tool missing"],
+  Tool: ["Tool missing", "Plugin missing"],
   Computer: ["Computer away"],
 };
 
@@ -106,6 +109,60 @@ test("The service says the needs of the panel, in its order, with each kind", ()
   }
 });
 
+// Where the owner acts on each kind: its task, and its address on the web.
+const places: {
+  [K in Entry["kind"]]: (value: Extract<Entry, { kind: K }>["value"]) => {
+    taskId?: string;
+    url?: string;
+  };
+} = {
+  Agent: ({ taskId }) => ({ taskId }),
+  PR: ({ taskId, url }) => ({ taskId, url }),
+  Task: ({ id, url }) => ({ taskId: id, url }),
+  Plan: ({ request }) => ({ taskId: request.taskId }),
+  Workflow: ({ pull, taskId }) => ({ taskId, url: pull?.url }),
+  Design: ({ taskId }) => ({ taskId }),
+  Result: ({ taskId }) => ({ taskId }),
+  Split: ({ taskId }) => ({ taskId }),
+  Roadmap: () => ({}),
+  Lesson: () => ({}),
+  Compass: () => ({}),
+  Garden: () => ({}),
+  Branch: () => ({}),
+  Tool: () => ({}),
+  Computer: () => ({}),
+};
+
+test("A need names its task and its address", () => {
+  const { items, outside } = needsShape.parse(got(needsAnswer(saved)));
+  const all = [...items, ...outside];
+  const { groups, outside: apart, waiting } = needs(overview);
+  const entries = [...groups.flatMap((g) => g.items), ...waiting, ...apart];
+  const withTask = new Set<string>();
+  const withUrl = new Set<string>();
+  for (const [i, { entry }] of entries.entries()) {
+    const placeOf = places[entry.kind] as (value: unknown) => {
+      taskId?: string;
+      url?: string;
+    };
+    const { taskId, url } = placeOf(entry.value);
+    assert.deepEqual([all[i].taskId, all[i].url], [taskId, url], all[i].key);
+    if (taskId) withTask.add(entry.kind);
+    if (url) withUrl.add(entry.kind);
+  }
+  assert.deepEqual([...withTask].sort(), [
+    "Agent",
+    "Design",
+    "PR",
+    "Plan",
+    "Result",
+    "Split",
+    "Task",
+    "Workflow",
+  ]);
+  assert.deepEqual([...withUrl].sort(), ["PR", "Task", "Workflow"]);
+});
+
 test("The service says the needs of the page of a project", () => {
   for (const { id } of projects) {
     const { data, view } = page(id);
@@ -135,7 +192,18 @@ function expected(subject: ReturnType<typeof subjectIn>) {
   const { needed, path, words } = stageOf(subject);
   const at = path?.findIndex((p) => ["now", "you"].includes(p.state)) ?? -1;
   const next = path?.slice(at + 1).find((p) => p.state === "later");
+  const { run, task, taskId } = subject;
+  const pulls = pullsIn(subject.view, subject.overview);
+  const about = aboutWork({ taskId, workId: run?.id }, subject.overview, pulls);
+  const wait = waitOf(about, subject.overview);
   return {
+    waits: wait && [wait.since, wait.you],
+    plan: about.step && [
+      ...[about.step.plan.id, about.step.number],
+      about.step.plan.steps.length,
+    ],
+    parentId: task?.parentId,
+    pulls: subject.prs.map((p) => [p.number, p.url]),
     needed,
     words: [words.label, words.text, words.tone, words.since],
     path: path?.map(({ id, state }) => [id, partTitles[id], state]),
@@ -143,7 +211,11 @@ function expected(subject: ReturnType<typeof subjectIn>) {
   };
 }
 
-const said = ({ needsYou, next, path, state }: WorkItem) => ({
+const said = ({ needsYou, next, path, state, ...rest }: WorkItem) => ({
+  waits: rest.waits && [rest.waits.since, rest.waits.you],
+  plan: rest.plan && [rest.plan.id, rest.plan.step, rest.plan.of],
+  parentId: rest.parentId,
+  pulls: rest.pulls.map((p) => [p.number, p.url]),
   needed: needsYou,
   words: [state.label, state.detail ?? "", state.tone, state.since],
   path: path?.map((p) => [p.id, p.name, p.state]),
@@ -176,6 +248,10 @@ test("The service says where each task is, as its row on the page", () => {
         task.id,
       );
   }
+  // Without an example, nothing above compares it.
+  const all = answer.projects.flatMap((p) => p.tasks);
+  assert.ok(all.some((t) => t.waits?.you) && all.some((t) => t.plan));
+  assert.ok(all.some((t) => t.parentId) && all.some((t) => t.pulls.length));
 });
 
 test("The service says of one task what its panel says", async () => {
@@ -207,12 +283,15 @@ test("The service says of one task what its panel says", async () => {
         [
           ...(design && drawn
             ? [
-                [drawn.write, botOf(design.designer.botId)],
-                [drawn.approve, approverOf(design, whose.data).chief?.name],
+                [stepWords[drawn.write], botOf(design.designer.botId)],
+                [
+                  stepWords[drawn.approve],
+                  approverOf(design, whose.data).chief?.name,
+                ],
               ]
             : []),
           ...(run?.steps ?? []).map((s) => [
-            stepOf(run!, s),
+            stepLabel(run!, s, whose.data),
             botOf(s.by === "author" ? run!.botId : s.by),
           ]),
         ],

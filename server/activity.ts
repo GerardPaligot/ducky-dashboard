@@ -582,7 +582,10 @@ export async function compare(
   const tools = new Map(
     waitingForTool(data)
       .map(({ detail, tool }) => ({
-        ...{ detail, title: toolName(tool) },
+        ...{
+          detail,
+          title: tool.plugin ? `Plugin ${tool.plugin.name}` : toolName(tool),
+        },
         item: toolItem(tool),
       }))
       .reverse()

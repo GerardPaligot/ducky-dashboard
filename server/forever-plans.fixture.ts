@@ -391,6 +391,15 @@ async function startSteps() {
       setState(queue(start, { note: "It waits.", computer: team.computer }));
       continue;
     }
+    if (outage === "plugin" && condition.type === "steps") {
+      const { orchestrator, provider } = step.launch;
+      const plugin = {
+        ...{ name: "workbench", skill: "build", why: "missing" as const },
+      };
+      const tool = { orchestrator, provider, plugin };
+      setState(queue(start, { note: "The plugin is missing.", tool }));
+      continue;
+    }
     const since = Math.max(
       Date.parse(idleSince!),
       heldUntil(heldOf(start), now().now),

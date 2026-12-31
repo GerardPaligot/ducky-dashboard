@@ -15,6 +15,7 @@ import {
   CostState,
   estimate,
   incomplete,
+  Unpriced,
   unread,
 } from "./TaskCosts.tsx";
 
@@ -167,6 +168,7 @@ function Period({
           ? unread
           : (total.partial ? incomplete + " " : "") + estimate}
       </p>
+      <Unpriced cost={total} />
       {bots.length > 0 && <Contexts bots={bots} />}
     </>
   );

@@ -1,18 +1,11 @@
-// The macOS services of Ducky: their names, their files and their state. Nothing else writes
-// them. `mac-services.mjs` did it for older versions, which compare that file with their own.
+// The services of Ducky: their names, their files and their variables. Nothing else writes
+// them. `service.mjs` gives them to the system. `mac-services.mjs` did it for older versions,
+// which compare that file with their own.
 import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
-import { servicePlist } from "../server/storage/release.ts";
+import { manager } from "./service.mjs";
 
 export const labels = {
   server: "local.ducky.server",
@@ -21,7 +14,6 @@ export const labels = {
 export const live = join(homedir(), ".ducky");
 // `npm run release` puts the live version there.
 const current = join(live, "current");
-export const domain = "gui/" + process.getuid?.();
 // The gateway on the server forwards to this port. The Mac may use another one.
 const gatewayPort = 4180;
 const silence = 20;
@@ -32,86 +24,22 @@ export const key = join(homedir(), ".ssh", "ducky_tunnel");
 export const stillSending = 3;
 
 export const files = () => ({
-  server: servicePlist(labels.server),
-  tunnel: servicePlist(labels.tunnel),
+  server: manager.fileOf(labels.server),
+  tunnel: manager.fileOf(labels.tunnel),
 });
 
-const run = (command, args, options) =>
-  execFileSync(command, args, { encoding: "utf8", ...options });
-
 // What the file of a service says. Undefined without a file.
-export function readService(name) {
-  const file = files()[name];
-  return existsSync(file)
-    ? JSON.parse(run("plutil", ["-convert", "json", "-o", "-", file]))
-    : undefined;
-}
+export const readService = (name) => manager.read(labels[name]);
 
-// What launchd says of a service. Undefined when it is not loaded.
-export function printed(label) {
-  try {
-    return run("launchctl", ["print", `${domain}/${label}`], {
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  } catch {
-    return;
-  }
-}
+export const isLoaded = async (label) =>
+  (await manager.state(label)) !== undefined;
 
-export const isLoaded = (label) => printed(label) !== undefined;
-
-export async function unload(label) {
-  if (!isLoaded(label)) return;
-  run("launchctl", ["bootout", `${domain}/${label}`], { stdio: "ignore" });
-  while (isLoaded(label)) await sleep(200);
-}
-
-export const load = (name) =>
-  run("launchctl", ["bootstrap", domain, files()[name]], { stdio: "ignore" });
-
-// A file that is not complete never takes the place of the other one.
-export function writeFile(file, text, check = () => {}) {
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const draft = file + ".new";
-  try {
-    writeFileSync(draft, text, { mode: 0o600 });
-    check(draft);
-    renameSync(draft, file);
-  } finally {
-    rmSync(draft, { force: true });
-  }
-}
-
-const escape = (text) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const string = (text) => `<string>${escape(text)}</string>`;
-
-function write(name, cwd, args, env = {}) {
-  const log = string(join(live, name + ".log"));
-  mkdirSync(live, { recursive: true, mode: 0o700 });
-  writeFile(
-    files()[name],
-    `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>${string(labels[name])}
-  <key>ProgramArguments</key><array>${args.map(string).join("")}</array>
-  <key>EnvironmentVariables</key><dict>${Object.entries(env)
-    .map(([k, v]) => `<key>${escape(k)}</key>${string(v)}`)
-    .join("")}</dict>
-  <key>WorkingDirectory</key>${string(cwd)}
-  <key>StandardOutPath</key>${log}
-  <key>StandardErrorPath</key>${log}
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>ThrottleInterval</key><integer>10</integer>
-</dict>
-</plist>
-`,
-    (draft) => run("plutil", ["-lint", "-s", draft]),
-  );
-}
+const write = (name, cwd, args, env = {}) =>
+  manager.write({
+    ...{ label: labels[name], args, cwd, env },
+    log: join(live, name + ".log"),
+    keep: true,
+  });
 
 const passed = [
   "DUCKY_ORCHESTRATORS",
@@ -151,7 +79,10 @@ export const writeServer = (env) =>
     current,
     [
       process.execPath,
-      join(current, "node_modules/tsx/dist/cli.mjs"),
+      // There, the first process is the server itself, because systemd stops only that one.
+      ...(process.platform === "linux"
+        ? ["--import", "tsx", "--import", "./server/says.ts"]
+        : [join(current, "node_modules/tsx/dist/cli.mjs")]),
       "server/index.ts",
     ],
     env,
@@ -159,25 +90,25 @@ export const writeServer = (env) =>
 
 // The tunnel of today with another port of this Mac. One that somebody else wrote, or that has
 // this port, stays.
-export function moveTunnel(localPort = String(gatewayPort)) {
-  const { ProgramArguments: args = [] } = readService("tunnel");
+export async function moveTunnel(localPort = String(gatewayPort)) {
+  const { args } = readService("tunnel");
   const start = `127.0.0.1:${gatewayPort}:127.0.0.1:`;
   const forward = args.find((text) => text.startsWith(start));
   if (forward && forward !== start + localPort)
-    writeTunnel(args.at(-1), localPort);
+    await writeTunnel(args.at(-1), localPort);
 }
 
 // Gives the line that the server of the owner needs.
-export function writeTunnel(server, localPort = String(gatewayPort)) {
+export async function writeTunnel(server, localPort = String(gatewayPort)) {
   mkdirSync(dirname(key), { recursive: true, mode: 0o700 });
   if (!existsSync(key))
-    run("ssh-keygen", [
+    execFileSync("ssh-keygen", [
       ...["-q", "-t", "ed25519", "-N", "", "-C", "ducky-tunnel", "-f", key],
     ]);
   // The server closes the tunnel when these lines stop, which frees the port
   // for the next connection after the Mac sleeps.
   // macOS keeps /bin/sh out of Documents, so the tunnel does not start there.
-  write("tunnel", live, [
+  await write("tunnel", live, [
     "/bin/sh",
     "-c",
     'while echo; do sleep 5; done | exec /usr/bin/ssh "$@"',

@@ -6,7 +6,7 @@ A task, a workflow, a design and a [result](completions.md) have one screen, whe
 2. `stageOf` gives the path, the subject of the card (`Now`), its words, what else needs the owner, and the lines.
    - What needs the owner comes from `queue` in `shared/state/work.ts`, in its order, so the card and the [lists](needs.md) agree. `restOf` chooses the card only when nothing needs the owner. `dismissedOf` adds a workflow that no list names any more, but that the owner can still answer.
    - The labels are those of the lists, such as `runLabel` and `designLabel`. Never write another one for the same state.
-   - `stepOf` says what became of a step of a workflow. The path, the number of steps that are done and the list of the steps all read it.
+   - `stepOf` says what became of a step of a workflow. The path and the number of steps that are done read it. `stepNow` in `shared/state/run-step.ts` adds what its agents say, and `stepLabel` there says it in words, for the list of the steps and the [service](state.md).
    - `fixingOf` in `shared/state/fixing.ts` says how the corrections of a review in Ducky go: the message waits, its agent works, or it ended without an answer. The card and the list of the steps both read it.
    - `silenceOf` says that the tool of the work does not answer, so the card can be old.
    - `resultPath` is the path of a task without a pull request: its work, its final check and its end. `ideaPath` is the one of an idea that a bot evaluates, and has no check. `onlyEvaluate` finds it from the launches, also before the answer.

@@ -97,7 +97,7 @@ export type World = {
   clash?: true;
   // The step before this one, when it started early.
   earlier?: "open" | "merged" | "changed" | "closed";
-  outage?: "code" | "computer" | "tool" | "places" | "switch";
+  outage?: "code" | "computer" | "tool" | "places" | "plugin" | "switch";
   // Since when the other computer answers again.
   backAt?: number;
   // Each merge that the code service was asked for.
@@ -671,7 +671,7 @@ export const overview = async () => {
   } as unknown as Snapshot;
 };
 
-const slots = createSlots(stores);
+const slots = createSlots(stores, ...other.plugin);
 const talks = createTalks(stores);
 export const linkedAgents = async () => {
   noteWaits({ confirm: saveLaunch }, world.launches, catalog(), world.now);

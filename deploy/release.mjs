@@ -44,7 +44,6 @@ import {
   otherServices,
   readProgress,
   releaseRepository,
-  servicePlist,
   gatewayCommands,
   servicesCommands,
   updateLabel,
@@ -57,16 +56,15 @@ import {
   repositoryName,
   sameRepository,
 } from "../shared/schema/updates.ts";
+import { said } from "../shared/words.ts";
 import { runningPort } from "./port.mjs";
+import { manager } from "./service.mjs";
 import {
   labels,
   live,
-  load,
-  printed,
   isLoaded,
   readService as readFile,
   stillSending,
-  unload,
 } from "./services.mjs";
 
 const releases = join(live, "releases");
@@ -90,6 +88,9 @@ class Problem extends Error {
 const run = (command, args, options) =>
   execFileSync(command, args, { encoding: "utf8", ...options });
 const short = (commit) => commit.slice(0, 7);
+// The hook of `server/says.ts` does not load here.
+const worded = process.platform === "linux" ? said : (text) => text;
+const tell = (text, print = console.log) => print(worded(text));
 
 let commit;
 let step = "start";
@@ -117,7 +118,14 @@ function factsOf(error) {
 }
 
 async function npm(cwd, ...args) {
-  const child = spawn("npm", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn("npm", args, {
+    cwd,
+    stdio: ["ignore", "pipe", "pipe"],
+    env:
+      process.platform === "linux"
+        ? { ...process.env, DUCKY_WORDS: "computer" }
+        : process.env,
+  });
   for (const name of ["stdout", "stderr"])
     createInterface({ input: child[name] }).on("line", (line) => {
       process[name].write(line + "\n");
@@ -143,7 +151,7 @@ function readService() {
   const service = readFile("server");
   if (!service)
     throw new Problem("Run npm run setup first. It installs the service.");
-  if (service.WorkingDirectory !== join(live, "current"))
+  if (service.cwd !== join(live, "current"))
     throw new Problem(
       "The service does not start from ~/.ducky/current. Run npm run setup again.",
     );
@@ -223,7 +231,7 @@ async function latestPassed(named) {
       "No recent commit of main passed its CI. Nothing changed. In an emergency, npm run release -- local installs your local commit.",
     );
   if (found !== main[0])
-    console.log(
+    tell(
       `${short(main[0].commit)} is newer, but its CI ${{ pending: "is running", failed: "failed", none: "has no result" }[main[0].ci]}.`,
     );
   const elsewhere =
@@ -240,7 +248,7 @@ async function latestPassed(named) {
     );
   const gateway = join(live, "current/deploy/gateway");
   if (existsSync(gateway) && gitId(gateway) !== found.gateway)
-    console.log([gatewayNote, ...gatewayCommands(elsewhere)].join("\n"));
+    tell([gatewayNote, ...gatewayCommands(elsewhere)].join("\n"));
   return fromGitHub(found.commit, found.date, repository);
 }
 
@@ -274,7 +282,7 @@ async function build({ date, repository, files, unpack = ["-x"], checks }) {
   for (const name of readdirSync(ready))
     if (name !== commit) remove(join(ready, name));
   if (existsSync(join(ready, commit))) return;
-  console.log(`Building ${short(commit)}`);
+  tell(`Building ${short(commit)}`);
   const draft = mkdtempSync(join(ready, ".new-"));
   const attempt = async (next, problem, work) => {
     enter(next);
@@ -326,16 +334,17 @@ async function prepare(wanted, date, repository) {
   await build(fromGitHub(wanted, date, repository));
 }
 
-const processOf = () => printed(labels.server)?.match(/^\tpid = (\d+)$/m)?.[1];
-const stop = () => unload(labels.server);
+const processOf = async () => (await manager.state(labels.server))?.pid;
+const stop = () => manager.stop(labels.server);
 
-const portOf = (service) => service.EnvironmentVariables?.DUCKY_PORT ?? 4179;
+const portOf = (service) => service.env.DUCKY_PORT ?? 4179;
 
 // Ducky refuses new launches and messages from this step on. Waits for those
 // that it is still sending. A release older than this rule reports none.
 async function quiet(service) {
   enter("restart");
-  const port = runningPort(printed(labels.server)) ?? portOf(service);
+  const port =
+    runningPort(await manager.state(labels.server)) ?? portOf(service);
   const until = Date.now() + waitSeconds * 1000;
   while (Date.now() < until) {
     try {
@@ -357,10 +366,10 @@ async function quiet(service) {
 // The old server is gone before the new one starts, so an answer is the new one's.
 async function start(commit, service) {
   await stop();
-  const log = service.StandardErrorPath ?? "";
+  const log = service.log ?? "";
   const from = existsSync(log) ? statSync(log).size : 0;
   point("current", commit);
-  load("server");
+  await manager.start(labels.server);
   const port = portOf(service);
   const page = readFileSync(join(live, "current/dist/index.html"), "utf8");
   const began = Date.now();
@@ -387,7 +396,7 @@ async function start(commit, service) {
   let first;
   let goneAt;
   do {
-    const id = processOf();
+    const id = await processOf();
     first ??= id;
     // macOS starts a process again after a crash, but that rarely helps.
     goneAt = id && id === first ? undefined : (goneAt ?? Date.now());
@@ -418,9 +427,10 @@ async function start(commit, service) {
 }
 
 const database = (service) =>
-  (
-    service.EnvironmentVariables?.DUCKY_DB ?? "~/.ducky/projects.sqlite"
-  ).replace(/^~\//, () => homedir() + "/");
+  (service.env.DUCKY_DB ?? "~/.ducky/projects.sqlite").replace(
+    /^~\//,
+    () => homedir() + "/",
+  );
 
 // Starts on a copy of the database, or puts the current one back.
 async function startOn(copy, commit, service) {
@@ -564,7 +574,7 @@ async function useCopy(copy, commit, service) {
 // file or version is no problem.
 async function stopServices() {
   commit = linked("current");
-  if (commit && isLoaded(labels.server)) {
+  if (commit && (await isLoaded(labels.server))) {
     let service;
     try {
       service = readFile("server");
@@ -572,14 +582,12 @@ async function stopServices() {
       // Nobody can read it, and it goes.
     }
     const { DUCKY_PORT } = process.env;
-    await quiet(
-      service ?? { EnvironmentVariables: DUCKY_PORT ? { DUCKY_PORT } : {} },
-    );
+    await quiet(service ?? { env: DUCKY_PORT ? { DUCKY_PORT } : {} });
   }
   finishAnyway();
-  for (const label of Object.values(labels)) await unload(label);
+  for (const label of Object.values(labels)) await manager.stop(label);
   if (commit) writeProgress(live, commit, "done");
-  console.log("Ducky is stopped.");
+  tell("Ducky is stopped.");
 }
 
 // Each command finds its commit first, so that the progress names it.
@@ -595,7 +603,7 @@ const commands = {
     if (!wanted && (!commit || commit === linked("current")))
       throw new Problem("There is no previous release.");
     if (otherServices(live, commit))
-      console.log(
+      tell(
         "This release was made for another version of the macOS services. The current services stay.",
       );
     return { commit };
@@ -649,8 +657,8 @@ async function change(...rest) {
     : command === "restart"
       ? restart(commit, service)
       : activate(commit, service, command === "rollback"));
-  writeProgress(live, commit, "done", { message: note });
-  console.log([`${short(commit)} is live.`, note].filter(Boolean).join("\n"));
+  writeProgress(live, commit, "done", { message: note && worded(note) });
+  tell([`${short(commit)} is live.`, note].filter(Boolean).join("\n"));
 }
 
 const [command = "latest", ...rest] = process.argv.slice(2);
@@ -673,9 +681,9 @@ try {
 } catch (error) {
   const known = error instanceof Problem;
   if (commit && (lock || background)) {
-    const message = known
-      ? error.message
-      : "The release stopped because of an error.";
+    const message = worded(
+      known ? error.message : "The release stopped because of an error.",
+    );
     const facts = factsOf(error);
     if (lock)
       writeProgress(live, commit, "failed", {
@@ -686,12 +694,12 @@ try {
     keepFailure(message, facts);
   }
   if (!known) throw error;
-  console.error(error.message);
+  tell(error.message, console.error);
   process.exitCode = error.facts?.exitCode ?? 1;
 } finally {
   if (lock) {
     // The Mac must not run a finished update again when it restarts.
-    rmSync(servicePlist(updateLabel), { force: true });
+    await manager.forget(updateLabel);
     lock.close();
   }
 }

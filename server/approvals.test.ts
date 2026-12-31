@@ -569,9 +569,9 @@ test("A design that cannot work goes back, and the same builder gets the new ver
   await s.look();
   const builder = s.agent(s.ids.build);
   assert.match(s.said(0, builder)!, /has a new version/);
-  assert.doesNotMatch(s.said(0, builder)!, /dstack/);
+  assert.doesNotMatch(s.said(0, builder)!, /Work in this order/);
   assert.equal(s.builds().length, 1);
-  assert.match(s.builds()[0].prompt, /^\$dstack:auto Build the approved/);
+  assert.match(s.builds()[0].prompt, /^Build the approved/);
   assert.equal((await s.one()).state.kind, "approved");
   assert.equal(
     (await s.detail()).approved!.text,

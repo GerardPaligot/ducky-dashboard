@@ -229,6 +229,8 @@ test("A project is only told about the sources that it uses", async (t) => {
     github: ["issues", "orca", "list"],
     githubTasks: ["issues", "orca"],
     findings: ["issues", "orca", "list"],
+    health: ["issues", "orca", "list"],
+    githubAccount: ["issues", "orca", "list"],
   };
   for (const [place, expected] of Object.entries(cases)) {
     const pages = Object.fromEntries(projects.map(({ id }) => [id, {}]));
@@ -273,6 +275,49 @@ test("The age is the one of the oldest part", async (t) => {
       [180, true],
     ],
   );
+});
+
+test("The age counts a source that is paused or silent", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at + 60_000 });
+  const before = (seconds: number) =>
+    new Date(at + 60_000 - 1000 * seconds).toISOString();
+  const code = { id: "github", role: "code" as const };
+  const using = (id: string, more: Partial<LinkedProject>) => ({
+    ...linked(id),
+    ...more,
+  });
+  const ducky = saved(
+    t,
+    { a: {}, b: {}, c: {}, d: {} },
+    {
+      projects: [
+        using("a", {
+          uses: [{ ...code, pausedAt: before(100), readAt: before(130) }],
+        }),
+        // Nothing was read since Ducky started.
+        using("b", { uses: [{ ...code, pausedAt: before(200) }] }),
+        using("c", {
+          outage: { reason: "Silent.", readAt: before(300), blocked: true },
+        }),
+        using("d", { uses: [{ ...code, readAt: before(10) }] }),
+      ],
+    },
+  );
+  const ages = [130, 200, 300, 60];
+  for (const ask of [needsIn, workIn]) {
+    const { body } = await ask(ducky);
+    assert.equal(body.age, 300);
+    assert.deepEqual(
+      body.projects.map((p) => p.age),
+      ages,
+    );
+    for (const [i, id] of ["a", "b", "c", "d"].entries()) {
+      const { body } = await ask(ducky, id);
+      assert.deepEqual([body.age, body.projects[0].age], [ages[i], ages[i]]);
+    }
+  }
+  // A pause is a choice of the owner, so nothing is missing.
+  assert.equal((await needsIn(ducky, "a")).body.complete, true);
 });
 
 const [one, two] = [1, 2].map((n) => `5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a1${n}`);
@@ -439,6 +484,61 @@ test("An older page shows the newest state that Ducky knows", async (t) => {
   assert.deepEqual(
     body.items.map((i) => i.title),
     ["Renamed"],
+  );
+  const task = { ...taskOf("a", 1), readAt: at };
+  const older = saved(t, { a: { tasks: [task] } });
+  older.latest.tasks([{ ...task, readAt: at + 1, title: "Renamed too" }]);
+  assert.equal(
+    (await workIn(older)).body.projects[0].tasks[0].title,
+    "Renamed too",
+  );
+});
+
+test("What the overview learned after the page of a project is in its answers", async (t) => {
+  const [first, second, third] = [1, 2, 3].map((n) => taskOf("a", n));
+  const agent = (id: string, status: string) =>
+    ({
+      ...{ id, status, title: "Agent " + id, orchestrator: "paseo" },
+      ...{ provider: "codex", canStop: true, canOpen: false, unread: true },
+      ...{ taskId: first.id, updatedAt: new Date(at).toISOString() },
+    }) as Snapshot["agents"][number];
+  const agents = [agent("one", "waiting")];
+  const prs = [pull("a", 7, { taskIds: [first.id] })];
+  const now = { agents, prs, tasks: [first, second, third] };
+  const more = {
+    ...{ agents, prs, tasks: [first, second, third] },
+    held: [heldBy("a", now, { prs, tasks: now.tasks })],
+  };
+  const old = {
+    agents: [agent("gone", "running")],
+    tasks: [first, { ...third, linkedOnly: true as const }],
+  };
+  const hours = 3 * 3_600_000;
+  const ducky = saved(t, { a: { ...old, last: { at: at - hours } } }, more);
+  const { body } = await workIn(ducky);
+  const [project] = body.projects;
+  assert.deepEqual(
+    project.tasks.map((x) => [x.id, x.needsYou, x.pulls.map((p) => p.number)]),
+    [
+      [first.id, true, [7]],
+      [third.id, false, []],
+      [second.id, false, []],
+    ],
+  );
+  assert.deepEqual(body.outside, []);
+  assert.equal(project.readAt, new Date(at - hours).toISOString());
+  const one = await taskIn(ducky, first.id, "a");
+  assert.deepEqual(
+    one.body.agents.map((a) => a.id),
+    ["one"],
+  );
+  assert.equal((await taskIn(ducky, second.id, "a")).status, 200);
+
+  // A page that is newer than the overview is right as it is.
+  const newer = saved(t, { a: { ...old, last: { at: at + 1 } } }, more);
+  assert.deepEqual(
+    (await workIn(newer)).body.projects[0].tasks.map((x) => x.id),
+    [first.id],
   );
 });
 

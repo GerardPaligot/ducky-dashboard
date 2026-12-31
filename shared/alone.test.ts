@@ -1,8 +1,10 @@
 import "../testing/setup.ts";
+import { useWorkbench } from "./harness.fixture.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { folderRepository, workId } from "../services/none/index.ts";
-import { launchPrompt, withoutSkill } from "./launch.ts";
+import { launchPrompt } from "./launch.ts";
+import { withoutSkill } from "./launch-methods.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { kinds, kindFor } from "./schema/kinds.ts";
 import { canPost, type ProfileId } from "./schema/profiles.ts";
@@ -14,6 +16,8 @@ import { firstWorkflow } from "./workflows-bots.ts";
 import { stepsAfter } from "./workflows-steps.ts";
 
 // What the agents of a project without a code service read.
+
+useWorkbench();
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -53,7 +57,7 @@ test("A builder with a design leaves out what its skill does for a pull request"
       data,
     );
     checks(prompt, use);
-    assert.match(prompt, /^\$dstack:auto Build the approved design/, use);
+    assert.match(prompt, /^\$workbench:build Build the approved design/, use);
     assert.match(prompt, /Leave out those for a pull request/, use);
     assert.doesNotMatch(prompt, /open the pull request/, use);
     // As a start from before the skill has it.

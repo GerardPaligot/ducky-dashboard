@@ -29,11 +29,12 @@ services/           One folder for each service: Asana, GitHub, Paseo, Orca
   index.ts            The list of them
   contract.ts         What each role needs
 shared/             Schemas, prompts and link rules used by both sides
+  state/              What needs the owner, and the state of a task
 relay/              The program on a server that joins Ducky and the paired computers
 command/            The `ducky` command
 proofs/             Browser checks with sample data, one file for each topic
 evals/              Answers of a real agent to invented work, run by hand
-deploy/             Mac services, releases and access from other devices
+deploy/             Services, releases and access from other devices
 .agents/            Docs and skills for Claude Code and Codex
 ```
 
@@ -47,7 +48,7 @@ deploy/             Mac services, releases and access from other devices
 | `npm run check -- all` | The same, with every test                                                             |
 | `npm run proof`        | Drives the demo in Chrome and saves screenshots, or `npm run proof -- <name>` for one |
 | `npm test`             | Every test with full output, or `npm test -- <file>` for one                          |
-| `npm run setup`        | Installs Ducky on this Mac, or repairs it                                             |
+| `npm run setup`        | Installs Ducky on this computer, or repairs it                                        |
 | `npm run release`      | Makes the latest checked commit of `main` the live Ducky                              |
 
 To run your own changes, use `npm ci`, `npm run build` and `npm start`, with another `DUCKY_PORT` and `DUCKY_DB` than the installed Ducky.

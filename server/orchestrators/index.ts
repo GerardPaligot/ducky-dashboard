@@ -74,6 +74,8 @@ export interface AgentRecord {
   sessions: string[];
   // The folder of the settings of the provider, when it is not the usual one.
   home?: string;
+  // Other folders where its conversations can be.
+  also?: string[];
 }
 
 // A tool can know an agent and not where one of its conversations is. It is then not gone,
@@ -107,7 +109,7 @@ export interface Orchestrator {
     account?: string,
     computer?: ComputerId,
   ): Promise<LaunchModel[]>;
-  // One answer for each name. Only another computer needs it, whose skills nobody sees here.
+  // One answer for each name. Rejects when nobody can tell now.
   skills?(asked: SkillsAsked, computer?: ComputerId): Promise<FoundSkill[]>;
   // Registers a main checkout, given as a real path. The tool can do it and still
   // reject, so read its list after a failure. Absent when it runs on another host.

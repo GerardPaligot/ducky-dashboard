@@ -114,7 +114,7 @@ function OpenTalk({ agent, over }: { agent: Agent; over: boolean }) {
         if (!opening.isPending) opening.mutate(agent);
       }}
     >
-      {face}
+      {opening.wait ?? face}
     </button>
   );
 }

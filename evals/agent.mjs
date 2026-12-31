@@ -75,16 +75,10 @@ export function writeTo(tree, all) {
 export const number = 7;
 export const branch = "ducky/work";
 
-// Commits the project of a case, and its change on a branch of its own.
-export function build(
-  { git, root, save, tree },
-  { body, comments = [], files, later, talk = [], task, title, work },
-) {
-  const write = (all) => {
-    writeTo(tree, all);
-    git("add", "-A");
-  };
-  write(files);
+// Commits the project of a case, and opens a branch there.
+export function begin({ git, root, tree }, files) {
+  writeTo(tree, files);
+  git("add", "-A");
   git("commit", "-qm", "Start");
   // A fetch works as with GitHub, and stays in this folder.
   const origin = join(root, "origin.git");
@@ -93,7 +87,21 @@ export function build(
   git("config", `url.${origin}.insteadOf`, address);
   git("remote", "add", "origin", address);
   git("push", "-q", "origin", "main");
+  git("remote", "set-head", "origin", "main");
   git("switch", "-qc", branch);
+}
+
+// The same, with a change on the branch and its pull request.
+export function build(
+  built,
+  { body, comments = [], files, later, talk = [], task, title, work },
+) {
+  const { git, save, tree } = built;
+  const write = (all) => {
+    writeTo(tree, all);
+    git("add", "-A");
+  };
+  begin(built, files);
   write(work);
   git("commit", "-qm", title);
   const first = git("rev-parse", "HEAD");

@@ -1,4 +1,5 @@
 import { agentIdOf } from "../../shared/launches.ts";
+import { chosenIn, harnessOf, skillIn } from "../../shared/harness.ts";
 import { noPlaceFor } from "../../shared/limits.ts";
 import { whoIsOn } from "../../shared/occupied.ts";
 import { pausedNote, planItem } from "../../shared/plans.ts";
@@ -12,7 +13,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { goneTool } from "../../shared/tool-names.ts";
 import { ago } from "./data/basics.ts";
 import { quotas } from "./data/quotas.ts";
-import { tools } from "./data/tools.ts";
+import { pluginProblem, tools } from "./data/tools.ts";
 import { startDesign } from "./routes/designs.ts";
 import { startAgent } from "./routes/launch.ts";
 import { withRun } from "./runs.ts";
@@ -25,7 +26,7 @@ type Ready = {
   // Absent for this Mac.
   computer?: ComputerId;
   // The one of its launch.
-  uses: Partial<AccountRef> & { model?: string };
+  uses: Partial<AccountRef> & { model?: string; prompt?: string };
 };
 
 const readyPlans = ({ plans }: Snapshot) =>
@@ -56,12 +57,17 @@ const readyReviews = ({ bots, workflows }: Snapshot) =>
   );
 
 // The missing tool that holds back a start, and why.
-function heldByTool({ orchestrator, provider }: Ready["uses"]) {
+function heldByTool({ orchestrator, prompt, provider }: Ready["uses"]) {
   if (!orchestrator || !provider) return;
   const ref = { orchestrator, provider };
   const tool = tools[orchestrator].find((t) => t.id === provider);
   const note = tool ? tool.problem : goneTool(ref);
-  return note ? { tool: ref, note } : undefined;
+  if (note) return { tool: ref, note };
+  const [name, skill] = skillIn(prompt)?.split(":") ?? [];
+  const lost = name && skill && pluginProblem(ref, name, skill);
+  return lost
+    ? { tool: { ...ref, plugin: lost.plugin }, note: lost.reason }
+    : undefined;
 }
 
 // The account that holds back a start, and why.
@@ -182,6 +188,17 @@ function othersOn(data: Snapshot, plan: Plan) {
 function tryPlan(data: Snapshot, ready: Ready): Snapshot {
   const { id, queue } = ready;
   const plan = data.plans!.list.find((p) => p.id === id)!;
+  // The owner approved another prompt. The server compares all of it.
+  const { profile, projectId, prompt, provider } = plan.request;
+  const { sourceId = "" } =
+    data.projects!.find((p) => p.id === projectId) ?? {};
+  const chosen = chosenIn(harnessOf(sourceId, data), profile, provider);
+  if (skillIn(prompt) !== (chosen && `${chosen.plugin}:${chosen.skill}`))
+    return withPlan(data, id, {
+      kind: "stopped",
+      reason:
+        "The prompt would now be different. Review it, then plan it again.",
+    });
   const reason = held(data, ready);
   if (reason) {
     const { note, ...by } = reason;

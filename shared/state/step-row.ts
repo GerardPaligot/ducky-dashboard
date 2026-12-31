@@ -24,6 +24,7 @@ import {
   type Names,
   nameBetween,
   openWaits,
+  stepOfWork,
 } from "./steps.ts";
 import {
   agentEntry,
@@ -170,6 +171,22 @@ export function actionOfStep(
   }
   if (plan.state.kind !== "running") return;
   return { kind: state.kind === "stopped" && state.lost ? "lost" : "retry" };
+}
+
+// What the time of a work depends on, with its step in a plan. `data` is the overview.
+export function aboutWork(
+  work: { taskId?: string; workId?: string },
+  data: Snapshot,
+  pulls: PR[],
+) {
+  const found = stepOfWork(work, data);
+  return {
+    ...work,
+    step: found && {
+      ...found,
+      needsYou: !!actionOfStep(found.step, found.plan, data, pulls),
+    },
+  };
 }
 
 // The screen of a step. When no list has its task, it is the one of its work.

@@ -64,13 +64,18 @@ export async function checkTool({
   account,
   bot,
   computer,
+  plugin,
   ...ref
 }: MissingTool["tool"]) {
   const answer = toolAnswer.parse(
-    await send("/api/tools", { ...ref, account, bot, computer }),
+    await send("/api/tools", {
+      ...{ ...ref, account, bot, computer },
+      plugin: plugin && { name: plugin.name, account: plugin.account },
+    }),
   );
   // A missing account of one bot says nothing about the tool.
-  if (!account) client.setQueryData(keyOf(ref.orchestrator, computer), answer);
+  if (!account && !plugin)
+    client.setQueryData(keyOf(ref.orchestrator, computer), answer);
   void refreshAccounts();
   return toolProblem(answer.tools, ref);
 }
