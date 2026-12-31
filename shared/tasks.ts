@@ -85,7 +85,9 @@ export function suggestedTracker(
   projects: Home[],
 ): Tracker {
   const all = listServices(repository).filter(
-    (s) => !s.repositoryOf || !taken.some(isRepositoryList),
+    (s) =>
+      // Only the owner can say that a command reads the tasks.
+      !s.commands && (!s.repositoryOf || !taken.some(isRepositoryList)),
   );
   const { folder } = codeOf(repository);
   const near = projects.filter(
@@ -106,6 +108,17 @@ export function suggestedTracker(
     .sort((a, b) => b.count - a.count);
   return counted[0].tracker;
 }
+
+// Why nobody can say that a task is ready: the command of its list does not tell what blocks
+// it. Undefined for every other service, which only sometimes cannot be read.
+export const unknownBlocks = ({
+  completed,
+  id,
+  relations,
+}: Pick<Task, "completed" | "id" | "relations">) =>
+  !completed && !relations && tasksOf(id).commands
+    ? "Ducky does not know what blocks this task."
+    : undefined;
 
 export const isParentTask = (source: TaskSource) =>
   !!tasksIn(source).isParent?.(source);

@@ -37,6 +37,8 @@ import { openSplits } from "./splits.ts";
 import { openStandIns } from "./stand-ins.ts";
 import { openStars } from "./stars.ts";
 import { openTalks } from "./talks.ts";
+import { openTaskCommands } from "./task-commands.ts";
+import { openTaskEnds } from "./task-ends.ts";
 import { openTeam } from "./team.ts";
 import { openToolList } from "./tool-list.ts";
 import { openTools } from "./tools.ts";
@@ -87,6 +89,8 @@ export function openStores(dbPath?: string) {
     standIns: openStandIns(path),
     stars: openStars(path),
     talks: openTalks(path),
+    taskCommands: openTaskCommands(path),
+    taskEnds: openTaskEnds(path),
     team: openTeam(path),
     toolList: openToolList(path),
     tools: openTools(path),

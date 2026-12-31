@@ -145,6 +145,7 @@ function overview(): Snapshot {
       heldBy(p.id, view(p), {
         ...{ completions: data.completions, designs, prs, tasks },
         ...{ outside: data.outside, workflows: data.workflows },
+        taskEnds: data.taskEnds,
       }),
     ),
     workflows: {

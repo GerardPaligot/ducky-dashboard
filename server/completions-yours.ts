@@ -42,8 +42,9 @@ export function createYours({
     const found = (why: string) => ({
       asks: `The check says that the result is complete: ${judged.reason} ${why}`,
     });
-    const { completes, name, own } = tasksOf(value.taskId);
+    const { commands, completes, name, own } = tasksOf(value.taskId);
     if (own) return found("Read it, then choose Done.");
+    if (commands) return found("Read it, then complete the task.");
     if (!completes)
       return found(
         `Ducky never writes in ${name}, so complete the task there.`,

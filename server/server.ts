@@ -214,6 +214,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
   // Runs without an open page, so that a phone hears about changes.
   function watch(seconds = 60) {
     services.computers?.follow();
+    ducky.endEngine.follow();
     // The first page then waits less.
     ducky.overview.recent().catch(() => {});
     repeat(seconds);

@@ -47,6 +47,10 @@ import { Reason, ActButton } from "./ui.tsx";
 
 type Change = ReturnType<typeof useResultChange>;
 
+// A list that the owner reads with a command has no place for a comment.
+const takesComment = ({ taskId }: Pick<ShownCompletion, "taskId">) =>
+  !!tasksOf(taskId).completes;
+
 // The field that the card starts with. Without one, its buttons open it.
 function firstField(value: ShownCompletion): ResultField | undefined {
   const can = choicesFor(value);
@@ -55,7 +59,7 @@ function firstField(value: ShownCompletion): ResultField | undefined {
   if (["question", "silent"].includes(state.kind)) return "send";
   if (state.kind === "asks" && state.recommend?.do === "send") return "send";
   if (state.kind === "evaluated") return;
-  return can.complete ? "comment" : undefined;
+  return can.complete && takesComment(value) ? "comment" : undefined;
 }
 
 // What Ducky puts in the field for the agent.
@@ -146,7 +150,10 @@ export function ResultCard({
       : idea.decision === "later"
         ? "leave"
         : "start";
-  const first = can.resume ? "resume" : (field ?? advised);
+  const takes = takesComment(completion);
+  const first = can.resume
+    ? "resume"
+    : (field ?? advised ?? (can.complete && !takes ? "comment" : undefined));
   const main = (name: typeof first) =>
     name === first ? "primary" : "secondary";
   const write = (name: ResultField) => (value?: string) =>
@@ -274,8 +281,11 @@ export function ResultCard({
             className={main("comment")}
             off={off}
             onClick={() =>
-              field === "comment"
-                ? act({ type: "complete", id, at, comment: comment.trim() })
+              field === "comment" || !takes
+                ? act({
+                    ...{ type: "complete", id, at },
+                    comment: takes ? comment.trim() : "",
+                  })
                 : choose("comment")
             }
           >

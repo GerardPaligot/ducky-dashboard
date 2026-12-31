@@ -623,6 +623,9 @@ export function createSnapshots(
     const starts = projects.starts();
     const learned = showLearned(visible);
     const shownSplits = showSplits(visible);
+    const taskEnds = stores.taskEnds
+      .shown()
+      .filter((end) => visible.some((p) => p.id === end.projectId));
     const heldRead = designsRead.then((shownDesigns) =>
       Promise.all(
         visible.map(async (project) => {
@@ -644,7 +647,7 @@ export function createSnapshots(
               { ...listed, agents: rows, prs: lastKnown(listed.prs) },
               {
                 ...{ completions, designs: shownDesigns, prs: result.prs },
-                splits: shownSplits,
+                ...{ splits: shownSplits, taskEnds },
                 ...{ tasks: result.tasks, workflows: { runs, saved: [] } },
                 outside: learned.outside,
               },
@@ -713,6 +716,7 @@ export function createSnapshots(
       chats: chats.shown(catalog, visible),
       talks: talks.shown(catalog, visible),
       completions,
+      ...(taskEnds.length && { taskEnds }),
       goals,
       designs: shownDesigns,
       roadmaps: showRoadmaps(visible).map((plan) => {

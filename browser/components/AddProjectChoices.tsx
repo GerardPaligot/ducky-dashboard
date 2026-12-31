@@ -19,6 +19,7 @@ import {
   type Listed,
   type Tools,
 } from "./ServiceChoices.tsx";
+import { ListCommandsForm, useListCommands } from "./ListCommands.tsx";
 import { TeamLine, useTeamLine } from "./TeamLine.tsx";
 import { nameOf, whereName } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -131,10 +132,16 @@ export function AddProjectChoices({
   const suggested = repository ? shortName(repository) : folder.name;
   const [name, setName] = useState(suggested);
   const service = tracker === "none" ? undefined : tasksIn({ tracker });
+  const commands = useListCommands(tracker);
   const tasks =
-    tracker === "none" ? undefined : chosenTasks(tracker, chosen, folder.id);
-  // The owner must still choose a list of the service.
-  const unchosen = tasks ? undefined : service?.lists;
+    commands.source ??
+    (tracker === "none" ? undefined : chosenTasks(tracker, chosen, folder.id));
+  // What the owner must still do for a list of the service.
+  const unchosen = tasks
+    ? undefined
+    : commands.words
+      ? "Write your commands"
+      : service?.lists && "Choose " + service.lists.what;
   const idle = !!returning || (tracker !== "none" && wanted === "none");
   // A folder without tasks has every tool that knows it.
   const own = idle
@@ -173,7 +180,7 @@ export function AddProjectChoices({
   }>(added && tracker !== "none" ? { tasks: true } : {});
   const open = {
     tools: !idle && !usable.length,
-    tasks: !!unchosen,
+    tasks: !!unchosen || (!!commands.words && commands.isTouched),
     code: false,
     workspace: !mainFree,
     bots: false,
@@ -238,6 +245,10 @@ export function AddProjectChoices({
             : { workspaceId: place === "main" ? folder.id : workspace }),
         }),
       },
+      before:
+        tasks && commands.words
+          ? async () => ({ tasks: await commands.save() })
+          : undefined,
       follow: team.follow,
     });
   };
@@ -427,7 +438,7 @@ export function AddProjectChoices({
                 {!tasks ? (
                   <>
                     <b className={unchosen ? "waiting" : ""}>
-                      {unchosen ? "Choose " + unchosen.what : noTasks}
+                      {unchosen ?? noTasks}
                     </b>
                     {!unchosen && !kept.length && (
                       <small>
@@ -438,7 +449,10 @@ export function AddProjectChoices({
                   </>
                 ) : (
                   <>
-                    <b>{chosen?.name ?? service?.label}</b>
+                    <b>
+                      {chosen?.name ??
+                        (commands.words ? commands.name : service?.label)}
+                    </b>
                     <small>
                       {chosen
                         ? sourceName(tasks) + (links.length ? " · New" : "")
@@ -451,7 +465,9 @@ export function AddProjectChoices({
                 )}
               </>
             }
-          />
+          >
+            <ListCommandsForm own={commands} onChange={onChange} />
+          </TasksChoice>
           <CodeChoice
             on={whereName(data, computerOf(folder.id))}
             repository={repository}

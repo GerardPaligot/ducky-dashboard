@@ -36,6 +36,7 @@ import * as distant from "./data/computers.ts";
 import * as parted from "./data/parts.ts";
 import * as plants from "./data/roadmaps.ts";
 import * as added from "./data/tools.ts";
+import * as own from "./data/task-commands.ts";
 import * as recipes from "./data/workflows.ts";
 
 // What the demo knows, until the page is loaded again.
@@ -148,6 +149,7 @@ let data = team.withFollowers({
       team.project,
       second.project,
       alone.project,
+      own.project,
       distant.project,
     ],
   ],
@@ -175,6 +177,7 @@ let data = team.withFollowers({
       team.source,
       second.source,
       alone.source,
+      own.source,
       distant.source,
     ],
   ],
@@ -182,6 +185,7 @@ let data = team.withFollowers({
   starred: ["notes"],
   suggestions,
   teams: team.teams,
+  taskEnds: [own.end],
   tasks: [
     ...tasks,
     ...recipes.tasks,
@@ -198,6 +202,7 @@ let data = team.withFollowers({
     ...stacked.tasks,
     ...parted.tasks,
     ...alone.tasks,
+    ...own.tasks,
     ...merged.tasks,
     ...distant.tasks,
   ],

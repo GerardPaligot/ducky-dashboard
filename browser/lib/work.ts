@@ -1,5 +1,5 @@
 import { withFindings } from "./asked.ts";
-import { toolOf } from "../../services/index.ts";
+import { tasksOf, toolOf } from "../../services/index.ts";
 import { withEdit } from "../../shared/edits.ts";
 import { prReasons, readyLabel } from "../../shared/attention.ts";
 import {
@@ -69,6 +69,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownSplit } from "../../shared/schema/splits.ts";
+import { type ShownTaskEnd } from "../../shared/schema/task-ends.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { isTeamId } from "../../shared/schema/team.ts";
 import {
@@ -91,6 +92,7 @@ import {
   shortName,
   hasEveryPull,
   isWritten,
+  taskLabel,
 } from "../../shared/tasks.ts";
 import { handlesConflicts } from "../../shared/workflows-conflicts.ts";
 import {
@@ -107,6 +109,7 @@ import { splitSpeaksFor, takingSplits } from "../../shared/splits.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { projectView } from "./held.ts";
 import { queueOfSplits, splitNote } from "./splits.ts";
+import { endNote, queueOfEnds } from "./task-ends.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
 // branch or from the branch that Ducky gave to one of its launches.
@@ -191,6 +194,8 @@ export function busyTasks(...views: Snapshot[]) {
         .filter((c) => !hasEnded(c))
         .map((c) => c.taskId),
       ...takingSplits(data.splits).map((s) => s.taskId),
+      // The work is over, and its list does not say it yet.
+      ...(data.taskEnds ?? []).map((e) => e.taskId),
       ...(data.roadmaps ?? []).flatMap(({ state, steps }) =>
         state.kind === "running"
           ? steps.flatMap((s) => (isOver(s.state) ? [] : [s.taskId]))
@@ -475,8 +480,8 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
     const tone = click.tone === "passed" ? "done" : click.tone;
     return { text: click.label, tone, stuck: false };
   }
-  const split = splitNote(task.id, data);
-  if (split) return split;
+  const over = splitNote(task.id, data) ?? endNote(task.id, data);
+  if (over) return over;
   const state = taskState(task, data, busy);
   const prs = taskPRs(task.id, data);
   const stuck = prs.filter((p) => p.conflicts);
@@ -547,6 +552,7 @@ export type Entry =
   | { kind: "Result"; value: ShownCompletion }
   | { kind: "Roadmap"; value: ShownRoadmap & { title: string } }
   | { kind: "Split"; value: ShownSplit }
+  | { kind: "End"; value: ShownTaskEnd }
   | { kind: "Lesson"; value: Lesson & { title: string } }
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
   | { kind: "Garden"; value: GardenHead }
@@ -694,7 +700,10 @@ export const label = (e: Entry, data: Pick<Snapshot, "prs">) =>
     ? pullLabel(e.value.number, repositoryOf(e.value.url), data)
     : e.kind === "Task" && isWritten(e.value.id)
       ? "Work"
-      : key(e);
+      : // The ID of its own list, without the one of the list.
+        e.kind === "Task" && tasksOf(e.value.id).commands
+        ? taskLabel(e.value.id)
+        : key(e);
 
 export function linkedTasks(
   e: Extract<Entry, { kind: "Agent" | "PR" }>,
@@ -802,6 +811,7 @@ export function projectFor(e: Entry, data: Snapshot) {
     e.kind === "Result" ||
     e.kind === "Roadmap" ||
     e.kind === "Split" ||
+    e.kind === "End" ||
     e.kind === "Lesson" ||
     e.kind === "Compass" ||
     e.kind === "Garden"
@@ -838,6 +848,7 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Result" ||
     e.kind === "Roadmap" ||
     e.kind === "Split" ||
+    e.kind === "End" ||
     e.kind === "Lesson" ||
     e.kind === "Compass" ||
     e.kind === "Garden" ||
@@ -929,7 +940,7 @@ export function splitQueue(page: Snapshot, overview = page) {
         reason: need.reason,
       });
   }
-  items.push(...queueOfSplits(data));
+  items.push(...queueOfSplits(data), ...queueOfEnds(data));
   items.push(...lessonQueue(data), ...compassQueue(data), ...gardenQueue(data));
   items.push(...outsideNeeds(data));
   const reviews = (data.designs ?? []).filter(needsReview);

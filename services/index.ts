@@ -1,6 +1,7 @@
 import { asana } from "./asana/index.ts";
 import type { Service } from "./contract.ts";
 import { github } from "./github/index.ts";
+import { mylist } from "./mylist/index.ts";
 import { none } from "./none/index.ts";
 import { orca } from "./orca/index.ts";
 import { paseo } from "./paseo/index.ts";
@@ -12,6 +13,7 @@ export const services: Service[] = [
   github,
   paseo,
   orca,
+  mylist,
 ];
 
 type Named = Pick<Service, "command" | "folder" | "name">;

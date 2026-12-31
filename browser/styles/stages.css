@@ -223,3 +223,39 @@
     padding-left: 4px;
   }
 }
+/* What Ducky does to mark a task as done, above the card of its work. */
+.task-end {
+  margin-bottom: 12px;
+}
+.end-actions,
+.ask-first {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ask-first p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text);
+}
+.session > .end-actions {
+  flex-shrink: 0;
+  max-width: 270px;
+  padding-right: 14px;
+}
+.popup .task-tags {
+  margin-block: 4px 0;
+  color: var(--dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 670px) {
+  .session:has(> .end-actions) {
+    flex-wrap: wrap;
+  }
+  .session > .end-actions {
+    max-width: none;
+    padding: 0 14px 12px;
+  }
+}

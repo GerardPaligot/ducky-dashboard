@@ -18,6 +18,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { focusIn, placeIn, type Linked } from "../lib/screen.ts";
 import { lastSplit } from "../lib/splits.ts";
+import { endOf } from "../lib/task-ends.ts";
 import { settle } from "../lib/stage-lines.ts";
 import { askerOf, askersOf, versionOf } from "../lib/stage-now.ts";
 import { type Part, type PartId, type PartState } from "../lib/stage-path.ts";
@@ -28,6 +29,7 @@ import { useWorkflowChange } from "../lib/workflows.ts";
 import { Goal } from "./Goal.tsx";
 import { SplitCard, SplitPast } from "./SplitCard.tsx";
 import { PartOf } from "./SplitRows.tsx";
+import { TaskEndCard } from "./TaskEnd.tsx";
 import { TaskCard } from "./TaskCard.tsx";
 import { TaskLine } from "./TaskLines.tsx";
 import { OutsideLabel } from "./Outside.tsx";
@@ -204,6 +206,7 @@ export function TaskScreen({
   const last = lastSplit(about.taskId, overview);
   // It says what to do about the task until all its sub tasks are over.
   const split = last && takingSplits([last])[0];
+  const end = endOf(about.taskId, overview);
   const parts = { project, source, drafts };
   const isField = ({ target }: FocusEvent) =>
     target instanceof HTMLTextAreaElement;
@@ -236,6 +239,7 @@ export function TaskScreen({
             hold(undefined);
         }}
       >
+        {end && <TaskEndCard end={end} />}
         {split ? (
           <SplitCard split={split} source={source} />
         ) : (
@@ -319,12 +323,17 @@ export function TaskHead({ label, task }: { label: string; task: Task }) {
           {task.author && " · "}
           <OutsideLabel task={task} />
         </span>
-        {!demoMode && task.url.startsWith("https://") && (
+        {!demoMode && /^https?:\/\//.test(task.url) && (
           <a href={task.url} target="_blank" rel="noreferrer">
             Open {tasksOf(task.id).name} <ArrowUpRight />
           </a>
         )}
       </div>
+      {(task.assignee || !!task.labels?.length) && (
+        <p className="task-tags">
+          {[task.assignee, task.labels?.join(", ")].filter(Boolean).join(" · ")}
+        </p>
+      )}
     </>
   );
 }

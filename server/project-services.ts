@@ -40,6 +40,10 @@ import { computerOf } from "../shared/places.ts";
 
 const unchanged = " Nothing was changed.";
 
+// For a list that a command of the owner reads.
+export const onlyHere =
+  "Only the page on the computer of Ducky can choose this list.";
+
 const sameTasks =
   "Another project of this folder already has these tasks. Choose others.";
 
@@ -181,6 +185,8 @@ export async function changeServices(
   const { root, workspace: main } = at;
   const { tasks } = wanted;
   const isSame = sameSource(project.tasks, tasks);
+  if (device && !isSame && tasksIn(tasks).commands)
+    return refuse(403, onlyHere + unchanged);
   // Code is one choice for the whole folder, because its projects share their worktrees.
   const isAlone = code === "none";
   const movesCode = hasCode(project) === isAlone;

@@ -16,6 +16,10 @@ import {
   type Listed,
   type Tools,
 } from "../components/ServiceChoices.tsx";
+import {
+  ListCommandsForm,
+  useListCommands,
+} from "../components/ListCommands.tsx";
 import { client, holding } from "../lib/client.ts";
 import { read, Refused, send } from "../lib/connection.ts";
 import { placeName } from "../lib/computers.ts";
@@ -130,18 +134,28 @@ function Form({
     Partial<Record<"tools" | "tasks" | "code", boolean>>
   >({});
   const { label, lists, words } = tasksIn({ tracker });
-  const tasks = chosenTasks(tracker, list, project.sourceId);
+  const own = useListCommands(
+    tracker,
+    tracker === before.tracker ? before.id : undefined,
+  );
+  const tasks = own.source ?? chosenTasks(tracker, list, project.sourceId);
   const usable = chosen.some((id) => !tools.find((t) => t.id === id)?.problem);
   const open = {
     tools: wanted !== "none" && !chosen.length,
-    tasks: !tasks,
+    tasks: !tasks || (!!own.words && own.isTouched),
     code: false,
     ...opened,
   };
   const saving = useMutation({
     mutationKey: holding("services"),
-    mutationFn: (request: ServicesRequest) =>
-      send("/api/projects/services", request, "The services were not saved."),
+    async mutationFn(request: ServicesRequest) {
+      if (own.words) request = { ...request, tasks: await own.save() };
+      return send(
+        "/api/projects/services",
+        request,
+        "The services were not saved.",
+      );
+    },
     async onSuccess() {
       await saved();
       if (!gone.current) finish();
@@ -216,7 +230,11 @@ function Form({
           text={
             <>
               <b className={tasks ? "" : "waiting"}>
-                {lists ? (list?.name ?? "Choose " + lists.what) : label}
+                {own.words
+                  ? own.name || (tasks ? project.name : "Write your commands")
+                  : lists
+                    ? (list?.name ?? "Choose " + lists.what)
+                    : label}
               </b>
               {tasks && (
                 <small>
@@ -235,7 +253,9 @@ function Form({
               )}
             </>
           }
-        />
+        >
+          <ListCommandsForm own={own} onChange={saving.reset} />
+        </TasksChoice>
         <CodeChoice
           on={placeName(data, project)}
           repository={repository}

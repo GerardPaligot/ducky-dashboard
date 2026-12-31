@@ -96,6 +96,8 @@ import {
   type Touch,
 } from "./touched.ts";
 import { createLeaving, isGoingOn } from "./leaving.ts";
+import { createTaskCommands } from "./task-commands.ts";
+import { createTaskEnds } from "./task-ends.ts";
 import { createUnclear } from "./unclear.ts";
 import { createChecks } from "./computers/check.ts";
 import { createClones } from "./computers/clone.ts";
@@ -220,6 +222,7 @@ export function createContext(
   services.restoreAnswers(answers.list());
   services.gate.follow(projects.list());
   services.followWritten(stores.written);
+  const listEngine = createTaskCommands(services, stores);
   const { elsewhere, isUsed, wasUsed } = usedTools(given, stores);
   const quotaReader = createQuotas(services, stores.quotas, isUsed);
   services.tools = createToolReader(
@@ -524,6 +527,10 @@ export function createContext(
       snapshots.projectSnapshot(project, catalog),
   });
   const changes = createChanges();
+  const endEngine = createTaskEnds({
+    ...{ directory, services, stores, recent: () => overview.recent() },
+    moved: () => changes.add({ kind: "ducky" }),
+  });
   // What the last catalog of the pages said.
   let lastView: Awaited<ReturnType<typeof view>> | undefined;
   const keptView = async (again?: (root: string) => boolean) =>
@@ -738,7 +745,7 @@ export function createContext(
     roadmapEngine,
     splitEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
-    ...{ correctionEngine, gardenEngine },
+    ...{ correctionEngine, endEngine, gardenEngine, listEngine },
     quotaReader,
     slots,
     address,
@@ -775,6 +782,7 @@ export function createContext(
     // Waits for the comparisons of pull requests that run.
     compared: overlaps.idle,
     close() {
+      endEngine.close();
       for (const view of [overview, ...views.values()]) view.close();
       pages.flush();
       worktreeCheck.close();

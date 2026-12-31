@@ -497,8 +497,8 @@ export function choicesFor(
       ...["asks", "evaluated", "kept", "question", "silent", "stopped"],
     ].includes(state.kind) ||
     (isHeld && ["complete", "finished"].includes(state.kind));
-  const { completes, own } = tasksOf(value.taskId);
-  const canComplete = !!completes;
+  const { commands, completes, own } = tasksOf(value.taskId);
+  const canComplete = !!completes || !!commands;
   const isIdea = state.kind === "evaluated" && !value.restored;
   return {
     complete: decides && canComplete && !isHeld && state.kind !== "question",

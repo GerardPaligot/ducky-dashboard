@@ -23,8 +23,9 @@ test("The issues of a repository leave with its code, and come back with it", ()
 });
 
 test("Only a folder with a code service offers the issues of its repository", () => {
-  assert.deepEqual(labels("example/app"), ["GitHub Issues", "Asana", "None"]);
-  assert.deepEqual(labels(folderRepository(root)), ["Asana", "None"]);
+  const others = ["Asana", "My own list", "None"];
+  assert.deepEqual(labels("example/app"), ["GitHub Issues", ...others]);
+  assert.deepEqual(labels(folderRepository(root)), others);
 });
 
 test("Only a list that the owner must find keeps the form waiting", () => {
@@ -34,6 +35,8 @@ test("Only a list that the owner must find keeps the form waiting", () => {
     tracker: "github",
   });
   assert.equal(chosenTasks("asana", undefined, root), undefined);
+  // Its own form says it.
+  assert.equal(chosenTasks("mylist", undefined, root), undefined);
   assert.deepEqual(chosenTasks("asana", list, root), {
     ...{ tracker: "asana", kind: "project", id: "7" },
   });

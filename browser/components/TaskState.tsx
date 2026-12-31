@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { tasksOf } from "../../services/index.ts";
+import { unknownBlocks } from "../../shared/tasks.ts";
 import { type Open } from "../lib/navigation.ts";
 import { blockers, taskEntry, taskNote } from "../lib/work.ts";
 
@@ -12,8 +13,11 @@ export const Busy = createContext(new Set<string>());
 
 export function TaskState({ task, data }: { task: Task; data: Snapshot }) {
   const note = taskNote(task, data, useContext(Busy));
-  if (!note) return null;
-  return <small className={"task-state " + note.tone}>{note.text}</small>;
+  const text = note?.text ?? unknownBlocks(task);
+  if (!text) return null;
+  return (
+    <small className={"task-state " + (note?.tone ?? "idle")}>{text}</small>
+  );
 }
 
 const uncheckedNote = (count: number) =>
@@ -90,11 +94,19 @@ export function TaskRelations({
                 <ChevronRight />
               </button>
             );
+          // It has no address, or none that a browser may open.
+          if (!/^https?:\/\//.test(t.url))
+            return (
+              <div key={t.id} className="row relation">
+                <b>{t.title}</b>
+                <span>{status}</span>
+              </div>
+            );
           return (
             <a
               key={t.id}
               className="row relation"
-              href={t.url || undefined}
+              href={t.url}
               title={"Open " + tasksOf(t.id).name}
               target="_blank"
               rel="noreferrer"
