@@ -10,7 +10,7 @@ import { paseoProviders } from "../../server/fixture.ts";
 import { memory } from "../../server/repositories.fixture.ts";
 import { createPaseo, paseo } from "./server.ts";
 import { describeAgents, discover } from "../../server/orchestrators/index.ts";
-import { queue } from "../../browser/lib/work.ts";
+import { queue } from "../../shared/state/work.ts";
 
 const root = "/ducky-test/project";
 async function listed(daemon: unknown, rows: unknown) {

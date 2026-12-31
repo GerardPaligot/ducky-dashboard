@@ -13,7 +13,7 @@ A task can become 2 to 5 sub tasks before anybody writes code. They exist only i
 
 `server/walks.ts` gives the planner a plan of a lead and a split in the same form (`Walk`), so the [starts of a plan](roadmaps.md) also start the parts: the same limits, the same wait for a merge, and the same proof in the launch record. The digest of the task is checked just before a part starts. If it changed, `changed` holds the next starts until `goOn`.
 
-A part is a work that Ducky holds, with `parent`, as in [a project without a list](alone.md). `isPart` in `browser/lib/splits.ts` keeps it out of the lists, because the screen of its task has it. Its pull request names the whole task and never closes it. Its agent must not close it either.
+A part is a work that Ducky holds, with `parent`, as in [a project without a list](alone.md). `isPart` in `shared/state/splits.ts` keeps it out of the lists, because the screen of its task has it. Its pull request names the whole task and never closes it. Its agent must not close it either.
 
 - With a pull request, also one that only its workflow knows, a part is done with its merge. `followPart` looks for it first, because the merge also ends the work in Ducky, and the next start has to have it.
 - Without a change, its result asks the owner. **Done** makes the part done, and nothing else is closed.

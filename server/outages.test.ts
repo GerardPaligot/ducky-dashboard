@@ -12,6 +12,7 @@ import {
   inCompass,
   inGarden,
   inLesson,
+  inWork,
   outside,
   type Scene,
 } from "./outages.fixture.ts";
@@ -854,6 +855,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ],
       ["/api/projects/:id/worktrees", mine + "/worktrees"],
       ["/api/quotas", "/api/quotas"],
+      ["/api/relay", "/api/relay"],
       ["/api/results/suspects", `/api/results/suspects?${about}&pull=7`],
       ["/api/screenshots/:id", "/api/screenshots/" + image],
       everything,
@@ -1025,6 +1027,7 @@ const scenes = {
     inResultCheck,
     inGarden,
     onComputer,
+    inWork,
   },
 };
 

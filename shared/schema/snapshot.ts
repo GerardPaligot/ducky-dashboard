@@ -43,7 +43,7 @@ import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
 import { stepTimes } from "./step-times.ts";
 import { shownTalk } from "./talks.ts";
-import { type OrchestratorId } from "./tools.ts";
+import { orchestratorId, type OrchestratorId } from "./tools.ts";
 import { shownWorkflows } from "./workflows.ts";
 
 // Why something could not be read, by what it is about.
@@ -81,6 +81,14 @@ export const snapshot = z.object({
   assignments: z.array(assignment).optional(),
   // The bots of every project, also the deleted ones. Only the overview has them.
   bots: z.array(bot).optional(),
+  // What the computer of Ducky has no way to show. Absent on a Mac. Only the overview has it.
+  cannotShow: z
+    .object({
+      folder: z.literal(true).optional(),
+      // The agent tools here without a window.
+      tools: z.array(orchestratorId).optional(),
+    })
+    .optional(),
   // One at most for each teammate in each project. Only the overview has them.
   chats: z.array(chat).optional(),
   // The principles and the goals of each project, without a text. Only the overview has them.

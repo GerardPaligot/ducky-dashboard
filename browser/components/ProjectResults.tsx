@@ -20,12 +20,12 @@ import { moneyText } from "../lib/costs.ts";
 import {
   amountText,
   changeText,
-  counted,
   dayText,
   moneyChange,
   notWhole,
-  timeText,
 } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
+import { timeText } from "../../shared/state/times.ts";
 import { Brought } from "./Brought.tsx";
 import { CostState } from "./TaskCosts.tsx";
 import { MergeDays } from "./MergeDays.tsx";

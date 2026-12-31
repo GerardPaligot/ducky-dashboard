@@ -3,7 +3,7 @@ import { chiefOf, noChief } from "../../shared/blocked.ts";
 import { workflowOf } from "../../shared/workflows-bots.ts";
 import { approverOf } from "../../shared/workflows-deciders.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { answererNames } from "../lib/blocked.ts";
+import { answererNames } from "../../shared/state/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { Choose } from "./Choose.tsx";

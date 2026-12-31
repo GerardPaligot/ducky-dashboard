@@ -3,7 +3,7 @@ import { chromium } from "playwright-core";
 import { showFailure } from "./lib/app.mjs";
 import { openDetails, readPrompt } from "./lib/bots.mjs";
 import { tools } from "./lib/page.mjs";
-import { projectCards } from "../browser/lib/projects.ts";
+import { projectCards } from "../shared/state/projects.ts";
 
 // Reads the owner's running copy, only when the owner asks. It sends nothing but GET.
 if (process.env.DUCKY_LIVE_READ !== "1") {

@@ -15,10 +15,10 @@ import {
   type CompassView,
 } from "../../shared/schema/compass.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { compassEntry, writerOfCompass } from "../lib/compass.ts";
+import { compassEntry, writerOfCompass } from "../../shared/state/compass.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { counted } from "../lib/results.ts";
-import { agentEntry, ago, projectProblem } from "../lib/work.ts";
+import { counted } from "../../shared/state/stage-line.ts";
+import { agentEntry, ago, projectProblem } from "../../shared/state/work.ts";
 import { BotTag } from "./BotTag.tsx";
 import { CompassFailed, CompassLine, Fields } from "./CompassLine.tsx";
 import { CompassQuestions } from "./CompassQuestions.tsx";

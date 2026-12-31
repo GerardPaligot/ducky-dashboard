@@ -5,7 +5,10 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { whereName } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { toolEntries, type MissingTool } from "../lib/missingTools.ts";
+import {
+  toolEntries,
+  type MissingTool,
+} from "../../shared/state/missingTools.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { type Popup } from "../lib/popup.ts";
 import { checkTool } from "../lib/tools.ts";

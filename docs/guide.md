@@ -4,21 +4,38 @@ Keep the local port private. The live dashboard shows work data and can control 
 
 ## Install Ducky
 
-Ducky works only on macOS for now. The [README](../README.md#run-it) lists what it needs.
+Ducky works on macOS, and on Ubuntu 24.04 or later. The [README](../README.md#install-it) lists what it needs. The steps are the same. [On Ubuntu](#on-ubuntu) says what differs there.
 
 1. Download the project, and open a terminal in its folder.
-2. Run `npm run setup`. It checks your Mac first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
+2. Run `npm run setup`. It checks your computer first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
 3. Open the address that it prints, which is <http://127.0.0.1:4179/> without another setting. Allow access if macOS asks whether `node` can read your folders.
 4. On **Overview**, choose **Add a project**, then [the folder](#choose-projects) of one of your repositories.
 5. Open a task of the project. Choose **Start** or **New agent**, then **Create a bot**. The form is already filled in. Choose **Create bot**, then **Start Executor**, which has the name of the bot.
 
-Ducky starts with your Mac, and [updates itself](#update-ducky) when you ask. Keep the folder, because the next commands work there.
+Ducky starts with your computer, and [updates itself](#update-ducky) when you ask. Keep the folder, because the next commands work there.
+
+### On Ubuntu
+
+Ducky is a service of your account there. It starts with the computer, also when nobody has signed in, and starts again if it stops by itself. Its agents go on while it restarts.
+
+- **Let it start before you sign in.** This is a setting of your account, and Ubuntu has it off. If setup asks for it, run `loginctl enable-linger`. It lets the services of your account start with the computer. If Ubuntu refuses it, run `sudo loginctl enable-linger <your account>`. Setup never runs either of them. Then run `npm run setup` again.
+- **Sign in with the account of Ducky**, also through SSH, before you run setup. With `su` or `sudo`, the services of the account do not answer.
+- **Orca** has the command `orca-ide`, because `orca` is often the screen reader of Ubuntu. Setup finds it by itself and never takes the screen reader. If yours is in another place, set `ORCA_CLI_COMMAND` in `.env`.
+- **The variables of your shell**, such as `ASANA_ACCESS_TOKEN`, go in the profile of your login shell: `~/.bashrc` with bash, which Ubuntu gives you, or `~/.zshrc` with zsh.
+- **The page** says "this computer" and "your Ducky computer" where this guide says "this Mac" and "your Mac".
+
+Some things need a Mac or a window, so the page does not offer them:
+
+- **Copy the path** takes the place of **Open the folder**.
+- When Orca runs without a window, the buttons that open an agent in Orca are hidden. A design file has **Copy the path** instead of **Open the file in Orca**.
+
+**Devices** is still in the menu, but the [access from other devices](#use-ducky-from-other-devices) cannot be set up on Ubuntu yet. `npm run remote:setup` says so and changes nothing.
 
 ### Repair or remove it
 
 - **Repair**. Run `npm run setup` again. It writes the service again and restarts the same version. It keeps the variables that the service has, and names them. A new value in `.env` replaces the old one. If the restart fails, the old service returns. If a launch or a message is still being sent after 10 minutes, Ducky does not restart and keeps its old service.
 - **Try a failed installation again**. When the first installation fails, nothing stays running. Run `npm run setup` again. It takes the latest version that passed its tests.
-- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data.
+- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data. On Ubuntu, the services of your account still start with the computer. To change this too, run `loginctl disable-linger`, if no other service of yours needs it.
 
 ## Settings in `.env`
 
@@ -39,6 +56,8 @@ Put these in `.env`, then run `npm run setup`. Variables set in the shell win. A
 `~/.ducky/settings.json` holds what is yours and not part of the project: the [Asana workspace](#choose-the-asana-workspace), [how Ducky reads Asana](#connect-asana), the [repository of the updates](#change-where-the-updates-come-from), your [other computers](#run-agents-on-another-computer) and the values of the [access from other devices](#use-ducky-from-other-devices). Ducky writes it when you choose them, so you do not have to edit it. An update never changes it. Only your Mac account can read it. With `DUCKY_DB`, it is in the folder of that database.
 
 Without this file, Ducky uses its defaults. For Asana, that is the public command. A Ducky that you installed before `npm run setup` existed returns to the launcher of that time. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
+
+Beside the database, `projects-relay.json` holds the address of your [relay](#reach-your-computers-through-a-relay), the key of this Ducky, and the paired computers with their keys. Only your account can read it. If Ducky cannot read this file, the relay is off, everything else works, and nothing overwrites it. Correct it, or move it away and restart Ducky. You then need the new line for the relay, and pair each computer again.
 
 ## Connect your tools
 
@@ -109,7 +128,7 @@ The rest can stay unknown:
 - **The accounts.** If Orca does not list the accounts of a tool, Ducky uses the active one and says so.
 - **The models.** Without a list of models, the agent starts with the default model of the tool.
 - **The use of the account.** **Settings** then says **Unknown**, and [nothing waits for this account](#wait-for-an-account-that-is-almost-used).
-- **The cost.** Ducky can only read the records of Claude and Codex. The cost of another tool is [**Unknown**](#when-something-is-missing), and a total with it is not complete.
+- **The cost.** Ducky can only read the records of Claude, Codex and Antigravity. The cost of another tool is [**Unknown**](#when-something-is-missing), and a total with it is not complete.
 
 Each tool can do every use of a bot. If you chose [a plugin for the bots](#choose-how-the-bots-work), only Claude and Codex start with it. The others get Ducky's instructions.
 
@@ -2337,7 +2356,7 @@ npm run release -- restore                           # lists the copies
 npm run release -- restore daily-2026-01-31.sqlite   # uses that copy
 ```
 
-You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected, and [workflows and planned agents](#workflows-and-planned-agents-after-a-return-or-a-restore) continue when Ducky can tell where they were. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
+You lose what changed in Ducky since that copy, such as project links and paired devices. The computers that you paired through a [relay](#reach-your-computers-through-a-relay) are not in the copy, so one that you removed never comes back. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected, and [workflows and planned agents](#workflows-and-planned-agents-after-a-return-or-a-restore) continue when Ducky can tell where they were. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
 
 ### Workflows and planned agents after a return or a restore
 
@@ -2376,6 +2395,67 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 
+## Reach your computers through a relay
+
+A relay is a small program on a server that you control. Ducky calls it, and so does each of your other computers, wherever they are. So no port is open at home. The relay passes what they say and cannot read or change it. Ducky, the projects and the merges stay on your Mac.
+
+**For now, a link has no command that uses it.** The next versions add what a paired computer can do. You can already run the relay and see whether it answers. A phone does not use it, and stays with [the address for other devices](#use-ducky-from-other-devices).
+
+### Run a relay
+
+You need a server with a public name, a certificate for HTTPS, and a web server that forwards WebSocket.
+
+1. In [Settings](http://127.0.0.1:4179/#settings), find **Relay**, enter the address that it will have, such as `https://relay.example.com`, and choose **Use this relay**. The address has no path.
+2. Copy the folder `relay` of Ducky to the server. Copy its `example.env` to `.env`.
+3. Put the line `RELAY_ALLOW` of your Ducky in `.env`. **Settings** shows it once a relay answers that it does not know this Ducky. So you can start the relay with the invented line first, copy yours, and start it again. For several Duckys, separate their addresses with commas. This line is not a secret. Others are refused. It is another one for each address of a relay, so a former relay cannot take the place of your Ducky on the next one.
+4. Start it with `docker compose up -d --build`. It listens on `127.0.0.1:8080` of the server. Without Docker, use Node.js 24.22 or later: `npm ci --omit=dev`, then `node --env-file=.env index.ts`, with `RELAY_HOST=127.0.0.1`.
+5. Forward the address to `127.0.0.1:8080` over HTTPS, with WebSocket and with the header `Authorization`. The web server must not close a quiet connection in less than 20 seconds.
+
+**The container was not tried.** The tests start the same files alone, without Docker.
+
+`example.env` explains each setting: how many connections and computers, how much waits for a slow one, and how much one can send in a second. The relay keeps nothing else on the disk. Its log has numbers and the codes of errors.
+
+### What the relay can see
+
+- **It sees** the addresses of your computers on the network, when they connect, how much they send, and which pairing it is, by a number.
+- **It cannot see** a text, a name or a key of a pairing. It cannot pretend to be Ducky or one of your computers. If it changes, repeats or drops a message, the connection ends.
+- **It can always** delay or cut a connection. Ducky then says that it does not answer, or the computers connect again by themselves, in less than 30 seconds.
+
+### Pair a computer
+
+In the folder of Ducky on your Mac, because the command is not in your `PATH` yet:
+
+```sh
+npm run --silent ducky -- pair run   # for a computer that will run agents
+npm run --silent ducky -- pair use   # for a computer that will use Ducky
+```
+
+It prints a link that works once, for ten minutes. A new link or a restart of Ducky ends the one before. **Who has the link can pair in place of your computer**, so send it in a private way. Never open it in a browser.
+
+**Settings** then shows the computer with its name, what it does, and when it was last there. A new one says **New** for a day. If you do not know it, remove it. At most 32 computers are paired.
+
+**To remove a computer**, choose **Remove**. Its connection ends at once, and it cannot come back without a new link. If you change the address of the relay, put its new line in `.env` and pair the computers again: each one keeps the address of its link.
+
+**If somebody broke into the server of the relay**, they cannot read what passed, but they can have the key that your Ducky shows to this relay. To renew it, choose **Turn off**, move `projects-relay.json` away from beside the database and restart Ducky. Then choose the relay again, put the new line in `.env` in place of the old one, and pair each computer again.
+
+### When the relay does not answer
+
+**Settings** says since when, and what to check:
+
+- **It cannot be reached.** Check that the relay runs, that its address is right, and that your Mac is on the network. A network that lets only a proxy through does not work.
+- **The certificate is not valid.** Correct it on the web server.
+- **It does not know this Ducky.** Copy the line that Settings shows to `.env`, then start the relay again.
+- **Its web server answers, but not the relay.** Check that the relay runs, and that the web server forwards to it. A relay that is full refuses only computers, never your Ducky.
+- **Something else answers.** The web server does not forward WebSocket, or the address is of another program.
+
+### Do without a relay
+
+Choose **Turn off** in Settings. Every connection through it ends, and Ducky works as before. For agents on a computer that you reach with SSH, you need [no relay](#run-agents-on-another-computer).
+
+### What a relay does not protect
+
+[A program with your account](#what-an-agent-can-do-on-this-mac) on your Mac can create a link, or read the file of the pairings and pretend to be one of your computers. **New** shows a computer that was paired, and not a key that was copied. The key of an agent opens none of this.
+
 ## See what changed while you were away
 
 After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, tasks that Ducky completed, results that need you, final checks and blocked agents that need your answer, pull requests that Ducky merged, with the reason, projects whose workflows wait for you, work that waits for an account, and main branches that broke, were not tested or passed again after your merge. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
@@ -2400,11 +2480,11 @@ The context is everything that an agent sends to its model with one request: its
 - **An agent of a task** shows its largest context and how many times it was compacted, such as **Largest context 231K · Compacted 2 times**. A compaction that you ask for counts too.
 - **Context of each bot**, in the **Costs** of a project, compares the bots for the same days as the cost. **Usual largest context** is the median of its agents: half of them had a smaller one. **Compactions for each agent** is an average, so **0.5** means one compaction for two agents. **<0.1** means very few, but not none.
 - **An agent that another agent started** has its own context, so it does not change these numbers.
-- **Unknown** means that no record says it. It does not mean zero. Ducky counts the compactions since an update. It reads the old records once more for that, but a record that is gone cannot be counted. An unknown number of an agent has no part in the numbers of its bot.
+- **Unknown** means that no record says it. It does not mean zero. Antigravity does not say its compactions, so their number is always **Unknown**. Ducky counts the compactions since an update. It reads the old records once more for that, but a record that is gone cannot be counted. An unknown number of an agent has no part in the numbers of its bot.
 
 ### What is counted
 
-Ducky reads the records that Claude and Codex keep on your Mac. It cannot read those of another tool, so its cost is **Unknown**. It stores the numbers and never the text, so a cost stays after the agent and its worktree are gone.
+Ducky reads the records that Claude, Codex and Antigravity keep on your Mac. It changes nothing there. It cannot read those of another tool, so its cost is **Unknown**. It stores the numbers and never the text, so a cost stays after the agent and its worktree are gone.
 
 - It counts the agents that Ducky started or sent a message to, and the agents that they started themselves.
 - An agent that worked on several tasks counts once. What it used belongs to the task of the last message that Ducky sent to it.
@@ -2415,6 +2495,8 @@ Ducky reads the records that Claude and Codex keep on your Mac. It cannot read t
 
 - **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it, or because Ducky does not know the records of this [tool](#choose-a-tool). It does not mean that the agent was free. The cost for each result also says it when Ducky read the tokens, but does not know the price of the model.
 - **No known price** means that Ducky read the tokens, but does not know the price of the model. The amount appears when an update of Ducky adds the price.
+- **No price for sample-1: 120,000 tokens** names each model without a known price, with its tokens. It is under the agent, and under the total of a task, of a project and of a bot. **At its speed** means that Ducky knows the price of the model, but not at the speed that the agent used. **A model without a name** means that the record does not say which model it was.
+- **Another format.** An update of Antigravity can change its records. Ducky checks that their numbers agree before it uses them. If they do not, it counts nothing new and guesses nothing. What it read before stays, and the total is not complete. The log of Ducky then says once that it does not know the format, with the version of Antigravity.
 - **Not complete** means that one of these is missing in a total or in an average. A real total is higher. A real average can be higher or lower, because it leaves out the tasks without a known amount. A total also says it while Paseo or Orca does not answer. An agent without a known amount has no part in the bars. The cost of a bot, of a step, of a result or of one of the most expensive tasks says **At least** instead.
 
 The history from before this version can be incomplete. Ducky reads the records that are still there, but Orca forgets an agent when its worktree is removed. So all the agents of an old task can be **Unknown**, and then its total is too. From now on, Ducky reads the records every minute, and what it read once stays.

@@ -9,7 +9,7 @@ import {
 } from "../../shared/schema/reports.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { read } from "../lib/connection.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { Kind, PartOf, Proof } from "./Proof.tsx";
 import { StepBot } from "./Steps.tsx";
 import { Status } from "./ui.tsx";

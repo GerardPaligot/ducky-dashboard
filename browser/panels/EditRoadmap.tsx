@@ -34,7 +34,7 @@ import {
   opensLate,
   opensLateNote,
   stacksIn,
-} from "../lib/steps.ts";
+} from "../../shared/state/steps.ts";
 
 type Props = { id: string };
 

@@ -2,7 +2,12 @@ import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addCosts, noCost } from "../../shared/costs.ts";
-import { compactionCount, contextText, costText } from "./costs.ts";
+import {
+  compactionCount,
+  contextText,
+  costText,
+  unpricedText,
+} from "./costs.ts";
 
 const tokens = {
   input: 200_000,
@@ -31,6 +36,25 @@ test("a cost that lacks a part says so", () => {
     costText({ tokens, amount: 3, partial: true }).more!,
     /Not complete/,
   );
+});
+
+test("each model without a price has a line with its tokens", () => {
+  assert.deepEqual(
+    unpricedText({
+      ...{ tokens, partial: true },
+      unpriced: [
+        { model: "sample-1", tokens: 120_000 },
+        { model: "sample-2", tokens: 1_000, speed: true },
+        { model: "unknown", tokens: 50 },
+      ],
+    }),
+    [
+      "No price for sample-1: 120,000 tokens",
+      "No price for sample-2 at its speed: 1,000 tokens",
+      "No price for a model without a name: 50 tokens",
+    ],
+  );
+  assert.deepEqual(unpricedText({ tokens, amount: 1 }), []);
 });
 
 test("what nobody could read is unknown, and never 0", () => {

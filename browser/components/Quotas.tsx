@@ -19,7 +19,7 @@ import { toolName } from "../../shared/tool-names.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { limitForm, useLimitChange } from "../lib/limits.ts";
 import { useQuotas, whenText } from "../lib/quotas.ts";
-import { ago } from "../lib/work.ts";
+import { ago } from "../../shared/state/work.ts";
 import { AccountReason, useAccountName } from "./Accounts.tsx";
 import { type AgentChoice } from "./AgentFields.tsx";
 

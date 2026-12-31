@@ -21,6 +21,7 @@ const ducky = [
     "/api/tools",
     "/api/stand-ins",
   ],
+  ...["/api/relay", "/api/relay/link", "/api/relay/remove"],
 ];
 const whole = [
   ...["/api/projects", "/api/projects/pause", "/api/projects/remove"],

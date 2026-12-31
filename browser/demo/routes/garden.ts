@@ -14,7 +14,11 @@ import { type ApprovedLaunch } from "../../../shared/schema/launch.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { hasCode } from "../../../shared/tasks.ts";
 import { tasksOf } from "../../../services/index.ts";
-import { gardenHolds, gardenOf, withGarden } from "../../lib/garden.ts";
+import {
+  gardenHolds,
+  gardenOf,
+  withGarden,
+} from "../../../shared/state/garden.ts";
 import { ago, commitId } from "../data/basics.ts";
 import { openWork } from "../data/garden.ts";
 import { mergedSince } from "../data/lessons.ts";

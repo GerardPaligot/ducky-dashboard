@@ -98,7 +98,7 @@ export const agents: Agent[] = [
     unnamed: true,
     workspace: { id: "downloads-b", name: "Downloads B" },
     branch: "feat/latest-downloads",
-    provider: "claude",
+    provider: "antigravity",
     account: "system",
     title: "Latest downloads shortcut",
     taskId: asanaTasks[4].id,

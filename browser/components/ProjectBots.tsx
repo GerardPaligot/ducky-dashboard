@@ -12,7 +12,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { dayText } from "../lib/results.ts";
 import { setupFor } from "../lib/setup.ts";
 import { isTeam } from "../lib/team.ts";
-import { toolsOf } from "../lib/work.ts";
+import { toolsOf } from "../../shared/state/work.ts";
 import { placeOf } from "./Accounts.tsx";
 import { AgentFields, SetupLine, useAgentChoice } from "./AgentFields.tsx";
 import { concurrency, Uses } from "./BotForm.tsx";

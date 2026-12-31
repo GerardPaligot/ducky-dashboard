@@ -93,33 +93,80 @@ if (command === "bootout") {
 } else process.exit(64);
 `;
 
+export type Name = "server" | "tunnel";
+type Script = (name: string, text: string) => void;
+
+// What differs from one system to another.
+export type System = {
+  // The command of the services, and the text of a false one, which keeps what it knows in
+  // `state`.
+  command: string;
+  text?(state: string): string;
+  // The other tools that only this system has.
+  tools(add: { bin: string; script: Script }): void;
+  path(bin: string): string;
+  env?: (root: string) => NodeJS.ProcessEnv;
+  file(home: string, name: Name): string;
+  read(file: string): any;
+  // The words that stop a service and forget it.
+  end(label: string): string[];
+  // Throws when a start could reach the services of the computer.
+  check?: (path: string, bin: string) => void;
+};
+
+const mac: System = {
+  command: "launchctl",
+  text: launchctl,
+  tools({ script }) {
+    script("sw_vers", "echo 14.0");
+  },
+  path: (bin) => `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
+  file: (home, name) =>
+    join(home, `Library/LaunchAgents/local.ducky.${name}.plist`),
+  read: (file) =>
+    JSON.parse(
+      execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", file], {
+        encoding: "utf8",
+      }),
+    ),
+  end: (label) => ["bootout", "gui/0/" + label],
+};
+
+export const pretendMac = (t: TestContext) => pretend(t, mac);
+
 // An empty home folder, and a folder with only pretend tools.
-export async function pretendMac(t: TestContext) {
-  const root = folder("setup");
-  const [home, bin, state] = ["home", "bin", "state"].map((n) => join(root, n));
-  for (const path of [home, bin]) mkdirSync(path);
+export async function pretend(
+  t: TestContext,
+  system: System,
+  home = "",
+  root = folder("setup"),
+) {
+  home ||= join(root, "home");
+  const [bin, state] = ["bin", "state"].map((n) => join(root, n));
+  for (const path of [home, bin]) mkdirSync(path, { recursive: true });
   const tool = (name: string, text: string) =>
     writeFileSync(join(bin, name), text, { mode: 0o755 });
   const script = (name: string, text: string) =>
     tool(name, "#!/bin/sh\n" + text + "\n");
   // A file without an ending is a module only when its folder says so.
   writeFileSync(join(bin, "package.json"), '{"type":"module"}');
-  tool("launchctl", launchctl(state));
+  if (system.text) tool(system.command, system.text(state));
   symlinkSync(process.execPath, join(bin, "node"));
-  script("sw_vers", "echo 14.0");
+  system.tools({ bin, script });
   script("git", 'echo "git version 2.50.0"');
   script("claude", "exit 0");
   script("paseo", "exit 0");
   const env: NodeJS.ProcessEnv = {
     HOME: home,
-    PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
+    PATH: system.path(bin),
     DUCKY_PORT: String(await freePort()),
     DUCKY_RELEASE_SECONDS: "20",
     DUCKY_RELEASE_WAIT_SECONDS: "1",
+    ...system.env?.(root),
   };
   const children: { stop(): void; ended: Promise<unknown> }[] = [];
   const control = (...args: string[]) =>
-    spawnSync(join(bin, "launchctl"), args, { env, encoding: "utf8" });
+    spawnSync(join(bin, system.command), args, { env, encoding: "utf8" });
   const loaded = () =>
     existsSync(state)
       ? readdirSync(state).filter((name) => /^local\.ducky\.\w+$/.test(name))
@@ -127,18 +174,22 @@ export async function pretendMac(t: TestContext) {
   t.after(async () => {
     for (const { stop } of children) stop();
     await Promise.all(children.map(({ ended }) => ended));
-    for (const label of loaded()) control("bootout", "gui/0/" + label);
+    for (const label of loaded()) control(...system.end(label));
     rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   });
   const live = join(home, ".ducky");
-  const plist = (name: "server" | "tunnel") =>
-    join(home, `Library/LaunchAgents/local.ducky.${name}.plist`);
+  const plist = (name: Name) => system.file(home, name);
   return {
     ...{ root, home, bin, env, live, tool, script, plist, control, loaded },
     // Starts a script of the folder that somebody downloaded.
     start(file: string, args: string[], more: NodeJS.ProcessEnv = {}) {
+      const given = { ...env, ...more };
+      // What a test loads comes after what the system loads.
+      if (env.NODE_OPTIONS && more.NODE_OPTIONS)
+        given.NODE_OPTIONS = `${env.NODE_OPTIONS} ${more.NODE_OPTIONS}`;
+      system.check?.(given.PATH!, bin);
       const child = spawn(process.execPath, [file, ...args], {
-        env: { ...env, ...more },
+        env: given,
         detached: true,
       });
       const stop = () => {
@@ -160,20 +211,13 @@ export async function pretendMac(t: TestContext) {
       existsSync(join(state, "calls"))
         ? readFileSync(join(state, "calls"), "utf8").trim().split("\n")
         : [],
-    service: (name: "server" | "tunnel" = "server") =>
-      JSON.parse(
-        execFileSync(
-          "/usr/bin/plutil",
-          ["-convert", "json", "-o", "-", plist(name)],
-          { encoding: "utf8" },
-        ),
-      ),
+    service: (name: Name = "server") => system.read(plist(name)),
     current: () =>
       existsSync(join(live, "current"))
         ? basename(readlinkSync(join(live, "current")))
         : undefined,
-    // What launchd read of the file at its last start.
-    told: (name: "server" | "tunnel") =>
+    // What the system read of the file at its last start.
+    told: (name: Name) =>
       JSON.parse(readFileSync(join(state, "local.ducky." + name), "utf8")),
     page: async (port = env.DUCKY_PORT) =>
       (await fetch(`http://127.0.0.1:${port}/`)).text(),
@@ -196,9 +240,12 @@ createServer((req, res) => {
 }).listen(env.DUCKY_PORT || 4179, "127.0.0.1");
 `;
 
-// The folder that somebody downloaded, on a Mac without Ducky.
-export async function newcomer(t: TestContext) {
-  const mac = await pretendMac(t);
+// The folder that somebody downloaded, on a computer without Ducky.
+export async function newcomer(
+  t: TestContext,
+  on: (t: TestContext) => ReturnType<typeof pretend> = pretendMac,
+) {
+  const mac = await on(t);
   const ducky = join(mac.root, "ducky");
   mkdirSync(ducky);
   for (const name of ["deploy", "server", "services", "shared"])
@@ -245,6 +292,11 @@ case "$PWD $1" in '${ducky} ci') ln -s '${worktree}/node_modules' node_modules ;
       write("package.json", '{"type":"module"}');
       write("dist/index.html", version);
       write("node_modules/tsx/dist/cli.mjs", app(version, how));
+      // On Linux, tsx is only a module, and the service starts the app itself.
+      write("node_modules/tsx/package.json", '{"exports":"./index.mjs"}');
+      write("node_modules/tsx/index.mjs", "");
+      write("server/says.ts", "");
+      write("server/index.ts", app(version, how));
       oids.unshift(oid);
       writeFileSync(
         answer,

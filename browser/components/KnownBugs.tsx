@@ -1,5 +1,5 @@
 import { type KnownBug } from "../../shared/schema/bug-tests.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { PullLink } from "./Results.tsx";
 import { CostBot } from "./TaskCosts.tsx";
 import { type BugTestChange } from "./useBugTests.ts";

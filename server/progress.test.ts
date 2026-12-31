@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { queue } from "../browser/lib/work.ts";
+import { queue } from "../shared/state/work.ts";
 import { progressLabel } from "../shared/progress.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Outcome } from "../services/github/outcomes.ts";

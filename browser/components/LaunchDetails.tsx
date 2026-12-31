@@ -14,7 +14,7 @@ import {
 } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { worktreeOffer } from "../../shared/schema/worktrees.ts";
-import { whereName } from "../lib/computers.ts";
+import { whereName } from "../../shared/state/computers.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { AgentFields, type AgentChoice } from "./AgentFields.tsx";

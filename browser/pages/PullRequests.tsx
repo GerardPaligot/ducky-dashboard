@@ -4,7 +4,11 @@ import { CircleCheck, GitPullRequest } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { ClickNote, ClickState } from "../components/ClickNotes.tsx";
 import { MergeButton } from "../components/Merge.tsx";
-import { codePlaces, emptyLabel, reviewLabel } from "../lib/labels.ts";
+import {
+  codePlaces,
+  emptyLabel,
+  reviewLabel,
+} from "../../shared/state/labels.ts";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { below, stacks } from "../../shared/stacks.ts";
@@ -16,7 +20,7 @@ import {
   label,
   prEntry,
   pullRepository,
-} from "../lib/work.ts";
+} from "../../shared/state/work.ts";
 import { prAgents, repositoryOf } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type PR } from "../../shared/schema/pulls.ts";

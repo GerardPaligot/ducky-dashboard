@@ -392,6 +392,7 @@ export function createSnapshots(
     const designsRead = designs.shown(catalog, visible);
     // Its failure comes where it is awaited.
     designsRead.catch(() => {});
+    const cannotShowRead = services.cannotShow?.();
     const references = [...refs.values()];
     const priority: string[] = [];
     const other: string[] = [];
@@ -704,6 +705,7 @@ export function createSnapshots(
       limits: limits.get(),
       points: services.limits.status(),
       ways: services.ways?.(),
+      cannotShow: await cannotShowRead,
       toolNames: stores.toolList.names(),
       ...(services.computers?.on().length && {
         computers: services.computers.shown(),

@@ -17,6 +17,7 @@ import { text } from "node:stream/consumers";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { folder } from "../../testing/folder.ts";
+import { databases } from "./databases.fixture.ts";
 import { diskHere } from "./disk.ts";
 import { computer, linked, startHere, until } from "./helper.fixture.ts";
 import { createLink, type Link } from "./link.ts";
@@ -230,6 +231,11 @@ test("A database is only read", async (t) => {
   await assert.rejects(link.query(path, "SELECT * FROM b"), {
     code: "ESQLITE",
   });
+});
+
+test("A database is read without a trace through the helper", async (t) => {
+  const { link } = await linked(t);
+  await databases(link.disk);
 });
 
 test("An agent reaches Ducky through a socket that only its account opens", async (t) => {

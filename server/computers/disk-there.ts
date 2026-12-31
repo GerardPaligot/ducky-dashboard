@@ -65,6 +65,12 @@ export function diskOver(ask: Ask): Disk {
       }
       return { bytes: Buffer.concat(parts), size, mtimeMs: msOf(mtime) };
     },
+    rows: async (path, sql, values = []) =>
+      z
+        .array(
+          z.record(z.string(), z.union([z.string(), z.number(), z.null()])),
+        )
+        .parse(await ask("rows", { path, sql, values })),
     // No real folder has such a name, and it would lead out of this one.
     list: async (path, { recursive } = {}) =>
       z
@@ -116,6 +122,10 @@ export function diskOf(
     async read(place, how) {
       const { disk, path } = at(place);
       return disk.read(path, how);
+    },
+    async rows(place, sql, values) {
+      const { disk, path } = at(place);
+      return disk.rows(path, sql, values);
     },
     async list(place, how) {
       const { disk, path } = at(place);

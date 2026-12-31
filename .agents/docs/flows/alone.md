@@ -34,7 +34,7 @@ GitHub Issues is the list of a repository, so `whyMisplaced` in `server/project-
 
 There is no CI. The message `commit` asks the author to run the checks of the project, and the page says **No CI**.
 
-`POST /api/workflows/folder` shows the worktree in the Finder. It takes the ID of a run, never a path, and works only on this Mac.
+`POST /api/workflows/folder` shows the worktree in the Finder. It takes the ID of a run, never a path, and works only on this Mac. On Linux, `openFolder` is absent, so the route answers 409. The page has **Copy the path** there, because the overview has `cannotShow.folder`.
 
 ## An older release
 

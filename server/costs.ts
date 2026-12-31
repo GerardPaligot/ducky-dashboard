@@ -544,7 +544,9 @@ export function createCosts(
               agentId,
               botId: turns[0].botId,
               steps: [...new Set(turns.map((t) => t.step))],
-              models: [...new Set(spent.flatMap((s) => s.model ?? []))],
+              models: [...new Set(spent.flatMap((s) => s.model ?? []))].filter(
+                (model) => model !== "unknown",
+              ),
               started: new Set(spent.flatMap((s) => s.by ?? [])).size,
               cost: spent.some((s) => !s.cost) ? undefined : totalOf(spent),
               ...contextOf(spent),

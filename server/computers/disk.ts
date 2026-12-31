@@ -15,6 +15,9 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { pathToFileURL } from "node:url";
+import { type Row } from "./link.ts";
 
 // The only way to the files of a project. Every path can be a place on another computer. A
 // failure has the code of Node, such as ENOENT. A computer that does not answer throws
@@ -53,6 +56,9 @@ export interface Disk {
   ): Promise<(Info | { code: string })[]>;
   // Only a real file, never through a link at its end. A pipe does not make it wait.
   read(place: string, how?: { start?: number; limit?: number }): Promise<Part>;
+  // One SELECT on a SQLite file that another program can write. It leaves no file beside it.
+  // EBUSY means that a later try can work, and ESQLITE that the file has another form.
+  rows(place: string, sql: string, values?: SQLInputValue[]): Promise<Row[]>;
   list(place: string, how?: { recursive?: boolean }): Promise<Entry[]>;
   real(place: string): Promise<string>;
   // Fails when something is there.
@@ -176,6 +182,67 @@ const infoFrom = (found: BigIntStats): Info => ({
   ctime: found.ctimeNs,
 });
 
+// The size and the time of a SQLite file, of what is not in it yet, and whether the index of
+// that part is there. A failure of Node has a path, so only its code stays.
+async function databaseAt(path: string) {
+  const [file, log, index] = await Promise.all(
+    [path, path + "-wal", path + "-shm"].map((name) =>
+      stat(name, { bigint: true }).then(
+        ({ mtimeNs, size }) => ({ mtimeNs, size }),
+        (error) => {
+          if (isMissing(error)) return undefined;
+          throw failure(codeOf(error) ?? "EIO");
+        },
+      ),
+    ),
+  );
+  if (!file) throw failure("ENOENT");
+  const stamp = [file, log].map((f) => f && `${f.size} ${f.mtimeNs}`).join();
+  return { stamp, hasLog: !!log?.size, hasIndex: !!index };
+}
+
+async function rowsOf(
+  place: string,
+  sql: string,
+  values: SQLInputValue[] = [],
+): Promise<Row[]> {
+  if (!/^\s*(SELECT|WITH)\b/i.test(sql)) throw failure("EPERM");
+  const path = await realpath(place).catch((error) => {
+    throw failure(codeOf(error) ?? "EIO");
+  });
+  const before = await databaseAt(path);
+  // To open it would make the index.
+  if (before.hasLog && !before.hasIndex) throw failure("EBUSY");
+  const address = pathToFileURL(path);
+  // A normal open for reading makes two files, and `immutable` makes none, but it does not
+  // see that another program writes. With a log, SQLite would repair a wrong index in its
+  // file, except with `readonly_shm`.
+  address.search = before.hasLog ? "?readonly_shm=1" : "?immutable=1";
+  let rows: Row[] | undefined;
+  let code = "ESQLITE";
+  try {
+    const db = new DatabaseSync(address, { readOnly: true });
+    try {
+      // Node gives objects without a prototype, and another computer does not.
+      const found = db.prepare(sql).all(...values) as Row[];
+      rows = found.map((row) => ({ ...row }));
+    } finally {
+      db.close();
+    }
+  } catch (error) {
+    // Its text can have a path. The last byte is the kind: 5 is busy, 6 is locked,
+    // and 8 is an index that it may not repair.
+    const { errcode = 0 } = error as { errcode?: number };
+    if ([5, 6, 8].includes(errcode & 0xff)) code = "EBUSY";
+  }
+  if (!rows || !before.hasLog) {
+    const after = await databaseAt(path);
+    if (after.stamp !== before.stamp) throw failure("EBUSY");
+  }
+  if (!rows) throw failure(code);
+  return rows;
+}
+
 export const diskHere: Disk = {
   infos: (places, { follow } = {}) =>
     Promise.all(
@@ -215,6 +282,7 @@ export const diskHere: Disk = {
       await file.close();
     }
   },
+  rows: rowsOf,
   list: async (place, { recursive = false } = {}) =>
     (await readdir(place, { withFileTypes: true, recursive })).map((entry) => ({
       name: relative(place, join(entry.parentPath, entry.name)),

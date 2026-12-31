@@ -19,7 +19,7 @@ import {
   neighbourOf,
   replacedStart,
 } from "../../../shared/splits.ts";
-import { isFree } from "../../lib/splits.ts";
+import { isFree } from "../../../shared/state/splits.ts";
 import { ago } from "../data/basics.ts";
 import { partOf, splitFor, taskOf } from "../data/splits.ts";
 import { pullOf } from "../data/roadmaps.ts";
