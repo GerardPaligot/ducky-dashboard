@@ -1,82 +1,75 @@
 # Ducky
 
-Ducky shows your coding agents, tasks and GitHub pull requests on one page. Each project takes its tasks from Asana, from GitHub Issues or from what you write. A Git folder is enough for a project, also without GitHub. You can start, follow and message agents in Paseo and Orca from it. It runs on your Mac and uses the tools you are already signed in to.
+**Ducky gives your task to a team of bots that takes it from design to merge, and you decide how much they do alone.**
 
-## Run it
+![A task in Ducky. The code, the pull request, the review and the final check are done, and the merge waits for you. Below, a list of plants before and after the change.](docs/images/task.png)
 
-Ducky works only on macOS for now. You need:
+_Developers explain their code to a rubber duck. This one has a team._
 
-| Needed                                       | Version                              | Tested with                        |
-| -------------------------------------------- | ------------------------------------ | ---------------------------------- |
-| macOS                                        | 13.5 or later                        |                                    |
-| Node.js, with npm                            | The one of [.nvmrc](.nvmrc) or later |                                    |
-| Git                                          | 2.41 or later                        |                                    |
-| `gh`, signed in                              |                                      | 2.103.3                            |
-| Paseo or Orca                                |                                      | Paseo 0.23.0, Orca 1.4.322         |
-| A coding agent, such as Claude Code or Codex |                                      | Claude Code 2.1.356, Codex 0.177.4 |
+## How it is different
 
-Asana and the [access from other devices](docs/guide.md#use-ducky-from-other-devices) are optional.
+Without Ducky, you ask one agent for the code and another one for a review. Then you copy the findings, wait, and ask again. Ducky gives each bot one job, and starts the next one when it is time. The bots are agents of Claude Code or Codex, in Orca or Paseo. Tasks come from GitHub Issues, from Asana or from what you write.
 
-In the folder that you downloaded:
+**You see each step.** For example, the task is to sort a list of plants by room:
+
+1. An Architect writes a short design, and you approve it.
+2. An Implementer writes the code and opens a pull request.
+3. A Reviewer and a Tester look at the same commit. One finds a problem with a plant that has no room.
+4. The Implementer gets the findings in one message. It fixes each one, or says why not.
+5. The Chief of Staff compares the result with the task, the comments and CI.
+6. You look at the page before and after the change, and merge.
+
+**You choose the steps, and which ones need you.** The Chief of Staff can approve a design or a merge in your place. Ducky merges nothing without you until you allow it for a project.
+
+**You see what each bot brings.** Ducky shows what each task and each bot costs, and the bugs that each reviewer found. Below 20 pull requests, it says that there is not enough data.
+
+**The review can stay on your computer.** The bots can review and fix the work before GitHub gets the pull request.
+
+## Try the demo
+
+The demo runs in your browser with invented data, and starts no agent. It needs only Git and Node.js, with the version of [.nvmrc](.nvmrc) or later.
+
+```sh
+git clone https://github.com/GerardPaligot/ducky-dashboard.git
+cd ducky-dashboard
+npm ci
+npm run build
+npx vite preview
+```
+
+Open <http://localhost:4173/?demo#projects/plants/tasks>, then **Sort the plants by room**. You see what the bots did, and the **Merge** button that waits for you. This task has fewer steps than the example above: no design, and a Tester does the only review.
+
+## Install it
+
+You need:
+
+- macOS 13.5 or later. Ducky works only on macOS for now.
+- Node.js with npm, in the version of [.nvmrc](.nvmrc) or later.
+- Git 2.41 or later, and `gh`, signed in to your GitHub account.
+- [Orca](https://onorca.dev) or [Paseo](https://paseo.sh).
+- [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex), with your own subscription.
+
+In the folder that you cloned, run:
 
 ```sh
 npm run setup
 ```
 
-It checks what is needed, installs the latest version that passed its tests, and prints the address of the page. If something is missing, it says how to get it and changes nothing. Until the project is public, your GitHub account needs access to its repository.
+It checks what is needed first. If something is missing, it says how to get it and changes nothing. Otherwise, it installs the latest version that passed its tests, and prints the address of the page. The [user guide](docs/guide.md#install-ducky) continues with your first project and your first agent.
 
-The [user guide](docs/guide.md#install-ducky) continues with the first project and the first agent. To try Ducky with sample data, open <http://127.0.0.1:4179/?demo>.
+To change the code, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
-An agent works with your rights. Read [what an agent can do on this Mac](docs/guide.md#what-an-agent-can-do-on-this-mac) before you use Ducky in a public repository. To report a security problem, see [SECURITY.md](SECURITY.md).
+## Limits
 
-## Find your way
+- **The agents can cost money.** They use your own subscriptions, and a team uses more than one agent. The amounts on the page are estimates at the price of the API, not a bill.
+- **It is not a sandbox.** An agent works with your rights. Read [what an agent can do](docs/guide.md#what-an-agent-can-do-on-this-mac) before you use Ducky, above all in a public repository.
+- **Bots make mistakes.** Do not let Ducky merge alone where a merge also deploys.
+- **We did not measure** if a team of bots writes better code than one good agent.
 
-```
-browser/            The page (React)
-  App.tsx             Layout, navigation and the open dialog
-  pages/              One file for each view
-  panels/             One file for each dialog
-  components/         Shared pieces
-  lib/                Rules, state and the connection to the server
-  demo/               The sample data, and a server for it inside the page
-  styles/             One file for each topic
-server/             The local server (Node)
-  index.ts            Startup and settings
-  server.ts           Both listeners
-  access.ts           Every check of a request, before its route runs
-  routes/             One file for each feature
-  launch.ts           Starting and messaging agents
-  updates.ts          Offering a version and starting its update
-  bindings.ts         Linking a project's tasks to a workspace
-  connections.ts      Linking agents to tasks and pull requests
-  orchestrators/      What every agent tool does
-  sources/            Tasks and code from the services, and caching
-  storage/            SQLite: projects, launches, devices, backups
-services/           One folder for each service: Asana, GitHub, Paseo, Orca
-  index.ts            The list of them
-  contract.ts         What each role needs
-shared/             Schemas, prompts and link rules used by both sides
-proofs/             Browser checks with sample data, one file for each topic
-evals/              Answers of a real agent to invented work, run by hand
-deploy/             Mac services, releases and access from other devices
-.agents/            Docs and skills for Claude Code and Codex
-```
+To report a security problem in private, read [SECURITY.md](SECURITY.md).
 
-[Architecture](.agents/docs/architecture.md) says where each part of a new feature goes, and follows a refresh through these files.
+## Licence
 
-## Change it
+[Apache 2.0](LICENSE). Copyright The Ducky authors. [NOTICE](NOTICE) names the fonts, the icons and the logos of others, with their licences.
 
-| Command                | What it does                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------------- |
-| `npm run check`        | Formatting, lengths, types, build, private values and the tests close to your change  |
-| `npm run check -- all` | The same, with every test                                                             |
-| `npm run proof`        | Drives the demo in Chrome and saves screenshots, or `npm run proof -- <name>` for one |
-| `npm test`             | Every test with full output, or `npm test -- <file>` for one                          |
-| `npm run setup`        | Installs Ducky on this Mac, or repairs it                                             |
-| `npm run release`      | Makes the latest checked commit of `main` the live Ducky                              |
-
-To run your own changes, use `npm ci`, `npm run build` and `npm start`, with another `DUCKY_PORT` and `DUCKY_DB` than the installed Ducky.
-
-GitHub runs every check, every test and every proof on each pull request and on `main`, so `npm run check` is enough before a push. On one computer, one full run works at a time, and a full run that passed is not repeated for the same files. [Quality](.agents/docs/quality.md#what-to-run-and-when) says more. A commit of `main` with exactly the files of a pull request that passed does not run them again. Its result links to that run. The release tests need macOS, so GitHub skips them, and a release does not run them either. After a change in `deploy/`, run them on a Mac with `npm test -- deploy/setup.test.ts deploy/install.test.ts deploy/release.test.ts deploy/release-repository.test.ts deploy/remote.test.ts`. There, `npm run check` includes them when `deploy/release.mjs` changed.
-
-Coding agents start from [AGENTS.md](AGENTS.md). Claude Code reads the same skills as Codex through `.claude/skills`.
+Ducky is independent of the services it works with. Their names and logos belong to their owners. It is not related to other products called Ducky.

@@ -44,6 +44,7 @@ const allowed = {
   "fcm.googleapis.com": "The notifications of Chrome.",
   "web.push.apple.com": "The notifications of Safari.",
   "www.apple.com": "The document type of a macOS service.",
+  "www.apache.org": "The text of the licence.",
   "www.w3.org": "The namespace of SVG.",
   "schemas.android.com": "The namespace of an Android layout.",
   "developer.android.com": "The documentation of Android.",
