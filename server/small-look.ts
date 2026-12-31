@@ -109,6 +109,9 @@ export function createSmallLook(
       .filter((d) => d.returns?.some((r) => !r.settled && !r.failed));
     for (const design of [...undecided({ designs, projects }), ...returning]) {
       add(of(design.id));
+      // The conversation that reads it starts before any check of it is recorded.
+      const talk = ducky.talks.last(design.build.requestId);
+      add(of(talk?.id), { kind: "design", id: design.id });
       for (const { id, message } of design.opinions ?? []) {
         add(of(id));
         add(of(message));
