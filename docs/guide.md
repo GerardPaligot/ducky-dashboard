@@ -2088,7 +2088,7 @@ You manage the computers only on your Mac. A paired device shows them, and can c
 - **Conversations and worktrees** stay on the computer where they are.
 - **Accounts.** Agents use those that are signed in there. A bot whose account is not there uses the usual one of that computer. Ducky does not read how much of them is used there, so they never make a start wait.
 - **`.env` files** and other files that Git ignores. Copy them yourself.
-- **Skills and settings** of the agent tools. Ducky does not start an agent whose skill is missing there, and says which one.
+- **Skills and settings** of the agent tools. Ducky does not start an agent whose skill is missing there. It says which one, and if you have to install it or only turn on its plugin. A plan that waits for it goes on by itself within a few minutes. **Check again** looks at once.
 
 ### When a computer does not answer
 
