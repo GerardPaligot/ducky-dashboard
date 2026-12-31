@@ -8,7 +8,8 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { isAway } from "../../server/computers/away.ts";
 import { pretend } from "../../server/computers/pretend.fixture.ts";
@@ -16,7 +17,7 @@ import { type Orchestrator } from "../../server/orchestrators/index.ts";
 import { onComputer } from "../../server/orchestrators/together.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Provider } from "../../shared/schema/tools.ts";
-import { orcaElsewhere, orcaOn } from "./server.ts";
+import { createOrca, orcaElsewhere, orcaOn } from "./server.ts";
 import { orcaThere } from "./there.fixture.ts";
 
 // The skills of another computer with Orca, and what Ducky never asks its Orca.
@@ -189,7 +190,7 @@ test("A plugin has only the skills that are in its folder", async () => {
   // Its marketplace can say where they are, and Ducky does not read that.
   assert.equal(await find("plug:other"), "unknown");
   write(about, { name: "plug" });
-  assert.equal(await find("plug:other"), "missing");
+  assert.equal(await find("plug:other"), "noSkill");
   write(plugin + "/commands/other.md", "Do it.");
   assert.equal(await find("plug:other"), "there");
   // It can name more folders: one of skills, or one skill.
@@ -199,7 +200,7 @@ test("A plugin has only the skills that are in its folder", async () => {
   ] as const) {
     const name = "plug:" + file.split("/").at(-2);
     write(about, { name: "plug", skills });
-    assert.equal(await find(name), "missing");
+    assert.equal(await find(name), "noSkill");
     write(`${plugin}/${file}`, "Do it.");
     assert.equal(await find(name), "there");
   }
@@ -460,4 +461,80 @@ test("The data, the accounts and the skills are found in the Orca of a Mac", asy
   db.close();
   const [record] = await tool.records!([there.computer + "_one"]);
   assert.ok("sessions" in record && record.sessions?.includes("t1"));
+});
+
+test("The Orca of this computer has the plugins of each account too", async (t) => {
+  const home = folder("home");
+  const project = folder("project");
+  const { HOME } = process.env;
+  process.env.HOME = home;
+  t.after(() => {
+    process.env.HOME = HOME;
+  });
+  const at = join(home, "orca");
+  const tool = createOrca(async () => ({}), at);
+  const save = (path: string, value: unknown) => {
+    mkdirSync(dirname(join(home, path)), { recursive: true });
+    writeFileSync(
+      join(home, path),
+      typeof value === "string" ? value : JSON.stringify(value),
+    );
+  };
+  const find = async (provider: Provider, account?: string) => {
+    const names = ["plug:go"];
+    const [found] = await tool.skills!({
+      ...{ provider, account, names, root: project },
+    });
+    return found;
+  };
+  save("cache/skills/go/SKILL.md", "Do it.");
+  const install = (settings: string) => {
+    save(settings + "/plugins/installed_plugins.json", {
+      plugins: { [id]: [{ installPath: join(home, "cache") }] },
+    });
+    save(settings + "/settings.json", { enabledPlugins: { [id]: true } });
+  };
+  // An Orca without accounts has the usual folder.
+  assert.equal(await find("claude"), "missing");
+  install(".claude");
+  assert.equal(await find("claude"), "there");
+  assert.equal(await find("claude", "system"), "there");
+  save("orca/claude-profiles/one/home/settings.json", {});
+  assert.equal(await find("claude", "one"), "missing");
+  install("orca/claude-profiles/two/home");
+  assert.equal(await find("claude", "two"), "there");
+  assert.equal(await find("claude", "gone"), "unknown");
+
+  assert.equal(await find("codex"), "missing");
+  // Nobody knows the folder of an account without the database of Orca.
+  save("orca/orca-profile-index.json", { activeProfileId: "main" });
+  assert.equal(await find("codex", "three"), "unknown");
+  const state = join(at, "profiles/main/profile-state.db");
+  mkdirSync(dirname(state), { recursive: true });
+  const db = new DatabaseSync(state);
+  t.after(() => db.close());
+  // Another format.
+  assert.equal(await find("codex", "three"), "unknown");
+  db.exec("CREATE TABLE profile_state_documents (domain TEXT, payload TEXT)");
+  db.prepare("INSERT INTO profile_state_documents VALUES ('settings', ?)").run(
+    JSON.stringify({
+      codexManagedAccounts: ["three", "four"].map((id) => ({
+        ...{ id, managedHomePath: join(home, id) },
+      })),
+      activeCodexManagedAccountId: "three",
+    }),
+  );
+  save("three/config.toml", "");
+  save("four/config.toml", `[plugins."${id}"]`);
+  save("four/plugins/cache/market/plug/1/skills/go/SKILL.md", "Do it.");
+  assert.deepEqual(
+    [await find("codex", "three"), await find("codex", "four")],
+    ["missing", "there"],
+  );
+  assert.equal(await find("codex"), "missing");
+  assert.equal(await find("codex", "gone"), "unknown");
+  // Orca writes at this moment, which says nothing about the plugin.
+  db.exec("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE");
+  await assert.rejects(find("codex", "four"), { code: "EIO" });
+  db.exec("COMMIT");
 });

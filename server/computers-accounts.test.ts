@@ -8,7 +8,8 @@ import { accountOn, agentOn } from "../shared/places.ts";
 import { chatJob, chatPrompt } from "../shared/chat.ts";
 import { globalPrompt } from "../shared/launch.ts";
 import { waitingForTool } from "../shared/waiting.ts";
-import { heardBy } from "./slots.ts";
+import { withWorkbench } from "./harness.fixture.ts";
+import { heardBy } from "./slots-launchers.ts";
 import { usualTools } from "./services.fixture.ts";
 import { teamId } from "../shared/schema/team.ts";
 import { all, bot, clicked, followed, saving, send } from "./team.fixture.ts";
@@ -386,6 +387,7 @@ test("Each missing account has a card of its own", async (t) => {
 
 test("A skill that one account has there says nothing about another account", async (t) => {
   const f = await far(t);
+  await withWorkbench(f.w);
   f.w.state.otherAccounts = ["work"];
   f.state.accounts = [...right, at("far-work", "work")];
   const paseo = f.w.services.orchestrators.find((o) => o.id === "paseo")!;
@@ -399,7 +401,7 @@ test("A skill that one account has there says nothing about another account", as
     alone(f, { account: "work", taskId: f.w.addTask() }),
   );
   assert.equal(refused.status, 409, JSON.stringify(refused.body));
-  assert.match(refused.body.error, /^Codex does not have the skill/);
+  assert.match(refused.body.error, /^Codex does not have the plugin workbench/);
   // And the other way round.
   await f.start(alone(f, { taskId: f.w.addTask() }));
   assert.deepEqual(f.state.used, ["far-id", "far-id"]);

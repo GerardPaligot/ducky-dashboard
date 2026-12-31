@@ -147,7 +147,12 @@ export async function launch(
     if (typeof chosen !== "string") return chosen;
     account = chosen;
     const lacking = await lacksSkills(
-      ...([services, request, account, project, planning.planned] as const),
+      ...([services, request, account, project] as const),
+      {
+        planned: planning.planned,
+        // Its prompt is not compared with the one of now.
+        kept: !!(planning.workflow || planning.asApproved || planning.split),
+      },
     );
     if (lacking) return lacking;
   }

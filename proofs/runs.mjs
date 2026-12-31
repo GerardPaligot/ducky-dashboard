@@ -104,7 +104,7 @@ await prove(async (tools) => {
   await model.selectOption("sample-model");
   await reasoning.selectOption("low");
   const globalPrompt = await readPrompt();
-  assert.match(globalPrompt, /\$dstack:auto[\s\S]*Asana task 123/);
+  assert.match(globalPrompt, /^Implement the task[\s\S]*Asana task 123/);
   await sends(page, "/api/action", () => button("Start run").click());
   await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
   assert.deepEqual(mutations, [

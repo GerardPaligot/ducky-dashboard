@@ -111,6 +111,38 @@ export async function away({ kind, nodes }: Search, only?: number) {
   return failures;
 }
 
+const waitsForPlugin = ({ run: { state } }: World) =>
+  state.kind === "waiting" && !!state.queue?.tool?.plugin;
+
+// The plugin of the next start is missing for 20 days. No limit counts then, and it starts once
+// the plugin is back.
+export async function unplugged({ nodes }: Search, only?: number) {
+  const failures: Failure[] = [];
+  for (const node of nodes.slice(0, only)) {
+    if (isOver(node.world) || waitsForOwner(node.world)) continue;
+    load({ ...node.world, outage: "plugin" });
+    const engine = createEngine();
+    await check(engine);
+    if (!waitsForPlugin(now())) continue;
+    const { length } = now().launches;
+    for (const wait of [3, 61, minutes(25), days(19)]) {
+      pass(wait);
+      await check(engine);
+    }
+    if (!waitsForPlugin(now()) || now().launches.length > length)
+      failures.push(failure(node, `20 days without it, and ${shows(now())}`));
+    set({ outage: undefined });
+    await check();
+    pass(3);
+    await check();
+    if (isTime(now()) || waitsForPlugin(now()))
+      failures.push(
+        failure(node, `it is back after 20 days → ${shows(now())}`),
+      );
+  }
+  return failures;
+}
+
 // Each wait for the owner and each stop says why.
 export const asks = ({ nodes }: Search) =>
   nodes.flatMap((n) => (isUnsaid(n.world) ? [failure(n, unsaid)] : []));

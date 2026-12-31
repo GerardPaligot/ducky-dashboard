@@ -18,6 +18,7 @@ import { fix } from "./conflicts.ts";
 import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
 import { shownGarden } from "./garden.ts";
+import { savedHarness } from "./harness.ts";
 import { health } from "./health.ts";
 import { held } from "./held.ts";
 import { assignment } from "./launch.ts";
@@ -114,6 +115,8 @@ export const snapshot = z.object({
   garden: shownGarden.optional(),
   // What the bots that write code understood of their tasks. Only the overview has them.
   goals: z.array(shownGoal).optional(),
+  // What the bots of a team or of a project start with. Only the overview has them.
+  harnesses: z.array(savedHarness).optional(),
   // One for each repository of a linked project that the code service answered about.
   // Only the overview has them.
   health: z.array(health).optional(),

@@ -11,6 +11,7 @@ import {
 } from "./follow-sync.ts";
 import {
   isTeamId,
+  teamId,
   type NamedTeam,
   type TeamEdit,
   type TeamRequest,
@@ -76,7 +77,7 @@ export function remove(
   places: Places,
   facts: Pick<Facts, "isHere" | "nameOf">,
 ): Places {
-  const { bots, follows, limits, teams = [], workflows } = places;
+  const { bots, follows, harnesses, limits, teams = [], workflows } = places;
   const team = teams.find((t) => t.id === id);
   if (!team) return places;
   const here = followersOf(places, id, facts).map((f) =>
@@ -93,6 +94,8 @@ export function remove(
     bots: others(bots),
     // Only of projects that are not in Ducky any more.
     follows: follows?.filter((f) => f.team !== id),
+    // The one of the first team also counts for the projects without a team.
+    harnesses: harnesses?.filter((h) => h.place !== id || id === teamId),
     limits: limits && { ...limits, projects: others(limits.projects)! },
     workflows: workflows && {
       ...workflows,

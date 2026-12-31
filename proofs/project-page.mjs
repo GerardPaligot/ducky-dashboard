@@ -234,7 +234,7 @@ await prove(async (proof) => {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   // No task that is still in the plan is listed twice.
-  const listed = map.getByRole("heading", { name: /^Not in the plan/ });
+  const listed = map.getByRole("heading", { name: /^Not in a plan/ });
   assert.equal(await listed.locator("code").innerText(), "95");
   assert.equal(
     await rows.getByText("Example task 7", { exact: true }).count(),

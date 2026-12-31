@@ -1,10 +1,14 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { harnessOf } from "../../shared/harness.ts";
+import { workbench } from "../../shared/harness.fixture.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 
 Object.assign(globalThis, { location: { hostname: "127.0.0.1", search: "" } });
-const { learn, learnEnd, receive, withLatest } = await import("./replace.ts");
+const { learn, learnEnd, receive, replaceSnapshot, withLatest } =
+  await import("./replace.ts");
+const { client } = await import("./client.ts");
 
 const task = { id: "42", title: "Task", url: "" };
 const answer = (run: string, startedAt: number, title: string): Snapshot => ({
@@ -18,6 +22,18 @@ test("An answer that was built earlier changes nothing", () => {
   assert.equal(receive(shown, answer("one", 1000, "Old")), shown);
   const next = answer("one", 2000, "Same time");
   assert.equal(receive(shown, next), next);
+});
+
+test("The prompts have the harness of the snapshot on screen", () => {
+  client.setQueryData(["snapshot"], answer("one", 1000, "Task"));
+  assert.deepEqual(harnessOf("/demo"), { kind: "ducky" });
+  // The owner saved it, and no read ended since.
+  replaceSnapshot((old) => ({
+    ...old,
+    harnesses: [{ place: "/demo", harness: workbench }],
+  }));
+  assert.deepEqual(harnessOf("/demo"), workbench);
+  client.clear();
 });
 
 test("Another run of the server is taken, also with an earlier time", () => {

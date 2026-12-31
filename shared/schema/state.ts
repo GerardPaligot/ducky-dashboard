@@ -92,7 +92,9 @@ const workItem = z.strictObject({
   next: named.optional(),
   waits: z.strictObject({ since: text, you: z.boolean() }).optional(),
   // Its step in a plan.
-  plan: z.strictObject({ id: text, step: z.int(), of: z.int() }).optional(),
+  plan: z
+    .strictObject({ id: text, name: text, step: z.int(), of: z.int() })
+    .optional(),
   workflowId: text.optional(),
   pulls: z.array(z.strictObject({ number: z.int(), url: text })),
 });

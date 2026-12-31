@@ -109,7 +109,7 @@ export interface Orchestrator {
     account?: string,
     computer?: ComputerId,
   ): Promise<LaunchModel[]>;
-  // One answer for each name. Only another computer needs it, whose skills nobody sees here.
+  // One answer for each name. Rejects when nobody can tell now.
   skills?(asked: SkillsAsked, computer?: ComputerId): Promise<FoundSkill[]>;
   // Registers a main checkout, given as a real path. The tool can do it and still
   // reject, so read its list after a failure. Absent when it runs on another host.

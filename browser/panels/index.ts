@@ -32,6 +32,7 @@ export { newTeam } from "./NewTeam.tsx";
 export { refuseRoadmap } from "./RefuseRoadmap.tsx";
 export { removeProject } from "./RemoveProject.tsx";
 export { removeTeam } from "./RemoveTeam.tsx";
+export { renameRoadmap } from "./RenameRoadmap.tsx";
 export { renameTeam } from "./RenameTeam.tsx";
 export { roadmapPrompts } from "./RoadmapPrompts.tsx";
 export { search } from "./SearchPanel.tsx";

@@ -735,6 +735,7 @@ export function createSnapshots(
       suggestions: bots.suggestions(),
       keptNames: bots.keptNames(),
       follows: team.follows(),
+      harnesses: stores.harnesses.list(),
       teams: team.teams(),
       starred: stars.list(),
       times,
