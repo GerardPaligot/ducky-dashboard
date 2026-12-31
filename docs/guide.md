@@ -2625,7 +2625,7 @@ A text says why no check or test can do it. When a stronger way takes the place 
 
 ### Decide about each rule
 
-When you have to decide, **Needs you** has one line about the rules, such as **4 rules to decide**. Select it to open the panel **Rules from the reviews**. Each proposal says [how it prevents the mistake](#the-five-ways-to-prevent-a-mistake), and in which file it goes. It says how many of your corrections it comes from, and how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead.
+When you have to decide, **Needs you** has one line about the rules, such as **4 rules to decide**. Select it to open the panel **Rules from the reviews**. Each proposal says [how it prevents the mistake](#the-five-ways-to-prevent-a-mistake), and in which file it goes. It says how many of your corrections it comes from, and how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead. When a proposal changes or removes a rule that Ducky [follows](#see-if-a-rule-worked), it also shows that rule and how often its mistake came back.
 
 - Choose **Accept** or **Refuse** for each rule. You can change your answer until you apply them, and a second click takes it back.
 - Change the text if you want other words. **Accept** and **Refuse** save it. If you change it later, choose **Save the text**. Until then, this tab of the browser keeps your words, also after a reload or when you close the panel, and **Apply** waits.
@@ -2633,7 +2633,7 @@ When you have to decide, **Needs you** has one line about the rules, such as **4
 - The cross only closes the panel. The proposals and your answers stay, and **Needs you** opens the panel again.
 - The button **Close**, below the rules, drops the proposals and applies nothing. You cannot undo it, and the next agent does not read these pull requests again. The rules that you refused stay refused.
 
-**A refused rule can come back.** Ducky keeps it, with its comments and corrections. The next agents add the new ones about it. When there are twice as many as when you refused it, or a new correction with **Never again**, you see it once more, and the panel says so. A removal that you refused never comes back.
+**A refused rule can come back.** Ducky keeps it, with its comments and corrections. The next agents add the new ones about it. When there are twice as many as when you refused it, or a new correction with **Never again**, you see it once more, and the panel says so. A removal that you refused never comes back, except for a rule that Ducky [follows](#see-if-a-rule-worked).
 
 ### Apply them
 
@@ -2642,6 +2642,27 @@ Choose **Apply** when you decided about each rule and accepted at least one. The
 The agent writes the rules, shows that each new structure, type, check or test finds the mistake, and opens one pull request. If the [workflow](#let-the-bots-continue-the-work-of-each-other) of the project is on, it goes on from there. **Only you merge this pull request**, also where the [Chief of Staff lets Ducky merge](#let-ducky-merge), because every later agent follows these rules.
 
 The line **Rules from the reviews** in the tab **Workflow** says how far it is. No other agent learns in this project until a pull request has the rules. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** to change them or to apply them again, or **Close**. If an open or merged pull request has the rules already, or if GitHub does not answer, Ducky says so and does not show them again.
+
+### See if a rule worked
+
+Once a pull request brought a rule into the project, Ducky follows it. Each time that an agent [learns](#ask-an-agent-to-learn), it also says which new comments the rule should have avoided. The line **Rules from the reviews** in the tab **Workflow** then says, for example, **14 rules · 2 come back**. Open it to see each rule, with a link to each comment where the mistake came back.
+
+| State                        | What it means                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------ |
+| **Comes back**               | It came back in at least three pull requests, and more than half as often as before. |
+| **Too early**                | Fewer than ten pull requests count since the rule.                                   |
+| **Seen less**                | It came back, but less than that.                                                    |
+| **Not seen again**           | It did not come back in ten pull requests or more.                                   |
+| **No longer in the project** | Somebody removed or changed the rule. The number of rules in the line leaves it out. |
+
+**1 of 24 pull requests, 9 of 50 before** means that 24 pull requests count since the rule, and that the mistake was in one of them. Before the rule, it was in 9 of 50. **No number from before** means that Ducky does not know how often it came then, so three returns are enough.
+
+- A pull request counts only if its work started after the rule was merged and has the rule, and if a review of the same subject, such as security, ended there. So the first numbers need some time, and work that began before the rule never counts.
+- For a rule that comes back, the agent proposes a stronger way, a clearer text, or a removal when the rule changed nothing. You decide, as for each rule. If you refuse, it comes back only when twice as many comments are about it.
+- **Its earlier version** shows the rule that it took the place of, with its numbers. The new one starts at zero.
+- A rule that somebody removed by hand is **No longer in the project** only after the next time that an agent learns.
+
+**These numbers do not prove that a rule worked.** The bots, the reviewers and the work also change, and a rule starts from a mistake that was frequent, so it often comes less by itself. An agent decides which comments are about the rule. It leaves out those that it is not sure about, so open the links before you remove a rule.
 
 ### What the agent can read and do
 

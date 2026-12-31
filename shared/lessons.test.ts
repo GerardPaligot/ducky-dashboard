@@ -10,7 +10,12 @@ import {
   sameWords,
 } from "./lessons.ts";
 import { instructionLimit, promptLimit } from "./schema/launch.ts";
-import { mostRules, type Lesson, type LessonRule } from "./schema/lessons.ts";
+import {
+  lessonAnswer,
+  mostRules,
+  type Lesson,
+  type LessonRule,
+} from "./schema/lessons.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 import { ruleTextLimit } from "./schema/rule-parts.ts";
 import { withServices } from "./services.ts";
@@ -154,8 +159,43 @@ test("Each stronger way comes first, and says what its text and its proof need",
     accepted({ replaces }),
     /takes the place of the text in `docs\/a\.md` that says:\n {3}> Use a zone\./,
   );
+  // A check has no text that goes away, so it is changed at its place.
+  const today = {
+    ...{ text: "Use a zone.", file: "docs/a.md", how: "test" },
+    ...{ since: { count: 3, of: 10 }, before: { count: 3, of: 10 } },
+  };
+  assert.match(
+    accepted({ replaces, today }),
+    /changes what is at this place in `docs\/a\.md`, and nothing of the old version stays beside it:\n {3}> Use a zone\./,
+  );
+  assert.match(
+    accepted({ replaces, today: { ...today, how: "text" } }),
+    /takes the place of the text/,
+  );
   // The principles are written as texts, and their prompt stays as it was.
   assert.doesNotMatch(accepted({ how: "text" }), proof);
+});
+
+test("The agent that learns looks at the followed rules first, and keeps one line to call Ducky", () => {
+  const parts = {
+    ...{ address: "http://ducky.example", key: "k" },
+    ...{ principles: "docs/principles.md", repository: "acme/garden" },
+  };
+  const lines = lessonMethod(parts).split("\n");
+  const steps = lines.flatMap((l) => /^(\d+)\. /.exec(l)?.[1] ?? []);
+  assert.deepEqual(
+    steps.map(Number),
+    steps.map((_, i) => i + 1),
+  );
+  const at = (part: string) => lines.findIndex((l) => l.includes(part));
+  assert.ok(at("followedRules") < at("Put together the comments"));
+  // Its examples are answers that Ducky reads.
+  const examples = lines.flatMap(
+    (l) =>
+      /\{"rules":\[\{.*\}/.exec(l)?.[0].replace(/<id[^>]*>/g, uuid(1)) ?? [],
+  );
+  for (const e of examples) lessonAnswer.parse(JSON.parse(e));
+  assert.equal(examples.length, 2);
 });
 
 test("Six words in a row are a copy, whatever their signs", () => {

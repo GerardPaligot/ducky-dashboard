@@ -1,6 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import {
+  learnedRule,
+  ruleLook,
+  type LearnedRule,
+  type RuleLook,
+} from "../../shared/schema/learned-rules.ts";
+import {
   lesson,
   refusedRule,
   type Lesson,
@@ -11,6 +17,10 @@ import {
 import { garden, raiseFormat } from "./format.ts";
 import { recordOf, recordsIn } from "./records.ts";
 import { transaction } from "./transaction.ts";
+
+// What an answer or a merge changes in a rule that Ducky follows.
+export type RuleChange = Pick<LearnedRule, "id"> &
+  Partial<Pick<LearnedRule, "before" | "end" | "place" | "subjects">>;
 
 // What was learned from the reviews. An older release ignores these tables, and then learns
 // nothing.
@@ -26,8 +36,21 @@ export function openLessons(path: string) {
     CREATE TABLE IF NOT EXISTS weeklyLessons (
       projectId TEXT PRIMARY KEY
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS learnedRules (
+      id TEXT PRIMARY KEY, projectId TEXT NOT NULL, record TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS ruleLooks (
+      lesson TEXT NOT NULL, rule TEXT NOT NULL, record TEXT NOT NULL,
+      PRIMARY KEY (lesson, rule)
+    ) STRICT;
   `);
   const lessons = recordsIn<Lesson>(db, "lessons", lesson);
+  const learned = recordsIn<LearnedRule>(db, "learnedRules", learnedRule);
+  // One that ended meanwhile stays as it is.
+  const changeRule = ({ id, ...change }: RuleChange) => {
+    const known = learned.get(id);
+    if (known && !known.end) learned.save({ ...known, ...change });
+  };
   // An older release cannot read these two ways to enforce a rule.
   const raiseFor = (rules: LessonRule[]) => {
     if (rules.some((r) => "how" in r && /^(structure|type)$/.test(r.how)))
@@ -50,8 +73,13 @@ export function openLessons(path: string) {
       {
         refused = [],
         forget = [],
+        looks = [],
+        rules = [],
       }: {
         refused?: RefusedRule[];
+        // What the answer says about the rules that Ducky follows.
+        looks?: RuleLook[];
+        rules?: RuleChange[];
         // The IDs of those that nobody has to remember as refused any more.
         forget?: string[];
       } = {},
@@ -65,6 +93,11 @@ export function openLessons(path: string) {
           db.prepare("DELETE FROM refusedRules WHERE id=?").run(rule);
         // After the others, because an undo can bring one of them back.
         refused.forEach(refuse);
+        rules.forEach(changeRule);
+        for (const look of looks)
+          db.prepare("INSERT OR REPLACE INTO ruleLooks VALUES (?,?,?)").run(
+            ...([look.lesson, look.rule, JSON.stringify(look)] as const),
+          );
       });
       return true;
     },
@@ -75,6 +108,24 @@ export function openLessons(path: string) {
         )
         .all(projectId)
         .map((row) => refusedRule.parse(recordOf(row))),
+    // The merged rules of a project, the oldest first, also those that ended.
+    learnedOf: (projectId: string): LearnedRule[] =>
+      learned.of(projectId).reverse(),
+    looksOf: (projectId: string): RuleLook[] =>
+      db
+        .prepare(
+          "SELECT l.record FROM ruleLooks l JOIN learnedRules r ON r.id = l.rule WHERE r.projectId=? ORDER BY l.rowid",
+        )
+        .all(projectId)
+        .map((row) => ruleLook.parse(recordOf(row))),
+    // The rules that a merge brought, and what it changed in others. The same merge twice
+    // changes nothing.
+    learn(added: LearnedRule[], changed: RuleChange[]) {
+      transaction(db, () => {
+        for (const rule of added) if (!learned.get(rule.id)) learned.add(rule);
+        changed.forEach(changeRule);
+      });
+    },
     weekly: (): string[] =>
       db
         .prepare("SELECT projectId FROM weeklyLessons ORDER BY rowid")

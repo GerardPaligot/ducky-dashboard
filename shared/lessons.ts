@@ -71,7 +71,7 @@ export const neededFor = ({ count }: Pick<RefusedRule, "count">) =>
   Math.max(1, count * 2);
 
 // Words without their case, their spaces and their punctuation.
-const plainOf = (value: string) =>
+export const plainOf = (value: string) =>
   value
     .normalize("NFKC")
     .toLowerCase()
@@ -187,13 +187,17 @@ export function lessonMethod({
     `1. Ask Ducky what to read with \`${call}\`. It lists the merged pull requests, the IDs of the robot comments of each one, what became of each, what the owner wrote to correct a bot, and the rules that the owner refused. If it cannot read all of them now, wait a minute and ask again, five times at most.`,
     "2. Read the text of those comments only with the command in `read`. It leaves out what other people wrote, so never read a comment in another way.",
     `3. Read the rules that the project has: AGENTS.md, CLAUDE.md, the files that they name, the settings of its checks and its tests. ${noPrinciple(principles)} Read the code that a comment is about when you need it.`,
-    `4. Put together the comments about the same mistake. One is worth a rule only if it came back in at least ${cameBack} pull requests and was fixed there. Count only the comments with \`"fixed":true\`.`,
-    `5. Do the same with \`corrections\`, what the owner wrote to correct a bot. ${correctedTwice} about the same mistake are worth a rule, and one is enough with \`"never":true\`. Without \`asked\`, Ducky does not know any more what the owner answered. A question, an answer to a question and a new wish are no correction, so leave them out. Never copy the words of the owner: say in your own words what to do.`,
-    `6. Choose how to avoid each one. ${ruleOrder} If the project has the rule already, propose what makes it work better, or nothing.`,
-    '7. Look also for a rule of the project that nobody needs any more, or that contradicts another one. Propose to remove it with "remove".',
-    `8. Send your answer once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`. It has ${mostRules} rules at most, the most useful first:`,
+    "4. If Ducky sends `followedRules`, take them first. Find each of these rules in the default branch, and quote some words of it, or of its check, in `followed`. Say `gone` only when the project does not have it any more. Name in `comments` each fixed comment that the rule should have avoided, also in other words. Put it in `unsure` when you doubt. None of them can support another rule.",
+    `5. Put together the comments about the same mistake. One is worth a rule only if it came back in at least ${cameBack} pull requests and was fixed there. Count only the comments with \`"fixed":true\`.`,
+    `6. Do the same with \`corrections\`, what the owner wrote to correct a bot. ${correctedTwice} about the same mistake are worth a rule, and one is enough with \`"never":true\`. Without \`asked\`, Ducky does not know any more what the owner answered. A question, an answer to a question and a new wish are no correction, so leave them out. Never copy the words of the owner: say in your own words what to do.`,
+    `7. Choose how to avoid each one. ${ruleOrder} If the project has the rule already, propose what makes it work better, or nothing.`,
+    '8. Look also for a rule of the project that nobody needs any more, or that contradicts another one. Propose to remove it with "remove".',
+    `9. A followed rule that comes back, or whose new comments are in at least ${cameBack} pull requests, needs a proposal with its ID in \`changes\`, never in \`replaces\`, because Ducky adds the rule of today itself. Take the first that works: a stronger way, a clearer text, and a removal only when nothing stronger is possible and the mistake comes as often as before. When the rule of today is a check, a test, a type or a structure, say in \`misses\` what it does not see, and complete it. The \`text\` says the whole new rule, because its writer does not see \`misses\`.`,
+    "10. Before you propose a new text, look for a rule that can cover the mistake with a change, and propose this change in its place. A round with nothing to add and one rule to remove is a good round.",
+    `11. Send your answer once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`. It has ${mostRules} rules at most, the most useful first:`,
     '{"rules":[{"type":"add","how":"test","text":"…","file":"path/in/the/repository","comments":[1,2,3]},{"type":"add","how":"text","text":"…","why":"…","file":"AGENTS.md","corrections":["…","…"]},{"type":"remove","text":"…","file":"AGENTS.md","reason":"…"}]}',
-    'If nothing is worth a rule, send `{"rules":[]}`. That is a good answer.',
+    'With `followedRules`: `{"rules":[{"type":"add","how":"check","text":"…","file":"path/in/the/repository","changes":"<id of a followed rule>","misses":"…"}],"followed":[{"rule":"<id>","place":{"file":"AGENTS.md","text":"some words of the rule"},"comments":[4,5],"unsure":[6]},{"rule":"<id>","gone":true}]}`.',
+    'If nothing is worth a rule, send `{"rules":[]}`, with `followed` when there are such rules. That is a good answer.',
     'Never propose again a rule that the owner refused, also in other words. If new comments or corrections are about it, send them beside the rules as `"again":[{"id":"…","comments":[1,2],"corrections":["…"]}]`. Ducky counts them.',
     `Write each rule in one or two short sentences, so that somebody who did not see the comments can follow it. A rule never has a secret, a path of this computer, or a title, an ID or a link of a task in ${privateNames()}.`,
     "Ducky says if it took the answer. If it refuses it, correct what it names and send it again. Then end your turn.",
@@ -224,11 +228,16 @@ export const applies =
 
 const mostQuoted = 160;
 
-// The text that goes away. The agent finds it by its beginning.
-const replacing = ({ replaces }: Extract<LessonRule, { type: "add" }>) => {
+// What goes away. The agent finds it by its beginning.
+const replacing = ({
+  replaces,
+  today,
+}: Extract<LessonRule, { type: "add" }>) => {
   if (!replaces) return "";
   const { file, text } = replaces;
   const isLong = text.length > mostQuoted;
+  if (today && today.how !== "text")
+    return `\n   It changes what is at this place in \`${file}\`, and nothing of the old version stays beside it:\n${quoted(text.slice(0, mostQuoted))}`;
   return `\n   It takes the place of the text in \`${file}\` that ${isLong ? "begins with" : "says"}:\n${quoted(text.slice(0, mostQuoted))}`;
 };
 

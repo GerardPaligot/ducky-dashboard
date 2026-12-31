@@ -507,6 +507,77 @@ test("A cleanup and its final check, a look, and a rule that is a structure or a
   }
 });
 
+test("A rule that Ducky follows, and a change of it, need no newer release", () => {
+  const path = join(folder("followed"), "ducky.sqlite");
+  const at = new Date().toISOString();
+  const [id, rule, projectId] = [1, 2, 3].map(() => crypto.randomUUID());
+  // As the release before left it.
+  const older = new DatabaseSync(path);
+  older.exec(
+    "CREATE TABLE lessons (id TEXT PRIMARY KEY, projectId TEXT NOT NULL, record TEXT NOT NULL) STRICT",
+  );
+  const text = { text: "Use UTC.", file: "src/a.ts" };
+  older.prepare("INSERT INTO lessons VALUES (?,?,?)").run(
+    ...[id, projectId],
+    JSON.stringify({
+      ...{
+        id,
+        projectId,
+        createdAt: at,
+        pulls: [],
+        state: { kind: "working" },
+      },
+      rules: [{ ...text, id: rule, type: "add", how: "test", comments: [] }],
+    }),
+  );
+  older.close();
+  const lessons = openLessons(path);
+  assert.equal(lessons.of(projectId)[0].rules[0].id, rule);
+  const nothing = { pulls: [], comments: [] };
+  lessons.learn(
+    [
+      {
+        ...{ id: rule, projectId, lesson: id, pull: 1, mergedAt: at },
+        ...{ commit: "a".repeat(40), subjects: ["code"], before: nothing },
+      },
+    ],
+    [],
+  );
+  const none = { count: 0, of: 0 };
+  lessons.change(
+    id,
+    ["working"],
+    {
+      rules: [
+        {
+          ...{
+            ...text,
+            id: crypto.randomUUID(),
+            type: "remove",
+            reason: "Old.",
+          },
+          ...{ changes: rule, comments: [], again: true },
+          today: { ...text, how: "structure", since: none, before: none },
+        },
+      ],
+      state: { kind: "proposed", at },
+    },
+    {
+      looks: [{ lesson: id, rule, at, ...nothing }],
+      rules: [{ id: rule, end: { at, why: "gone" } }],
+    },
+  );
+  assert.equal(lessons.learnedOf(projectId)[0].end!.why, "gone");
+  assert.equal(lessons.looksOf(projectId).length, 1);
+  // One that ended stays as it is, also after the same merge again.
+  lessons.learn([], [{ id: rule, end: { at, why: "changed", pull: 2 } }]);
+  assert.equal(lessons.learnedOf(projectId)[0].end!.why, "gone");
+  lessons.close();
+  const db = new DatabaseSync(path);
+  assert.equal(formatOf(db), 0);
+  db.close();
+});
+
 test("A split needs a newer release", async (t) => {
   const s = await splitWorld(t);
   s.w.sql("PRAGMA user_version = 8");

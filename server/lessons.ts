@@ -11,7 +11,6 @@ import {
   leakIn,
   learnerOf,
   lessonMethod,
-  neededFor,
   noLearner,
   stillWritten,
   sameWords,
@@ -35,6 +34,15 @@ import { type LocalFinding } from "../shared/schema/local.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { withoutAddresses } from "./leads.ts";
+import {
+  createChanges,
+  describeRules,
+  howToFollow,
+  readFollowed,
+  toSave,
+} from "./lessons-changes.ts";
+import { createLearnedRules, findIn } from "./lessons-rules.ts";
+import { rootOfWork } from "./located.ts";
 import { type CorrectionEngine } from "./corrections.ts";
 import {
   createProposals,
@@ -45,6 +53,7 @@ import {
 import { createQueue } from "./proposals-queue.ts";
 import { Refusal } from "./refusal.ts";
 import { fateIn, fateOf } from "./results-findings.ts";
+import { type createResults } from "./results.ts";
 import { ok, over, refuse, type Answer } from "./route.ts";
 import { type Slots } from "./slots.ts";
 import { inBatches } from "./sources/cache.ts";
@@ -58,7 +67,7 @@ const week = 7 * 24 * 60 * 60_000;
 const gone = "These proposals are not there any more. Refresh the page.";
 
 export const howToTeach = {
-  send: 'JSON: {"rules":[…],"again":[…]}. `again` is optional.',
+  send: 'JSON: {"rules":[…],"again":[…],"followed":[…]}. `again` is optional.',
   add: {
     type: "add",
     how: '"structure", "type", "check", "test" or "text"',
@@ -71,18 +80,27 @@ export const howToTeach = {
     },
     comments: ["<id>"],
     corrections: ["<id>"],
+    changes:
+      "Optional. The ID of the followed rule that this one takes the place of.",
+    misses:
+      "Only with `changes`, for a rule that is more than a text: what it does not see.",
   },
-  remove: { type: "remove", text: "…", file: "…", reason: "…" },
+  remove: {
+    ...{ type: "remove", text: "…", file: "…", reason: "…" },
+    changes: "Optional. The ID of the followed rule that goes away.",
+  },
   again: {
     ...{ id: "<id of a refused rule>", comments: ["<id>"] },
     corrections: ["<id>"],
   },
+  followed: howToFollow.followed,
   rules: [
     `There are ${mostRules} rules at most. Without any, send {"rules":[]}.`,
     `A new rule has comments that are fixed, from at least ${cameBack} pull requests, or ${correctedTwice} corrections, or one correction with \`never\`.`,
     "`corrections` is what the owner wrote to change the work of a bot. `asked` is what it answers, if Ducky still knows it. Leave out a question, an answer and a new wish.",
     "No rule copies the words of the owner.",
     "Ducky counts the comments, the corrections and the pull requests, and makes the links.",
+    ...howToFollow.rules,
   ],
 };
 
@@ -99,8 +117,7 @@ const merged = <T extends { id: string | number }>(...lists: T[][]) => [
   ...new Map(lists.flat().map((c) => [c.id, c])).values(),
 ];
 
-const commentsOf = (rule: LessonRule) =>
-  rule.type === "add" ? rule.comments : [];
+const commentsOf = ({ comments = [] }: LessonRule) => comments;
 
 const correctionsOf = (rule: LessonRule) =>
   rule.type === "add" ? (rule.corrections ?? []) : [];
@@ -134,15 +151,14 @@ function decisionsOf({ projectId, rules }: Lesson) {
 
 // The refusals that only Apply kept. One that came back was refused before too.
 const undone = ({ rules }: Pick<Lesson, "rules">) =>
-  rules.flatMap((r) =>
-    r.answer === "refused" && !("again" in r && r.again) ? [r.id] : [],
-  );
+  rules.flatMap((r) => (r.answer === "refused" && !r.again ? [r.id] : []));
 
 export function createLessons(
   deps: Proposing & { stores: Stores },
   slots: Slots,
   recent: () => Promise<Snapshot>,
   corrections: CorrectionEngine,
+  resultEngine: Pick<ReturnType<typeof createResults>, "show">,
 ) {
   const { directory, services, stores } = deps;
   const { lessons, local, projects, workflows } = stores;
@@ -176,6 +192,7 @@ export function createLessons(
     },
   });
   const { begin, isStarting, prepare, turn, unwritten, working } = engine;
+  const learned = createLearnedRules(deps, resultEngine, engine.pullWith);
 
   // The pull requests that were merged since the last time that an agent answered, the
   // latest first.
@@ -297,6 +314,7 @@ export function createLessons(
     if (!found) return over();
     const { project, value } = found;
     const { repository } = project;
+    const waits = await learned.follow(project);
     const [comments, { account }] = await Promise.all([
       readComments(value, project),
       services.readCommenter(repository),
@@ -312,6 +330,7 @@ export function createLessons(
       throw Error("Unknown account");
     const byPull = Map.groupBy(comments, (c) => c.pull);
     const refused = lessons.refusedOf(project.id);
+    const followedRules = describeRules(learned.all(project.id), waits);
     return ok(
       withoutAddresses({
         readAt: now(),
@@ -350,7 +369,9 @@ export function createLessons(
         refusedRules: refused.map(({ comments, corrections, id, rule }) => ({
           ...{ id, type: rule.type, text: rule.text, file: rule.file },
           ...{ comments: comments.length, corrections: corrections?.length },
+          changes: rule.changes,
         })),
+        ...(followedRules.length && { followedRules }),
         how: howToTeach,
       }),
     );
@@ -363,15 +384,17 @@ export function createLessons(
     const found = working(id);
     if (!found) return over();
     const { project, value } = found;
-    const [comments, hidden] = await Promise.all([
-      readComments(value, project),
-      titles(project),
-    ]).catch(() => {
+    const unchecked = () => {
       throw new Refusal(
         502,
         "Ducky could not check these proposals. Send them again in a minute.",
       );
-    });
+    };
+    const waits = await learned.follow(project);
+    const [comments, hidden] = await Promise.all([
+      readComments(value, project),
+      titles(project),
+    ]).catch(unchecked);
     const known = new Map(comments.map((c) => [c.id, c]));
     const problems: Problem[] = [];
     const add = (at: string, problem: string) => problems.push({ at, problem });
@@ -395,13 +418,41 @@ export function createLessons(
         );
         return [];
       });
+    const refusal = (): Answer => ({
+      status: 400,
+      body: {
+        error:
+          "Ducky did not take these proposals. Correct them and send all of them again.",
+        problems,
+        how: howToTeach,
+      },
+    });
+    const said = await readFollowed(
+      ...([answer.followed ?? [], learned.all(project.id), cite] as const),
+      () => findIn(services, rootOfWork(projects, project, id)),
+      ...([hidden, add] as const),
+    ).catch(unchecked);
+    // The numbers of the rules need all of it.
+    if (problems.length) return refusal();
+    const counted = await learned.count(
+      ...([project, value] as const),
+      said.filter((s) => s.said.place),
+    );
     const refused = lessons.refusedOf(project.id);
+    const changes = createChanges(said, counted, waits, refused, add);
     const proposed = answer.rules.map((rule, i): LessonRule => {
       const at = "rules." + i;
-      const { file, text } = rule;
-      const { replaces, why = "" } = rule.type === "add" ? rule : {};
+      changes.check(rule, at);
+      // Ducky puts its own words in the removal of a followed rule.
+      const { file, text } =
+        rule.type === "remove" && rule.changes ? { file: "", text: "" } : rule;
+      const {
+        misses = "",
+        replaces,
+        why = "",
+      } = rule.type === "add" ? rule : {};
       const fields = {
-        ...{ file, text, why },
+        ...{ file, text, why, misses },
         reason: rule.type === "remove" ? rule.reason : "",
         "replaces.file": replaces?.file ?? "",
         "replaces.text": replaces?.text ?? "",
@@ -412,7 +463,7 @@ export function createLessons(
       }
       // Never which words, because the agent has to find its own.
       const { "replaces.text": replaced } = fields;
-      const shown = { text, why, "replaces.text": replaced };
+      const shown = { text, why, misses, "replaces.text": replaced };
       for (const [field, words] of Object.entries(shown))
         if ([...written.values()].some(({ said }) => copiesWords(words, said)))
           add(
@@ -424,31 +475,37 @@ export function createLessons(
       if (answer.rules.slice(0, i).some(same))
         add(at, "It is the same as an earlier one.");
       const before = refused.find((r) => same(r.rule));
-      if (before)
+      if (before && !changes.isRefused(rule.changes))
         add(
           at,
           `The owner refused this rule. Send what is new about it in \`again\` with the ID ${before.id}.`,
         );
-      if (rule.type === "remove") return { ...rule, id: randomUUID() };
+      const proven = changes.provenBy(rule.changes);
+      if (rule.type === "remove")
+        return changes.fill({ ...rule, id: randomUUID(), comments: proven });
+      changes.checkComments(at + ".comments", rule.comments, rule.changes);
       const cited = cite(at + ".comments", rule.comments);
       const own = citeOwn(at + ".corrections", rule.corrections);
       const pulls = new Set(cited.map((c) => c.pull)).size;
       const isCorrected =
         own.length >= correctedTwice || own.some((c) => c.never);
-      if (pulls < cameBack && !isCorrected)
+      if (!proven && pulls < cameBack && !isCorrected)
         add(
           at + (rule.comments ? ".comments" : ".corrections"),
           `The problem came back in ${pulls} pull request${pulls === 1 ? "" : "s"}, and ${cameBack} are needed.${own.length ? ` Or ${correctedTwice} corrections of the owner, or one with \`never\`.` : ""}`,
         );
-      return {
-        ...{ ...rule, comments: cited, id: randomUUID() },
+      return changes.fill({
+        ...{ ...rule, id: randomUUID() },
+        comments: merged(cited, proven ?? []),
         corrections: own.length ? own : undefined,
-      };
+      });
     });
-    const grown = (answer.again ?? []).flatMap((more, i): RefusedRule[] => {
+    const told = (answer.again ?? []).flatMap((more, i): RefusedRule[] => {
       const at = "again." + i;
       const before = refused.find((r) => r.id === more.id);
       if (!before) add(at + ".id", "No refused rule has this ID.");
+      const { changes: changed } = before?.rule ?? {};
+      changes.checkComments(at + ".comments", more.comments, changed);
       const cited = cite(at + ".comments", more.comments);
       const own = citeOwn(at + ".corrections", more.corrections);
       if (!before) return [];
@@ -460,29 +517,35 @@ export function createLessons(
         },
       ];
     });
-    if (problems.length)
-      return {
-        status: 400,
-        body: {
-          error:
-            "Ducky did not take these proposals. Correct them and send all of them again.",
-          problems,
-          how: howToTeach,
-        },
-      };
+    const grown = changes.grown(
+      refused.map((before) => told.find((g) => g.id === before.id) ?? before),
+    );
     // Twice as much is about these now, or "Never again". One without a place comes the next
     // time.
-    const back = refused.flatMap((before): LessonRule[] => {
-      const now = grown.find((g) => g.id === before.id) ?? before;
-      const { comments, corrections = [], count, id, rule } = now;
-      const isBack =
-        comments.length + corrections.length >= neededFor({ count }) ||
-        isNever(before, now);
-      return rule.type === "add" && isBack
-        ? [{ ...rule, id, comments, corrections, again: true }]
-        : [];
-    });
-    const rules = [...proposed, ...back].slice(0, mostRules);
+    const back = grown
+      .filter((value) => {
+        const before = refused.find((r) => r.id === value.id)!;
+        // A removal of something else never comes back.
+        const can = value.rule.type === "add" || !!value.rule.changes;
+        return can && (changes.isDue(value) || isNever(before, value));
+      })
+      .map(({ comments, corrections = [], id, rule }) =>
+        changes.fill({
+          ...{ ...rule, id, comments, again: true },
+          ...(rule.type === "add" && { corrections }),
+        }),
+      );
+    const [due, others] = [true, false].map((of) =>
+      back.filter((r) => !!r.changes === of).slice(0, mostRules),
+    );
+    changes.checkPlaces(due.length, proposed.length);
+    if (problems.length) return refusal();
+    const rules = [
+      ...proposed.filter((r) => r.changes),
+      ...due,
+      ...proposed.filter((r) => !r.changes),
+      ...others,
+    ].slice(0, mostRules);
     // The next agent has to name "Never again" once more for one without a place.
     const kept = grown.map((now): RefusedRule => {
       const before = refused.find((r) => r.id === now.id)!;
@@ -498,7 +561,15 @@ export function createLessons(
         read: readAfter(value.pulls, lessons.of(project.id)),
         state: { kind: rules.length ? "proposed" : "empty", at: now() },
       },
-      { refused: kept },
+      {
+        refused: kept,
+        // Their rule is gone.
+        forget: refused.flatMap(({ id }) =>
+          grown.some((g) => g.id === id) ? [] : [id],
+        ),
+        looks: counted.map((c) => c.look),
+        rules: toSave(said, counted),
+      },
     );
     return took ? ok({ taken: true, rules: rules.length }) : over();
   }
@@ -571,15 +642,26 @@ export function createLessons(
     describe,
     handle,
     receive,
-    tick: weekly.tick,
+    async tick() {
+      await weekly.tick();
+      await learned.tick();
+    },
+    // The merged rules of a project, for the page.
+    rulesOf: learned.shown,
+    rulesInProject: learned.rulesInProject,
     find: engine.find,
     shown(visible: Pick<DuckyProject, "id">[]): Snapshot["lessons"] {
       const linked = new Set(visible.map((p) => p.id));
+      const followed = visible.flatMap(({ id: projectId }) => {
+        const states = learned.states(projectId);
+        return states ? [{ projectId, states }] : [];
+      });
       return {
         list: lessons
           .list()
           .filter((l) => linked.has(l.projectId) && l.state.kind !== "closed"),
         weekly: lessons.weekly().filter((id) => linked.has(id)),
+        ...(followed.length && { followed }),
       };
     },
   };

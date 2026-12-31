@@ -71,7 +71,10 @@ export function withLesson(data: Snapshot, request: LessonRequest): Snapshot {
   const { list, weekly } = data.lessons ?? { list: [], weekly: [] };
   const change = (id: string, next: (lesson: Lesson) => Lesson[]) => ({
     ...data,
-    lessons: { weekly, list: list.flatMap((l) => (l.id === id ? next(l) : l)) },
+    lessons: {
+      ...data.lessons,
+      ...{ weekly, list: list.flatMap((l) => (l.id === id ? next(l) : l)) },
+    },
   });
   switch (request.type) {
     case "learn":
@@ -83,6 +86,7 @@ export function withLesson(data: Snapshot, request: LessonRequest): Snapshot {
       return {
         ...data,
         lessons: {
+          ...data.lessons,
           list,
           weekly: request.on ? [...others, request.projectId] : others,
         },
