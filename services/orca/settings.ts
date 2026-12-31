@@ -1,6 +1,11 @@
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
-import { codeOf, isMissing, readText } from "../../server/computers/disk.ts";
+import {
+  codeOf,
+  failure,
+  isMissing,
+  readText,
+} from "../../server/computers/disk.ts";
 import { type Link } from "../../server/computers/link.ts";
 import { type Provider } from "../../shared/schema/tools.ts";
 
@@ -31,7 +36,14 @@ async function managed(
     JSON.parse(await readText(disk, join(data, "orca-profile-index.json"))),
   );
   const path = join(data, "profiles", activeProfileId, "profile-state.db");
-  const [row] = await query(path, activeCodex);
+  const [row] = await query(path, activeCodex).catch(async (error) => {
+    // A database that is locked or closed fails here too, and says nothing about its format.
+    if (codeOf(error) === "ESQLITE")
+      await query(path, "SELECT name FROM sqlite_master LIMIT 1").catch(() => {
+        throw failure("EIO");
+      });
+    throw error;
+  });
   return z.string().optional().parse(row?.home);
 }
 

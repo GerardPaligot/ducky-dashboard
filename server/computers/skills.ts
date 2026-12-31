@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { z } from "zod";
 import { type Provider } from "../../shared/schema/tools.ts";
 import { type FoundSkill } from "../orchestrators/tools.ts";
@@ -15,9 +15,22 @@ const usual = new Map<Provider, string>([
 
 const hasSkills = (provider: Provider) => usual.has(provider);
 
-const installed = z.object({ plugins: z.record(z.string(), z.unknown()) });
+const installed = z.object({
+  plugins: z.record(
+    z.string(),
+    z.array(z.object({ installPath: z.string().startsWith("/") })),
+  ),
+});
 const switches = z.object({
   enabledPlugins: z.record(z.string(), z.unknown()).default({}),
+});
+// What a plugin says about itself. It can name more folders of skills.
+const manifest = z.object({
+  skills: z
+    .union([z.string().transform((path) => [path]), z.array(z.string())])
+    .default([]),
+  // Not read, because no use of Ducky needs it.
+  commands: z.never().optional(),
 });
 
 const textIn = (disk: Disk, place: string) =>
@@ -26,13 +39,18 @@ const textIn = (disk: Disk, place: string) =>
     throw error;
   });
 
-// Whether Claude Code loads this plugin in this project.
-async function pluginIn(
-  disk: Disk,
-  settings: string,
-  root: string,
-  name: string,
-): Promise<FoundSkill> {
+// Whether one of these files is there. Rejects when nobody can tell.
+async function hasOne(disk: Disk, files: string[]) {
+  const found = await disk.infos(files, { follow: true });
+  if (found.some((info) => !("code" in info))) return true;
+  const unread = found.find((info) => !isMissing(info));
+  if (unread) throw failure("code" in unread ? unread.code : "");
+  return false;
+}
+
+// The plugins of Claude Code in this project, and if it loads each one. Undefined when Claude
+// Code changed the format of its files.
+async function pluginsIn(disk: Disk, settings: string, root: string) {
   const [list, ...files] = await Promise.all(
     [
       join(settings, "plugins/installed_plugins.json"),
@@ -42,12 +60,9 @@ async function pluginIn(
       join(root, ".claude/settings.local.json"),
     ].map((place) => textIn(disk, place)),
   );
-  if (list === undefined) return "missing";
+  if (list === undefined) return [];
   try {
-    const ids = Object.keys(installed.parse(JSON.parse(list)).plugins).filter(
-      (id) => id.startsWith(name + "@"),
-    );
-    if (!ids.length) return "missing";
+    const { plugins } = installed.parse(JSON.parse(list));
     const states = Object.assign(
       {},
       ...files.map((text) =>
@@ -56,12 +71,46 @@ async function pluginIn(
           : switches.parse(JSON.parse(text)).enabledPlugins,
       ),
     ) as Record<string, unknown>;
-    // Claude Code does not load one that no file turns on.
-    return ids.some((id) => states[id]) ? "there" : "off";
+    return Object.entries(plugins).map(([id, copies]) => ({
+      id,
+      // Claude Code does not load one that no file turns on.
+      on: !!states[id],
+      folders: copies.map((copy) => copy.installPath),
+    }));
   } catch {
-    // The file was read, but Claude Code changed its format.
+    return undefined;
+  }
+}
+
+async function skillOfPlugin(
+  disk: Disk,
+  folder: string,
+  name: string,
+): Promise<FoundSkill> {
+  const usual = [`skills/${name}/SKILL.md`, `commands/${name}.md`];
+  if (
+    await hasOne(
+      disk,
+      usual.map((file) => join(folder, file)),
+    )
+  )
+    return "there";
+  const text = await textIn(disk, join(folder, ".claude-plugin/plugin.json"));
+  // Its marketplace can describe it instead, unless the whole plugin is gone.
+  if (text === undefined)
+    return (await hasOne(disk, [folder])) ? "unknown" : "missing";
+  let named: string[];
+  try {
+    named = manifest.parse(JSON.parse(text)).skills;
+  } catch {
     return "unknown";
   }
+  // Each one has skills, or is a skill itself.
+  const others = named.flatMap((path) => [
+    join(folder, path, name, "SKILL.md"),
+    ...(basename(path) === name ? [join(folder, path, "SKILL.md")] : []),
+  ]);
+  return others.length && (await hasOne(disk, others)) ? "there" : "missing";
 }
 
 // Rejects when a folder cannot be read, because a skill is then not missing.
@@ -89,21 +138,30 @@ export async function skillsIn(
     join(home, ".agents/skills"),
     ...[".claude/skills", ".agents/skills"].map((path) => join(root, path)),
   ];
+  // Once for all of them, because each file is a question to the other computer.
+  const plugins =
+    provider === "claude" && names.some((name) => name.includes(":"))
+      ? await pluginsIn(disk, settings, root)
+      : undefined;
   return Promise.all(
     names.map(async (name): Promise<FoundSkill> => {
       const [plugin, own] = name.split(":");
       if (own !== undefined) {
-        if (provider !== "claude") return "unknown";
-        return pluginIn(disk, settings, root, plugin);
+        if (!plugins) return "unknown";
+        const known = plugins.filter(({ id }) => id.startsWith(plugin + "@"));
+        if (!known.length) return "missing";
+        const folders = known.flatMap(({ folders, on }) => (on ? folders : []));
+        if (!folders.length) return "off";
+        const found = await Promise.all(
+          folders.map((folder) => skillOfPlugin(disk, folder, own)),
+        );
+        return (
+          (["there", "unknown"] as const).find((s) => found.includes(s)) ??
+          "missing"
+        );
       }
-      const found = await disk.infos(
-        folders.map((folder) => join(folder, name, "SKILL.md")),
-        { follow: true },
-      );
-      if (found.some((info) => !("code" in info))) return "there";
-      const unread = found.find((info) => !isMissing(info));
-      if (unread) throw failure("code" in unread ? unread.code : "");
-      return "missing";
+      const files = folders.map((folder) => join(folder, name, "SKILL.md"));
+      return (await hasOne(disk, files)) ? "there" : "missing";
     }),
   );
 }

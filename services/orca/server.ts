@@ -94,11 +94,13 @@ const database = "agent-session-domain.db";
 // The usual folder of Orca on Linux.
 const folderThere = ".config/orca";
 
-async function accountOn(run: Run, provider: Provider) {
-  const found = await askAccount(run, provider).catch((error) => {
+const unnamed = "Signed-in account";
+
+async function accountOn(run: Run, provider: Provider, settings?: string) {
+  const found = await askAccount(run, provider, settings).catch((error) => {
     if (isAway(error)) throw error;
   });
-  return found || "Signed-in account";
+  return found || unnamed;
 }
 
 const environments = z.object({
@@ -152,6 +154,11 @@ export function orcaOn(
     if (!known) throw new ComputerAway(computer);
     return known.home;
   };
+  const settings = (provider: Provider) => {
+    const home = homeThere();
+    const data = join(home, folderThere);
+    return settingsThere({ disk, query }, home, data, provider);
+  };
   return createOrcaAt({
     run: (args) => ask(args, environment),
     disk,
@@ -167,12 +174,14 @@ export function orcaOn(
       }
     },
     there: {
-      account: (provider) => accountOn(run, provider),
-      async settings(provider) {
-        const home = homeThere();
-        const data = join(home, folderThere);
-        return settingsThere({ disk, query }, home, data, provider);
+      // Its name and its skills come from the same folder.
+      async account(provider) {
+        const place = await settings(provider).catch((error) => {
+          if (isAway(error)) throw error;
+        });
+        return place ? accountOn(run, provider, place.settings) : unnamed;
       },
+      settings: async (provider) => settings(provider),
       async open(path) {
         await ask([
           ...["open", "--new-window", "path:" + path],

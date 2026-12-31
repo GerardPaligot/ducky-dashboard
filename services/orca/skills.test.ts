@@ -1,6 +1,12 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
 import { isAway } from "../../server/computers/away.ts";
@@ -17,12 +23,59 @@ const root = "/srv/app";
 const usual = "/account/.claude";
 const data = "/account/.config/orca";
 const id = "plug@market";
+const plugin = "/account/.claude/plugins/cache/plug";
 
 // The commands that Orca 1.4.322 accepts only for its own computer.
 const onlyHere = [
   ...["account", "environment", "pair", "skills install", "skills installed"],
   ...["skills share", "skills update"],
 ];
+
+// What a real Orca says to each command, as far as Ducky reads it.
+function answers([group, action]: string[]): unknown {
+  const chat = { kind: "structured", sessionId: "two" };
+  const made = { id: "repo::" + root, path: root };
+  const row = {
+    ...{ hostId: "local", workspaceKind: "git", isMainWorktree: true },
+    ...{ repoId: "repo", repo: "App", path: root, branch: "main" },
+    agents: [
+      {
+        ...{ paneKey: "p", orcaSessionId: "one", state: "done" },
+        ...{ agentType: "claude", updatedAt: 1 },
+      },
+    ],
+  };
+  switch (`${group} ${action}`) {
+    case "worktree ps":
+      return { truncated: false, worktrees: [row] };
+    case "worktree create":
+      return {
+        worktree: made,
+        launch: { worktreeId: made.id, outcome: chat },
+      };
+    case "agent launch":
+      return { worktreeId: made.id, outcome: chat };
+    case "agent list":
+      return { truncated: false, agents: [] };
+    case "agent installed":
+      return { agents: [{ id: "claude", name: "Claude" }] };
+    case "agent models":
+      return { models: [] };
+    case "agent read":
+      return { kind: "chat", limited: false, entries: [] };
+    case "agent send":
+      return { status: "accepted" };
+    case "chat rename":
+      return { applied: true };
+    case "repo add":
+      return { repo: { id: "repo" } };
+    case "repo list":
+      return { repos: [] };
+    default:
+      return { runtime: { reachable: true } };
+  }
+}
+
 const isOnlyHere = (args: string[]) =>
   onlyHere.some((command) => (args.join(" ") + " ").startsWith(command + " "));
 
@@ -46,8 +99,12 @@ function world(answer: (args: string[]) => unknown = () => ({})) {
     );
   };
   const install = (settings: string, on?: boolean) => {
+    write(plugin + "/skills/go/SKILL.md", "Do it.");
     write(settings + "/plugins/installed_plugins.json", {
-      ...{ version: 2, plugins: { [id]: [{ scope: "user" }] } },
+      ...{
+        version: 2,
+        plugins: { [id]: [{ scope: "user", installPath: plugin }] },
+      },
     });
     write(settings + "/settings.json", {
       ...(on !== undefined && { enabledPlugins: { [id]: on } }),
@@ -96,6 +153,64 @@ test("A skill of a plugin is there only while its plugin is on", async () => {
     enabledPlugins: { [id]: false },
   });
   assert.equal(await find("plug:go"), "off");
+});
+
+test("A plugin has only the skills that are in its folder", async () => {
+  const { asked, find, install, there, tool, write } = world();
+  install(usual, true);
+  const about = plugin + "/.claude-plugin/plugin.json";
+  // Its marketplace can say where they are, and Ducky does not read that.
+  assert.equal(await find("plug:other"), "unknown");
+  write(about, { name: "plug" });
+  assert.equal(await find("plug:other"), "missing");
+  write(plugin + "/commands/other.md", "Do it.");
+  assert.equal(await find("plug:other"), "there");
+  // It can name more folders: one of skills, or one skill.
+  for (const [skills, file] of [
+    ["./more/", "more/far/SKILL.md"],
+    [["./one/near"], "one/near/SKILL.md"],
+  ] as const) {
+    const name = "plug:" + file.split("/").at(-2);
+    write(about, { name: "plug", skills });
+    assert.equal(await find(name), "missing");
+    write(`${plugin}/${file}`, "Do it.");
+    assert.equal(await find(name), "there");
+  }
+  write(about, { name: "plug", commands: { deep: { source: "./deep.md" } } });
+  assert.equal(await find("plug:deep"), "unknown");
+  // Several skills read the list and the settings once.
+  there.state.asked.length = 0;
+  await tool.skills!({
+    ...{ provider: "claude", names: ["plug:go", "plug:other"] },
+    root: there.computer + ":" + root,
+  });
+  const reads = there.state.asked.filter((what) => what === "read");
+  // The pointer of Orca is the fifth.
+  assert.equal(reads.length, 5);
+  // The list still has it, and its folder is gone.
+  rmSync(there.path(plugin), { recursive: true });
+  assert.equal(await find("plug:go"), "missing");
+  assert.deepEqual(asked, []);
+});
+
+test("The name of an account there comes from the folder of its skills", async () => {
+  const { there, tool, write } = world();
+  const seen: unknown[] = [];
+  there.programs.claude = ({ set }) => {
+    seen.push(set);
+    return { loggedIn: true, email: "me@example.com" };
+  };
+  const home = data + "/claude-profiles/one/home";
+  const pointer = data + "/claude-profiles/selected-host";
+  const nameOf = async () => (await tool.accounts("claude"))[0].name;
+  assert.equal(await nameOf(), "me@example.com");
+  write(pointer, home);
+  assert.equal(await nameOf(), "me@example.com");
+  assert.deepEqual(seen, [undefined, { CLAUDE_CONFIG_DIR: home }]);
+  // Nobody knows the folder, so no other account gives its name.
+  write(pointer, "somewhere");
+  assert.equal(await nameOf(), "Signed-in account");
+  assert.equal(seen.length, 2);
 });
 
 test("An account of Claude that Orca manages has its own skills and plugins", async () => {
@@ -158,6 +273,10 @@ test("An account of Codex that Orca manages has its own skills", async () => {
     activeCodexManagedAccountIdsByRuntime: { host: "two" },
   });
   assert.equal(await find("own", "codex"), "there");
+  // Orca writes at this moment, which says nothing about the format.
+  db.exec("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE");
+  await assert.rejects(find("own", "codex"), { code: "EIO" });
+  db.exec("COMMIT");
   db.close();
 });
 
@@ -180,7 +299,13 @@ test("Files that cannot be read never make a skill missing", async (t) => {
 });
 
 test("Ducky sends the Orca of another computer nothing that Orca refuses from here", async () => {
-  const { ask, asked, there, tool } = world();
+  const { ask, asked, there, tool } = world(answers);
+  there.folder(root);
+  there
+    .database(data + "/agent-session-domain.db")
+    .exec(
+      "CREATE TABLE agent_session_records (session_id TEXT, record_json TEXT)",
+    );
   const place = there.computer + ":" + root;
   const agent = {
     ...{ id: there.computer + "_one", cwd: place, orchestrator: "orca" },
@@ -225,14 +350,14 @@ test("Ducky sends the Orca of another computer nothing that Orca refuses from he
     open: () => tool.open!(agent),
     openFile: () => tool.openFile!(place, "a.md"),
   };
-  // What each one does with the answer is not the question.
-  for (const part of Object.values(parts))
-    await (async () => part())().catch(() => {});
+  // Each one goes on to its end, so that no later command is missed.
+  for (const [name, part] of Object.entries(parts))
+    if (name === "openFile") await assert.rejects(async () => part());
+    else await part();
   const { check, originOf } = orcaElsewhere(ask);
   const saved = { ...there.saved, orca: "pairing" };
-  await check!.run(saved, there.link).catch(() => {});
-  await originOf!(saved, root).catch(() => {});
-  assert.ok(asked.length > 12, String(asked.length));
+  await check!.run(saved, there.link);
+  await originOf!(saved, root);
   assert.deepEqual(asked.filter(isOnlyHere), []);
 });
 
