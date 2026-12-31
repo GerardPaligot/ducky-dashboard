@@ -12,7 +12,7 @@ import { ownCorrection } from "../../shared/schema/choices.ts";
 import { type LessonRequest } from "../../shared/schema/lessons.ts";
 import { read, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { ago } from "../lib/work.ts";
+import { ago } from "../../shared/state/work.ts";
 import { Explain } from "./Explain.tsx";
 
 type Never = Extract<LessonRequest, { type: "never" }>;

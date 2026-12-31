@@ -71,6 +71,28 @@ test("The model that agents really used says which bots share it", async (t) => 
   started("newer", 7);
   started("unknown", 8);
   assert.deepEqual(await shown(), [{ botId: uuid(2), as: uuid(1) }]);
+  // A last request without a name says nothing, so the one before it counts.
+  const unnamed = (agentId: string, model?: string) => ({
+    ...{ file: agentId, agentId, compactions: [], state: {} as never },
+    messages: [
+      ...(model ? [message(agentId + "-1", model, 1)] : []),
+      message(agentId + "-2", "unknown", 2),
+    ],
+  });
+  await set(2, { model: "fake-three" });
+  await set(5, { model: "fake-four" });
+  costs.save([unnamed("three", "fake-two"), unnamed("four", "fake-five")]);
+  started("three", 8, { model: "fake-three" });
+  started("four", 9, { model: "fake-four" });
+  assert.deepEqual(await shown(), [{ botId: uuid(2), as: uuid(1) }]);
+  // Without any name, the chosen model decides.
+  await set(2, { model: "fake-six" });
+  await set(5, { model: "fake-seven" });
+  costs.save([unnamed("six"), unnamed("seven")]);
+  started("six", 8, { model: "fake-six" });
+  started("seven", 9, { model: "fake-seven" });
+  assert.deepEqual(await shown(), []);
+  await set(2, { model: undefined });
   // One that does not review is not compared.
   await w.post("workflows", {
     ...{ type: "save", workflow: { ...w.workflow, review: [uuid(5)] } },

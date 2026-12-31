@@ -8,7 +8,7 @@ import { type ShownRun } from "../../../shared/schema/workflows.ts";
 import { agentsOff, hasAgents } from "../../../shared/services.ts";
 import { hasList } from "../../../shared/tasks.ts";
 import { toTask } from "../../../shared/written.ts";
-import { withWorkflow } from "../../lib/work.ts";
+import { withWorkflow } from "../../../shared/state/work.ts";
 import { endOf } from "../data/alone.ts";
 import { ago } from "../data/basics.ts";
 import { Refusal, type Call, type Route } from "../route.ts";

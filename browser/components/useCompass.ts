@@ -11,7 +11,7 @@ import {
   type CompassRequest,
 } from "../../shared/schema/compass.ts";
 import { client } from "../lib/client.ts";
-import { compassNotice } from "../lib/compass.ts";
+import { compassNotice } from "../../shared/state/compass.ts";
 import { read, Refused, send, stored } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";

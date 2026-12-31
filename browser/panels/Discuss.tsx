@@ -15,7 +15,7 @@ import { remote } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
 import { type Popup } from "../lib/popup.ts";
-import { appLink } from "../lib/work.ts";
+import { appLink } from "../../shared/state/work.ts";
 
 type Props = {
   projectId: string;

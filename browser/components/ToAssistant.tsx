@@ -25,7 +25,7 @@ import { onChat } from "../lib/clicking.ts";
 import { type Again } from "../lib/clicks.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
-import { projectProblem } from "../lib/work.ts";
+import { projectProblem } from "../../shared/state/work.ts";
 import { Failure, Place, PromptPreview, Start } from "../panels/Chat.tsx";
 import { botCard } from "./BotChoice.tsx";
 import { Cards } from "./Cards.tsx";

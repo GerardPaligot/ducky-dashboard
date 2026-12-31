@@ -24,10 +24,14 @@ import {
   projectFor,
   taskEntry,
   toolsOf,
-} from "../lib/work.ts";
-import { compassEntry, withAccepted } from "../lib/compass.ts";
-import { gardenEntry, gardenTitle, withCleanup } from "../lib/garden.ts";
-import { lessonEntry } from "../lib/lessonsWork.ts";
+} from "../../shared/state/work.ts";
+import { compassEntry, withAccepted } from "../../shared/state/compass.ts";
+import {
+  gardenEntry,
+  gardenTitle,
+  withCleanup,
+} from "../../shared/state/garden.ts";
+import { lessonEntry } from "../../shared/state/lessonsWork.ts";
 import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { inProject } from "../../shared/tasks.ts";

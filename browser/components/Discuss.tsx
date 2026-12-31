@@ -7,7 +7,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { onChat } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { ShownContext } from "../lib/popup.ts";
-import { projectProblem } from "../lib/work.ts";
+import { projectProblem } from "../../shared/state/work.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { assistantsOf, chatOf } from "./ToAssistant.tsx";
 import { ActButton, Reason } from "./ui.tsx";

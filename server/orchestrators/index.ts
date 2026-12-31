@@ -74,6 +74,8 @@ export interface AgentRecord {
   sessions: string[];
   // The folder of the settings of the provider, when it is not the usual one.
   home?: string;
+  // Other folders where its conversations can be.
+  also?: string[];
 }
 
 // A tool can know an agent and not where one of its conversations is. It is then not gone,

@@ -15,7 +15,7 @@ import { BotState, setupKey } from "../components/BotState.tsx";
 import { TeamName } from "../components/TeamName.tsx";
 import { PickedBots, TeamNotes } from "../components/PickedBots.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { factsOf } from "../lib/follow.ts";
+import { factsOf } from "../../shared/state/follow.ts";
 import { teamHash } from "../lib/navigation.ts";
 import { type Popup } from "../lib/popup.ts";
 import { newTeamId, useAsk, useNewIds } from "../lib/team.ts";

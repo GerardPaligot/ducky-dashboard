@@ -89,7 +89,9 @@ export function pretend(saved = linux) {
       (...args: unknown[]) =>
         ask(name, async () => {
           // Its links lead to its own paths, so nothing may follow one to this Mac.
-          const own = name === "write" || name === "append" ? 1 : args.length;
+          const own = ["append", "rows", "write"].includes(name)
+            ? 1
+            : args.length;
           const given = args.map((arg, i) => (i < own ? each(arg, real) : arg));
           if (name === "makeTemp") {
             mkdirSync(real("/tmp"), { recursive: true });

@@ -2,7 +2,7 @@ import { type SplitRequest } from "../../shared/schema/splits.ts";
 import { onSplit, useClick, useOff } from "./clicking.ts";
 import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
-import { splitEntry } from "./splits.ts";
+import { splitEntry } from "../../shared/state/splits.ts";
 
 export type SplitClick = Exclude<SplitRequest, { type: "start" }>;
 

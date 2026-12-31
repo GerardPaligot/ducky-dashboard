@@ -98,7 +98,7 @@ function timesIn(data: Snapshot, agents: Agent[]): StepTimes {
 }
 
 // What the overview shows of the projects in Ducky.
-function overview(): Snapshot {
+export function overview(): Snapshot {
   const data = withTalks(withChats(withOutage(read())));
   const inDucky = (id: string) => data.sources!.some((s) => s.id === id);
   const shown = (name = repository) =>
@@ -168,6 +168,9 @@ function overview(): Snapshot {
           state.kind !== "closed" &&
           projects.some((p) => p.id === projectId) &&
           all.findIndex((l) => l.projectId === projectId) === i,
+      ),
+      followed: data.lessons!.followed?.filter((f) =>
+        projects.some((p) => p.id === f.projectId),
       ),
       weekly: data.lessons!.weekly.filter((id) =>
         projects.some((p) => p.id === id),

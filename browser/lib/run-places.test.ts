@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { placesFor, placesProblem } from "./run-places.ts";
-import { type Entry } from "./work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 const source = (id: string, repository?: string, more: object = {}) => ({
   ...{ id, name: id, repository, orchestrators: ["paseo"], ...more },

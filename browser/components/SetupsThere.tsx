@@ -6,7 +6,7 @@ import {
   setupAnswer,
   type SetupAnswer,
 } from "../../shared/schema/stand-ins.ts";
-import { nameOf } from "../lib/computers.ts";
+import { nameOf } from "../../shared/state/computers.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { AccountReason } from "./Accounts.tsx";

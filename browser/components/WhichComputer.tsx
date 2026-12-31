@@ -3,7 +3,12 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { type Draft } from "./AgentActions.tsx";
-import { placesOf, runsOnOf, toolsAt, whereName } from "../lib/computers.ts";
+import {
+  placesOf,
+  runsOnOf,
+  toolsAt,
+  whereName,
+} from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
 

@@ -5,7 +5,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { factsOf } from "../lib/follow.ts";
+import { factsOf } from "../../shared/state/follow.ts";
 import { type Popup } from "../lib/popup.ts";
 
 const tools = new Intl.ListFormat("en").format(

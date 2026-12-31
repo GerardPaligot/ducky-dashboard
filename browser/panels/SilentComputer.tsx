@@ -3,10 +3,10 @@ import { useMutation } from "@tanstack/react-query";
 import { remote } from "../lib/connection.ts";
 import { checkComputer } from "../lib/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type SilentComputer } from "../lib/missingTools.ts";
+import { type SilentComputer } from "../../shared/state/missingTools.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { type Popup } from "../lib/popup.ts";
-import { ago } from "../lib/work.ts";
+import { ago } from "../../shared/state/work.ts";
 import { waitingForComputer } from "../../shared/waiting.ts";
 
 // The computer when the card was opened.

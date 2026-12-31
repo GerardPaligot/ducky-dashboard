@@ -6,7 +6,7 @@ import { type AnswererChoice } from "../../shared/schema/blocks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { linkOf } from "../../shared/follow-sync.ts";
 import { teamNameOf } from "../../shared/team.ts";
-import { answererNames, reachOfTeam } from "../lib/blocked.ts";
+import { answererNames, reachOfTeam } from "../../shared/state/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { isTeam } from "../lib/team.ts";

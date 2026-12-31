@@ -1,0 +1,48 @@
+.learned-rules {
+  display: grid;
+  gap: 10px;
+}
+.learned-rules h4 {
+  font-weight: 560;
+}
+.learned-rules p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.learned-rules .rule-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.learned-rules .rule-counts b {
+  font-weight: 560;
+}
+.learned-rules ol > li {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  padding-block: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.learned-rules ol > li:last-child {
+  border-bottom: 1px solid var(--stroke);
+}
+.learned-rules code {
+  overflow-wrap: anywhere;
+}
+.learned-rules > .textbtn {
+  justify-self: start;
+  padding-left: 0;
+  color: var(--accent);
+}
+.learned-rules details > p {
+  margin-block: 6px 2px;
+}
+@media (max-width: 670px) {
+  .learned-rules .textbtn,
+  .learned-rules summary {
+    min-height: 40px;
+    align-content: center;
+  }
+}

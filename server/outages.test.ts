@@ -11,6 +11,7 @@ import {
   inCompass,
   inGarden,
   inLesson,
+  inWork,
   outside,
   type Scene,
 } from "./outages.fixture.ts";
@@ -1019,6 +1020,7 @@ const scenes = {
     inResultCheck,
     inGarden,
     onComputer,
+    inWork,
   },
 };
 

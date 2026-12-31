@@ -8,7 +8,7 @@ import {
 } from "../../../shared/schema/garden.ts";
 import { ownCorrection } from "../../../shared/schema/choices.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
-import { workOn } from "../../lib/garden.ts";
+import { workOn } from "../../../shared/state/garden.ts";
 import { cleanups as recorded, corrections } from "../data/garden.ts";
 import { answer } from "../server.ts";
 

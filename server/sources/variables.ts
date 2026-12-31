@@ -25,7 +25,7 @@ type Options = {
 
 const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-// The variables of one service, which macOS does not give to a service of launchd. They stay
+// The variables of one service, which neither launchd nor systemd gives to a service. They stay
 // in this memory: no error, log or other command gets them.
 export function createVariables({
   prefix,

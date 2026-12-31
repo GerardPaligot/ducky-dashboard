@@ -36,7 +36,7 @@ import {
   projectFor,
   projectProblem,
   offIn,
-} from "../lib/work.ts";
+} from "../../shared/state/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { AskForChanges } from "./AskForChanges.tsx";
 import { ClickState } from "./ClickNotes.tsx";
@@ -251,6 +251,9 @@ function Review({ design }: { design: ShownDesign }) {
       : (shown?.text ?? approved?.text);
   // Only the Mac has the file.
   const here = !remote && !!shown && !!place;
+  const opensFiles =
+    toolOf(designer.orchestrator).opensFiles &&
+    !data.cannotShow?.tools?.includes(designer.orchestrator);
   const moved =
     failed?.type === "approve" && shown && shown.version !== failed.version;
   // Its teammate works where the builder would.
@@ -272,7 +275,7 @@ function Review({ design }: { design: ShownDesign }) {
     ?.filter((a) => a.approved?.design === id)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   const actions: ReactNode[] = [
-    here && !demoMode && toolOf(designer.orchestrator).opensFiles && (
+    here && !demoMode && opensFiles && (
       <button
         key="file"
         className="secondary"
@@ -284,7 +287,7 @@ function Review({ design }: { design: ShownDesign }) {
       </button>
     ),
     agent && <AgentLink key="agent" agent={agent} name={name} />,
-    here && !toolOf(designer.orchestrator).opensFiles && (
+    here && !opensFiles && (
       <button key="path" className="secondary" onClick={() => copyPath(place)}>
         <Copy />
         Copy the path

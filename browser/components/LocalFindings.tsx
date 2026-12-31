@@ -12,8 +12,8 @@ import {
 } from "../../shared/schema/local.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { read } from "../lib/connection.ts";
-import { counted } from "../lib/results.ts";
-import { ago } from "../lib/work.ts";
+import { counted } from "../../shared/state/stage-line.ts";
+import { ago } from "../../shared/state/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { Improvements } from "./Improvements.tsx";
 import { Kind, PartOf, Proof } from "./Proof.tsx";

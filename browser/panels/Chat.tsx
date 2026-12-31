@@ -52,12 +52,16 @@ import {
 import { onChat, useOff } from "../lib/clicking.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useCopy } from "../lib/copy.ts";
-import { agentProblem, rootsOf, runsOnOf } from "../lib/computers.ts";
+import {
+  agentProblem,
+  rootsOf,
+  runsOnOf,
+} from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
-import { emptyLabel } from "../lib/labels.ts";
+import { emptyLabel } from "../../shared/state/labels.ts";
 import { type Popup } from "../lib/popup.ts";
-import { age, projectProblem, toolsOf } from "../lib/work.ts";
+import { age, projectProblem, toolsOf } from "../../shared/state/work.ts";
 
 export type ChatStep = "give" | "start" | "link" | "unlink";
 

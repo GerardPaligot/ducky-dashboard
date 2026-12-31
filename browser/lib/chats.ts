@@ -1,4 +1,4 @@
-import { agentProblem } from "./computers.ts";
+import { agentProblem } from "../../shared/state/computers.ts";
 import { hasList } from "../../shared/tasks.ts";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
@@ -16,7 +16,7 @@ import { remote } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
 import { accountWarning, launchedOf } from "./launch.ts";
-import { appLink } from "./work.ts";
+import { appLink } from "../../shared/state/work.ts";
 
 // Why Ducky does not find it, on any device. Undefined when its tool lists it.
 function lostOf(chat: Chat, agent: Agent | undefined) {
@@ -32,15 +32,22 @@ function lostOf(chat: Chat, agent: Agent | undefined) {
     return `This conversation started. ${tool} does not list it yet, so try again in a moment.`;
 }
 
+// Whether its tool can show it, on the computer of Ducky.
+export const canOpen = (
+  { canOpen, orchestrator }: Agent,
+  { cannotShow }: Snapshot,
+) => canOpen && !cannotShow?.tools?.includes(orchestrator);
+
 // The same for the agent of any conversation that its tool lists.
 export function openProblem(agent: Agent, data: Snapshot) {
   if (appLink(agent)) return;
   const tool = orchestratorNames[agent.orchestrator];
   const silent = agentProblem(agent, data);
   if (silent) return `${silent} Ducky keeps the link.`;
-  if (agent.canOpen && !remote) return;
+  const shows = canOpen(agent, data);
+  if (shows && !remote) return;
   return `${
-    agent.canOpen
+    shows
       ? `${tool} can open this conversation only on your Mac.`
       : "Ducky cannot open this conversation from here."
   } In ${tool}, look for “${agent.title}”.`;
