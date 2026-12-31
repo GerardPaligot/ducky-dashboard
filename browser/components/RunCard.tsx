@@ -15,6 +15,7 @@ import {
 } from "../../shared/workflows-runs.ts";
 import { type useResultChange } from "../lib/completions.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { fixingOf, fixingText, queuedText } from "../lib/fixing.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { isOver } from "../lib/stage-path.ts";
 import { isLanded, type Subject } from "../lib/stage-subject.ts";
@@ -359,7 +360,9 @@ function Unanswered({
 }
 
 function GoingOn({ run, see, subject }: Props) {
-  const { botId, conflicts, local, state, steps } = run;
+  const { botId, conflicts, state, steps } = run;
+  const { data } = useDucky();
+  const fixing = fixingOf(run, data);
   const step = "step" in state ? state.step : undefined;
   const here = steps.filter((s) => s.id === step);
   const reviews = here.filter((s) => s.review);
@@ -373,6 +376,12 @@ function GoingOn({ run, see, subject }: Props) {
   const unanswered =
     run.local?.open ??
     subject.prs.reduce((sum, pr) => sum + (pr.unresolved ?? 0), 0);
+  const corrections = fixing && (
+    <span>
+      <StepBot by={fixer === author ? botId : fixer} /> {fixingText(fixing)}.{" "}
+      {!!fixing.queued && queuedText(fixing) + ". "}
+    </span>
+  );
   return (
     <>
       {reviews.length ? (
@@ -384,15 +393,7 @@ function GoingOn({ run, see, subject }: Props) {
               <StepBot by={s.by} /> is working.{" "}
             </span>
           ))}
-          {!!local?.correcting && (
-            <span>
-              <StepBot by={fixer === author ? botId : fixer} /> corrects{" "}
-              {local.correcting}{" "}
-              {local.correcting === 1 ? "finding" : "findings"}.{" "}
-              {!!local.queued &&
-                `${local.queued} more ${local.queued === 1 ? "waits" : "wait"} until its turn ends. `}
-            </span>
-          )}
+          {corrections}
           {!!unanswered &&
             (unanswered === 1
               ? "1 comment is open."
@@ -400,7 +401,9 @@ function GoingOn({ run, see, subject }: Props) {
         </p>
       ) : (
         <p>
-          {agent ? (
+          {corrections ? (
+            corrections
+          ) : agent ? (
             <>{bot ? <BotTag bot={bot} /> : <b>{agent.title}</b>} is working.</>
           ) : (
             <StepBot by={by === author || step === "code" ? botId : by} />

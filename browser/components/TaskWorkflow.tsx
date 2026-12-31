@@ -32,6 +32,7 @@ import {
 } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
+import { fixingOf, fixingText, queuedText } from "../lib/fixing.ts";
 import { stepOf } from "../lib/stage-path.ts";
 import { type Entry, offIn } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
@@ -129,17 +130,6 @@ export function byHandOn({ lessons, local, pull, repair, state }: ShownRun) {
   if (local && (step === "review" || step === "fix"))
     return pull ? "You can still look at its pull request." : byHandHere;
   return byHand[step];
-}
-
-// How the corrections go while a reviewer still works. Undefined at any other time.
-function correcting(run: ShownRun, step: ShownRun["steps"][number]) {
-  const { local, state } = run;
-  return step.id === "fix" &&
-    state.kind === "waiting" &&
-    state.step === "review" &&
-    local?.correcting
-    ? { count: local.correcting, queued: local.queued }
-    : undefined;
 }
 
 // Where a reviewer works, once it started.
@@ -366,6 +356,8 @@ export function RunNotes({ run }: { run: ShownRun }) {
   );
 }
 
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
+
 // Every step of a workflow, who does it and where it is.
 export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
   const { data } = useDucky();
@@ -379,17 +371,13 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
       (a) => ids.has(a.id) && progressOf(a).kind === "needs-you",
     );
   };
-  // Its message can still wait, or its agent ended without an answer.
+  const corrections = fixingOf(run, data);
   const lookOf = (step: ShownRun["steps"][number]) => {
     const look = stateOf(run, step);
-    if (!correcting(run, step)) return look;
-    if (!data.assignments?.some((a) => a.requestId === step.requestId))
-      return reviews.waiting;
-    const ids = agentsOf({ steps: [step] }, data.assignments);
-    return data.agents.some(
-      (a) => ids.has(a.id) && progressOf(a).kind === "working",
-    )
-      ? look
+    if (step.id !== "fix" || !corrections || corrections.kind === "working")
+      return look;
+    return corrections.kind === "waiting"
+      ? reviews.waiting
       : { ...look, tone: "waiting", label: "No answer yet" };
   };
   return (
@@ -412,7 +400,7 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
         {run.steps.map((step) => {
           const { id, by, left, reason, requestId, review, use } = step;
           const nothing = id === "fix" ? uncorrected(run) : undefined;
-          const fixing = correcting(run, step);
+          const fixing = id === "fix" ? corrections : undefined;
           const look = asksYou(step)
             ? needsYou
             : {
@@ -430,20 +418,8 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
               </small>
               {review && <Place requestId={requestId} inDucky={!!local} />}
               {nothing && <small>{nothing.detail}</small>}
-              {fixing && (
-                <small>
-                  Corrects {fixing.count}{" "}
-                  {fixing.count === 1 ? "finding" : "findings"}
-                </small>
-              )}
-              {!!fixing?.queued && (
-                <small>
-                  {fixing.queued === 1
-                    ? "1 more finding waits"
-                    : `${fixing.queued} more findings wait`}{" "}
-                  until its turn ends
-                </small>
-              )}
+              {!!fixing?.count && <small>{sentence(fixingText(fixing))}</small>}
+              {!!fixing?.queued && <small>{queuedText(fixing)}</small>}
               {reason && <small>{left ? reason : `Skipped: ${reason}`}</small>}
               {reason && requestId && canReview(run) && (
                 <ActButton

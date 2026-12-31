@@ -1,9 +1,10 @@
+import { unsentIn } from "../shared/local.ts";
 import { planDays } from "../shared/plans.ts";
 import { type Result, type Run } from "../shared/schema/workflows.ts";
 import { pullMerged, endedAs } from "../shared/workflows-words.ts";
 import { isImproving } from "../shared/improvements.ts";
 import { followImproved } from "./improvements.ts";
-import { followLocal, unsentIn } from "./local.ts";
+import { followLocal } from "./local.ts";
 import { heldUntil } from "./slots.ts";
 import {
   git,
@@ -107,7 +108,7 @@ export function decide(run: Run, facts: Facts): Decided {
   const more =
     !isAtWork(turns.final) &&
     (facts.local
-      ? unsentIn(run, facts.local.findings).length > 0
+      ? unsentIn(run.local, facts.local.findings).length > 0
       : isImproving(run));
   const line: Decision =
     result && !more

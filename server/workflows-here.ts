@@ -1,3 +1,4 @@
+import { unansweredIn, unsentIn } from "../shared/local.ts";
 import { shownFiles, type LocalWork } from "../shared/schema/local.ts";
 import { lastCheck } from "../shared/final.ts";
 import { launchBranch } from "../shared/launch.ts";
@@ -14,7 +15,6 @@ import {
   isBehind,
   readReady,
   readTree,
-  unsentIn,
   type LocalFacts,
 } from "./local.ts";
 import {
@@ -104,11 +104,17 @@ export function createHere(
       });
     if (!local?.commit) return found;
     const works = [turns.fix, ...facts.reviews.map((r) => r.turn)];
-    const unsent = unsentIn(run, findings);
+    const unsent = unsentIn(run.local, findings);
     const last = local.sends?.at(-1);
     const toSend = unsent.length > 0 || (!!last && turns.fix.kind === "none");
     if (works.some(isAtWork) || !facts.reviews.every(isStarted)) {
-      if (toSend && correctsNow(run, facts))
+      // Nothing more goes out while the last message misses an answer.
+      const isMissing =
+        turns.fix.kind !== "none" &&
+        unansweredIn(findings, local).some((f) =>
+          last?.findings.includes(f.id),
+        );
+      if (toSend && !isMissing && correctsNow(run, facts))
         found.tree = await readTree(place, run, pull);
       return found;
     }

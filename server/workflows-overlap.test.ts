@@ -92,6 +92,15 @@ test("The author corrects the first finding while a slow reviewer works in its o
   assert.deepEqual(starts(l), [3, 2]);
   const shown = await l.task();
   assert.deepEqual([shown.local!.correcting, shown.local!.queued], [1, 0]);
+  // Both have their time, for the same task.
+  const { working } = (await l.read()).times!;
+  assert.deepEqual(
+    working.map((w) => [w.use, w.taskId]),
+    [
+      ["findings-fixer", shown.taskId],
+      ["tester", shown.taskId],
+    ],
+  );
   // Who works now misses no report.
   const [send] = shown.local!.sends;
   assert.ok(!shown.reports?.some((r) => r.id === send));
@@ -444,6 +453,22 @@ test("Ducky reads the folder only when a message can go out", async (t) => {
   reads = 0;
   await l.observe();
   assert.equal(reads, 0);
+});
+
+test("While an answer is missing, a late finding does not make Ducky read the folder", async (t) => {
+  const l = await overlapping(t, three());
+  let reads = 0;
+  const { uncommittedFiles } = l.services.git;
+  l.services.git.uncommittedFiles = async (path) => {
+    reads++;
+    return uncommittedFiles(path);
+  };
+  l.end(l.author);
+  await l.reviews([found(second)], 1);
+  await l.observe();
+  assert.equal(reads, 0);
+  assert.deepEqual(await messages(l), [[first]]);
+  assert.equal(await l.at(), "waiting review");
 });
 
 test("After Stop during a message, no reviewer that waits starts", async (t) => {

@@ -7,6 +7,7 @@ import {
   readyCommit,
   secretNote,
   unansweredIn,
+  unsentIn,
 } from "../shared/local.ts";
 import { type Early } from "../shared/schema/early.ts";
 import { type LocalFinding, type LocalWork } from "../shared/schema/local.ts";
@@ -16,6 +17,7 @@ import {
 } from "../shared/schema/launch.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { canShare } from "../shared/workflows-steps.ts";
+import { inside } from "./cleanup-git.ts";
 import { followStack, isOpening, type StackFacts } from "./early-stacks.ts";
 import { type Below, byHand, endOf, type Update } from "./early-updates.ts";
 import { authorWorks } from "./final.ts";
@@ -51,7 +53,6 @@ import {
   type Turn,
   type Waiting,
 } from "./workflows-types.ts";
-import { isInside } from "./worktrees.ts";
 
 // What the reviewers read, and where that change starts.
 export type Work = Required<Pick<LocalWork, "commit" | "start" | "base">>;
@@ -96,12 +97,6 @@ const anywayNote = (facts: Facts) => `You can ${anyway(facts)}.`;
 // The message about the findings could not start.
 export const failedNote = (reason: string, facts: Facts) =>
   `${reason} Send again, or ${anyway(facts)}.`;
-
-// The findings that nobody was asked to fix yet.
-export function unsentIn({ local = {} }: Run, findings: LocalFinding[]) {
-  const sent = new Set((local.sends ?? []).flatMap((s) => s.findings));
-  return unansweredIn(findings, local).filter((f) => !sent.has(f.id));
-}
 
 const countOf = (list: LocalFinding[]) =>
   list.length === 1 ? "1 finding has" : `${list.length} findings have`;
@@ -172,7 +167,7 @@ export function worksInFolder(
   return (
     !!agent &&
     (agent.workspace?.id === home ||
-      working.some((w) => w.agentId === agent.id && isInside(w.path, home)))
+      working.some((w) => w.agentId === agent.id && inside(w.path, home)))
   );
 }
 
@@ -271,7 +266,7 @@ function toFix(run: Run, facts: Facts): Decision | undefined {
   if (last?.failed && fix.kind === "none" && missing.length)
     return wait(step, failedNote(last.failed, facts), true);
   const next = last && fix.kind === "none" ? missing : [];
-  const send = [...next, ...unsentIn(run, findings)];
+  const send = [...next, ...unsentIn(run.local, findings)];
   if (!send.length) return;
   const nobody = !run.next.fix
     ? "Nobody fixes them in this project."

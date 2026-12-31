@@ -29,7 +29,7 @@ The owner can open the pull request earlier. Reviewers that share the worktree d
 
 An open finding or an open secret also stops a [merge without a click](merge.md#without-a-click). `whyHeld` says why. A finding or an answer that is newer than the start of the last final check gives `again`, so another check reads it first. The gate just before the merge looks at this too.
 
-A reviewer that the owner starts later waits for whoever fixes the findings, and for an answer of the Chief of Staff to a blocked agent. It then reads what that left.
+A reviewer that the owner starts while another one has not ended joins the present review. It reads `run.local.commit`, also when the corrections already started, and does not wait for them. One that starts after every review ended is `late`: it waits for whoever fixes the findings, and for an answer of the Chief of Staff to a blocked agent. It then reads what that left. `bringBack` in `server/workflows-reviews.ts` decides which one it is.
 
 ## A start from code that is not merged yet
 

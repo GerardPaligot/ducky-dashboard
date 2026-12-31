@@ -86,7 +86,9 @@ export function createFacts(
       return sent && projects.assignment(sent.requestId) && sent.requestId;
     };
     // After a new version of its design, what its agent does then is the turn of the code.
-    const code = goOf(stores, run) ?? projects.assignment(run.id);
+    const go = goOf(stores, run);
+    const author = go && !next.local ? undefined : projects.assignment(run.id);
+    const code = go ?? author;
     [turns.code, turns.open, turns.fix, facts.reviews] = await Promise.all([
       turn("code", code),
       turn("open", openingOf(run, projects)),
@@ -97,15 +99,20 @@ export function createFacts(
           ? { kind: "done" as const, rested: true }
           : turnOf(fix, catalog, !improving && run.done?.includes("fix")),
       Promise.all(
-        reviewers.map(async ({ requestId, ...reviewer }) => ({
-          ...{ ...reviewerOf(reviewer), requestId },
-          // What it does after an answer is its turn.
-          turn: await turnOf(
-            projects.assignment(repliedTo(requestId) ?? requestId),
-            catalog,
-            wasReviewed(requestId),
-          ),
-        })),
+        reviewers.map(async ({ requestId, ...reviewer }) => {
+          const record = projects.assignment(requestId);
+          const reply = repliedTo(requestId);
+          return {
+            ...{ ...reviewerOf(reviewer), requestId },
+            // What it does after an answer is its turn.
+            turn: await turnOf(
+              reply ? projects.assignment(reply) : record,
+              ...([catalog, wasReviewed(requestId)] as const),
+            ),
+            inFolder:
+              next.local && worksInFolder(reviewer, record, author, catalog),
+          };
+        }),
       ),
     ]);
     if (next.local)
@@ -143,13 +150,7 @@ export function createFacts(
     const { repository } = project;
     if (next.local) {
       const sent = sentTo(run.id);
-      const author = projects.assignment(run.id);
-      facts.reviews = facts.reviews.map((r, i) => ({
-        ...heard(r, sent),
-        inFolder: worksInFolder(
-          ...([reviewers[i], of(reviewers[i]), author, catalog] as const),
-        ),
-      }));
+      facts.reviews = facts.reviews.map((r) => heard(r, sent));
     }
     const writer = turns.open.kind === "none" ? turns.code : turns.open;
     if (

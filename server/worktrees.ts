@@ -1,4 +1,3 @@
-import { sep } from "node:path";
 import {
   canFixFeedback,
   isLaunchBranch,
@@ -10,6 +9,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { inside } from "./cleanup-git.ts";
 import { type Git } from "./git.ts";
 import { uncheckedTools } from "./messages.ts";
 import {
@@ -19,9 +19,6 @@ import {
   refOf,
   countHere,
 } from "./orchestrators/index.ts";
-
-export const isInside = (path: string, id: string) =>
-  path === id || path.startsWith(id + sep);
 
 // Whether an agent works in this worktree, or is about to. The mates do not count.
 export function busy(
@@ -43,7 +40,7 @@ export function busy(
       id,
     ) ||
     catalog.working.some(
-      ({ path, agentId }) => counts(agentId) && isInside(path, id),
+      ({ path, agentId }) => counts(agentId) && inside(path, id),
     )
   );
 }

@@ -387,7 +387,7 @@ const messages = started.flatMap(({ correcting, id, sent }) => {
   return correcting
     ? sent.map((requestId): Assignment => ({
         ...{ ...assignment, requestId, profile: "findings-fixer" },
-        ...{ existingAgentId: assignment.agentId, agentId: undefined },
+        existingAgentId: assignment.agentId,
         createdAt: ago(12),
       }))
     : [];

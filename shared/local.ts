@@ -282,20 +282,28 @@ export const unansweredIn = (
       !(anyway && Date.parse(f.askedAt ?? f.at) <= Date.parse(anyway)),
   );
 
+// The findings that nobody was asked to fix yet.
+export function unsentIn(
+  local: Pick<LocalWork, "anyway" | "sends"> | undefined,
+  findings: LocalFinding[],
+) {
+  const sent = new Set((local?.sends ?? []).flatMap((s) => s.findings));
+  return unansweredIn(findings, local).filter((f) => !sent.has(f.id));
+}
+
 // How many findings the last message has without an answer, and how many wait for the next
 // one. None before the first message.
 export function countSent(
   local: LocalWork | undefined,
   findings: LocalFinding[],
 ): { correcting: number; queued: number } {
-  const { sends = [] } = local ?? {};
-  const last = sends.at(-1);
+  const last = local?.sends?.at(-1);
   if (!last) return { correcting: 0, queued: 0 };
-  const sent = new Set(sends.flatMap((s) => s.findings));
-  const open = unansweredIn(findings, local);
   return {
-    correcting: open.filter((f) => last.findings.includes(f.id)).length,
-    queued: open.filter((f) => !sent.has(f.id)).length,
+    correcting: unansweredIn(findings, local).filter((f) =>
+      last.findings.includes(f.id),
+    ).length,
+    queued: unsentIn(local, findings).length,
   };
 }
 

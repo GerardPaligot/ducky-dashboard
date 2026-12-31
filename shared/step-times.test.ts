@@ -82,7 +82,7 @@ test("A step at work is the one that its first launch began", () => {
       launch("start", "a", "auto", 1, { botId: "bot" }),
       launch("only", "alone", "block-fixer", 2),
     ]),
-    ...{ errors: {}, runIds: new Set(["start"]) },
+    ...{ errors: {}, runs: [{ id: "start" }] },
     isEnded: (id) => id === "start",
     askedOf: () => ({ asked: 0 }),
     usualFor: () => undefined,
@@ -90,6 +90,31 @@ test("A step at work is the one that its first launch began", () => {
   assert.deepEqual(
     working.map((w) => [w.id, w.use, w.botId, w.startedAt, w.runId]),
     [["start", "auto", "bot", at(1), "start"]],
+  );
+});
+
+test("A message about the findings has the task of its workflow", () => {
+  const working = workingIn({
+    agents: [
+      {
+        ...{ id: "a", orchestrator: "paseo", canStop: true, canOpen: true },
+        ...{ title: "Work", provider: "codex", status: "running" },
+        updatedAt: at(30),
+      },
+    ],
+    chains: chainsOf([
+      launch("message", undefined, "findings-fixer", 20, {
+        ...{ existingAgentId: "a", workflow: "run", taskId: undefined },
+      }),
+    ]),
+    ...{ errors: {}, runs: [{ id: "run", taskId: "example/app#1" }] },
+    isEnded: () => false,
+    askedOf: () => ({ asked: 0 }),
+    usualFor: () => undefined,
+  });
+  assert.deepEqual(
+    working.map((w) => [w.id, w.runId, w.taskId]),
+    [["message", "run", "example/app#1"]],
   );
 });
 
@@ -105,7 +130,7 @@ test("An agent that waits says since when, unless its task does", () => {
         },
       ],
       chains: chainsOf([launch("start", "a", "auto", 1)]),
-      ...{ errors: {}, runIds: new Set() },
+      ...{ errors: {}, runs: [] },
       isEnded: () => false,
       askedOf: () => ({ asked: 0, openSince }),
       usualFor: () => undefined,
@@ -129,7 +154,7 @@ test("A conversation is no step", () => {
         },
       ],
       chains: chainsOf([launch("start", "a", use, 1)]),
-      ...{ errors: {}, runIds: new Set() },
+      ...{ errors: {}, runs: [] },
       isEnded: () => false,
       askedOf: () => ({ asked: 0 }),
       usualFor: () => undefined,
