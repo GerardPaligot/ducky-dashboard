@@ -34,7 +34,7 @@ const states: Record<Computer["state"], { tone: string; label: string }> = {
   off: { tone: "idle", label: "Off" },
   connecting: { tone: "running", label: "Connecting…" },
   ready: { tone: "passed", label: "Ready" },
-  away: { tone: "waiting", label: "Does not answer" },
+  away: { tone: "waiting", label: "Not reachable" },
   missing: { tone: "failed", label: "Something is missing" },
 };
 

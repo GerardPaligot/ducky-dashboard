@@ -22,7 +22,7 @@ await proveDemo(async (demo) => {
       .filter({ has: page.locator("b").getByText(name, { exact: true }) });
   await card("Studio").getByText("Ready", { exact: true }).waitFor();
   const laptop = card("Old laptop");
-  await laptop.getByText("Does not answer", { exact: true }).waitFor();
+  await laptop.getByText("Not reachable", { exact: true }).waitFor();
   await laptop.getByText(/cannot be reached/).waitFor();
   await views("settings", area);
 
