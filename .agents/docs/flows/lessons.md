@@ -24,7 +24,7 @@ The numbers of the reviewers in the **Results** tab are not part of this. They c
 
 ## What Ducky checks
 
-- A rule has comments from three pull requests, two corrections of the owner, or one with **Never again**.
+- A rule has comments from three pull requests, two corrections of the owner, or one with **Never again**. A change of a rule that [comes back](#if-a-rule-worked) needs no proof from the agent, because Ducky has its comments (`behind`).
 - Each comment of a rule is in the list of these pull requests and was fixed (`fateOf` in `server/results-findings.ts`). Ducky counts them and makes the links, so a number is never what the agent says.
 - The file is a path inside the repository.
 - A text says in `why` why no check or test can do it. `ruleOrder` in `shared/lessons.ts` tells the agent to take the first way that works: structure, type, check, test, text. When a stronger way takes the place of a text, `replaces` names that text, and it goes away in the same pull request.
@@ -51,9 +51,9 @@ The numbers of the reviewers in the **Results** tab are not part of this. They c
 
 1. `follow` looks for the merge of the accepted rules, before each look and at most every six hours in `tick`. A row has the merge commit, the subjects and `before`, the numbers of the pull requests that led to the rule. A rule from an older version of Ducky gets its row in the same way.
 2. The agent gets the rules in `followedRules`, and answers for each one in `followed`: a quote and its file, or `gone`. Ducky looks for the quote at `defaultCommit`, because the writer can change the accepted words. `hasWords` compares without the case, the spaces and the signs.
-3. A pull request counts for a rule when `readStarts` says that its first commit is later than the merge, when the parent of that commit has the merge (`git.contains`), and when a review of the same subject has `findings: "known"`. Without the parent, work that was rebased after the rule would count. `subjectsOf` gives the subject from the use of the bot, never from its name.
+3. A pull request counts for a rule when `readStarts` says that its first commit is later than the merge, when the parent of that commit has the merge (`git.contains`), and when a review of the same subject has `findings: "known"`. The date leaves out work that was rebased, because its start has the merge then. The parent leaves out new work on old code. A start that Git does not have cannot count, and a Git that does not answer is 502. `subjectsOf` gives the subject from the use of the bot, never from its name.
 4. `ruleStateOf` gives the state from these numbers. A comment that is about a followed rule, or that the agent is not sure about, can support no other rule.
-5. A rule that comes back needs a proposal with `changes`, unless a refused one is kept or an accepted one waits for its merge. Ducky fills `replaces`, `today` and the comments of all looks. A removal needs as many returns as before, or more. A refused change comes back by `neededFor`, like a refused rule, also when it is a removal.
+5. A rule that comes back needs a proposal with `changes`, unless a refused one is kept or an accepted one waits for its merge. Ducky fills `replaces`, `today` and the comments of all looks. A removal needs as many returns as before, or more, also when a refused one comes back. A refused change comes back by `neededFor`, like a refused rule. It counts all the comments that the rule had at the refusal. Ducky cannot tell if a quote is of that rule, so `today` has the accepted words and the quote, and the owner and the writer see both.
 6. When the pull request of a change is merged, the old rule gets its `end` and the new one starts at zero.
 
 An answer saves its lesson, its looks and what changed in the rules in one transaction. When GitHub or Git does not answer, it is 502 and nothing is saved. `GET /api/lessons/rules` gives the list to the page, and the snapshot has only how many are in each state. `rulesInProject` gives the rules that the project has now. Use it, and never read the tables elsewhere.

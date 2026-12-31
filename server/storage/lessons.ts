@@ -46,6 +46,7 @@ export function openLessons(path: string) {
   `);
   const lessons = recordsIn<Lesson>(db, "lessons", lesson);
   const learned = recordsIn<LearnedRule>(db, "learnedRules", learnedRule);
+  let version = 0;
   // One that ended meanwhile stays as it is.
   const changeRule = ({ id, ...change }: RuleChange) => {
     const known = learned.get(id);
@@ -99,6 +100,7 @@ export function openLessons(path: string) {
             ...([look.lesson, look.rule, JSON.stringify(look)] as const),
           );
       });
+      version++;
       return true;
     },
     refusedOf: (projectId: string): RefusedRule[] =>
@@ -108,6 +110,9 @@ export function openLessons(path: string) {
         )
         .all(projectId)
         .map((row) => refusedRule.parse(recordOf(row))),
+    // Another number after each write that can change the rules that Ducky follows. Only
+    // this process writes them.
+    learnedVersion: () => version,
     // The merged rules of a project, the oldest first, also those that ended.
     learnedOf: (projectId: string): LearnedRule[] =>
       learned.of(projectId).reverse(),
@@ -125,6 +130,7 @@ export function openLessons(path: string) {
         for (const rule of added) if (!learned.get(rule.id)) learned.add(rule);
         changed.forEach(changeRule);
       });
+      version++;
     },
     weekly: (): string[] =>
       db

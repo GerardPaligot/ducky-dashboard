@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { codeOf } from "../../services/index.ts";
-import { howNames } from "../../shared/lessons.ts";
+import { howNames, sameWords } from "../../shared/lessons.ts";
 import { pullAt } from "../../shared/links.ts";
 import {
   type LessonComment,
@@ -58,6 +58,12 @@ export function ChangedRule({ rule }: { rule: LessonRule }) {
           </>
         )}
       </p>
+      {!sameWords(today.quote, today.text) && (
+        <p>
+          <small>What changes in the project</small> “{today.quote}” in{" "}
+          <code>{today.file}</code>
+        </p>
+      )}
       <p>
         <small>The mistake came back in</small> {cameIn(today)}
       </p>

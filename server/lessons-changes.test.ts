@@ -202,6 +202,7 @@ test("A rule that comes back needs a proposal, which Ducky completes", async (t)
   assert.deepEqual(first.replaces, place);
   assert.deepEqual(first.today, {
     ...{ text: "Each date has a time zone.", file: place.file, how: "test" },
+    quote: place.text,
     ...{ since: { count: 3, of: 10 }, before: { count: 3, of: 10 } },
   });
   assert.equal(first.changes, id);
@@ -324,8 +325,11 @@ test("A merged removal ends the rule", async (t) => {
   const { g, id, back } = await withReturns(t);
   await working(g);
   const [sent] = await takes(g, [removal(id)], [still(id, back)]);
-  // Its words come from the project, and not from the agent.
-  assert.deepEqual([sent.text, sent.file], [place.text, place.file]);
+  // All of the accepted rule, and not only the few words that the agent quoted.
+  assert.deepEqual(
+    [sent.text, sent.today!.quote, sent.file],
+    ["Each date has a time zone.", place.text, place.file],
+  );
   assert.equal(sent.comments!.length, 3);
   await g.accepts({ [place.file]: null });
   await look(g.w, 6 * 60 + 1);
@@ -384,6 +388,44 @@ for (const [name, sent] of [
     const { refusedRules } = await g.reads();
     assert.ok(refusedRules.some((r: { id: string }) => r.id === first.id));
   });
+
+test("A refused change of a rule that is too early stays away without a new comment", async (t) => {
+  const { g, id } = await withRule(t);
+  const first = g.work(3, { seen: 3 });
+  await working(g);
+  await takes(g, [], [still(id, first)]);
+  const second = g.work(3, { seen: 3 });
+  await working(g);
+  const own = change(id, { comments: second.map(idOf) });
+  const [sent] = await takes(g, [own], [still(id, second)]);
+  // Those of the look before are about it too.
+  assert.equal(sent.comments!.length, 6);
+  await g.decide(0, "refused");
+  await g.close();
+  g.work(3);
+  await working(g);
+  await takes(g, [], [still(id)]);
+  assert.equal((await g.rules())[0].state, "early");
+  assert.equal(await g.kind(), "empty");
+});
+
+test("A refused removal stays away while its mistake comes less often than before", async (t) => {
+  const { g, id, back } = await withReturns(t);
+  await working(g);
+  const [first] = await takes(g, [removal(id)], [still(id, back)]);
+  await g.decide(0, "refused");
+  await g.close();
+  const more = g.work(40, { seen: 3 });
+  await working(g);
+  await takes(g, [], [still(id, more.slice(0, 3))]);
+  assert.equal((await g.rules())[0].state, "less");
+  assert.equal(await g.kind(), "empty");
+  // It comes back often again.
+  const last = g.work(20, { seen: 20 });
+  await working(g);
+  const [again] = await takes(g, [], [still(id, last)]);
+  assert.deepEqual([again.id, again.again], [first.id, true]);
+});
 
 test("A refused change goes with its rule, without a word", async (t) => {
   const { g, id, back } = await withReturns(t);

@@ -57,7 +57,7 @@ const rules: LessonRule[] = [
     file: "tests/dates.test.ts",
     // A stronger way for the rule that comes back.
     ...{ changes: returned.id, today: returned.today },
-    replaces: { file: returned.today.file, text: returned.today.text },
+    replaces: { file: returned.today.file, text: returned.today.quote },
     comments: returned.comments,
   },
   {

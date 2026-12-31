@@ -9,8 +9,7 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.learned-rules .rule-counts,
-.learned-rules ul[aria-label="Comments"] {
+.learned-rules .rule-counts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -32,7 +31,8 @@
 .learned-rules code {
   overflow-wrap: anywhere;
 }
-.learned-rules .textbtn {
+.learned-rules > .textbtn {
+  justify-self: start;
   padding-left: 0;
   color: var(--accent);
 }

@@ -58,6 +58,7 @@ await proveDemo(async (demo) => {
   for (const part of [
     "Add a test",
     "It takes the place of “Give each date in a test a time zone.” (Text) in AGENTS.md",
+    "What changes in the project “Dates in tests: always with a time zone.” in AGENTS.md",
     /The mistake came back in \d+ of 24 pull requests, 7 of 26 before/,
   ])
     await change.getByText(part).first().waitFor();
@@ -93,6 +94,8 @@ await proveDemo(async (demo) => {
     await rows.nth(i).getByText(part).waitFor();
   await followed.getByText("These numbers do not say why.").waitFor();
 
+  await followed.getByRole("button", { name: /^About the rules/ }).waitFor();
+
   // Each comment has a link, and the earlier version opens with the keyboard.
   const links = rows.first().getByRole("link");
   assert.match(
@@ -106,7 +109,10 @@ await proveDemo(async (demo) => {
   const earlier = rows.nth(1).locator("summary");
   await enter(earlier);
   await rows.nth(1).getByText("Say the unit of each amount").waitFor();
-  await rows.nth(1).getByText("The mistake came back in 5 of 14.").waitFor();
+  await rows
+    .nth(1)
+    .getByText("The mistake came back in 5 of 14 pull requests.")
+    .waitFor();
   await readable(followed);
   await area("list", map, followed);
   await area("list-end", map, rows.last());
@@ -167,13 +173,11 @@ await prove(async (demo) => {
     return fails
       ? route.fulfill({ status: 502, json: { error: "No answer." } })
       : route.fulfill({
-          json: [
-            {
-              ...{ id: crypto.randomUUID(), text: "One rule.", how: "check" },
-              ...{ file: "lint.config.js", mergedAt: at, pull: 7 },
-              ...{ state: "early", since, before: { pulls: [], comments: [] } },
-            },
-          ],
+          json: Array.from({ length: 7 }, (_, i) => ({
+            ...{ id: crypto.randomUUID(), text: `Rule ${i + 1}.` },
+            ...{ how: "check", file: "lint.config.js", mergedAt: at, pull: 7 },
+            ...{ state: "early", since, before: { pulls: [], comments: [] } },
+          })),
         });
   });
   await page.goto(base + "/#projects/" + projectId);
@@ -181,16 +185,23 @@ await prove(async (demo) => {
   await line.stateIs("When you ask");
   await line.open();
   assert.equal(await followed.count(), 0);
-  const states = { back: 0, early: 1, less: 0, never: 0, gone: 0 };
+  const states = { back: 0, early: 7, less: 0, never: 0, gone: 0 };
   synthetic.lessons = { ...lessons, followed: [{ projectId, states }] };
   await page.clock.runFor(16000);
-  await line.stateIs("1 rule");
+  await line.stateIs("7 rules");
   await followed.getByRole("alert").waitFor();
   await shot("failed");
   fails = false;
   await followed.getByRole("button", { name: "Try again" }).click();
-  await rows.getByText("1 of 1 pull request, no number from before").waitFor();
+  await rows
+    .first()
+    .getByText("1 of 1 pull request, no number from before")
+    .waitFor();
+  // A long list does not push the rest of the panel away.
+  assert.equal(await rows.count(), 5);
+  await followed.getByRole("button", { name: "Show 2 more" }).click();
+  assert.equal(await rows.count(), 7);
   // A finding of a review in Ducky has no page of its own.
-  await rows.getByText("#8, in Ducky").waitFor();
+  await rows.first().getByText("#8, in Ducky").waitFor();
   assert.equal(await followed.getByRole("alert").count(), 0);
 });

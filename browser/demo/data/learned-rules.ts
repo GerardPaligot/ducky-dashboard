@@ -112,5 +112,7 @@ export const returned = {
   ...{ id: back.id, comments: since.comments },
   today: {
     ...{ text, file, how, since: seenIn(since), before: seenIn(before) },
+    // Its writer chose other words.
+    quote: "Dates in tests: always with a time zone.",
   } satisfies RuleToday,
 };

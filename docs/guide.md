@@ -2625,7 +2625,7 @@ A text says why no check or test can do it. When a stronger way takes the place 
 
 ### Decide about each rule
 
-When you have to decide, **Needs you** has one line about the rules, such as **4 rules to decide**. Select it to open the panel **Rules from the reviews**. Each proposal says [how it prevents the mistake](#the-five-ways-to-prevent-a-mistake), and in which file it goes. It says how many of your corrections it comes from, and how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead. When a proposal changes or removes a rule that Ducky [follows](#see-if-a-rule-worked), it also shows that rule and how often its mistake came back.
+When you have to decide, **Needs you** has one line about the rules, such as **4 rules to decide**. Select it to open the panel **Rules from the reviews**. Each proposal says [how it prevents the mistake](#the-five-ways-to-prevent-a-mistake), and in which file it goes. It says how many of your corrections it comes from, and how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead. When a proposal changes or removes a rule that Ducky [follows](#see-if-a-rule-worked), it also shows that rule and how often its mistake came back. If the file has other words, it shows those too. An agent chose them, so check that they are of the same rule.
 
 - Choose **Accept** or **Refuse** for each rule. You can change your answer until you apply them, and a second click takes it back.
 - Change the text if you want other words. **Accept** and **Refuse** save it. If you change it later, choose **Save the text**. Until then, this tab of the browser keeps your words, also after a reload or when you close the panel, and **Apply** waits.
@@ -2669,7 +2669,7 @@ Once a pull request brought a rule into the project, Ducky follows it. Each time
 - It reads the comments that your reviewers wrote with your GitHub account, and the findings of a [review in Ducky](#review-in-ducky-before-the-pull-request). Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project, and [what you wrote to correct a bot](#your-corrections-become-rules).
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
-- Ducky keeps the rules, the links and your answers on your Mac, and never the text of a comment.
+- Ducky keeps the rules, the links and your answers on your Mac. For each rule that it [follows](#see-if-a-rule-worked), it also keeps the numbers and a short quote of the rule from a file of the project. It never keeps the text of a comment.
 
 ## Let a Gardener find what to clean
 

@@ -7,6 +7,7 @@ import {
   copiesWords,
   leakIn,
   lessonMethod,
+  ruleLines,
   sameWords,
 } from "./lessons.ts";
 import { instructionLimit, promptLimit } from "./schema/launch.ts";
@@ -162,16 +163,33 @@ test("Each stronger way comes first, and says what its text and its proof need",
   // A check has no text that goes away, so it is changed at its place.
   const today = {
     ...{ text: "Use a zone.", file: "docs/a.md", how: "test" },
+    quote: "use a zone",
     ...{ since: { count: 3, of: 10 }, before: { count: 3, of: 10 } },
   };
+  const given = lessonWith([add(1, { answer: "accepted", replaces, today })]);
   assert.match(
-    accepted({ replaces, today }),
-    /changes what is at this place in `docs\/a\.md`, and nothing of the old version stays beside it:\n {3}> Use a zone\./,
+    promptOf("auto", "", given),
+    /If the words of a rule in the project are of another rule, leave them/,
   );
+  const check = accepted({ replaces, today });
   assert.match(
-    accepted({ replaces, today: { ...today, how: "text" } }),
-    /takes the place of the text/,
+    check,
+    /nothing of the old version stays beside it\. That one is in `docs\/a\.md` and says:\n {3}> Use a zone\./,
   );
+  assert.doesNotMatch(check, /Its words there/);
+  // An agent chose the words of the place, so they can be of another rule.
+  const other = { ...today, how: "text", quote: "Never log a key." };
+  const removed = { type: "remove", text: today.text, file: today.file };
+  for (const prompt of [
+    accepted({ replaces, today: other }),
+    ruleLines({ ...removed, today: other } as LessonRule),
+  ]) {
+    assert.match(prompt, /(takes the place of|Remove) th/);
+    assert.match(
+      prompt,
+      /> Use a zone\.\n {3}Its words there:\n {3}> Never log a key\./,
+    );
+  }
   // The principles are written as texts, and their prompt stays as it was.
   assert.doesNotMatch(accepted({ how: "text" }), proof);
 });
@@ -218,6 +236,19 @@ test("The longest instructions fit with the job to learn, and five long rules wi
   const rules = Array.from({ length: mostRules }, (_, i) =>
     add(i, { answer: "accepted", text: long(ruleTextLimit) }),
   );
-  const { length } = promptOf("auto", long(1500), lessonWith(rules));
-  assert.ok(length <= promptLimit.project, String(length));
+  // Each can also change a rule that Ducky follows.
+  const seen = { count: 100, of: 200 };
+  const today = {
+    ...{ text: long(ruleTextLimit), file: "docs/a.md", how: "test" },
+    ...{ since: seen, before: seen, quote: "y".repeat(200) },
+  };
+  const replaces = { file: today.file, text: today.quote };
+  for (const [more, limit] of [
+    [{}, promptLimit.project],
+    [{ today, replaces }, promptLimit.opens],
+  ] as const) {
+    const all = rules.map((r) => ({ ...r, ...more }) as LessonRule);
+    const { length } = promptOf("auto", long(1500), lessonWith(all));
+    assert.ok(length <= limit, String(length));
+  }
 });

@@ -1,7 +1,7 @@
 // What the agent that learns says about the rules that Ducky follows, and the changes of
 // these rules that it proposes. Ducky checks both, and adds what it knows itself.
 import { enoughToTell, isAsBefore, seenIn } from "../shared/learned-rules.ts";
-import { leakIn, neededFor, plainOf } from "../shared/lessons.ts";
+import { leakIn, merged, neededFor, plainOf } from "../shared/lessons.ts";
 import {
   mostRules,
   type FollowedRule,
@@ -152,6 +152,14 @@ export const toSave = (said: Said[], counted: Counted[]): RuleChange[] =>
     return { id, place: { ...place, at }, before, subjects };
   });
 
+type Numbers = Pick<Counted, "before" | "since" | "state">;
+
+const isBack = ({ state }: Pick<Numbers, "state">) => state === "back";
+
+// Whether a removal can be proposed.
+const canGo = (rule: Numbers) =>
+  isBack(rule) && isAsBefore(rule.since, rule.before);
+
 // Checks the changes of an answer. `counted` are the rules that the project still has, with
 // the numbers of this answer.
 export function createChanges(
@@ -185,21 +193,21 @@ export function createChanges(
     if (!old) return rule;
     const { file, text } = old.place;
     const today: RuleToday = {
-      ...{ text: old.rule.text, file, how: old.rule.how },
+      ...{ text: old.rule.text, file, how: old.rule.how, quote: text },
       ...{ since: seenIn(old.since), before: seenIn(old.before) },
     };
     return rule.type === "add"
       ? { ...rule, today, replaces: { file, text } }
-      : { ...rule, today, file, text };
+      : { ...rule, today, file, text: old.rule.text };
   }
 
   return {
     fill,
-    // The comments that a change has without the help of the agent. Undefined when it needs
-    // a proof like every other rule.
-    provenBy(changes?: string) {
+    // All the comments of the rule that a change is about. A refusal counts them, so that
+    // only later ones bring it back. One that comes back needs no other proof.
+    behind(changes?: string) {
       const old = rules.get(changes ?? "");
-      return old?.state === "back" ? old.since.comments : undefined;
+      return old && { comments: old.since.comments, isBack: isBack(old) };
     },
     isRefused: (changes?: string) => !!changes && !!refusedOf(changes),
     check(rule: AnsweredRule, at: string) {
@@ -222,9 +230,8 @@ export function createChanges(
           "The owner refused a change of this rule. Ducky proposes that one again by itself once twice as many comments are about it. Leave this one out.",
         );
       if (rule.type === "remove") {
-        if (old.state !== "back")
-          say("This rule does not come back, so it stays.");
-        else if (!isAsBefore(old.since, old.before))
+        if (!isBack(old)) say("This rule does not come back, so it stays.");
+        else if (!canGo(old))
           say(
             "The mistake comes less often than before the rule. Propose a stronger way or a clearer text.",
           );
@@ -258,13 +265,18 @@ export function createChanges(
         if (!changes) return [value];
         const old = rules.get(changes);
         if (!old) return [];
-        const all = [...value.comments, ...old.since.comments];
-        const comments = [...new Map(all.map((c) => [c.id, c])).values()];
+        const comments = merged(value.comments, old.since.comments);
         return [{ ...value, comments }];
       }),
-    isDue: ({ comments, corrections = [], count, rule }: RefusedRule) =>
-      !waits.has(rule.changes ?? "") &&
-      comments.length + corrections.length >= neededFor({ count }),
+    isDue({ comments, corrections = [], count, rule }: RefusedRule) {
+      const old = rules.get(rule.changes ?? "");
+      // The rule can work better since the refusal.
+      if (old && rule.type === "remove" && !canGo(old)) return false;
+      return (
+        !waits.has(rule.changes ?? "") &&
+        comments.length + corrections.length >= neededFor({ count })
+      );
+    },
     // Each rule that comes back needs a proposal, while there is a place. `due` are the
     // refused changes that the owner sees again.
     checkPlaces(due: number, sent: number) {
@@ -275,7 +287,7 @@ export function createChanges(
           `Ducky proposes ${due} refused change${due === 1 ? "" : "s"} again, so there ${places === 1 ? "is 1 place" : `are ${places} places`} left. Keep the changes, then the most useful rules.`,
         );
       const back = counted.filter(
-        (r) => r.state === "back" && !waits.has(r.id) && !refusedOf(r.id),
+        (r) => isBack(r) && !waits.has(r.id) && !refusedOf(r.id),
       );
       const missing = back.filter((r) => !proposed.has(r.id));
       if (back.length - missing.length < Math.min(places, back.length))

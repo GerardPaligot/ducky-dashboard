@@ -11,6 +11,7 @@ import {
   leakIn,
   learnerOf,
   lessonMethod,
+  merged,
   noLearner,
   stillWritten,
   sameWords,
@@ -112,10 +113,6 @@ type Known = LessonComment & {
 };
 
 type Problem = { at: string; problem: string };
-
-const merged = <T extends { id: string | number }>(...lists: T[][]) => [
-  ...new Map(lists.flat().map((c) => [c.id, c])).values(),
-];
 
 const commentsOf = ({ comments = [] }: LessonRule) => comments;
 
@@ -480,23 +477,27 @@ export function createLessons(
           at,
           `The owner refused this rule. Send what is new about it in \`again\` with the ID ${before.id}.`,
         );
-      const proven = changes.provenBy(rule.changes);
+      const old = changes.behind(rule.changes);
       if (rule.type === "remove")
-        return changes.fill({ ...rule, id: randomUUID(), comments: proven });
+        return changes.fill({
+          ...rule,
+          id: randomUUID(),
+          comments: old?.comments,
+        });
       changes.checkComments(at + ".comments", rule.comments, rule.changes);
       const cited = cite(at + ".comments", rule.comments);
       const own = citeOwn(at + ".corrections", rule.corrections);
       const pulls = new Set(cited.map((c) => c.pull)).size;
       const isCorrected =
         own.length >= correctedTwice || own.some((c) => c.never);
-      if (!proven && pulls < cameBack && !isCorrected)
+      if (!old?.isBack && pulls < cameBack && !isCorrected)
         add(
           at + (rule.comments ? ".comments" : ".corrections"),
           `The problem came back in ${pulls} pull request${pulls === 1 ? "" : "s"}, and ${cameBack} are needed.${own.length ? ` Or ${correctedTwice} corrections of the owner, or one with \`never\`.` : ""}`,
         );
       return changes.fill({
         ...{ ...rule, id: randomUUID() },
-        comments: merged(cited, proven ?? []),
+        comments: merged(cited, old?.comments ?? []),
         corrections: own.length ? own : undefined,
       });
     });

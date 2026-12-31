@@ -158,6 +158,11 @@ export function createLearnedRules(
 ) {
   // When Ducky last looked for the merges of each project by itself.
   const asked = new Map<string, number>();
+  // Each refresh of the page needs these, and they change only with a look or a merge.
+  const counts = new Map<
+    string,
+    { version: number; states?: Record<RuleState, number> }
+  >();
 
   const reviewsOf = async (project: DuckyProject, all: Lesson[]) =>
     reviewsIn(
@@ -281,10 +286,32 @@ export function createLearnedRules(
       const root = rootOfWork(projects, project, value.id);
       // The rules of one pull request have the same commit.
       const answers = new Map<string, Promise<boolean>>();
+      const notFound = () => {
+        throw new Refusal(
+          502,
+          "Ducky could not find the merge of a rule in the project. Send your answer again in a minute.",
+        );
+      };
+      // `git.contains` also says no when Git does not answer. No later look would count this
+      // pull request then.
+      const hasMerge = async (start: string, commit: string) => {
+        try {
+          return !(await git.beyondRef(root, commit, start));
+        } catch {
+          const isKnown = await git.commitAt(root, start).then(
+            () => true,
+            () => false,
+          );
+          // Git answers for the merge, so it only does not have the start, such as one of a
+          // branch that is gone. That work cannot count.
+          if (isKnown) return notFound();
+          await git.commitAt(root, commit).catch(notFound);
+          return false;
+        }
+      };
       const contains = (start: string, commit: string) => {
         const key = `${start} ${commit}`;
-        if (!answers.has(key))
-          answers.set(key, git.contains(root, start, commit));
+        if (!answers.has(key)) answers.set(key, hasMerge(start, commit));
         return answers.get(key)!;
       };
       const found: (Followed & { look: RuleLook; state: RuleState })[] = [];
@@ -300,14 +327,7 @@ export function createLearnedRules(
             Date.parse(startedAt) > Date.parse(row.mergedAt) &&
             reviews.covers(number, subjects),
         );
-        // `contains` also says no when Git does not know the commit.
-        if (later.length)
-          await git.commitAt(root, row.commit).catch(() => {
-            throw new Refusal(
-              502,
-              "Ducky could not find the merge of a rule in the project. Send your answer again in a minute.",
-            );
-          });
+        if (later.length) await git.commitAt(root, row.commit).catch(notFound);
         const pulls: number[] = [];
         await inBatches(later, async ({ number, start }) => {
           if (await contains(start!, row.commit)) pulls.push(number);
@@ -346,8 +366,15 @@ export function createLearnedRules(
     },
     // How many rules are in each state. Undefined without a merged rule.
     states(projectId: string) {
+      const version = lessons.learnedVersion();
+      const last = counts.get(projectId);
+      if (last?.version === version) return last.states;
       const rows = numbered(all(projectId));
-      return rows.length ? countedStates(rows.map((r) => r.state)) : undefined;
+      const states = rows.length
+        ? countedStates(rows.map((r) => r.state))
+        : undefined;
+      counts.set(projectId, { version, states });
+      return states;
     },
     // The rules that the project has now. One whose words are not at their last place any
     // more is left out. No look placed a new one yet, so it is here. It rejects when Git

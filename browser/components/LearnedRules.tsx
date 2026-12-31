@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { z } from "zod";
 import { ruleStates, seenIn, stateOrder } from "../../shared/learned-rules.ts";
 import { howNames } from "../../shared/lessons.ts";
@@ -11,7 +12,9 @@ import { type RuleState } from "../../shared/schema/rule-parts.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { counted } from "../lib/results.ts";
 import { ago } from "../lib/work.ts";
+import { Explain } from "./Explain.tsx";
 import { cameIn, CommentLinks } from "./RuleParts.tsx";
 import { Status } from "./ui.tsx";
 
@@ -22,6 +25,8 @@ const tones: Record<RuleState, string> = {
   never: "passed",
   gone: "idle",
 };
+
+const few = 5;
 
 const numbers = (since: RuleCount, before: RuleCount) =>
   cameIn({ since: seenIn(since), before: seenIn(before) });
@@ -36,6 +41,7 @@ export function LearnedRules({
   stamp?: string;
 }) {
   const { data: snapshot } = useDucky();
+  const [all, setAll] = useState(false);
   const states = snapshot.lessons?.followed?.find(
     (f) => f.projectId === project.id,
   )?.states;
@@ -53,9 +59,13 @@ export function LearnedRules({
   });
   // Without a merged rule there is nothing to follow.
   if (!states) return null;
+  const more = (data?.length ?? 0) - few;
   return (
     <section className="learned-rules" aria-label="Rules that Ducky follows">
-      <h4>Rules that Ducky follows</h4>
+      <span className="name-about">
+        <h4>Rules that Ducky follows</h4>
+        <Explain of="followed" />
+      </span>
       {error && (
         <p role="alert" className="failed">
           {error.message}{" "}
@@ -75,10 +85,15 @@ export function LearnedRules({
         )}
       </ul>
       <ol aria-label="Rules">
-        {data?.map((rule) => (
+        {data?.slice(0, all ? undefined : few).map((rule) => (
           <Row key={rule.id} {...{ rule, project }} />
         ))}
       </ol>
+      {more > 0 && !all && (
+        <button className="textbtn" onClick={() => setAll(true)}>
+          Show {more} more
+        </button>
+      )}
       <p className="muted">
         These numbers do not say why. The bots, the reviewers and the work also
         change.
@@ -103,15 +118,17 @@ function Row({
         {howNames[how]} in <code>{file}</code>, since #{pull}, {ago(mergedAt)}
       </small>
       {since.comments.length > 0 && (
-        <CommentLinks comments={since.comments} repository={repository} />
+        <div className="lesson-comments">
+          <CommentLinks comments={since.comments} repository={repository} />
+        </div>
       )}
       {earlier && (
-        <details>
+        <details className="more">
           <summary>Its earlier version</summary>
           <p>{earlier.text}</p>
           <small className="muted">
             The mistake came back in {seenIn(earlier.since).count} of{" "}
-            {seenIn(earlier.since).of}.
+            {counted(seenIn(earlier.since).of, "pull request")}.
           </small>
         </details>
       )}

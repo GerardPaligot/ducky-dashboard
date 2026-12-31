@@ -62,6 +62,9 @@ const seenIn = z.object({
 // The rule that a proposal changes, as it was when the proposal came.
 export const ruleToday = z.object({
   ...{ text: ruleText(), file, how: ruleHow, since: seenIn, before: seenIn },
+  // Its words in that file, which the agent quoted. Ducky cannot tell if they are of this
+  // rule, so the owner and the writer see both.
+  quote: ruleText(200),
 });
 
 export type RuleToday = z.infer<typeof ruleToday>;

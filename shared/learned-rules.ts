@@ -1,7 +1,7 @@
 // What the numbers of a rule from the reviews say. They never say why.
+import { merged } from "./lessons.ts";
 import { partsIn } from "./parts.ts";
 import { type LearnedRule, type RuleCount } from "./schema/learned-rules.ts";
-import { type LessonComment } from "./schema/lessons.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 import { type RuleState, type Subject } from "./schema/rule-parts.ts";
 
@@ -86,12 +86,8 @@ export const countedStates = (states: RuleState[]) =>
     ]),
   ) as Record<RuleState, number>;
 
-const withoutTwins = (comments: LessonComment[]) => [
-  ...new Map(comments.map((c) => [c.id, c])).values(),
-];
-
 // All the looks at one rule together.
 export const together = (counts: RuleCount[]): RuleCount => ({
   pulls: [...new Set(counts.flatMap((c) => c.pulls))],
-  comments: withoutTwins(counts.flatMap((c) => c.comments)),
+  comments: merged(...counts.map((c) => c.comments)),
 });

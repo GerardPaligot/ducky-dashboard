@@ -83,6 +83,14 @@ test("Only work that began after the rule, on code that has it, counts", async (
   });
 });
 
+test("Work that began on a commit that Git does not have cannot count, and stops nothing", async (t) => {
+  const { g, id } = await withRule(t);
+  g.work(1, { from: "f".repeat(40) });
+  const good = g.work(2);
+  assert.equal((await g.sends([], [still(id)])).status, 200);
+  assert.deepEqual((await g.rules())[0].since.pulls, good);
+});
+
 test("Only a review of the same subject that ended, and that Ducky knows, counts", async (t) => {
   const { g, id } = await withRule(t);
   g.work(1, { use: "security-reviewer" });
@@ -298,7 +306,12 @@ test("Without GitHub or Git, nothing is saved, and the next try works", async (t
   };
   await fails(good);
   g.w.services.readStarts = readStarts;
-  for (const name of ["defaultBranch", "textAt", "commitAt"] as const) {
+  for (const name of [
+    "defaultBranch",
+    "textAt",
+    "commitAt",
+    "beyondRef",
+  ] as const) {
     const again = memory.fail("slow", name);
     await fails(good);
     again();
