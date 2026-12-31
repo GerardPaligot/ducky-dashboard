@@ -102,13 +102,13 @@ Both tools show up in the same projects and workspaces, which Ducky identifies b
 
 Orca agents lack some features.
 
-| Feature                     | With Orca                                                          |
-| --------------------------- | ------------------------------------------------------------------ |
-| Stop                        | Not available. Stop the agent in Orca.                             |
-| Link from the first request | Not available. Ducky reads only Paseo's local database.            |
-| Reuse                       | Chat agents only. Terminal agents cannot receive a message.        |
-| Account of an agent         | Not reported. Ducky shows the one it last confirmed.               |
-| Open                        | **Open in Orca** opens the agent's workspace, not the exact agent. |
+| Feature                     | With Orca                                                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stop                        | Not available. Stop the agent in Orca.                                                                                                                                       |
+| Link from the first request | Not available. Ducky reads only Paseo's local database.                                                                                                                      |
+| Reuse                       | Chat agents only. Terminal agents cannot receive a message.                                                                                                                  |
+| Account of an agent         | Not reported. Ducky shows the one it last confirmed.                                                                                                                         |
+| Open                        | **Open in Orca** opens the agent's workspace, not the exact agent. For an agent of [another computer](#open-an-agent-of-another-computer), it shows the conversation itself. |
 
 Orca has no agent labels. Ducky recognizes its own Orca launches by their `ducky/` branch.
 
@@ -1446,7 +1446,7 @@ Open the task, then the line [**Agents**](#open-a-line). The conversation is its
 
 The closed line names the Chief of Staff while it works or waits for a permission, or when the task has no other agent, as in **Chief of Staff: waits for a message**. Else the line says nothing about it. A final check from before this update is still an agent of its own in the list.
 
-Select the row to open its panel, or choose **Talk to the Chief of Staff** on it. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings, the reports and the last answer of each agent. It runs a test or a build only if you ask for it there.
+Select the row to open its panel, or choose **Talk to the Chief of Staff** on it. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. For a conversation on another computer, Orca [shows the conversation itself](#open-an-agent-of-another-computer). Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings, the reports and the last answer of each agent. It runs a test or a build only if you ask for it there.
 
 You can also ask it to do something:
 
@@ -1849,7 +1849,7 @@ A project can have several conversations, for ideas and questions that are not a
 
 **Conversations** is under the name of the project, on every tab. Choose a teammate to open its conversation. You read and write in Paseo or Orca, not in Ducky. Try it in the demo, with [two conversations](http://127.0.0.1:4179/?demo#projects/browser), [without one](http://127.0.0.1:4179/?demo#projects/notes) and with [one that was deleted](http://127.0.0.1:4179/?demo#projects/recipes).
 
-- Paseo opens the exact conversation, also from a paired device. Orca opens the main folder of the project, only on your Mac, and Ducky says which title to look for.
+- Paseo opens the exact conversation, also from a paired device. Orca opens the main folder of the project, only on your Mac, and Ducky says which title to look for. For a conversation on another computer, Orca [shows the conversation itself](#open-an-agent-of-another-computer).
 - A teammate without a conversation says **No conversation**. Choose it, then **Start a conversation** or **Link an existing one**.
 - If the project has no such teammate, **Project chat** offers the same two ways. **Project chat** is also the name of a conversation that you linked without a teammate.
 
@@ -2159,9 +2159,23 @@ To add a project that is only on the other computer, choose the computer in **Ad
 - **Work that started stays where it is.** Its reviews, its fixes and its messages go to the same computer. A conversation stays where it started too.
 - **Each computer has its own limit** of [agents at the same time](#choose-how-many-agents-run-at-the-same-time), which is 3 at first.
 - A task and an agent say **On** and the name of the computer, but only when it is not this Mac.
-- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** uses the pairing.
+- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** [shows the conversation](#open-an-agent-of-another-computer) in the Orca of your Mac.
 
 You manage the computers only on your Mac. A paired device shows them, and can change **Runs on**.
+
+### Open an agent of another computer
+
+**Open in Orca** shows the conversation in the Orca of your Mac, in the workspace of the other computer. It works for a chat and for an agent in a terminal, also when the conversation is at rest. It only shows it: nothing starts, and the agent gets no message. If this takes more than 2 seconds, the button says **Still trying…** until Orca answers.
+
+When Orca cannot show it, Ducky says why until you choose **Close**. It also gives the names of the conversation and of the workspace. Look for them in Orca on your Mac, below the name of the computer. You do not need to open Orca on the other computer.
+
+- **Orca is closed** on your Mac, or has no open window. Open it, then try again.
+- **The computer is not paired any more** with the Orca of your Mac. Pair it again there.
+- **The workspace is not in the list** of this computer in the Orca of your Mac, or its conversation did not load there in time.
+- **The conversation was closed** in Orca.
+- **This version of Orca cannot do it.** Ducky uses a request that Orca can change in an update. Only this button then stops working.
+
+It works only on your Mac, and not for a file: open a file in Orca on the other computer. For Paseo, use **Open in Paseo**.
 
 ### What does not move
 
