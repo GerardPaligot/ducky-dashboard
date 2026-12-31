@@ -36,7 +36,12 @@ test("The end of the first turn of the conversation sends it the check at once",
   const e = await investigating(t);
   await works(e);
   assert.equal(e.state.talks.length, 0);
-  e.state.slowTalks = true;
+  // The only agent that starts from here is the conversation. A real one is at work on its
+  // first turn.
+  const { agents } = e.state;
+  const add = agents.push.bind(agents);
+  agents.push = (...added) =>
+    add(...added.map((a) => ({ ...a, status: "running" as const })));
   await e.ends(finished);
   await e.glances();
   // The conversation of the Chief of Staff starts for this check, and takes a while.
