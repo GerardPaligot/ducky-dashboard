@@ -1,3 +1,4 @@
+import { performance } from "node:perf_hooks";
 import { type SQLInputValue } from "node:sqlite";
 import { Duplex } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
@@ -11,6 +12,7 @@ import { type Run } from "./run.ts";
 import {
   listing,
   partOf,
+  type Pulse,
   pulseLimit,
   reportSlow,
   type SlowQuestion,
@@ -58,8 +60,8 @@ export interface Link {
   state(): LinkState;
   // Undefined until it answered once.
   there(): There | undefined;
-  // How many ms a small question takes now. Undefined when it fails.
-  pulse(): Promise<number | undefined>;
+  // A small question now. Undefined when the connection is lost.
+  pulse(): Promise<Pulse | undefined>;
   // Tries to connect now, when it does not answer.
   again(): void;
   close(): void;
@@ -190,11 +192,7 @@ export function createLink(
         done(() => reject(new ComputerAway(computer)));
         const { slow } = events;
         if (isPulse || !slow) return;
-        const isReady = state.kind === "ready";
-        late.set(
-          id,
-          reportSlow(slow, { ...open, start, limit }, isReady, pulse),
-        );
+        late.set(id, reportSlow(slow, { ...open, start, limit }, pulse));
       }, limit);
       const done = (end: () => void) => {
         clearTimeout(timer);
@@ -218,16 +216,30 @@ export function createLink(
       : Promise.reject(new ComputerAway(computer));
 
   // The limit of the page that waits is not for this one.
-  const pulse = () =>
-    waits.exit(async () => {
+  const measure = () =>
+    waits.exit(async (): Promise<Pulse | undefined> => {
+      if (state.kind !== "ready") return undefined;
+      const connection = current;
       const start = Date.now();
+      const loop = performance.eventLoopUtilization();
+      // An answer waits while Ducky does something else, which says nothing about SSH.
+      const taken = () => {
+        const busy = performance.eventLoopUtilization(loop).active;
+        return { ms: Math.max(0, Date.now() - start - busy), busy };
+      };
       try {
-        await question("info", { paths: [] }, { timeout: pulseLimit }, true);
-        return Date.now() - start;
+        await question("ping", {}, { timeout: pulseLimit }, true);
+        return taken();
       } catch {
-        return undefined;
+        return current === connection
+          ? { ...taken(), isOver: true }
+          : undefined;
       }
     });
+  // The questions that are late together share one.
+  let measuring: ReturnType<typeof measure> | undefined;
+  const pulse = () =>
+    (measuring ??= measure().finally(() => (measuring = undefined)));
 
   function open(id: number) {
     const sending = send!;
@@ -353,6 +365,7 @@ export function createLink(
   connect();
 
   const run: Run = async ({ signal, stdin, timeout, ...command }) => {
+    const start = Date.now();
     const { code, name, stderr, stdout, ...end } = ran.parse(
       await ask(
         "run",
@@ -369,6 +382,9 @@ export function createLink(
       stderr: Buffer.from(stderr, "base64").toString("utf8"),
     };
     if (code === 0 && !name && !end.killed) return found;
+    // The helper ended it at its own limit, so no question here was late.
+    if (end.killed && events.slow)
+      reportSlow(events.slow, { part: partOf("run", command), start }, pulse);
     throw Object.assign(Error("A command on another computer failed"), {
       ...{
         code: name ?? code,

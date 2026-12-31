@@ -21,7 +21,7 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 6. A computer that does not answer throws `ComputerAway`. Never turn it into "not there", because Ducky would then delete or repeat work. The pages read the last inventory from `computerStates`, and an action never does.
 7. After a lost connection, a question is refused and never asked again by itself.
 
-The log has a line when Ducky stops waiting for another computer, and one when the late answer comes. `server/computers/slow-log.ts` writes them: the number of the computer in the list, the part that was slow, its time, whether SSH was connected and how fast it answered, how far Ducky itself was behind, and the load of the Mac. It never has a name, an address or a path.
+`server/computers/slow-log.ts` writes the lines of the log about a slow computer, with its number in the list, and never a name, an address or a path. These get one: a list of agents that is late, a question at the limit of the connection or of a page, and a command that the helper stopped at its own limit. A command on this Mac, such as each one of Orca, gets none of its own. A late answer gets a second line. A lost connection or a stopped command gives none. The small question that measures SSH is `ping`, which the helper answers outside its pools, and the time that Ducky itself was busy is not in it.
 
 ## The keys
 

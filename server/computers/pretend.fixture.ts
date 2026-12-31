@@ -169,7 +169,8 @@ export function pretend(saved = linux) {
       ...{ kind: state.kind, reason: state.reason, since: state.since },
     }),
     there: () => there,
-    pulse: async () => 0,
+    pulse: async () =>
+      state.kind === "ready" ? { ms: 0, busy: 0 } : undefined,
     rename: (from, to) =>
       ask("rename", async () => {
         if (existsSync(real(to))) throw failure("EEXIST");

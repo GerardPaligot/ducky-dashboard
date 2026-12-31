@@ -140,21 +140,21 @@ test("A question over its limit reports its part, then its late answer", async (
   assert.equal(open.size, 0);
   await passes();
   const [git, pulse] = fars[0].asked;
-  assert.deepEqual([pulse.op, pulse.args], ["info", { paths: [] }]);
+  assert.deepEqual([pulse.op, pulse.args], ["ping", {}]);
   t.mock.timers.tick(200);
   // The late answer comes first, and its line is still the second one.
   fars[0].say(git.id, {});
   await passes();
   assert.equal(slow.length, 0);
   t.mock.timers.tick(100);
-  fars[0].say(pulse.id, []);
+  fars[0].say(pulse.id, null);
   fars[0].say(git.id, {});
   await passes();
-  const { load, ...first } = slow[0];
+  const { load, pulse: took, ...first } = slow[0];
   assert.equal(typeof load, "number");
-  assert.deepEqual(first, {
-    ...{ part: "Git", ms: 3000, connected: true, pulse: 300, behind: 0 },
-  });
+  // The time that the test itself needed is not in it.
+  assert.equal(took!.ms + took!.busy, 300);
+  assert.deepEqual(first, { part: "Git", ms: 3000, behind: took!.busy });
   assert.deepEqual(slow.slice(1), [{ part: "Git", ms: 3200, answered: true }]);
 });
 
@@ -172,10 +172,84 @@ test("A small question without an answer ends, and reports nothing about itself"
   await passes();
   assert.equal(isOver, false);
   t.mock.timers.tick(1);
-  assert.equal(await pulse, undefined);
+  const { busy, isOver: isLate, ms } = (await pulse)!;
+  assert.deepEqual([ms + busy, isLate], [5000, true]);
   await passes();
   assert.equal(fars[0].asked.length, 1);
   assert.equal(slow.length, 0);
+});
+
+test("Questions that are late together share one small question", async (t) => {
+  const { it, fars, slow } = link(t, { page: 20 });
+  await settle();
+  const all = ["/a", "/b", "/c"].map((path) =>
+    assert.rejects(
+      waits.run({}, () => it.disk.real(path)),
+      away,
+    ),
+  );
+  await Promise.all(all);
+  await passes();
+  const pings = () => fars[0].asked.filter((a) => a.op === "ping");
+  assert.equal(pings().length, 1);
+  fars[0].say(pings()[0].id, null);
+  await passes();
+  assert.equal(slow.length, 3);
+  void it.pulse();
+  await passes();
+  assert.equal(pings().length, 2);
+});
+
+test("What Ducky itself does meanwhile is not the time of SSH", async (t) => {
+  const { it, fars } = link(t);
+  await settle();
+  const pulse = it.pulse();
+  await passes();
+  const end = Date.now() + 300;
+  while (Date.now() < end);
+  fars[0].say(fars[0].asked[0].id, null);
+  const { busy, ms } = (await pulse)!;
+  assert.ok(busy >= 290 && ms < 150, `${busy} and ${ms}`);
+});
+
+test("A connection that is lost during the small question is not a slow one", async (t) => {
+  let greets = true;
+  const { it, fars } = link(t, {}, () => greets);
+  await settle();
+  const pulse = it.pulse();
+  greets = false;
+  fars[0].end(255);
+  assert.equal(await pulse, undefined);
+  while (fars.length < 2) await settle();
+  // The new one is not ready.
+  assert.equal(await it.pulse(), undefined);
+  await passes();
+  assert.ok(fars[1].asked.every((a) => a.op !== "ping"));
+});
+
+test("A command that the other computer stops at its limit is in the log", async (t) => {
+  const { it, fars, slow } = link(t);
+  await settle();
+  const command = it.run({ argv: ["paseo"], timeout: 10_000 });
+  await settle();
+  const output = { code: null, stdout: "", stderr: "", signal: "SIGTERM" };
+  fars[0].say(fars[0].asked[0].id, { ...output, killed: true });
+  await assert.rejects(command, { killed: true });
+  await passes();
+  fars[0].say(fars[0].asked[1].id, null);
+  await passes();
+  assert.deepEqual(
+    slow.map((s) => [s.part, s.answered]),
+    [["agent tool", undefined]],
+  );
+  const failing = it.run({ argv: ["paseo"], timeout: 10_000 });
+  await settle();
+  fars[0].say(fars[0].asked[2].id, { ...output, code: 1 });
+  await assert.rejects(failing, { killed: false });
+  await passes();
+  // It asked nothing more.
+  assert.equal(fars[0].asked.length, 3);
+  assert.equal(slow.length, 1);
 });
 
 test("A late question of a connection that is lost has no second line", async (t) => {
@@ -198,8 +272,8 @@ test("A late question of a connection that is lost has no second line", async (t
   fars[1].say(id, "/late");
   await passes();
   assert.deepEqual(
-    slow.map((s) => [s.part, s.connected, s.pulse, s.answered]),
-    [["files", true, undefined, undefined]],
+    slow.map((s) => [s.part, s.pulse, s.answered]),
+    [["files", undefined, undefined]],
   );
 });
 

@@ -7,17 +7,23 @@ import { orchestratorId } from "../../shared/schema/tools.ts";
 export type Part =
   "the connection" | "Git" | "files" | "agent tool" | "another command";
 
+// A small question over SSH, without the time that Ducky itself was busy meanwhile.
+export type Pulse = {
+  ms: number;
+  busy: number;
+  // It reached its limit, and `ms` is how long Ducky really waited.
+  isOver?: true;
+};
+
 export type SlowQuestion = {
   part: Part;
   // Since the question was asked.
   ms: number;
   // The second line, which has only the part and the time.
   answered?: true;
-  // SSH, when Ducky stopped waiting.
-  connected?: boolean;
-  // The ms of a small question over SSH. Absent if it failed.
-  pulse?: number;
-  // The ms between the limit and when its timer really ran.
+  // Undefined when SSH is not connected.
+  pulse?: Pulse;
+  // How many ms Ducky itself was late, at the limit and during the small question.
   behind?: number;
   load?: number;
 };
@@ -42,36 +48,42 @@ export function partOf(op: string, args: Record<string, unknown>): Part {
 
 const seconds = (ms = 0) => `${(ms / 1000).toFixed(1)} s`;
 
-export function slowLine(
-  number: number,
-  { answered, behind, connected, load = 0, ms, part, pulse }: SlowQuestion,
-) {
-  const isSshSlow = connected && (pulse === undefined || pulse > slowPulse);
-  const start = `Another computer (${number}) · slow · ${isSshSlow ? "the connection" : part}`;
-  if (answered) return `${start} · answered after ${seconds(ms)}`;
-  const ssh = !connected
-    ? "SSH not connected"
-    : `SSH connected, answers in ${pulse === undefined ? `more than ${pulseLimit / 1000} s` : seconds(pulse)}`;
-  return `${start} · no answer after ${seconds(ms)} · ${ssh} · Ducky ${seconds(behind)} behind · load ${load.toFixed(1)}`;
+function sshText(pulse: Pulse | undefined) {
+  if (!pulse) return "SSH not connected";
+  const { isOver, ms } = pulse;
+  return `SSH connected, answers in ${isOver ? `more than ${Math.round(ms / 1000)} s` : seconds(ms)}`;
 }
 
-// Reports a question at its limit. Gives what reports its late answer, always as the second one,
-// because the small question can take longer than that answer.
+export function slowLine(
+  number: number,
+  { answered, behind, load = 0, ms, part, pulse }: SlowQuestion,
+) {
+  const start = `Another computer (${number}) · slow · ${part}`;
+  return answered
+    ? `${start} · answered after ${seconds(ms)}`
+    : `${start} · no answer after ${seconds(ms)} · ${sshText(pulse)} · Ducky ${seconds(behind)} behind · load ${load.toFixed(1)}`;
+}
+
+// Reports a question that took too long. Gives what reports its late answer, always as the second
+// line and with the same part, because the small question can take longer than that answer.
 export function reportSlow(
   say: (question: SlowQuestion) => void,
-  { part, start, limit }: { part: Part; start: number; limit: number },
-  connected: boolean,
-  pulse: () => Promise<number | undefined>,
+  // Without `limit`, the other computer ended the question at its own one.
+  { part, start, limit }: { part: Part; start: number; limit?: number },
+  pulse: () => Promise<Pulse | undefined>,
 ) {
   const since = () => Date.now() - start;
   const ms = since();
   const load = loadavg()[0];
-  const behind = Math.max(0, ms - limit);
-  const first = pulse().then((pulse) =>
-    say({ part, ms, connected, pulse, behind, load }),
-  );
+  const late = limit === undefined ? 0 : Math.max(0, ms - limit);
+  const first = pulse().then((pulse) => {
+    const slow = pulse && pulse.ms > slowPulse ? "the connection" : part;
+    const behind = late + (pulse?.busy ?? 0);
+    say({ part: slow, ms, pulse, behind, load });
+    return slow;
+  });
   return () => {
     const ms = since();
-    void first.then(() => say({ part, ms, answered: true }));
+    void first.then((part) => say({ part, ms, answered: true }));
   };
 }

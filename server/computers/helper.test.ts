@@ -291,3 +291,20 @@ test("A command that runs still ends after the connection is lost", async (t) =>
   await assert.rejects(command, { name: "Error", computer });
   await until(() => existsSync(file), "the command ends");
 });
+
+test("A small question does not wait for slow files", async (t) => {
+  const { link } = await linked(t);
+  const path = join(realpathSync(folder("helper-busy")), "a.sqlite");
+  const db = new DatabaseSync(path);
+  t.after(() => db.close());
+  db.exec("CREATE TABLE a (b); BEGIN EXCLUSIVE");
+  let ended = 0;
+  // As many as the helper reads together. Each waits for the lock.
+  const all = Array.from({ length: 16 }, () =>
+    link.query(path, "SELECT b FROM a").finally(() => ended++),
+  );
+  assert.ok((await link.pulse())!.ms < 1000);
+  assert.equal(ended, 0);
+  db.exec("COMMIT");
+  await Promise.all(all);
+});

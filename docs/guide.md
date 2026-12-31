@@ -2964,6 +2964,14 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - If a source fails once, Ducky keeps its last data and tries again. If it fails again, a notice gives the reason and the age of the data. The other sources stay up to date.
 - When GitHub's request limit is reached, Ducky stops asking until [the limit ends](#when-the-limit-is-reached).
 - `~/.ducky/server.log` has one line when a source starts to fail and one when it works again, with the reason and the duration. Every hour, it also has [one line about the points of GitHub](#if-the-limit-is-reached-often). It holds no titles, names or IDs.
+- When another computer takes too long, `~/.ducky/server.log` has a line, and a second one if the answer still comes:
+
+  ```
+  Another computer (1) · slow · agent tool · no answer after 2.5 s · SSH connected, answers in 0.1 s · Ducky 0.0 s behind · load 20.3
+  Another computer (1) · slow · agent tool · answered after 8.4 s
+  ```
+
+  The number is the place of the computer in **Settings**, **Computers**. After **slow** comes the part that was slow: the connection, Git, files, the agent tool or another command. The time of SSH is that of a very small question, so a short one means that the connection is good. **Behind** is how long Ducky itself was busy, and **load** is the load of this Mac. If one of these two is high, this Mac is the probable cause.
 
 ## Know what an agent still needs
 

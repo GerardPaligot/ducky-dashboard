@@ -249,10 +249,13 @@ export function together(
         const answered = reportSlow(
           (question) => computers!.noteSlow(computer, question),
           { part: first?.part ?? "agent tool", start, limit: most },
-          isReady(computer),
           async () => computers!.link(computer)?.pulse(),
         );
-        asked.then(answered, answered);
+        asked.then(answered, (error) => {
+          // A lost connection and a command that was stopped at its limit are no answers.
+          const isOver = !!(error as { killed?: boolean } | undefined)?.killed;
+          if (!isAway(error) && isReady(computer) && !isOver) answered();
+        });
       }, most);
       asked.then(resolve, reject).finally(() => clearTimeout(timer));
     });

@@ -1,7 +1,7 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { isAway } from "../computers/away.ts";
+import { ComputerAway, isAway } from "../computers/away.ts";
 import { openComputers } from "../computers/index.ts";
 import { linux, pretend } from "../computers/pretend.fixture.ts";
 import { listing, type Part } from "../computers/slow-log.ts";
@@ -227,17 +227,36 @@ test("The log says that SSH was not connected, and nothing about a computer that
   };
   await isLate();
   assert.match(lines[0], /agent tool · no answer after 2\.5 s · SSH not conn/);
-  t.mock.timers.tick(500);
-  fail(Error("Its command failed."));
-  await new Promise(setImmediate);
-  assert.match(lines[1], /agent tool · answered after 3\.0 s$/);
-  there.become("ready");
+  const fails = async (error: Error) => {
+    t.mock.timers.tick(500);
+    fail(error);
+    await new Promise(setImmediate);
+  };
+  // Nothing answered while the connection was lost.
+  await fails(Error("Its command failed."));
+  assert.equal(lines.length, 1);
+  // Nor if it is already back, or if the command was only stopped.
+  for (const error of [
+    new ComputerAway(there.computer),
+    Object.assign(Error("Stopped"), { killed: true }),
+  ]) {
+    lines.length = 0;
+    there.become("ready");
+    await isLate();
+    there.become("ready");
+    await fails(error);
+    assert.equal(lines.length, 1);
+  }
   await isLate();
-  assert.equal(lines.length, 3);
+  there.become("ready");
+  await fails(Error("Its command failed."));
+  assert.match(lines.at(-1)!, /agent tool · answered after 3\.0 s$/);
+  await isLate();
+  const { length } = lines;
+  there.become("ready");
   computers.change(() => []);
-  fail(Error("Its command failed."));
-  await new Promise(setImmediate);
-  assert.equal(lines.length, 3);
+  await fails(Error("Its command failed."));
+  assert.equal(lines.length, length);
 });
 
 test("A tool that is not asked over SSH is not asked while its computer is away", async (t) => {

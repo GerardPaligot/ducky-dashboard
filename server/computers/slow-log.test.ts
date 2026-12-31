@@ -1,10 +1,20 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { partOf, slowLine, type SlowQuestion } from "./slow-log.ts";
+import { type Events } from "./link.ts";
+import { openComputers } from "./index.ts";
+import { linux, pretend } from "./pretend.fixture.ts";
+import { openSettings } from "../storage/settings.ts";
+import {
+  partOf,
+  type Pulse,
+  reportSlow,
+  slowLine,
+  type SlowQuestion,
+} from "./slow-log.ts";
 
 const late: SlowQuestion = {
-  ...{ part: "agent tool", ms: 2500, connected: true, pulse: 100 },
+  ...{ part: "agent tool", ms: 2500, pulse: { ms: 100, busy: 0 } },
   ...{ behind: 0, load: 20.31 },
 };
 
@@ -20,19 +30,11 @@ test("The log says which part was slow, and nothing personal", () => {
       `Git · no answer after 3.0 s · SSH connected, answers in 0.1 s`,
     ],
     [
-      { pulse: 1000 },
-      `agent tool · no answer after 2.5 s · SSH connected, answers in 1.0 s`,
+      { pulse: { ms: 5003, busy: 0, isOver: true } },
+      `agent tool · no answer after 2.5 s · SSH connected, answers in more than 5 s`,
     ],
     [
-      { pulse: 1200 },
-      `the connection · no answer after 2.5 s · SSH connected, answers in 1.2 s`,
-    ],
-    [
-      { pulse: undefined },
-      `the connection · no answer after 2.5 s · SSH connected, answers in more than 5 s`,
-    ],
-    [
-      { part: "files", connected: false, pulse: undefined },
+      { part: "files", pulse: undefined },
       `files · no answer after 2.5 s · SSH not connected`,
     ],
   ];
@@ -56,4 +58,52 @@ test("Each question to another computer is about one part", () => {
   assert.equal(partOf("hello", {}), "the connection");
   assert.equal(partOf("listen", {}), "the connection");
   assert.equal(partOf("info", { paths: ["/a"] }), "files");
+});
+
+test("Both lines of a question name the same part, which is the connection when SSH is slow", async () => {
+  const cases: [Pulse | undefined, string][] = [
+    [{ ms: 1000, busy: 0 }, "Git"],
+    [{ ms: 1001, busy: 0 }, "the connection"],
+    [undefined, "Git"],
+    // Ducky was busy until the limit of the small question.
+    [{ ms: 10, busy: 5000, isOver: true }, "Git"],
+  ];
+  for (const [pulse, part] of cases) {
+    const said: SlowQuestion[] = [];
+    const question = { part: "Git", start: Date.now(), limit: 3000 } as const;
+    const answered = reportSlow(
+      (question) => said.push(question),
+      question,
+      async () => pulse,
+    );
+    answered();
+    await new Promise(setImmediate);
+    assert.deepEqual(
+      said.map((s) => [s.part, s.answered]),
+      [
+        [part, undefined],
+        [part, true],
+      ],
+    );
+    assert.equal(said[0].behind, pulse?.busy ?? 0);
+  }
+});
+
+test("A slow question of a connection reaches the log", (t) => {
+  const there = pretend();
+  const lines: string[] = [];
+  let given!: Events;
+  const computers = openComputers(
+    openSettings(),
+    (_, events) => there.open((given = events)),
+    undefined,
+    (line) => lines.push(line),
+  );
+  t.after(() => computers.close());
+  computers.change(() => [{ ...linux, id: "computer-5e6f7a8b", on: false }]);
+  computers.change((known) => [...known, linux]);
+  given.slow!({ part: "Git", ms: 3000, answered: true });
+  assert.deepEqual(lines, [
+    "Another computer (2) · slow · Git · answered after 3.0 s",
+  ]);
 });
