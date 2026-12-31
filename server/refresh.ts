@@ -117,6 +117,7 @@ export function share<T>(
   let readAt = 0;
   let failing = false;
   let askedAt = -Infinity;
+  let openedAt = 0;
   let timer: NodeJS.Timeout | undefined;
   let unlisten: (() => void) | undefined;
   let closed = false;
@@ -261,6 +262,7 @@ export function share<T>(
   return {
     // For a page. It gets the last result at once.
     async show(now = false): Promise<Shown<T>> {
+      if (!pageIsOpen()) openedAt = Date.now();
       askedAt = Date.now();
       if (kept) unlisten ??= changes.listen(react);
       if (now) return waited(join());
@@ -306,6 +308,8 @@ export function share<T>(
         running: !!running,
       };
     },
+    // When the page that asks for this opened. Undefined without one.
+    openSince: () => (pageIsOpen() ? openedAt : undefined),
     // The last full refresh, without a wait.
     peek: () => seen,
     // A refresh that starts now.

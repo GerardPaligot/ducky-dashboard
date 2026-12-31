@@ -658,7 +658,7 @@ test("Two tasks that started from the same code can change it in two ways", asyn
   }
 });
 
-test("The snapshot of the page has the overlaps", async (t) => {
+test("The page of a project has the overlaps", async (t) => {
   const f = fixture();
   const other = join(f.tree, "..", "other");
   memory.addWorktree(f.root, other, { create: "other" });
@@ -679,7 +679,7 @@ test("The snapshot of the page has the overlaps", async (t) => {
   let found: Overlaps | undefined;
   while (!found?.list.length) {
     await setTimeout(20);
-    found = (await s.get("snapshot")).overlaps;
+    found = (await s.project()).overlaps;
   }
   const [{ at, ...only }] = found.list;
   assert.ok(at);
@@ -698,8 +698,11 @@ test("The snapshot of the page has the overlaps", async (t) => {
   memory.commit(other);
   memory.setRef(other, "refs/remotes/origin/other", "HEAD");
   const settled = async () => {
-    const { agents, overlaps } = await s.get("snapshot");
-    return [agents[0].progress, overlaps.list.length];
+    const [{ agents }, { overlaps }] = [
+      await s.get("snapshot"),
+      await s.project(),
+    ];
+    return [agents[0].progress, overlaps!.list.length];
   };
   assert.deepEqual(await settled(), [{ kind: "finished" }, 1]);
   // It had one, which was closed before the owner asked the agent something else.

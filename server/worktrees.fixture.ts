@@ -2,7 +2,7 @@ import { folder } from "../testing/folder.ts";
 import { asPage, paseoProviders } from "./fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
-import { fakeServices, usualTools } from "./services.fixture.ts";
+import { fakeServices, usualTools, singlyOf } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -79,8 +79,11 @@ export function fixture(followed?: string, pushed = false) {
     // The commands that rename an agent, and the tools that refuse them.
     renames: [] as string[][],
     nameless: [] as OrchestratorId[],
-    // The pull requests of a branch, listed or not.
-    branchPRs: async (_repository: string, _branch: string) => [] as string[],
+    // The open pull requests of a branch, as the service says them.
+    branchPRs: async (_repository: string, branch: string): Promise<string[]> =>
+      [pr, ...state.otherPRs].flatMap((p) =>
+        p.branch === branch ? [p.url] : [],
+      ),
     // The pull requests of every branch and number. Absent when gh cannot tell.
     outcomes: [] as Outcome[] | undefined,
     tasks: [
@@ -324,7 +327,9 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
       readOpenPR: async (_, number) =>
         number === f.pr.number ? structuredClone(f.pr) : undefined,
       readAssignedPR: async (_, number) =>
-        number === f.pr.number ? structuredClone(f.pr) : undefined,
+        structuredClone(
+          [f.pr, ...f.state.otherPRs].find((pr) => pr.number === number),
+        ),
       readTaskDetail: async (id) => {
         if (f.state.detailDown) throw Error("secret");
         const known = f.state.tasks.find((task) => task.id === id);
@@ -343,6 +348,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
         f.state.asked.project = hints?.branches ?? [];
         return sources();
       },
+      readAtWork: singlyOf(sources).readAtWork,
       readSources: async (_ids, hints) => {
         f.state.asked.overview = hints?.branches ?? [];
         return sources();

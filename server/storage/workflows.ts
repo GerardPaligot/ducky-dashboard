@@ -265,6 +265,17 @@ export function openWorkflows(path: string) {
         )
         .all()
         .map((row) => parsedRun(row.id, row.record)),
+    // The latest one of each of these tasks.
+    ofTasks: (taskIds: string[]): Run[] =>
+      db
+        .prepare(
+          `SELECT id, record FROM workflowRuns WHERE rowid IN
+            (SELECT max(rowid) FROM workflowRuns
+              WHERE record ->> '$.taskId' IN (SELECT value FROM json_each(?))
+              GROUP BY record ->> '$.taskId')`,
+        )
+        .all(JSON.stringify(taskIds))
+        .map((row) => parsedRun(row.id, row.record)),
     // The merged ones that the owner still has to try.
     toTry: (): Run[] =>
       db

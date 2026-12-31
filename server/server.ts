@@ -211,7 +211,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
   function watch(seconds = 60) {
     services.computers?.follow();
     // The first page then waits less.
-    ducky.overview.recent().catch(() => {});
+    ducky.work.recent().catch(() => {});
     repeat(seconds);
   }
   function repeat(seconds: number) {

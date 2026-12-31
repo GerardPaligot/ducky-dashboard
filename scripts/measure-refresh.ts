@@ -179,9 +179,10 @@ const { forOverview } = await import("../shared/history.ts").catch(() => ({
 }));
 const forPage = (data: object) =>
   (forOverview ? forOverview(data as never) : data) as object;
-type Main = Pick<ReturnType<typeof context>["overview"], "show" | "next">;
+type Main = Pick<ReturnType<typeof context>["work"], "show" | "next">;
 const main = (): Main =>
-  ("work" in ducky ? ducky.work : ducky.overview) as Main;
+  (ducky as unknown as { work?: Main; overview: Main }).work ??
+  (ducky as unknown as { overview: Main }).overview;
 const reviews = () =>
   (
     ducky as { reviewRequests?: { tick(): Promise<void> } }

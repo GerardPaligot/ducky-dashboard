@@ -37,7 +37,19 @@ async function world(t: TestContext) {
             workspaces: [
               { path: checkout, root: checkout, name: "Main", handle: "main" },
             ],
-            agents: [],
+            // Its pull request is then at work, and the snapshot reads it alone.
+            agents: [
+              {
+                ...{
+                  id: "one",
+                  title: "PR #7",
+                  parsableTitle: "PR #7",
+                  provider: "codex",
+                },
+                ...{ updatedAt, status: "idle", reusable: false },
+                ...{ path: checkout, cwd: checkout },
+              },
+            ],
             busy: [],
           }),
           tools: usualTools,
@@ -55,6 +67,8 @@ async function world(t: TestContext) {
         },
       ],
       readOpenPR: async () => undefined,
+      readAssignedPR: async () => github.overview,
+      readBranchPRs: async () => [],
       readTaskDetail: async () => task,
       readTaskPRs: async () => ({ prs: [github.project], partial: false }),
       checkTasks: async () => ({}),

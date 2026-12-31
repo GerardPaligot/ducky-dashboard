@@ -19,14 +19,14 @@ export function shown(
   };
 }
 
-export const snapshot: Routes = ({ overview, services, run, csrf }) => [
+export const snapshot: Routes = ({ work, services, run, csrf }) => [
   {
     method: "GET",
     path: "/api/snapshot",
     async answer({ device, query, remember }) {
       if (device) remember(device.token);
       if (isNow(query)) services.pace.clicked();
-      return shown(run, csrf, await overview.show(isNow(query)));
+      return shown(run, csrf, await work.show(isNow(query)));
     },
   },
 ];

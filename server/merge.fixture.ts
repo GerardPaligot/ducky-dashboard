@@ -1,4 +1,5 @@
 import { folder } from "../testing/folder.ts";
+import { wholePage } from "./whole-page.fixture.ts";
 import { checkout } from "./fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { fakeServices, usualTools } from "./services.fixture.ts";
@@ -244,8 +245,11 @@ export async function world(
       const reply = await fetch(base + "/api/" + route);
       return { status: reply.status, body: await reply.json() };
     };
-    const snapshot = async (route = "snapshot"): Promise<Snapshot> =>
+    const answer = async (route: string): Promise<Snapshot> =>
       (await get(route)).body;
+    // The lists of a project are on its page.
+    const snapshot = (route = "snapshot") =>
+      route === "snapshot" ? wholePage(answer, dbPath) : answer(route);
     const { csrf } = await snapshot();
     const post = async (route: string, body: unknown) => {
       const reply = await fetch(base + "/api/" + route, {

@@ -1,5 +1,5 @@
 import { timed } from "../refresh-log.ts";
-import { checkRead } from "../refreshes.ts";
+import { checkRead, why, type RefreshName } from "../refreshes.ts";
 import { codeOf, services, tasksIn, tasksOf } from "../../services/index.ts";
 import { none } from "../../services/none/index.ts";
 import { repositoryOf } from "../../shared/links.ts";
@@ -80,8 +80,13 @@ export function createReads(
 ) {
   const gate = createGate();
   const pace = createPace(limits);
-  const reading = new Set<Promise<unknown>>();
-  let landed = false;
+  // The reads that run, and the answers that came, each by the refresh that started it.
+  const reading = new Map<Promise<unknown>, string>();
+  const landed = new Set<string>();
+  const startedBy = () => {
+    const reason = why.getStore();
+    return reason?.kind === "refresh" ? reason.name : "";
+  };
   // An answer can also be wrong without a command that fails.
   const watchedBy =
     (service: Service) =>
@@ -102,11 +107,12 @@ export function createReads(
           : (about as Partial<Home> | undefined)?.repository,
       );
       const value = timed(part, () => load(...args));
-      reading.add(value);
+      const by = startedBy();
+      reading.set(value, by);
       value.then(
         () => {
           reading.delete(value);
-          landed = true;
+          landed.add(by);
           log?.worked(service, key);
         },
         (error: unknown) => {
@@ -193,13 +199,17 @@ export function createReads(
   const readOpenPRs = async (repository: string): Promise<PR[]> =>
     (await codeFor(repository).listPulls(repository)).map(({ pr }) => pr);
   return {
-    // Waits for what is read in the background. Whether something new was read since
-    // the last call, which an earlier refresh may not show.
-    async arrived() {
-      await Promise.allSettled(reading);
-      const news = landed;
-      landed = false;
-      return news;
+    // Waits for what one refresh still reads in the background, or all of them. Whether
+    // something new was read for it since the last call, which an earlier answer may not
+    // show.
+    async arrived(name?: RefreshName) {
+      const own = (by: string) => !name || by === name;
+      await Promise.allSettled(
+        [...reading].flatMap(([read, by]) => (own(by) ? [read] : [])),
+      );
+      const news = [...landed].filter(own);
+      news.forEach((by) => landed.delete(by));
+      return news.length > 0;
     },
     follow(read: Tools["written"]) {
       written = read;

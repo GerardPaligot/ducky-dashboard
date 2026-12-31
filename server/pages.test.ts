@@ -27,7 +27,7 @@ function ducky(t: TestContext, dbPath: string, more: Partial<Services> = {}) {
 test("The first page after a restart is the last one, marked", async (t) => {
   const dbPath = join(folder("pages"), "db.sqlite");
   const first = ducky(t, dbPath);
-  const before = await first.overview.show();
+  const before = await first.work.show();
   assert.equal(before.checking, undefined);
   first.stop();
 
@@ -42,12 +42,12 @@ test("The first page after a restart is the last one, marked", async (t) => {
   assert.ok(!("csrf" in JSON.parse(String(rows[0].text))));
 
   const again = ducky(t, dbPath);
-  const saved = await again.overview.show();
+  const saved = await again.work.show();
   assert.deepEqual([saved.checking, saved.running], [true, true]);
   assert.equal(saved.json(), rows[0].text);
   // A decision waits for what is read now.
-  assert.notEqual((await again.overview.recentShown()).value, saved.value);
-  assert.equal((await again.overview.show()).checking, undefined);
+  assert.notEqual((await again.work.recentShown()).value, saved.value);
+  assert.equal((await again.work.show()).checking, undefined);
 });
 
 test("A failed source does not empty the saved page", async (t) => {
@@ -61,10 +61,10 @@ test("A failed source does not empty the saved page", async (t) => {
   const after = async (prs: PR[], errors: Record<string, string> = {}) => {
     const readSources = async () => ({ tasks: [], prs, errors });
     const started = ducky(t, dbPath, { readSources });
-    await started.overview.next();
+    await started.work.next();
     started.stop();
     const next = ducky(t, dbPath);
-    const saved = await next.overview.show();
+    const saved = await next.work.show();
     assert.equal(saved.checking, true);
     next.stop();
     return saved.value.prs.length;
@@ -78,12 +78,12 @@ test("A failed source does not empty the saved page", async (t) => {
 test("A saved page that no longer fits counts as none", async (t) => {
   const dbPath = join(folder("pages"), "db.sqlite");
   const first = ducky(t, dbPath);
-  await first.overview.show();
+  await first.work.show();
   first.stop();
   const file = new DatabaseSync(dbPath.replace(".sqlite", "-pages.sqlite"));
   file.exec("UPDATE pages SET text='{}'");
   file.close();
-  assert.equal((await ducky(t, dbPath).overview.show()).checking, undefined);
+  assert.equal((await ducky(t, dbPath).work.show()).checking, undefined);
 });
 
 test("The stores close the file of the pages", (t) => {

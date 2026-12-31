@@ -7,8 +7,6 @@ export const refreshes = {
   work: { withPage: 15, without: 60, reads: "tasks at work" },
   project: { withPage: 15, without: undefined, reads: "one project" },
   reviews: { withPage: 60, without: 60, reads: "one request" },
-  // The overview of all the projects. It goes away.
-  everything: { withPage: 15, without: 60, reads: "every project" },
 } as const;
 
 export type RefreshName = keyof typeof refreshes;

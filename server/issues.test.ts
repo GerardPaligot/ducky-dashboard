@@ -1,4 +1,6 @@
 import "../testing/setup.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { pagesOf } from "./whole-page.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { memory } from "./repositories.fixture.ts";
 import { checkout, paseoProviders } from "./fixture.ts";
@@ -13,7 +15,6 @@ import { type Activity } from "../shared/schema/activity.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
-import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task, type TaskSource } from "../shared/schema/tasks.ts";
 import { createPaseo } from "../services/paseo/server.ts";
 import { createDucky } from "./server.ts";
@@ -216,8 +217,7 @@ async function world(t: TestContext) {
   assert.ok(address && typeof address === "object");
   const base = "http://127.0.0.1:" + address.port;
   const get = (route: string) => fetch(base + "/api/" + route);
-  const snapshot = async (route = "snapshot"): Promise<Snapshot> =>
-    (await get(route)).json();
+  const snapshot: (route?: string) => Promise<Snapshot> = pagesOf(base, dbPath);
   const { csrf } = await snapshot();
   const post = async (route: string, body: unknown) => {
     const reply = await fetch(base + "/api/" + route, {

@@ -1,3 +1,4 @@
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import "./fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { diskHere } from "./computers/disk.ts";
@@ -55,3 +56,25 @@ export const usualTools = async () => [
   { id: "claude", name: "Claude" },
   { id: "codex", name: "Codex" },
 ];
+
+// For a fake of the lists: what is at work is read one by one, and is what the lists have.
+export function singlyOf(
+  lists: () =>
+    Pick<Snapshot, "tasks" | "prs"> | Promise<Pick<Snapshot, "tasks" | "prs">>,
+): Pick<Services, "readAtWork" | "readAssignedPR" | "readBranchPRs"> {
+  return {
+    readAtWork: async (ids) => ({
+      tasks: (await lists()).tasks.filter((task) => ids.includes(task.id)),
+      errors: {},
+      withheld: [],
+    }),
+    readAssignedPR: async (repository, number) =>
+      (await lists()).prs.find(
+        (pr) => pr.number === number && pr.url.includes(`/${repository}/`),
+      ),
+    readBranchPRs: async (_, branch) =>
+      (await lists()).prs.flatMap((pr) =>
+        pr.branch === branch ? [pr.url] : [],
+      ),
+  };
+}

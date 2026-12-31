@@ -54,7 +54,12 @@ async function world(t: TestContext, change: (f: Fixture) => void = () => {}) {
       ...more,
     };
     const data = { agents: [], tasks: [], errors: {} };
-    const prompt = launchPrompt(value, { ...data, findings, prs, projects });
+    // A project with nothing at work has its name on its own page.
+    const own = await s.project(value.projectId);
+    const prompt = launchPrompt(value, {
+      ...{ ...data, findings, prs },
+      projects: [...projects!, ...own.projects!],
+    });
     return { ...value, prompt };
   };
   return {
@@ -107,8 +112,8 @@ test("The overview names the robot comments that no person answered, in every or
   const changed = (await finding())!;
   assert.deepEqual(changed.open, [501, 502]);
   assert.notEqual(changed.requestId, requestId);
-  // Only the overview has them.
-  assert.equal((await s.project()).findings, undefined);
+  // The page of the project has them too.
+  assert.equal((await s.project()).findings!.length, 1);
   f.pr.unresolved = 0;
   assert.equal(await finding(), undefined);
   assert.equal(f.state.threadReads, 2);

@@ -44,8 +44,6 @@ type Told = Omit<ResultsRequest, "projectId"> & Record<string, unknown>;
 async function start(t: TestContext, settings: Partial<Workflow> = {}) {
   const w = await world(t, { ...automatic, ...settings });
   w.state.listed = true;
-  // GitHub says that it is not open any more.
-  w.services.readAssignedPR = async () => undefined;
   const observe = async () => {
     await w.observe();
     await w.noted();

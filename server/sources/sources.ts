@@ -75,7 +75,7 @@ export function createSources(
     settleClosing,
   } = tasks;
   const overview = createOverview(reads, tasks);
-  const { readSources } = overview;
+  const { readAtWork, readSources } = overview;
   const projects = createProjectReads(reads, tasks);
   const { lastListed, readProjectSources } = projects;
 
@@ -153,10 +153,12 @@ export function createSources(
     forgetTasks,
     gate,
     lastListed,
+    readAtWork,
     limits,
     pace,
     readOpenPRs,
     readOrigin,
+    withoutClosedPRs: tasks.withoutClosedPRs,
     readPRState: async (url: string) => codeAt(url)!.readPRState(url),
     // Absent for a service without a choice of places.
     readPlaces: (tracker: string) => readsIn({ tracker }).places?.list(),

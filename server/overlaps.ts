@@ -579,7 +579,39 @@ export function createOverlaps(
     running = undefined;
   }
 
+  // What was found about these projects, without a question to Git.
+  function found(own: Plan[]) {
+    return own.flatMap(({ project, pairs }) =>
+      pairs.flatMap((pair): Overlap[] => {
+        const found = compared.get(pair.key);
+        if (!found?.result) return [];
+        const { at, local, result, seen } = found;
+        const [a, b] = pair.sides.map(({ item, taskIds }, i) => ({
+          ...{ item, taskIds },
+          ...(local[i] && { local: true }),
+        }));
+        return [
+          {
+            projectId: project.id,
+            sides: [a, b],
+            at,
+            outdated: seen !== now(rootOf(project), pair),
+            result,
+          },
+        ];
+      }),
+    );
+  }
+
   return {
+    // What was last found, of every project that was compared.
+    last(): Overlaps | undefined {
+      const plans = [...known.values()];
+      const leftOut = Object.fromEntries(
+        plans.flatMap((p) => (p.leftOut ? [[p.project.id, p.leftOut]] : [])),
+      );
+      return ready ? { list: found(plans), leftOut } : undefined;
+    },
     // Answers with what is known now, and compares what changed later.
     async show(
       data: Shown,
@@ -587,7 +619,11 @@ export function createOverlaps(
       isOver: (agent: Agent) => boolean,
     ): Promise<Overlaps | undefined> {
       const before = known;
-      const plans: Plan[] = [];
+      // A call can be about some projects only. The others keep what was found.
+      const scope = new Set((data.projects ?? []).map((p) => p.id));
+      const plans: Plan[] = [...before.values()].filter(
+        ({ project }) => !scope.has(project.id),
+      );
       const due: Plan[] = [];
       const startOn = startsNow();
       for (const project of data.projects ?? [])
@@ -605,35 +641,21 @@ export function createOverlaps(
         }
       known = new Map(plans.map((plan) => [plan.project.id, plan]));
       const leftOut = Object.fromEntries(
-        plans.flatMap((plan) =>
-          plan.leftOut ? [[plan.project.id, plan.leftOut]] : [],
-        ),
+        plans
+          .filter((p) => scope.has(p.project.id))
+          .flatMap((plan) =>
+            plan.leftOut ? [[plan.project.id, plan.leftOut]] : [],
+          ),
       );
       const current = new Set(plans.flatMap((p) => p.pairs.map((q) => q.key)));
       for (const key of compared.keys())
         if (!current.has(key)) compared.delete(key);
-      const list = plans.flatMap(({ project, pairs }) =>
-        pairs.flatMap((pair): Overlap[] => {
-          const found = compared.get(pair.key);
-          if (!found?.result) return [];
-          const { at, local, result, seen } = found;
-          const [a, b] = pair.sides.map(({ item, taskIds }, i) => ({
-            ...{ item, taskIds },
-            ...(local[i] && { local: true }),
-          }));
-          return [
-            {
-              projectId: project.id,
-              sides: [a, b],
-              at,
-              outdated: seen !== now(rootOf(project), pair),
-              result,
-            },
-          ];
-        }),
-      );
+      const list = found(plans.filter(({ project }) => scope.has(project.id)));
       if (due.length && !stop.signal.aborted) {
-        next = due;
+        next = [
+          ...(next ?? []).filter((p) => !scope.has(p.project.id)),
+          ...due,
+        ];
         running ??= run();
       }
       return ready ? { list, leftOut } : undefined;

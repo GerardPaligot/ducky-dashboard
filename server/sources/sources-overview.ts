@@ -8,6 +8,7 @@ import { repositoryOf } from "../../shared/links.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type Pausable } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
 import { listKey } from "../../shared/tasks.ts";
 import { Paused } from "./gate.ts";
 import { Withheld, type Home, type Linked, type Listed } from "./roles.ts";
@@ -273,5 +274,50 @@ export function createOverview(reads: Reads, tasks: TaskReads) {
       ],
     };
   }
-  return { readSources };
+  // The tasks at work, one by one. It never reads the list of a project.
+  async function readAtWork(
+    taskIds: string[],
+    // Those of projects whose tasks are paused.
+    resting = new Set<string>(),
+  ): Promise<{
+    tasks: Task[];
+    errors: Snapshot["errors"];
+    // The services where a task that Ducky may not show hides them all.
+    withheld: string[];
+  }> {
+    const errors: Snapshot["errors"] = {};
+    const beside = new Map<string, Linked>();
+    await Promise.all(
+      everyTasks().map(async (service) => {
+        if (!taskIds.some(service.owns)) return;
+        const found = await readsOf(service).beside({
+          asks: taskIds.some((id) => service.owns(id) && !resting.has(id)),
+          late: lateTasks(errors, service),
+          failed(error) {
+            errors[service.errors] ??= readsOf(service).explain(error);
+          },
+        });
+        if (found) beside.set(service.tracker, found);
+      }),
+    );
+    let tasks: Task[] = [];
+    const withheld = new Set<string>();
+    // As many at a time as the reads that can run.
+    for (let i = 0; i < taskIds.length; i += 8) {
+      const found = await withLinked(
+        tasks,
+        taskIds.slice(i, i + 8),
+        ...([beside, errors, true, resting] as const),
+      );
+      tasks = found.tasks;
+      found.withheld.forEach((tracker) => withheld.add(tracker));
+    }
+    return {
+      // Somebody works on each of them, so none is only a link.
+      tasks: tasks.map((task) => ({ ...task, linkedOnly: undefined })),
+      errors,
+      withheld: [...withheld],
+    };
+  }
+  return { readAtWork, readSources };
 }

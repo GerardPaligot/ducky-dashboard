@@ -161,7 +161,7 @@ export async function keepRenamed(
 export async function receiveName(
   ducky: Pick<
     Context,
-    "bots" | "branches" | "overview" | "projects" | "services" | "workflows"
+    "bots" | "branches" | "work" | "projects" | "services" | "workflows"
   >,
   launch: string,
   sent: SentName,

@@ -23,9 +23,9 @@ async function overview(t: TestContext, history: number) {
   });
   t.after(() => ducky.close());
   // Ducky compares the pull requests in the background, and the next refresh has them.
-  await ducky.overview.next();
+  await ducky.work.next();
   await ducky.compared();
-  const value = await ducky.overview.next();
+  const value = await ducky.work.next();
   assert.equal(value.agents.length, 180, JSON.stringify(value.errors));
   assert.ok(value.overlaps?.list.length, "no comparison of pull requests");
   // The path of this folder is in each agent, and `npm run check` makes it longer. With one

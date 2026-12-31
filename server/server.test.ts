@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { pagesOf, responsesOf } from "./whole-page.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { asPage, checkout as path, paseoProviders } from "./fixture.ts";
 import { enable } from "./prepared.fixture.ts";
@@ -322,7 +323,7 @@ test("Only workspaces of projects in Ducky can be linked or accessed, including 
     const address = server.address();
     assert.ok(address && typeof address === "object");
     const origin = "http://127.0.0.1:" + address.port;
-    const get = (url = "/api/snapshot") => fetch(origin + url);
+    const get = responsesOf(origin, dbPath);
     const { csrf } = await (await get()).json();
     const post = (url: string, body: unknown, token = csrf) =>
       fetch(origin + "/api/" + url, {
@@ -783,7 +784,6 @@ test("Task launches survive restart, retries, missing confirmations and project 
   assert.deepEqual(global.agents[1].taskLinks, [
     { taskId: "456", via: "agent" },
   ]);
-  assert.equal(global.tasks[0].linkedOnly, true);
   const restored = await asPage(await again.get(link));
   assert.equal(restored.agents[1].unread, true);
   assert.equal(restored.tasks[0].id, restored.agents[1].taskId);
@@ -1154,7 +1154,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
   const address = server.address();
   assert.ok(address && typeof address === "object");
   const base = "http://127.0.0.1:" + address.port;
-  const get = (p: string) => fetch(base + "/api/" + p).then(asPage);
+  const get = pagesOf(base, dbPath);
   const { csrf } = await get("snapshot");
   const send = (p: string, value: unknown) =>
     fetch(base + "/api/" + p, {

@@ -1,4 +1,6 @@
 import "../testing/setup.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { wholePage } from "./whole-page.fixture.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chatPrompt, leadJob, noPlans } from "../shared/chat.ts";
@@ -57,6 +59,9 @@ const hire = (w: World, kind: "assistant" | "chief") =>
     bots: [{ ...w.bots[0], id: uuid(80), name: "Second", kind }],
   });
 
+const whole = (w: { get: World["get"]; dbPath: string }) =>
+  wholePage(async (route) => (await w.get(route)).body as Snapshot, w.dbPath);
+
 test("Without an agent tool, nothing starts and the lists are still there", async (t) => {
   const w = await world(t);
   await hire(w, "assistant");
@@ -80,7 +85,7 @@ test("Without an agent tool, nothing starts and the lists are still there", asyn
   );
   assert.equal(refused[2].status, 409);
   assert.deepEqual(w.state.started, []);
-  const { projects, tasks, errors } = await w.read();
+  const { projects, tasks, errors } = await whole(w);
   assert.deepEqual(projects![0].services.agents.tools, []);
   assert.ok(tasks.length);
   assert.deepEqual(errors, {});
@@ -118,7 +123,7 @@ test("A code service that comes later changes only the work that starts then", a
   await l.writes();
   const saved = await change(l, {});
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
-  const [project] = (await l.read()).projects!;
+  const [project] = (await whole(l)).projects!;
   assert.equal(project.repository, "example/app");
   await l.commits();
   await l.reviews();
@@ -220,7 +225,7 @@ test("A restored copy goes on, and starts no agent a second time", async (t) => 
   await l.restart(() => void restore(l.dbPath, copy));
   await l.observe();
   assert.equal(l.state.started.length, started);
-  const task = (await l.read()).tasks.find(({ id }) => id === l.id);
+  const task = (await whole(l)).tasks.find(({ id }) => id === l.id);
   assert.equal(task?.title, "Count the words");
   l.main.merge("ducky/" + l.request.requestId);
   await l.observe();
@@ -237,7 +242,7 @@ test("A restored copy keeps the texts of the owner since the copy", async (t) =>
   const two = { id, projectId: l.project.id, title: "Two", text: "Do it." };
   assert.equal((await l.post("written", two)).status, 200);
   await l.restart(() => void restore(l.dbPath, copy));
-  const open = (await l.read()).tasks.filter((x) => !x.completed);
+  const open = (await whole(l)).tasks.filter((x) => !x.completed);
   assert.deepEqual(
     open.map((x) => x.title),
     ["Two"],
@@ -262,7 +267,7 @@ test("A worktree is safe to remove only once the default branch has its work", a
   assert.equal(before.group, "risk", JSON.stringify(before));
   assert.deepEqual([before.alone, before.commits], [true, 1]);
   const agent = async () =>
-    (await l.read()).agents.find(({ id }) => id === l.author)!;
+    (await whole(l)).agents.find(({ id }) => id === l.author)!;
   assert.deepEqual((await agent()).unpushed?.commits, 1);
   assert.equal((await agent()).progress?.kind, "finished");
   l.main.merge("ducky/" + l.request.requestId);
@@ -289,7 +294,7 @@ test("A result without a change needs only Done", async (t) => {
   const done = await w.post("written/done", { id });
   assert.equal(done.status, 200);
   await w.observe();
-  const { completions, tasks } = await w.read();
+  const { completions, tasks } = await whole(w);
   assert.ok(tasks.every((x) => x.id !== id || x.completed));
   assert.ok(completions);
 });
@@ -348,12 +353,12 @@ test("Another project of the folder can refuse a new place of the code, or follo
     },
   ]);
   const all = async () =>
-    (await w.read()).projects!.map((p) => [hasList(p), hasCode(p)]);
+    (await whole(w)).projects!.map((p) => [hasList(p), hasCode(p)]);
   assert.deepEqual(await all(), [
     [true, true],
     [true, true],
   ]);
-  const second = (await w.read()).projects!.find((p) => p.id !== w.project.id)!;
+  const second = (await whole(w)).projects!.find((p) => p.id !== w.project.id)!;
   const move = (code: "none" | undefined, projectId: string, tasks: object) =>
     w.post("projects/services", {
       ...{ projectId, tools: ["paseo", "orca"], tasks, code },

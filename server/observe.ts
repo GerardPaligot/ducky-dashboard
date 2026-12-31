@@ -10,7 +10,6 @@ import { why } from "./refreshes.ts";
 export async function observe(ducky: Context) {
   const {
     activity,
-    aftermathEngine,
     approvalEngine,
     backups,
     compass,
@@ -25,7 +24,8 @@ export async function observe(ducky: Context) {
     bugTests,
     lessonEngine,
     lessons,
-    overview,
+    over,
+    overIn,
     planner,
     plans,
     projects,
@@ -34,6 +34,7 @@ export async function observe(ducky: Context) {
     roadmapEngine,
     roadmaps,
     services,
+    work,
     workflowEngine,
     workflows,
   } = ducky;
@@ -148,9 +149,9 @@ export async function observe(ducky: Context) {
   );
   for (const [, projectId] of changed)
     ducky.changed(ducky.touchOf({ path: "" }, { value: { projectId } }));
-  let data = await overview.recent();
+  let data = await work.recent();
   // This refresh may have found lists that expired. The news is in the new ones.
-  if (await services.arrived()) data = await overview.next();
+  if (await services.arrived("work")) data = await work.next();
   const before = activity.seen();
   const { seen, found } = await compare(
     before,
@@ -167,15 +168,14 @@ export async function observe(ducky: Context) {
   }
   // In the background, because it can read the code. The last points of the hour are for work
   // that somebody waits for.
-  if (services.limits.level() !== "reserve") {
-    void resultEngine.follow(data);
-    void aftermathEngine.follow(data);
-  }
+  if (services.limits.level() !== "reserve") void resultEngine.follow(data);
   const update = services.updates?.lastRun();
   // This version may not stay. What is new now still is when the update ended.
   if (update?.active && update.step === "restart") return;
   const failedAt = update?.wentBack ? update.at : before?.update;
   activity.save({ ...seen, update: failedAt }, found);
+  // Only now, so that the check that sees the end of an agent has it.
+  over.add(overIn(data));
   if (!ducky.publicOrigin) return;
   const back: WentBack | undefined =
     failedAt === before?.update

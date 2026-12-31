@@ -54,6 +54,7 @@ async function busy(t: TestContext) {
   const post = async (path: string, body: unknown) => {
     const { body: answer, status } = await w.post(path, body);
     assert.equal(status, 200, JSON.stringify(answer));
+    return answer;
   };
   const projects: LinkedProject[] = [w.project];
   for (const name of names.slice(1)) {
@@ -64,12 +65,11 @@ async function busy(t: TestContext) {
     memory.setDefault(path, "main");
     w.state.others.push(path);
     w.state.workspaces.push({ path, root: path, name, handle: path });
-    await post("projects", {
+    const { project } = await post("projects", {
       ...{ sourceId: path, workspaceId: path },
       tasks: { tracker: "github" },
     });
-    const known = (await w.read()).projects!;
-    projects.push(known.find((p) => p.sourceId === path)!);
+    projects.push(project);
   }
   const detail = async (id: string): Promise<Snapshot> =>
     (await w.get("projects/" + id)).body;

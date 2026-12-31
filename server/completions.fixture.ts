@@ -1,4 +1,5 @@
 import { type TestContext } from "node:test";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import assert from "node:assert/strict";
 import {
   completionOf,
@@ -167,8 +168,12 @@ export async function investigating(
     async look() {
       for (let i = 0; i < 3; i++) await w.observe();
     },
+    // One that is over is on the page of its project only.
     shown: async () =>
-      (await w.read()).completions!.find((c) => c.id === requestId),
+      (await w.read()).completions!.find((c) => c.id === requestId) ??
+      (
+        (await w.get("projects/" + w.project.id)).body as Snapshot
+      ).completions?.find((c) => c.id === requestId),
     // The label and the reason of the task.
     async says() {
       const { label, needsYou, reason } = describeCompletion(

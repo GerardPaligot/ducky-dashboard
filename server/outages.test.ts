@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { wholePage } from "./whole-page.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { comparing } from "./bug-tests.fixture.ts";
 import { judges, judging } from "./completions.fixture.ts";
@@ -190,8 +191,12 @@ async function world(
     assert.ok(address && typeof address === "object");
     const origin = "http://127.0.0.1:" + address.port;
     const get = (path: string) => fetch(origin + "/api/" + path);
-    const snapshot = async (): Promise<Snapshot> =>
-      (await get("snapshot")).json();
+    // The state of a project with nothing at work is on its page.
+    const snapshot = () =>
+      wholePage(
+        async (route) => (await get(route)).json() as Promise<Snapshot>,
+        services.dbPath!,
+      );
     const { csrf } = await snapshot();
     const post = (path: string, body: unknown) =>
       fetch(origin + "/api/" + path, {

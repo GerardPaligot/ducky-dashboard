@@ -30,7 +30,8 @@ export function createAftermath(
   }: Pick<Stores, "aftermath" | "projects" | "results">,
 ) {
   let closed = false;
-  let looking: Promise<void> | undefined;
+  // By project, so that one does not wait for another.
+  const looking = new Map<string, Promise<void>>();
   // The first reads that failed, which leave nothing in the database.
   const tried = new Map<string, number>();
 
@@ -49,10 +50,11 @@ export function createAftermath(
     );
   }
 
-  async function look(data: Snapshot) {
+  async function look(data: Snapshot, shown: Set<string>) {
     const repositories = new Set(
       projects
         .list()
+        .filter((p) => shown.has(p.id))
         .filter(hasCode)
         .map((p) => p.repository.toLowerCase()),
     );
@@ -83,21 +85,25 @@ export function createAftermath(
   }
 
   return {
-    // In the background, one time after the other.
+    // In the background, one time after the other. It only reads the projects of the
+    // answer, which is the one of an open project.
     follow(data: Snapshot): Promise<void> {
-      looking ??= look(data)
-        .catch(() => {
-          if (!closed)
-            process.stderr.write(
-              "Ducky could not note what became of the merges.\n",
-            );
-        })
-        .finally(() => {
-          looking = undefined;
-        });
-      return looking;
+      const shown = new Set(data.projects?.map((p) => p.id));
+      const key = [...shown].sort().join();
+      const running =
+        looking.get(key) ??
+        look(data, shown)
+          .catch(() => {
+            if (!closed)
+              process.stderr.write(
+                "Ducky could not note what became of the merges.\n",
+              );
+          })
+          .finally(() => looking.delete(key));
+      looking.set(key, running);
+      return running;
     },
-    noted: () => looking ?? Promise.resolve(),
+    noted: async () => void (await Promise.all(looking.values())),
     close() {
       closed = true;
     },

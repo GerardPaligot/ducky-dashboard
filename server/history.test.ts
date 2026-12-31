@@ -25,7 +25,7 @@ test("The history has everything that left the overview, with the reports", asyn
     orchestrators: [world.tool(async () => {})],
   });
   t.after(() => ducky.close());
-  const whole = sent((await ducky.overview.show(true)).value);
+  const whole = sent((await ducky.work.show(true)).value);
   const short = sent(forOverview(whole));
   const kept = new Map(short.workflows!.runs.map((r) => [r.id, r]));
   const launches = new Set(short.assignments!.map((a) => a.requestId));
