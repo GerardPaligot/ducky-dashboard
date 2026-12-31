@@ -86,7 +86,7 @@ function timesIn(data: Snapshot, agents: Agent[]): StepTimes {
     working: workingIn({
       ...{ agents, errors: data.errors },
       chains: chainsOf(data.assignments ?? []),
-      runIds: new Set(runs.map((run) => run.id)),
+      runs,
       isEnded: () => false,
       askedOf: () => ({ asked: 0 }),
       usualFor: ({ profile, projectId }) => usualTimes[projectId]?.[profile],

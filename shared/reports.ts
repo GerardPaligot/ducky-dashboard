@@ -290,8 +290,11 @@ function hasEnded(
       return !!reviews?.[id] || !!done?.includes(step);
     case "fix":
       return next.local
-        ? !("step" in state && state.step === step) ||
-            local?.sends?.at(-1)?.requestId !== id
+        ? // The author can correct the first findings during the review.
+          !(
+            "step" in state &&
+            (state.step === step || state.step === "review")
+          ) || local?.sends?.at(-1)?.requestId !== id
         : improved.some((i) => i.requestId === id)
           ? improved.some((i) => i.requestId === id && i.done)
           : !!done?.includes(step);

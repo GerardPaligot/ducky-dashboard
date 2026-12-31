@@ -9,7 +9,7 @@ import { whyNotAgain, whyOwner } from "./blocks.ts";
 import { type EarlyReader } from "./early-updates.ts";
 import { accessTo } from "./linked.ts";
 import { whereOf } from "./located.ts";
-import { heard } from "./local.ts";
+import { heard, worksInFolder } from "./local.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { goOf } from "./returns.ts";
 import { type Services } from "./services.ts";
@@ -86,7 +86,9 @@ export function createFacts(
       return sent && projects.assignment(sent.requestId) && sent.requestId;
     };
     // After a new version of its design, what its agent does then is the turn of the code.
-    const code = goOf(stores, run) ?? projects.assignment(run.id);
+    const go = goOf(stores, run);
+    const author = go && !next.local ? undefined : projects.assignment(run.id);
+    const code = go ?? author;
     [turns.code, turns.open, turns.fix, facts.reviews] = await Promise.all([
       turn("code", code),
       turn("open", openingOf(run, projects)),
@@ -97,15 +99,20 @@ export function createFacts(
           ? { kind: "done" as const, rested: true }
           : turnOf(fix, catalog, !improving && run.done?.includes("fix")),
       Promise.all(
-        reviewers.map(async ({ requestId, ...reviewer }) => ({
-          ...{ ...reviewerOf(reviewer), requestId },
-          // What it does after an answer is its turn.
-          turn: await turnOf(
-            projects.assignment(repliedTo(requestId) ?? requestId),
-            catalog,
-            wasReviewed(requestId),
-          ),
-        })),
+        reviewers.map(async ({ requestId, ...reviewer }) => {
+          const record = projects.assignment(requestId);
+          const reply = repliedTo(requestId);
+          return {
+            ...{ ...reviewerOf(reviewer), requestId },
+            // What it does after an answer is its turn.
+            turn: await turnOf(
+              reply ? projects.assignment(reply) : record,
+              ...([catalog, wasReviewed(requestId)] as const),
+            ),
+            inFolder:
+              next.local && worksInFolder(reviewer, record, author, catalog),
+          };
+        }),
       ),
     ]);
     if (next.local)

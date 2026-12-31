@@ -32,6 +32,7 @@ import {
 } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
+import { fixingOf, fixingText, queuedText } from "../lib/fixing.ts";
 import { stepOf } from "../lib/stage-path.ts";
 import { type Entry, offIn } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
@@ -355,6 +356,8 @@ export function RunNotes({ run }: { run: ShownRun }) {
   );
 }
 
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
+
 // Every step of a workflow, who does it and where it is.
 export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
   const { data } = useDucky();
@@ -367,6 +370,15 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
     return data.agents.some(
       (a) => ids.has(a.id) && progressOf(a).kind === "needs-you",
     );
+  };
+  const corrections = fixingOf(run, data);
+  const lookOf = (step: ShownRun["steps"][number]) => {
+    const look = stateOf(run, step);
+    if (step.id !== "fix" || !corrections || corrections.kind === "working")
+      return look;
+    return corrections.kind === "waiting"
+      ? reviews.waiting
+      : { ...look, tone: "waiting", label: "No answer yet" };
   };
   return (
     <div className="run-steps">
@@ -388,10 +400,11 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
         {run.steps.map((step) => {
           const { id, by, left, reason, requestId, review, use } = step;
           const nothing = id === "fix" ? uncorrected(run) : undefined;
+          const fixing = id === "fix" ? corrections : undefined;
           const look = asksYou(step)
             ? needsYou
             : {
-                ...(nothing ? states.skipped : stateOf(run, step)),
+                ...(nothing ? states.skipped : lookOf(step)),
                 ...(nothing && { label: nothing.label }),
               };
           return (
@@ -405,6 +418,8 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
               </small>
               {review && <Place requestId={requestId} inDucky={!!local} />}
               {nothing && <small>{nothing.detail}</small>}
+              {!!fixing?.count && <small>{sentence(fixingText(fixing))}</small>}
+              {!!fixing?.queued && <small>{queuedText(fixing)}</small>}
               {reason && <small>{left ? reason : `Skipped: ${reason}`}</small>}
               {reason && requestId && canReview(run) && (
                 <ActButton

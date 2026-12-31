@@ -1279,7 +1279,7 @@ The [card of the task](#read-the-card) shows the step it is at and what it waits
 - A step that already started does not start again. If the cause is still there, the workflow stops again and gives the reason.
 - After [a restore where Ducky cannot tell](#workflows-and-planned-agents-after-a-return-or-a-restore) if a step started, **Resume** asks first. It names the steps that may run twice, and says where to check. For a message, look at the conversation of the agent that wrote the code, and at the pull request. For a review, look for agents that already review the pull request, and for their comments.
 - If you did the step yourself since, for example with **Review PR**, Ducky uses the result: the pull request that you opened, the findings of your review, or your fix. If it cannot, for example because the pull request has newer commits than your review, it says so.
-- With several reviewers, those that finished or still work are kept, and the others start. If you started a review yourself since, it stands for the reviewers that failed, that did not start or that read an older commit. Ducky still waits for all of them before it sends the findings.
+- With several reviewers, those that finished or still work are kept, and the others start. If you started a review yourself since, it stands for the reviewers that failed, that did not start or that read an older commit. On GitHub, Ducky still waits for all of them before it sends the findings. In a [review in Ducky](#what-happens-to-a-task), the corrections can start before.
 - The limits stay the same: the switch of the project for conflicts, **Start planned agents**, [the agents at the same time](#choose-how-many-agents-run-at-the-same-time) and three fixes of conflicts.
 - The time starts again: 14 days for the first steps, and 4 or 24 hours for a final check or a fix of conflicts.
 - There is no **Resume** when the pull request is merged or closed, when you stopped or dismissed the workflow, or when a newer agent took the task.
@@ -1687,7 +1687,7 @@ The rest is the same: the bots, the rules of each reviewer, the limits, the fina
 
 1. The bot that wrote the code runs the checks of the project and commits its work. It pushes nothing.
 2. The reviewers read this commit. The task says **In review on this Mac** until its pull request is open.
-3. The bot that fixes the findings gets them in one message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). It fixes each one and names the commit, or refuses it and gives the reason.
+3. The bot that fixes the findings gets them in a message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). It fixes each one and names the commit, or refuses it and gives the reason. It starts once [no reviewer needs the worktree of the task any more](#where-the-reviewers-of-a-workflow-work), also while a slower one still works in its own worktree. What that one finds later waits until the bot ends its turn, and then goes out together. Meanwhile the task shows both: who still reviews, and how many findings the bot corrects and how many wait.
 4. Only a task that [started from code that was not merged yet](#what-a-step-can-wait-for) then has the step **Get the merged code**.
 5. The pull request opens when every finding that it got has an answer. If the line **Pull request** says **You**, the task waits until you choose **Open PR**.
 
@@ -1768,7 +1768,7 @@ Open a project, choose **Workflow**, open the line **Review**, then choose **Rev
 - When this number of bots review, the other bots cannot be selected, and the line says why. Remove a bot, or choose a higher number.
 - You cannot choose a number below the bots that are there. The menu says how many to remove first.
 - A new number applies to the next tasks. A workflow that already runs, and a planned agent, keep the reviewers that you approved.
-- This number and **Agents at the same time** are two settings. Six reviewers with room for three agents start in two groups. Ducky still sends the findings of all of them once.
+- This number and **Agents at the same time** are two settings. Six reviewers with room for three agents start in two groups. On GitHub, Ducky still sends the findings of all of them once. In a [review in Ducky](#what-happens-to-a-task), the corrections can start before.
 
 Two projects with the same checkout share both settings, as they share their bots and their workflow.
 
@@ -1781,9 +1781,15 @@ In the line **Steps** of a task, each reviewer that started has **Worktree of th
 - Just before each start, Ducky checks [the same conditions as for an agent that you start](#share-the-worktree-of-a-pull-request). The other reviewers of the same workflow can work there, if they only read. Any other agent at work there prevents it.
 - If a condition is not met, the reviewer gets a new worktree and the task says why. The workflow does not stop for this.
 - Each reviewer has its own conversation, and its own state on the task. The prompt that you approve says what to do in a shared worktree and in a new one.
-- Ducky sends nothing to the agent that wrote the code before every reviewer has ended. It also starts no agent that can edit there before.
+- Ducky sends nothing to the agent that wrote the code while a reviewer works in its worktree, or will work there once it starts. It also starts no agent that can edit there before.
+- When the review is on GitHub, that agent waits until every reviewer has ended. In a [review in Ducky](#what-happens-to-a-task), it does not wait for a reviewer that has its own worktree.
 
-After the last review, Ducky checks the shared worktree. It must be on the same branch and at the same commit, without uncommitted or untracked files. Ducky does this before it sends the findings, or before the task is ready when there is nothing to send.
+Ducky checks the shared worktree before it sends the findings, or before the next step when there is nothing to send. It must be on the same branch and at the same commit, without uncommitted or untracked files.
+
+- On GitHub, Ducky does this after the last review.
+- In a [review in Ducky](#what-happens-to-a-task), Ducky does this before the first message, which can go out before the last review. Later commits there are those of who corrects the findings.
+
+What Ducky does then:
 
 - If the agent that wrote the code is at work there again and something changed, the workflow waits until that agent ends.
 - If something changed, the workflow stops and says what. Nothing is sent to the author, and Ducky does not undo the change. Look at the worktree and undo the change yourself, or move it to another place. Then choose **Resume**. Ducky checks again, and stops again if the change is still there.

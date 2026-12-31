@@ -8,6 +8,7 @@ import { type Assignment } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { type UsualTime, type Working } from "./schema/step-times.ts";
+import { type Run } from "./schema/workflows.ts";
 import { talkJob } from "./talks.ts";
 
 // Conversations are no step of the work, and a test on known bugs is no work at all.
@@ -57,7 +58,7 @@ export function workingIn({
   agents,
   chains,
   errors,
-  runIds,
+  runs,
   isEnded,
   askedOf,
   usualFor,
@@ -66,7 +67,7 @@ export function workingIn({
   // From `chainsOf`.
   chains: Assignment[][];
   errors: Snapshot["errors"];
-  runIds: Set<string>;
+  runs: Pick<Run, "id" | "taskId">[];
   isEnded: (id: string) => boolean;
   // `openSince` is when the question that still waits began.
   askedOf: (chain: Assignment[]) => { asked: number; openSince?: string };
@@ -74,6 +75,7 @@ export function workingIn({
 }): Working[] {
   // The last chain of each agent, because a later one takes the place of the others.
   const lasts = new Map(chains.map((chain) => [agentIdOf(chain[0]), chain]));
+  const known = new Map(runs.map((run) => [run.id, run]));
   return agents.flatMap((agent): Working[] => {
     const { asksInTask, id, orchestrator, status, updatedAt } = agent;
     const waits = status === "waiting";
@@ -87,11 +89,12 @@ export function workingIn({
     // The task says who answers.
     if (waits && asksInTask) return [];
     const { asked, openSince } = askedOf(chain);
-    const runId = first.workflow ?? first.requestId;
+    const run = known.get(first.workflow ?? first.requestId);
     return [
       {
-        ...{ id: first.requestId, taskId: first.taskId, botId: first.botId },
-        runId: runIds.has(runId) ? runId : undefined,
+        // A message about the findings names only its workflow.
+        ...{ id: first.requestId, taskId: first.taskId ?? run?.taskId },
+        ...{ botId: first.botId, runId: run?.id },
         ...{ use: first.profile, startedAt: first.createdAt, asked },
         waitsSince: waits
           ? new Date(openSince ?? updatedAt).toISOString()

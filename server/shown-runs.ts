@@ -1,6 +1,6 @@
 // The workflows as a page shows them.
 import { setImmediate } from "node:timers/promises";
-import { countFindings } from "../shared/local.ts";
+import { countFindings, countSent } from "../shared/local.ts";
 import { type ComputerId } from "../shared/places.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type ShownRun, type Run } from "../shared/schema/workflows.ts";
@@ -15,6 +15,12 @@ const batch = 25;
 export async function breathe(done: number) {
   if (done % batch === batch - 1) await setImmediate();
 }
+
+const isCorrecting = ({ dismissed, local, state }: Run) =>
+  !dismissed &&
+  !!local?.sends?.length &&
+  state.kind === "waiting" &&
+  (state.step === "review" || state.step === "fix");
 
 export async function showRuns(
   { local, projects }: Stores,
@@ -50,6 +56,9 @@ export async function showRuns(
         counts.get(run.id) ?? countFindings([]),
         rows,
         countsOf(run, own, lists.get(run.id), rows.length > 0),
+        isCorrecting(run)
+          ? countSent(run.local, local.findings(run.id))
+          : undefined,
       ),
       ...(computer && { on: nameOf(computer) }),
     });

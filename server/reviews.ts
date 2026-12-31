@@ -319,6 +319,7 @@ export const howToFix = {
     "The commit is on the branch of the work, and came after the review.",
     `A reason has one line and at most ${findingLimit} characters.`,
     'Add "secret": true if the finding is about a secret in a commit.',
+    "Each finding names the commit that its reviewer read. Check it on the last commit. If it is already corrected, answer fixed with the commit that corrected it.",
   ],
 };
 

@@ -140,6 +140,7 @@ export const run: ShownRun = {
   local: {
     ...{ found: 1, fixed: 1, refused: 0, open: 0, secrets: 0, toRead: 0 },
     ...{ fixedBugs: 1, fixedTests: 0, fixedImprovements: 0 },
+    ...{ correcting: 0, queued: 0 },
     ...{ commit: read, sends: [fixId], stays: true, end },
   },
   checks: [check],
