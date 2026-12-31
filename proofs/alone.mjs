@@ -53,8 +53,8 @@ const finished = proveDemo(async (demo) => {
     await tab(name).click();
     if (name === "Team") {
       await map.getByText("Worked 1 time").first().waitFor();
-      // What My team changes here.
-      await button("Follow My team").click();
+      // What a team changes here.
+      await button("Choose a team").click();
       await dialog
         .getByText(/^Review: /)
         .first()
@@ -135,6 +135,13 @@ const whole = proveDemo(async (demo) => {
     .getByText("You write the title and the text")
     .waitFor();
   const bots = dialog.getByRole("group", { name: "Bots", exact: true });
+  // Nothing says which team a folder without a code service is for.
+  await press(button("Change bots"));
+  // The radio button that is on has the focus, and the arrows go to the others.
+  await press(bots.getByLabel("No team", { exact: true }), {
+    ...{ go: "Shift+Tab", use: "ArrowDown" },
+  });
+  assert(await bots.getByLabel("Follow My team").isChecked());
   await bots
     .getByText(/The work stays on this Mac, and you merge\.$/)
     .waitFor();

@@ -2,6 +2,7 @@ import { numberOf, pullAt, repositoryOf } from "../../shared/links.ts";
 import { codeServices } from "../../services/index.ts";
 import { type WorktreePlace } from "../../shared/schema/worktrees.ts";
 import { taskFromPath } from "../../shared/tasks.ts";
+import { isTeamId, teamId } from "../../shared/schema/team.ts";
 import { type pages } from "../pages/index.ts";
 import type * as dialogs from "../panels/index.ts";
 import { type Popup } from "./popup.ts";
@@ -104,6 +105,16 @@ export function taskHash(projectId: string, taskId: string, line?: LineId) {
   const here = projectRoute();
   const tab = here.projectId === projectId ? here.tab : undefined;
   return projectHash(projectId, { taskId, line, tab });
+}
+
+export const teamHash = (id: string) => "#teams/" + id;
+
+// The team on screen. The page has a list when it does not know this team.
+export function teamRoute(): string | undefined {
+  // The address of the page when there was only one team. Old links still use it.
+  if (location.hash === "#" + teamId) return teamId;
+  const id = location.hash.match(/^#teams\/([^/]+)$/)?.[1];
+  return id && isTeamId(id) ? id : undefined;
 }
 
 // The task or the pull request whose worktrees are on screen, on the page Worktrees or in

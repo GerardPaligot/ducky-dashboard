@@ -1,6 +1,6 @@
 import { codeOf } from "../services/index.ts";
-// The usual bots and workflow of the owner, and how a project becomes them. The page, the
-// server and the demo share this. `follow.ts` says what the projects take from it.
+// The teams of the owner: usual bots and their workflow, and how a project becomes one. The
+// page, the server and the demo share this. `follow.ts` says what the projects take from it.
 import { usualNumber } from "./bot-names.ts";
 import { botsOf } from "./bots.ts";
 import { limitsOf, withLimit } from "./limits.ts";
@@ -12,7 +12,7 @@ import { type Commenter } from "./schema/comments.ts";
 import { type ReviewPlace } from "./schema/local.ts";
 import { type ReviewRule } from "./schema/rules.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
-import { teamId, type CopyRequest } from "./schema/team.ts";
+import { type CopyRequest, type NamedTeam } from "./schema/team.ts";
 import { author, type Worker, type Workflow } from "./schema/workflows.ts";
 import {
   botsAt,
@@ -24,10 +24,9 @@ import {
   workersAt,
   workflowOf,
 } from "./workflows-bots.ts";
+import { hasCode } from "./tasks.ts";
 
-export const teamName = "My team";
-
-// The bots of a project or of My team, and how they work together.
+// The bots of a project or of a team, and how they work together.
 export type Team = {
   bots: Bot[];
   workflow: Workflow;
@@ -38,11 +37,15 @@ export type Team = {
   place: ReviewPlace;
 };
 
-// Everything that follows My team, or that My team is made of.
+// Everything that follows a team, or that a team is made of.
 export type Places = Pick<
   Snapshot,
-  "bots" | "follows" | "limits" | "workflows"
+  "bots" | "follows" | "limits" | "teams" | "workflows"
 >;
+
+// The name of a team in a sentence. One can be gone since.
+export const teamNameOf = ({ teams }: Pick<Places, "teams">, id: string) =>
+  teams?.find((t) => t.id === id)?.name ?? "this team";
 
 // Without the bots that were deleted or do not fit their step any more.
 export function teamAt(
@@ -154,29 +157,35 @@ export function fingerprint(value: unknown) {
   return [a, b].map((n) => (n >>> 0).toString(36)).join("x");
 }
 
-// The bots that can become My team. One that follows gives the instructions of My team,
+// The bots that can become a team. One that follows gives the instructions of its team,
 // without what its project adds.
 export function originals(from: string, places: Places): Bot[] {
   const { bots, follows } = places;
-  const links = follows?.find((f) => f.sourceId === from)?.bots ?? [];
+  const { bots: links = [], team } =
+    follows?.find((f) => f.sourceId === from) ?? {};
   return botsOf(bots, from).map((bot) => {
     const link = links.find((l) => l.id === bot.id && !l.as);
-    const theirs = botsOf(bots, teamId).find((b) => b.id === link?.from);
+    const theirs = botsOf(bots, team).find((b) => b.id === link?.from);
     return link?.more && theirs
       ? { ...bot, instructions: theirs.instructions }
       : bot;
   });
 }
 
-// The bot of My team that each bot of this project replaces, so that the projects that
+// The bot of the team `to` that each bot of this place replaces, so that the projects that
 // follow keep theirs. The one that it comes from, else one of the same kind.
-export function replacedBy(from: string, places: Places): Map<string, string> {
-  const links = places.follows?.find((f) => f.sourceId === from)?.bots ?? [];
+export function replacedBy(
+  from: string,
+  to: string,
+  places: Places,
+): Map<string, string> {
+  const link = places.follows?.find((f) => f.sourceId === from);
+  const links = link?.team === to ? link.bots : [];
   const known = links
     .filter((l) => l.as !== "left")
     .map((l) => [l.from, l.id] as const);
   return new Map(
-    [...pairs(teamAt(teamId, places).bots, originals(from, places), known)].map(
+    [...pairs(teamAt(to, places).bots, originals(from, places), known)].map(
       ([theirs, own]) => [own, theirs],
     ),
   );
@@ -224,19 +233,19 @@ export function pairs(
   return found;
 }
 
-// What My team becomes with the bots of a project. It says nothing about who merges, which
-// is only in each project.
-export function copyOf({ bots, from }: CopyRequest, places: Places): Team {
+// What a team becomes with the bots of a project or of another team. It says nothing about
+// who merges, which is only in each project.
+export function copyOf({ bots, from, to }: CopyRequest, places: Places): Team {
   const team = teamAt(from, places);
   // Without what the update that gave each bot a kind still asks about the original.
   const copies = bots.flatMap(({ from, ...changed }): Bot[] => {
     const original = team.bots.find((b) => b.id === from);
     if (!original) return [];
     const { was: _, alike: __, ...bot } = original;
-    return [{ ...bot, ...changed, sourceId: teamId }];
+    return [{ ...bot, ...changed, sourceId: to }];
   });
   const ids = new Map(bots.map((b) => [b.from, b.id]));
-  return { bots: copies, ...placed(team, teamId, (id) => ids.get(id)) };
+  return { bots: copies, ...placed(team, to, (id) => ids.get(id)) };
 }
 
 // What the workflow loses without these bots, a sentence for each step.
@@ -278,6 +287,8 @@ export function whatStarts(
   stays = false,
   // The name of another computer where it runs.
   where?: string,
+  // Who merges, in a sentence. A team does not say it, only each project.
+  merges = "You merge.",
 ): string {
   const { design, review = [], fix, final, conflicts } = workflow;
   const does = [
@@ -301,8 +312,10 @@ export function whatStarts(
           `After you start a bot, the workflow ${listed.format(does)} by itself.`,
         ]
       : []),
-    stays ? `The work stays on ${hereOn(where)}, and you merge.` : "You merge.",
-  ].join(" ");
+    stays ? `The work stays on ${hereOn(where)}, and you merge.` : merges,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 // The rule of each reviewer of a team that does not always review, in their order.
@@ -315,8 +328,45 @@ export function conditionsOf({ bots, rules, workflow }: Team) {
   });
 }
 
-// Whether a new project follows My team before the owner chooses, and why.
-// `commenter` is absent when Ducky could not check.
+// Who owns this repository on its code service. Undefined without one.
+export const ownerOf = (repository?: string) =>
+  repository && hasCode({ repository })
+    ? codeOf(repository).ownerOf(repository).toLowerCase() || undefined
+    : undefined;
+
+// The teams that a project can follow.
+export const teamsWithBots = ({
+  bots,
+  teams = [],
+}: Pick<Places, "bots" | "teams">): NamedTeam[] =>
+  teams.filter(({ id }) => botsOf(bots, id).length);
+
+// The team of a new project before the owner chooses, and why. None is a team too: then the
+// project has bots of its own.
+export function proposedTeam(
+  repository: string,
+  places: Pick<Places, "bots" | "teams">,
+  commenter?: Pick<Commenter, "account">,
+): { team?: NamedTeam; reason: string } {
+  const teams = teamsWithBots(places);
+  const owner = ownerOf(repository);
+  if (!owner)
+    return { reason: "This folder has no code service that says whose it is." };
+  const known = teams.find((t) => t.owners?.includes(owner));
+  const shown = codeOf(repository).ownerOf(repository);
+  if (known)
+    return {
+      team: known,
+      reason: `You chose ${known.name} last for a repository of ${shown}.`,
+    };
+  if (teams.length !== 1)
+    return { reason: `You chose no team for a repository of ${shown} yet.` };
+  const { reason, start } = firstChoice(repository, commenter);
+  return { team: start ? teams[0] : undefined, reason };
+}
+
+// Whether a repository belongs to the owner, in words. `commenter` is absent when Ducky could
+// not check.
 export function firstChoice(
   repository: string,
   commenter?: Pick<Commenter, "account">,

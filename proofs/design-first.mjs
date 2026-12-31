@@ -11,13 +11,13 @@ await proveDemo(async (demo) => {
   const { page, map, dialog, button, field } = demo;
   const areas = areaViewsOf(demo);
   const views = viewsOf(demo);
-  const { answer, effect, openTab, question } = teamOf(demo);
+  const { answer, effect, openTab, openTeam, question } = teamOf(demo);
   const { choice, line, toggle } = workflowIn(page);
   const design = line("Design");
   const approver = choice("Who approves the design?");
 
   // My team gives its Architect to the projects, and each one keeps who approves.
-  await button("My team").click();
+  await openTeam();
   await design.stateIs("Nobody");
   await design.open();
   await design.says("This needs an Architect, and My team has none.");

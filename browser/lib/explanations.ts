@@ -8,7 +8,6 @@ import {
   weeklyPulls,
 } from "../../shared/schema/lessons.ts";
 import { leastSteps, mostSteps } from "../../shared/step-times.ts";
-import { teamName } from "../../shared/team.ts";
 
 export type Explanation = {
   // What it is about, for the name of its button.
@@ -32,12 +31,12 @@ export const explanations = {
   },
   teamWorkflow: {
     name: "the workflow",
-    text: `The projects that follow ${teamName} have this workflow, and its switch. A change applies to their next tasks, after you confirm it.`,
+    text: "The projects that follow this team have this workflow, and its switch. A change applies to their next tasks, after you confirm it.",
     chapter: "set-up-your-team-once",
   },
   following: {
-    name: `following ${teamName}`,
-    text: `A change of the workflow in ${teamName} changes it here too. Who merges and who approves a design stay the choice of this project.`,
+    name: "following a team",
+    text: "A change of the workflow in its team changes it here too. Who merges and who approves a design stay the choice of this project.",
     chapter: "set-up-your-team-once",
   },
   computers: {
@@ -180,7 +179,7 @@ export const explanations = {
   },
   teamBlocked: {
     name: "a blocked agent",
-    text: `This is for each project with Same as ${teamName}. A project without a Chief of Staff stays on You.`,
+    text: "This is for each project of this team that made no choice of its own. A project without a Chief of Staff stays on You.",
     chapter: "let-the-chief-of-staff-answer-a-blocked-agent",
   },
   lessons: {

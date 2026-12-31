@@ -1,12 +1,12 @@
-// The changes of the bots and the workflow of one place: a project, or My team. The server
-// refuses here what no form sends, and everything that follows My team is computed from the
+// The changes of the bots and the workflow of one place: a project, or a team. The server
+// refuses here what no form sends, and everything that follows a team is computed from the
 // result.
 import { renameProblem, withRenames } from "./bot-names.ts";
 import { botsOf, deletedBot, namesake, nameTaken, withBots } from "./bots.ts";
 import { limitsOf, reviewersName, withLimit } from "./limits.ts";
 import { alwaysNote, alwaysReviews } from "./rules.ts";
 import { type LimitRequest } from "./schema/limits.ts";
-import { teamId, type TeamEdit } from "./schema/team.ts";
+import { isTeamId, type TeamEdit } from "./schema/team.ts";
 import {
   author,
   type Workflow,
@@ -32,7 +32,7 @@ export type ReviewersEdit = Extract<LimitRequest, { type: "reviewers" }>;
 
 // The place that an edit changes. Absent for a bot that is not there any more.
 export function placeOfEdit(edit: TeamEdit, places: Places) {
-  if (edit.on === "copy") return teamId;
+  if (edit.on === "copy") return edit.request.to;
   if (edit.on === "reviewers") return (edit.request as ReviewersEdit).sourceId;
   if (edit.on === "workflow") {
     const request = edit.request as WorkEdit;
@@ -114,9 +114,13 @@ export function editProblem(
   }
   const { bots: known = [] } = places;
   if (edit.on === "copy") {
+    const { bots: chosen, from, to } = edit.request;
     const { bots } = copyOf(edit.request, places);
-    if (bots.length < edit.request.bots.length)
-      return "A bot of this project is gone since you opened this form. Check it again.";
+    // No form sends the ID of a bot of another place, which would lose its own.
+    const isElsewhere = ({ id }: { id: string }) =>
+      known.some((b) => b.id === id && b.sourceId !== to);
+    if (bots.length < chosen.length || chosen.some(isElsewhere))
+      return `A bot of ${isTeamId(from) ? "this team" : "this project"} is gone since you opened this form. Check it again.`;
     const taken = bots.find((b) => namesake(bots, b));
     return taken && nameTaken(taken);
   }
@@ -141,7 +145,7 @@ export function withEdit(places: Places, edit: TeamEdit): Places {
   if (edit.on === "copy") {
     const team = copyOf(edit.request, places);
     // No agent ever had the old ones, so nothing needs their names any more.
-    const others = bots.filter((b) => b.sourceId !== teamId);
+    const others = bots.filter((b) => b.sourceId !== edit.request.to);
     return withWork({ ...places, bots: [...others, ...team.bots] }, team);
   }
   if (edit.on === "reviewers") {

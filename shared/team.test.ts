@@ -6,18 +6,20 @@ import { type KindId } from "./schema/kinds.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { teamId } from "./schema/team.ts";
 import { author, type Workflow } from "./schema/workflows.ts";
+import { folderRepository } from "../services/none/index.ts";
 import {
   conditionsOf,
   copyOf,
   fingerprint,
   firstChoice,
+  proposedTeam,
   lostSteps,
   pairs,
   teamAt,
   whatStarts,
 } from "./team.ts";
 
-type Places = Pick<Snapshot, "bots" | "limits" | "workflows">;
+type Places = Pick<Snapshot, "bots" | "limits" | "teams" | "workflows">;
 
 const root = "/ducky-test/app";
 
@@ -73,6 +75,44 @@ test("A new project starts with My team only when its repository is surely of th
     ...{ start: false },
     reason: "Ducky could not check whose repository this is.",
   });
+});
+
+test("A new project starts with the team that its owner chose last, and else rarely with one", () => {
+  const work = "team-00000000-0000-4000-8000-000000000001";
+  const mine = { account: "Sample-Owner" };
+  const both: Pick<Places, "bots" | "teams"> = {
+    bots: [teamId, work].map((sourceId) => ({
+      ...{ ...bot("Rat", "tester"), id: sourceId, sourceId },
+    })),
+    teams: [
+      { id: teamId, name: "Home" },
+      { id: work, name: "Work", owners: ["some-company"] },
+    ],
+  };
+  const start = (
+    repository: string,
+    places = both,
+    commenter?: typeof mine,
+  ) => {
+    const { team, reason } = proposedTeam(repository, places, commenter);
+    return [team?.name, reason];
+  };
+  assert.deepEqual(start("Some-Company/app"), [
+    ...["Work", "You chose Work last for a repository of Some-Company."],
+  ]);
+  // With several teams, the account of the owner says nothing.
+  assert.deepEqual(start("sample-owner/app", both, mine), [
+    ...[undefined, "You chose no team for a repository of sample-owner yet."],
+  ]);
+  // A team without bots cannot be chosen, so there is only one.
+  const one = { ...both, bots: both.bots!.slice(0, 1) };
+  assert.equal(start("sample-owner/app", one, mine)[0], "Home");
+  assert.equal(start("sample-owner/app", one)[0], undefined);
+  assert.equal(start("some-company/app", one, mine)[0], undefined);
+  assert.equal(
+    start(folderRepository("/ducky-test/app"), one, mine)[0],
+    undefined,
+  );
 });
 
 test("A fingerprint changes with the content, and not with the order of the fields", () => {
@@ -170,7 +210,7 @@ test("Each step says which bot it loses", () => {
 const copied = (value: Places, ...left: string[]) =>
   copyOf(
     {
-      from: root,
+      ...{ from: root, to: teamId },
       bots: teamAt(root, value)
         .bots.filter((b) => !left.includes(b.id))
         .map(({ id, instructions, name, settings }) => ({

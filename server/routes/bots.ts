@@ -25,8 +25,7 @@ export const bots: Routes = (ducky) => [
         return ok();
       }
       if (request.type === "keepNames") {
-        if (!takesBots(projects, request.sourceId))
-          return refuse(403, notInDucky);
+        if (!takesBots(ducky, request.sourceId)) return refuse(403, notInDucky);
         bots.keepNames(request.sourceId);
         return ok();
       }

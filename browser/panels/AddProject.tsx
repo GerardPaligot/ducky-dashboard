@@ -20,21 +20,25 @@ import {
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type TeamRequest } from "../../shared/schema/team.ts";
 
-// What the form sends: the project, then how it follows My team.
+// What the form sends: the project, then how it follows a team.
 export type Adding = {
   request: object;
   follow?: {
     request: Extract<TeamRequest, { type: "follow" }>;
     // What the form showed.
     seen: string;
+    // The name of the team.
+    team: string;
   };
 };
 
 // The project was added, and stays.
 class NotFollowing extends Error {
+  team: string;
   project?: DuckyProject;
-  constructor(message: string, project?: DuckyProject) {
+  constructor(message: string, team: string, project?: DuckyProject) {
     super(message);
+    this.team = team;
     this.project = project;
   }
 }
@@ -70,7 +74,7 @@ function AddProject({ folder }: Props) {
         },
       ),
   });
-  // The project that is in Ducky since a first try, and that had to follow My team.
+  // The project that is in Ducky since a first try, and that had to follow a team.
   const [landed, setLanded] = useState<{ project?: DuckyProject }>();
   function leave(project?: DuckyProject) {
     if (gone.current) return;
@@ -86,11 +90,12 @@ function AddProject({ folder }: Props) {
         ...follow.request,
         seen: follow.seen,
       }).catch((error) => {
-        throw new NotFollowing(error.message, project);
+        throw new NotFollowing(error.message, follow.team, project);
       });
       if (confirm)
         throw new NotFollowing(
           "What this project gets is different from what this form showed. Try again to see it.",
+          follow.team,
           project,
         );
       return project;
@@ -99,7 +104,7 @@ function AddProject({ folder }: Props) {
       await saved();
       leave(project);
       const added = project ? "Project linked" : "Project added";
-      report(follow ? added + ", and it follows My team" : added);
+      report(follow ? `${added}, and it follows ${follow.team}` : added);
     },
     async onError(error) {
       if (error instanceof NotFollowing) {
@@ -107,7 +112,7 @@ function AddProject({ folder }: Props) {
         await saved();
         if (gone.current)
           notify(
-            `The project is in Ducky, but it does not follow My team. ${error.message}`,
+            `The project is in Ducky, but it does not follow ${error.team}. ${error.message}`,
             true,
           );
       } else if (gone.current) notify(error.message, true);

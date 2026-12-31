@@ -45,12 +45,17 @@ export const mergesItself = (
 // Whether the Chief of Staff answers the blocked agents of a project.
 export function answersItself(
   sourceId: string,
-  { bots, workflows }: Pick<Snapshot, "bots" | "workflows">,
+  {
+    bots,
+    follows,
+    workflows,
+  }: Pick<Snapshot, "bots" | "follows" | "workflows">,
 ) {
   const { final, on } = workflowOf(workflows?.saved, sourceId);
+  const { answering } = workflows ?? {};
   return (
     on &&
-    answererOf(workflows?.answering, sourceId) === "lead" &&
+    answererOf({ answering, follows }, sourceId) === "lead" &&
     !!chiefOf(bots, sourceId, final)
   );
 }

@@ -1,13 +1,10 @@
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { botsOf } from "../shared/bots.ts";
-import {
-  firstStart,
-  linkOf,
-  outcomeOf,
-  type Facts,
-  type Outcome,
-} from "../shared/follow.ts";
+import { outcomeOf, type Outcome } from "../shared/follow.ts";
+import { firstStart } from "../shared/follow-start.ts";
+import { linkOf, type Facts } from "../shared/follow-sync.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import {
@@ -15,6 +12,7 @@ import {
   teamId,
   type FollowStart,
   type TeamEdit,
+  type TeamRef,
   type TeamRequest,
   type TeamSaved,
 } from "../shared/schema/team.ts";
@@ -76,6 +74,7 @@ export function shown({
   bots,
   follows,
   limits,
+  teams,
   workflows,
 }: Places | TeamSaved) {
   const links = (follows ?? []).flatMap(({ bots, sourceId }) =>
@@ -91,7 +90,7 @@ export function shown({
       )
       .sort();
   return {
-    ...{ bots: list(bots), follows: list(follows) },
+    ...{ bots: list(bots), follows: list(follows), teams: list(teams) },
     limits: list(limits?.projects),
     ...{ saved: list(workflows?.saved), rules: list(workflows?.rules) },
     ...{ places: list(workflows?.places), merging: list(workflows?.merging) },
@@ -125,14 +124,15 @@ export const deleting = (id: string): TeamEdit => ({
   request: { type: "delete", id },
 });
 
-// The bots of a project become My team, as the form sends them. `edit` changes a bot, and
+// The bots of a project become a team, as the form sends them. `edit` changes a bot, and
 // leaves it out when it returns nothing.
 export function copying(
   now: Snapshot,
   from: string,
   edit: (bot: Bot) => Partial<Bot> | undefined = () => ({}),
+  to: TeamRef = teamId,
 ) {
-  const ids = replacedBy(from, now);
+  const ids = replacedBy(from, to, now);
   const bots = originals(from, now).flatMap((bot) => {
     const changed = edit(bot);
     if (!changed) return [];
@@ -140,7 +140,7 @@ export function copying(
     const id = ids.get(bot.id) ?? crypto.randomUUID();
     return [{ from: bot.id, id, instructions, name, settings }];
   });
-  return { on: "copy", request: { from, bots } } satisfies TeamEdit;
+  return { on: "copy", request: { from, to, bots } } satisfies TeamEdit;
 }
 
 export async function copy(w: World, edited?: Parameters<typeof copying>[2]) {
@@ -158,8 +158,9 @@ export const start = async (
   w: World,
   sourceId: string,
   edit: (line: FollowStart["bots"][number]) => object = () => ({}),
+  team: TeamRef = teamId,
 ): Promise<FollowStart> => {
-  const first = firstStart(sourceId, await w.read());
+  const first = firstStart(sourceId, team, await w.read());
   return {
     ...first,
     bots: first.bots.map((line) => ({ ...line, ...edit(line) })),
@@ -169,6 +170,7 @@ export const start = async (
 export const follow = async (w: World, ...sourceIds: string[]) =>
   change(w, {
     type: "follow",
+    team: teamId,
     projects: await Promise.all(sourceIds.map((id) => start(w, id))),
   });
 
@@ -298,3 +300,58 @@ export async function followed(t: TestContext) {
   await follow(made.w, made.w.root, made.other);
   return made;
 }
+
+export const work = "team-00000000-0000-4000-8000-000000000001";
+
+// The first project follows My team, and the other one follows a team whose bots have other
+// names and another account.
+export async function twoTeams(t: TestContext) {
+  const { w, other } = await withTeam(t);
+  await follow(w, w.root);
+  w.state.otherAccounts = ["second"];
+  const { request } = copying(
+    await w.read(),
+    teamId,
+    ({ name, settings }) => ({
+      name: "Client " + name,
+      settings: { ...settings, account: "second" },
+    }),
+    work,
+  );
+  const team = { id: work, name: "Client work" } as const;
+  await change(w, { type: "create", team, copy: request });
+  await join(w, work, other);
+  return { w, other };
+}
+
+// These projects go to a team.
+export const join = async (w: World, team: TeamRef, ...sourceIds: string[]) =>
+  change(w, {
+    ...{ type: "follow", team },
+    projects: await Promise.all(
+      sourceIds.map((id) => start(w, id, undefined, team)),
+    ),
+  });
+
+// The rows as they are saved.
+export function rowsOf(w: World, table: string) {
+  const db = new DatabaseSync(w.dbPath);
+  try {
+    return db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all();
+  } finally {
+    db.close();
+  }
+}
+
+// Everything that Ducky saved about these projects and teams.
+export const savedOf = (w: World, ...ids: string[]) =>
+  [
+    ...["bots", "follows", "teamFollows", "workflows", "reviewRules"],
+    ...["reviewPlaces", "projectLimits", "merging", "answering", "approving"],
+  ].map((table) => [
+    table,
+    rowsOf(w, table).filter((row) => {
+      const { sourceId } = JSON.parse(String(row.record ?? "{}"));
+      return ids.includes(String(row.sourceId ?? sourceId));
+    }),
+  ]);

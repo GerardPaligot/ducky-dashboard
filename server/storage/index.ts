@@ -89,6 +89,7 @@ export function openStores(dbPath?: string) {
     workflows: openWorkflows(path),
     written: openWritten(path),
   };
+  stores.team.repair();
   stores.team.relink(stores.bots.list());
   return {
     ...stores,

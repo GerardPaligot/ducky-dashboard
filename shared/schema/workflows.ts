@@ -320,6 +320,8 @@ export const shownRun = run
     reports: z.array(shownReport).optional(),
     // How many success criteria are proven. Absent without a list.
     proof: proofCounts.optional(),
+    // The other bots that it can still need, each one once.
+    bots: z.array(z.uuid()).optional(),
     steps: z.array(
       z.object({
         id: stepId,
@@ -355,7 +357,7 @@ export const shownWorkflows = z.object({
   rules: z.array(reviewRule).optional(),
   // Only the checkouts where the owner changed it.
   merging: z.array(merging).optional(),
-  // The choices of who answers a blocked agent. A checkout without one does as My team.
+  // The choices of who answers a blocked agent. See `answering` in `blocks.ts`.
   answering: z.array(answering).optional(),
   // The same for who approves the designs.
   approving: z.array(approving).optional(),
@@ -392,11 +394,11 @@ export const workflowRequest = z.discriminatedUnion("type", [
     // Who answers a blocked agent, when the same click also decides that.
     answering: answering.shape.by.optional(),
   }),
-  // Who answers an agent that is blocked in a task, in a project or in My team.
+  // Who answers an agent that is blocked in a task, in a project or in a team.
   z.strictObject({
     type: z.literal("answering"),
     ...{ sourceId: resourceId, by: answererChoice },
-    // The checkouts where the page said that the Chief of Staff then answers, for My team.
+    // The checkouts where the page said that the Chief of Staff then answers, for a team.
     // Another one keeps the server from saving it.
     named: z.array(resourceId).optional(),
   }),

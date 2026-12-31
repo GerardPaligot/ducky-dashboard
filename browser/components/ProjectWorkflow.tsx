@@ -55,7 +55,7 @@ export function ProjectWorkflow({
   seeAnswers,
 }: {
   project: DuckyProject;
-  // My team has its bots on the same page.
+  // A team has its bots on the same page.
   showBots?: () => void;
   // The last answers of the final check are in the tab Results.
   seeAnswers?: () => void;

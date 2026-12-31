@@ -2,7 +2,9 @@ import {
   type ShownRun,
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
-import { teamName } from "../../shared/team.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { linkOf } from "../../shared/follow-sync.ts";
+import { teamNameOf } from "../../shared/team.ts";
 import { onDesign, onRun, useClick, useOff } from "./clicking.ts";
 import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
@@ -34,7 +36,7 @@ const notices: Record<
   replaced: "Secret marked as replaced",
 };
 
-const noticeOf = (request: WorkflowRequest) =>
+const noticeOf = (request: WorkflowRequest, data: Snapshot) =>
   request.type === "merging"
     ? request.by === "lead"
       ? "Ducky merges from now on"
@@ -42,7 +44,7 @@ const noticeOf = (request: WorkflowRequest) =>
     : request.type === "answering"
       ? {
           lead: "The Chief of Staff answers from now on",
-          team: `Same as ${teamName} from now on`,
+          team: `Same as ${teamNameOf(data, linkOf(data, request.sourceId)?.team ?? "")} from now on`,
           you: "You answer from now on",
         }[request.by]
       : request.type === "approving"
@@ -60,7 +62,7 @@ export const resumeOf = ({ id, state }: ShownRun): WorkflowRequest => ({
 });
 
 // Changes the workflow of a project, or of a task. `on` is the work whose buttons it has.
-// `done` runs at the click, or once the owner answered the question of My team. A dialog gives
+// `done` runs at the click, or once the owner answered the question of its team. A dialog gives
 // `again`, which shows it once more after a failure.
 export function useWorkflowChange({
   on = [],
@@ -78,7 +80,7 @@ export function useWorkflowChange({
       const { sourceId } = request.type === "save" ? request.workflow : request;
       const project = data.projects?.find((p) => p.sourceId === sourceId);
       return {
-        title: project?.name ?? teamName,
+        title: project?.name ?? teamNameOf(data, sourceId),
         scope: `${request.type} ${sourceId}`,
       };
     }
@@ -117,17 +119,17 @@ export function useWorkflowChange({
       const plain = () => {
         const accepted = act({
           ...{ kind: "workflow", request, form, again, ...about(request) },
-          said: () => noticeOf(request),
+          said: () => noticeOf(request, data),
         });
         if (accepted) done?.();
       };
-      // The other ones are not in My team.
+      // The other ones are not in a team.
       if (["save", "rule", "place"].includes(request.type))
         edit.send({
           ...{ edit: { on: "workflow", request }, plain },
           done() {
             done?.();
-            report(noticeOf(request));
+            report(noticeOf(request, data));
           },
         });
       else plain();

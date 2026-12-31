@@ -1,16 +1,16 @@
 import { repositoryList } from "../../shared/tasks.ts";
 import { useMutation } from "@tanstack/react-query";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
+  isTeamId,
   teamAnswer,
-  teamId,
+  type NamedTeam,
   type TeamAnswer,
   type TeamEdit,
   type TeamRequest,
 } from "../../shared/schema/team.ts";
 import { withServices } from "../../shared/services.ts";
-import { teamName } from "../../shared/team.ts";
 import { holding } from "./client.ts";
 import { demoMode, Refused, send, Unreachable } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
@@ -18,17 +18,33 @@ import { questionOf, type Question } from "./effects.ts";
 import { useGone } from "./gone.ts";
 import { replaceSnapshot } from "./replace.ts";
 
-// My team, for the parts of the page that show the bots of a project. No agent starts
+// A team, for the parts of the page that show the bots of a project. No agent starts
 // there, so it needs no repository.
-export const myTeam: DuckyProject = withServices({
-  ...{ id: teamId, sourceId: teamId, workspaceId: teamId },
-  ...{ name: teamName, workspaceName: teamName, repository: "" },
-  // Its Assistants can have the right to create issues.
-  tasks: repositoryList().source,
-});
+export const teamProject = ({
+  id,
+  name,
+}: Pick<NamedTeam, "id" | "name">): DuckyProject =>
+  withServices({
+    ...{ id, sourceId: id, workspaceId: id },
+    ...{ name, workspaceName: name, repository: "" },
+    // Its Assistants can have the right to create issues.
+    tasks: repositoryList().source,
+  });
+
+// The page makes the ID, so the same request twice makes one team.
+export const newTeamId = () => `team-${crypto.randomUUID()}` as const;
+
+// The ID of the copy of each bot, chosen once, so that asking again makes no second one.
+export function useNewIds() {
+  const [ids] = useState(() => new Map<string, string>());
+  return (bot: string) => {
+    if (!ids.has(bot)) ids.set(bot, crypto.randomUUID());
+    return ids.get(bot)!;
+  };
+}
 
 export const isTeam = ({ sourceId }: Pick<DuckyProject, "sourceId">) =>
-  sourceId === teamId;
+  isTeamId(sourceId);
 
 export type Confirm = Extract<TeamAnswer, { confirm: unknown }>["confirm"];
 
@@ -96,7 +112,7 @@ export function useAsk() {
   return asking;
 }
 
-// Sends an edit as its form does without My team, or asks where it goes.
+// Sends an edit as its form does without a team, or asks where it goes.
 export function useEdit() {
   const { data } = useDucky();
   const { ask, busy } = useAsk();

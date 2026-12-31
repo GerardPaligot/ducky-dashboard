@@ -5,8 +5,8 @@ import {
   type AnswererChoice,
 } from "../../shared/schema/blocks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { teamId } from "../../shared/schema/team.ts";
-import { teamName } from "../../shared/team.ts";
+import { linkOf } from "../../shared/follow-sync.ts";
+import { teamNameOf } from "../../shared/team.ts";
 import { answererIn, answererNames } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isTeam } from "../lib/team.ts";
@@ -14,7 +14,7 @@ import { useWorkflowChange } from "../lib/workflows.ts";
 import { Choose } from "./Choose.tsx";
 
 // Who answers an agent that failed twice, or that ended its turn and needs an answer to go
-// on: in a project, or in My team for the projects that do the same.
+// on: in a project, or in a team for its projects that do the same.
 export function WhoAnswers({ project }: { project: DuckyProject }) {
   const { data, show } = useDucky();
   const { act } = useWorkflowChange();
@@ -22,10 +22,12 @@ export function WhoAnswers({ project }: { project: DuckyProject }) {
   const form = "answers " + sourceId;
   const answering = data.workflows?.answering;
   const inTeam = isTeam(project);
-  const ofTeam = choiceOf(answering, teamId) ?? "you";
-  const choice: AnswererChoice = inTeam
-    ? ofTeam
-    : (choiceOf(answering, sourceId) ?? "team");
+  // Without a team, there is nothing to do the same as.
+  const team = inTeam ? undefined : linkOf(data, sourceId)?.team;
+  const teamName = team && teamNameOf(data, team);
+  const ofTeam = (team && choiceOf(answering, team)) ?? "you";
+  const choice: AnswererChoice =
+    choiceOf(answering, sourceId) ?? (team ? "team" : "you");
   const { missing, off } = answererIn(data, sourceId);
   const noBot = !inTeam && !chiefOf(data.bots, sourceId);
   function choose(by: AnswererChoice) {
@@ -40,16 +42,16 @@ export function WhoAnswers({ project }: { project: DuckyProject }) {
       <Choose
         name="Who answers a blocked agent?"
         options={answererChoice.options
-          .filter((id) => !(inTeam && id === "team"))
+          .filter((id) => team || id !== "team")
           .map((id) => ({
             value: id,
-            name: answererNames[id],
+            name: id === "team" ? `Same as ${teamName}` : answererNames[id],
             disabled: id === "lead" && noBot && choice !== id,
           }))}
         value={choice}
         choose={choose}
       />
-      {choice === "team" && !inTeam && (
+      {choice === "team" && (
         <small>
           {teamName} says {answererNames[ofTeam]}.
         </small>

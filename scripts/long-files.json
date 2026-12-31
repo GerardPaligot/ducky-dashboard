@@ -44,6 +44,5 @@
   "server/worktrees.test.ts": { "lines": 837, "why": "Longer than the limit when it came." },
   "services/orca/server.test.ts": { "lines": 1333, "why": "Longer than the limit when it came." },
   "shared/follow.test.ts": { "lines": 929, "why": "Longer than the limit when it came." },
-  "shared/follow.ts": { "lines": 961, "why": "Longer than the limit when it came." },
   "shared/launch.test.ts": { "lines": 822, "why": "Longer than the limit when it came." }
 }

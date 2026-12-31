@@ -6,8 +6,7 @@ import { botsOf } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { canReview, type KindId } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { teamId } from "../../shared/schema/team.ts";
-import { teamName } from "../../shared/team.ts";
+import { teamsWithBots } from "../../shared/team.ts";
 import { firstLook, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { dayText } from "../lib/results.ts";
@@ -77,7 +76,10 @@ function Bots({
   const bots = botsOf(data.bots, sourceId);
   const inTeam = isTeam(project);
   const standing = inTeam ? undefined : standingOf(data, sourceId);
-  const ofTeam = inTeam || standing ? [] : botsOf(data.bots, teamId);
+  const teams = inTeam || standing ? [] : teamsWithBots(data);
+  const [only] = teams.length === 1 ? teams : [];
+  const followIt = only ? `Follow ${only.name}` : "Choose a team";
+  const names = only ? botsOf(data.bots, only.id) : teams;
   const follow = () => show({ kind: "followTeam", sourceIds: [sourceId] });
   return (
     <section>
@@ -104,12 +106,12 @@ function Bots({
             }
           >
             <CopyPlus />
-            Use as my team
+            Use as a team
           </button>
-          {ofTeam.length > 0 && (
+          {teams.length > 0 && (
             <button className="secondary" onClick={follow}>
               <Users />
-              Follow {teamName}
+              {followIt}
             </button>
           )}
         </div>
@@ -167,16 +169,17 @@ function Bots({
         </div>
       ) : (
         <>
-          {ofTeam.length > 0 && (
+          {teams.length > 0 && (
             <div className="panel add-team">
               <p>
-                Use your usual bots and workflow, and get each later change of
-                them:{" "}
-                {new Intl.ListFormat("en").format(ofTeam.map((b) => b.name))}.
+                {only
+                  ? "Use your usual bots and workflow, and get each later change of them:"
+                  : "Use the bots and the workflow of one of your teams, and get each later change of them:"}{" "}
+                {new Intl.ListFormat("en").format(names.map((n) => n.name))}.
               </p>
               <button className="primary" onClick={follow}>
                 <Users />
-                Follow {teamName}
+                {followIt}
               </button>
             </div>
           )}

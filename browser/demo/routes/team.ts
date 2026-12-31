@@ -29,10 +29,11 @@ export const team: Route[] = [
           ? rename({ ...old, ...after }, old.bots ?? [])
           : { ...old, ...after },
       );
-      const { bots, follows, limits, workflows } = read();
+      const { bots, follows, limits, teams, workflows } = read();
       return {
         saved: {
           ...{ bots: bots!, follows: follows!, limits: limits! },
+          teams: teams!,
           workflows: workflows!,
         },
       };

@@ -1,7 +1,9 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstStart, outcomeOf, type Facts } from "./follow.ts";
+import { outcomeOf } from "./follow.ts";
+import { firstStart } from "./follow-start.ts";
+import { type Facts } from "./follow-sync.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type KindId } from "./schema/kinds.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
@@ -124,8 +126,11 @@ test("A project that follows My team takes this choice, and can change it there"
       place: { sourceId: teamId, in: "github", summary: true },
     },
   );
-  const start = firstStart(app, first);
-  const { after } = done({ type: "follow", projects: [start] }, first);
+  const start = firstStart(app, teamId, first);
+  const { after } = done(
+    { type: "follow", team: teamId, projects: [start] },
+    first,
+  );
   const here = teamAt(app, after);
   const [mine] = here.bots;
   assert.notEqual(mine.id, theirs.id);

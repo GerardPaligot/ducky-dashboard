@@ -76,7 +76,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { teamId } from "../../shared/schema/team.ts";
+import { isTeamId } from "../../shared/schema/team.ts";
 import {
   orchestratorId,
   type OrchestratorId,
@@ -341,6 +341,8 @@ export const withDesigner = (
 export function withWorkflow(
   known: NonNullable<Snapshot["workflows"]> = { saved: [], runs: [] },
   request: WorkflowRequest,
+  // The teams of the projects, for who answers without a choice of the project.
+  follows?: Snapshot["follows"],
 ): NonNullable<Snapshot["workflows"]> {
   const { merging = [], runs } = known;
   const at = new Date().toISOString();
@@ -357,7 +359,7 @@ export function withWorkflow(
     const by = request.type === "merging" ? request.answering : undefined;
     return {
       ...(by
-        ? withWorkflow(known, { type: "answering", sourceId, by })
+        ? withWorkflow(known, { type: "answering", sourceId, by }, follows)
         : known),
       merging: [
         ...merging.filter((m) => m.sourceId !== sourceId),
@@ -372,7 +374,11 @@ export function withWorkflow(
   }
   if (request.type === "answering") {
     const { by, sourceId } = request;
-    return { ...known, answering: withChoice(known.answering, sourceId, by) };
+    const { answering } = known;
+    return {
+      ...known,
+      answering: withChoice({ answering, follows }, sourceId, by),
+    };
   }
   if (request.type === "approving") {
     const { by, sourceId } = request;
@@ -746,8 +752,8 @@ export function toolsOf(
   sourceId?: string,
   project?: Pick<DuckyProject, "services">,
 ): OrchestratorId[] {
-  // My team is in no tool. It takes those that a project can use now.
-  if (sourceId === teamId) {
+  // A team is in no tool. It takes those that a project can use now.
+  if (sourceId && isTeamId(sourceId)) {
     const { errors, sources = [] } = data;
     const used = sources.flatMap((s) => toolsOf(data, s.id));
     return orchestratorId.options.filter(

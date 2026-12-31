@@ -1,27 +1,49 @@
 import { z } from "zod";
-import { resourceId, text } from "./basics.ts";
+import { oneLineOf, resourceId, text } from "./basics.ts";
 import { bot, botRequest } from "./bots.ts";
 import { instructionLimit, instructions } from "./launch.ts";
 import { limitRequest, limits } from "./limits.ts";
 import { shownWorkflows, workflowRequest } from "./workflows.ts";
 
-// Where My team is kept, among the checkouts. A checkout has a path, so none has this ID.
-export const teamId = "my-team";
+// The first team. Where a team is kept, among the checkouts. A checkout has a path, so none
+// has the ID of a team.
+export const teamId = "my-team" as const;
 
 const id = z.uuid();
 
+const newTeam = z.templateLiteral(["team-", z.uuid()]);
+
+export const teamRef = z.union([z.literal(teamId), newTeam]);
+
+export type TeamRef = z.infer<typeof teamRef>;
+
+export const isTeamId = (sourceId: string): sourceId is TeamRef =>
+  teamRef.safeParse(sourceId).success;
+
+const teamName = oneLineOf(60);
+
+export const team = z.object({
+  id: teamRef,
+  name: teamName,
+  // The owners on the code service, in lower case, that chose this team last. Each one is in
+  // the list of one team at most.
+  owners: z.array(text).optional(),
+});
+
+export type NamedTeam = z.infer<typeof team>;
+
 const more = instructions.max(instructionLimit.project);
 
-// One bot of My team in a project that follows.
+// One bot of a team in a project that follows it.
 export const teamLink = z.object({
-  // The bot of My team.
+  // The bot of the team.
   from: id,
   // The bot of the project. It keeps this ID also while it is left out, so it comes back
   // with its history.
   id,
   // Absent while it follows. "own" is a version of the project, and "left" is not there.
   as: z.enum(["own", "left"]).optional(),
-  // What this project adds to the instructions of My team while the bot follows. It stays
+  // What this project adds to the instructions of the team while the bot follows. It stays
   // here meanwhile, for when the bot follows again.
   more: more.optional(),
   // Only while it follows: why it kept its last setup, or is not there yet.
@@ -30,10 +52,12 @@ export const teamLink = z.object({
 
 export type TeamLink = z.infer<typeof teamLink>;
 
-// A checkout that follows My team. Its bots and its workflow are still in their own
-// tables, and this says which of them a change of My team replaces.
+// A checkout that follows a team. Its bots and its workflow are still in their own
+// tables, and this says which of them a change of the team replaces.
 export const following = z.object({
   sourceId: resourceId,
+  // An older release followed only the first one, and wrote no team.
+  team: teamRef.default(teamId),
   bots: z.array(teamLink),
   ownWorkflow: z.literal(true).optional(),
 });
@@ -42,15 +66,16 @@ export type Following = z.infer<typeof following>;
 
 const copied = bot.shape;
 
-// The bots of a project that become My team.
+// The bots of a project or of another team that become a team.
 const copyRequest = z
   .strictObject({
     from: resourceId,
+    to: teamRef,
     bots: z
       .array(
         z.strictObject({
           from: id,
-          // The one of My team that it replaces, or a new one. The form chooses it once.
+          // The one of the team that it replaces, or a new one. The form chooses it once.
           id,
           instructions: copied.instructions,
           name: copied.name,
@@ -60,7 +85,7 @@ const copyRequest = z
       .min(1)
       .max(100),
   })
-  .refine(({ from }) => from !== teamId)
+  .refine(({ from, to }) => from !== to)
   .refine(({ bots }) => new Set(bots.map((b) => b.id)).size === bots.length)
   .refine(({ bots }) => new Set(bots.map((b) => b.from)).size === bots.length);
 
@@ -68,7 +93,7 @@ export type CopyRequest = z.infer<typeof copyRequest>;
 
 const [saveBots, deleteBot, renameBots] = botRequest.options;
 
-// One change of the bots or the workflow, of My team or of a project.
+// One change of the bots or the workflow, of a team or of a project.
 export const teamEdit = z.discriminatedUnion("on", [
   z.strictObject({
     on: z.literal("bots"),
@@ -89,7 +114,7 @@ export const teamEdit = z.discriminatedUnion("on", [
 
 export type TeamEdit = z.infer<typeof teamEdit>;
 
-// How a project starts to follow, bot by bot of My team.
+// How a project starts to follow, bot by bot of the team.
 const start = z.strictObject({
   sourceId: resourceId,
   bots: z
@@ -104,6 +129,9 @@ const start = z.strictObject({
     )
     .max(100),
   ownWorkflow: z.literal(true).optional(),
+  // The versions of the project from its earlier team that no new bot replaces, and that
+  // stay. Then only this project has them.
+  stay: z.array(id).max(100).optional(),
 });
 
 export type FollowStart = z.infer<typeof start>;
@@ -113,7 +141,24 @@ export type FollowStart = z.infer<typeof start>;
 const seen = text.regex(/^[a-z0-9]{1,32}$/).optional();
 
 export const teamRequest = z.discriminatedUnion("type", [
-  // Changes My team and all the projects that follow it. The edit can come from one of
+  // A new team, from nothing or from the bots of a place. The page makes its ID.
+  z
+    .strictObject({
+      type: z.literal("create"),
+      team: z.strictObject({
+        id: newTeam,
+        name: teamName,
+      }),
+      copy: copyRequest.optional(),
+    })
+    .refine(({ copy, team }) => !copy || copy.to === team.id),
+  z.strictObject({
+    type: z.literal("rename"),
+    ...{ team: teamRef, name: teamName },
+  }),
+  // Refused while a project follows it.
+  z.strictObject({ type: z.literal("remove"), team: teamRef }),
+  // Changes a team and all the projects that follow it. The edit can come from one of
   // these projects, and `more` is then what that project adds to the bot.
   z.strictObject({
     type: z.literal("all"),
@@ -130,10 +175,11 @@ export const teamRequest = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal("follow"),
+    team: teamRef,
     projects: z.array(start).min(1).max(100),
     seen,
   }),
-  // How a bot of My team, or the workflow, is in one project. `bot` is its ID in My team.
+  // How a bot of its team, or the workflow, is in one project. `bot` is its ID in the team.
   z.strictObject({
     type: z.literal("set"),
     sourceId: resourceId,
@@ -149,7 +195,7 @@ export const teamRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("stop"), sourceId: resourceId }),
   // Gives the projects what they miss: a setup that works again, or what an older release
   // changed.
-  z.strictObject({ type: z.literal("update"), seen }),
+  z.strictObject({ type: z.literal("update"), team: teamRef, seen }),
 ]);
 
 export type TeamRequest = z.infer<typeof teamRequest>;
@@ -182,6 +228,11 @@ export const teamEffect = z.object({
   merges: z.literal(true).optional(),
   // Its Chief of Staff starts to answer the blocked agents.
   answers: z.literal(true).optional(),
+  // It had bots, and who merges goes from the Chief of Staff back to the owner, because the
+  // workflow has no final check any more.
+  mergesYou: z.literal(true).optional(),
+  // It had bots, and the owner answers its blocked agents instead of the Chief of Staff.
+  answersYou: z.literal(true).optional(),
   // It had no bot, so the choices that it kept for the Chief of Staff go back to the owner.
   resets: z.literal(true).optional(),
   // The bots whose condition to review changes. A planned agent also uses the new one.
@@ -195,6 +246,7 @@ const saved = z.object({
   bots: z.array(bot),
   follows: z.array(following),
   limits,
+  teams: z.array(team),
   workflows: shownWorkflows.pick({
     ...{ saved: true, rules: true, places: true },
     ...{ merging: true, answering: true },

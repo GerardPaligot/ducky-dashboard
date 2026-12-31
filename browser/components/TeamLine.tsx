@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
-import {
-  firstStart,
-  linkOf,
-  outcomeOf,
-  type Facts,
-} from "../../shared/follow.ts";
+import { outcomeOf } from "../../shared/follow.ts";
+import { firstStart } from "../../shared/follow-start.ts";
+import { linkOf, type Facts } from "../../shared/follow-sync.ts";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { teamId, type TeamRequest } from "../../shared/schema/team.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
-import { firstChoice, teamAt, teamName } from "../../shared/team.ts";
+import {
+  proposedTeam,
+  teamAt,
+  teamNameOf,
+  teamsWithBots,
+} from "../../shared/team.ts";
 import { nameOf } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { computerOf } from "../../shared/places.ts";
@@ -17,11 +19,12 @@ import { changesOf } from "../lib/effects.ts";
 import { factsOf, lacksTool } from "../lib/follow.ts";
 import { Choice } from "./Choice.tsx";
 import { useFolderCommenter } from "./Commenter.tsx";
+import { TeamAccounts } from "./TeamAccounts.tsx";
 import { PickedBots, TeamNotes } from "./PickedBots.tsx";
 
-const followIt = `Follow ${teamName}`;
+const noTeam = "none";
 
-// Whether a new project follows My team.
+// Which team a new project follows, if any.
 export function useTeamLine({
   folder,
   tools,
@@ -39,12 +42,13 @@ export function useTeamLine({
   idle: boolean;
 }) {
   const { data } = useDucky();
-  const [wanted, setWanted] = useState<boolean>();
+  // The team that the owner chose, or null for none.
+  const [wanted, setWanted] = useState<string | null>();
   const [left, setLeft] = useState<string[]>([]);
-  const team = teamAt(teamId, data);
+  const teams = teamsWithBots(data);
   const kept = botsOf(data.bots, folder.id);
-  const follows = !!linkOf(data, folder.id);
-  const offered = team.bots.length > 0 && !kept.length && !follows && !idle;
+  const follows = linkOf(data, folder.id)?.team;
+  const offered = teams.length > 0 && !kept.length && !follows && !idle;
   // For a project that is in Ducky, the answer decides nothing. It only says who posts.
   const commenting = useFolderCommenter(
     folder.id,
@@ -53,23 +57,23 @@ export function useTeamLine({
   const { data: commenter, isFetching } = commenting.poster;
   // The owner already decided once about a project that is in Ducky.
   const first = folder.added
-    ? { start: false, reason: "This project is in Ducky already." }
-    : code
-      ? firstChoice(home, commenter)
-      : {
-          start: true,
-          reason:
-            "This project has no code service, so its bots write only in Ducky.",
-        };
+    ? { reason: "This project is in Ducky already." }
+    : proposedTeam(home, data, commenter);
   // It must not change while the owner reaches for Add.
   const checking =
     offered &&
     wanted === undefined &&
     !folder.added &&
+    // With several teams, only the earlier choices say which one.
+    teams.length === 1 &&
+    !first.team &&
     isFetching &&
     !commenter;
-  const start = wanted ?? first.start;
-  const following = offered && start && !checking;
+  const picked = teams.find(
+    (t) => t.id === (wanted === undefined ? first.team?.id : wanted),
+  );
+  const team = teamAt(picked?.id ?? "", data);
+  const following = offered && !!picked && !checking;
   // The project is not in Ducky yet, so only this form knows about it.
   const facts: Facts = {
     ...factsOf(data),
@@ -78,35 +82,40 @@ export function useTeamLine({
     repositoryOf: () => home,
     unusable: (_, bot) => lacksTool(bot, tools),
   };
-  const bots = firstStart(folder.id, data).bots.map((line) => ({
-    ...line,
-    keep: left.includes(line.from) ? (true as const) : undefined,
-  }));
+  const bots = firstStart(folder.id, team.workflow.sourceId, data).bots.map(
+    (line) => ({
+      ...line,
+      keep: left.includes(line.from) ? (true as const) : undefined,
+    }),
+  );
   const request: Extract<TeamRequest, { type: "follow" }> = {
-    type: "follow",
+    ...{ type: "follow", team: picked?.id ?? teamId },
     projects: [{ sourceId: folder.id, bots }],
   };
   const outcome = outcomeOf(request, data, facts);
   const problem =
     "problem" in outcome
       ? outcome.problem
-      : left.length === team.bots.length
-        ? "Choose at least one bot, or No bots for now."
+      : bots.every((b) => b.keep)
+        ? `Choose at least one bot, or ${nobodyIn(teams.length)}.`
         : undefined;
   return {
     ...{ checking, following, follows, kept, left, offered },
     // Who posts, for a project whose reviews can be posted.
     commenting: code ? commenting : undefined,
-    ...{ setLeft, start, stays: !code, team },
+    ...{ picked, setLeft, stays: !code, team, teams },
     on: nameOf(data, computerOf(folder.id)),
-    // It is no reason to follow.
-    reason: folder.added && start ? undefined : first.reason,
-    // The line is there when My team has bots.
-    shown: follows || (team.bots.length > 0 && (!idle || kept.length > 0)),
+    // It is about what Ducky proposes, and not about another choice of the owner.
+    reason:
+      wanted === undefined || wanted === (first.team?.id ?? null)
+        ? first.reason
+        : undefined,
+    // The line is there when a team has bots.
+    shown: !!follows || (teams.length > 0 && (!idle || kept.length > 0)),
     problem: following ? problem : undefined,
     follow:
       following && "after" in outcome
-        ? { request, seen: outcome.seen }
+        ? { request, seen: outcome.seen, team: picked.name }
         : undefined,
     result:
       "after" in outcome
@@ -124,6 +133,9 @@ export function useTeamLine({
 
 type Line = ReturnType<typeof useTeamLine>;
 
+// What a project without a team has. With one team, nothing speaks about the others.
+const nobodyIn = (teams: number) => (teams > 1 ? "No team" : "No bots for now");
+
 export function TeamLine({
   line,
   open,
@@ -135,7 +147,10 @@ export function TeamLine({
   toggle: () => void;
   onChange: () => void;
 }) {
-  const { checking, choose, commenting, following, kept, left, start } = line;
+  const { data } = useDucky();
+  const { checking, choose, commenting, following, kept, left } = line;
+  const { picked, teams } = line;
+  const none = nobodyIn(teams.length);
   if (!line.shown) return null;
   if (!line.offered)
     return (
@@ -143,7 +158,7 @@ export function TeamLine({
         name="Bots"
         text={
           line.follows ? (
-            <b>Follows {teamName}</b>
+            <b>Follows {teamNameOf(data, line.follows)}</b>
           ) : (
             <>
               <b>
@@ -151,7 +166,7 @@ export function TeamLine({
               </b>
               <small>
                 This folder already has bots. They stay as they are, with their
-                workflow. To follow {teamName}, open Team on the page of the
+                workflow. To follow a team, open Team on the page of the
                 project.
               </small>
             </>
@@ -171,26 +186,29 @@ export function TeamLine({
           <span role="status">Checking whose repository this is…</span>
         ) : (
           <>
-            <b>{start ? followIt : "No bots for now"}</b>
-            <small>
-              {line.reason}{" "}
-              {!start && poster?.isError && !poster.isFetching && (
-                <button
-                  className="inline-action"
-                  onClick={() => poster.refetch()}
-                >
-                  Retry
-                </button>
-              )}
-            </small>
+            <b>{picked ? `Follow ${picked.name}` : none}</b>
+            {line.reason && (
+              <small>
+                {line.reason}{" "}
+                {!picked && poster?.isError && !poster.isFetching && (
+                  <button
+                    className="inline-action"
+                    onClick={() => poster.refetch()}
+                  >
+                    Retry
+                  </button>
+                )}
+              </small>
+            )}
             {following && (
               <>
                 <small>
                   {new Intl.ListFormat("en").format(taken.map((b) => b.name))}
                 </small>
                 <small>
-                  Each later change of {teamName} changes this project too.
+                  Each later change of {picked?.name} changes this project too.
                 </small>
+                <TeamAccounts bots={taken} />
                 {line.result && (
                   <>
                     <TeamNotes
@@ -216,18 +234,18 @@ export function TeamLine({
       }
     >
       <div className="flex flex-wrap gap-3">
-        {[true, false].map((value) => (
-          <label key={String(value)}>
+        {[...teams, undefined].map((team) => (
+          <label key={team?.id ?? noTeam}>
             <input
               type="radio"
               name="bots"
-              checked={!checking && start === value}
+              checked={!checking && picked?.id === team?.id}
               onChange={() => {
-                choose(value);
+                choose(team?.id ?? null);
                 onChange();
               }}
             />
-            {value ? followIt : "No bots for now"}
+            {team ? `Follow ${team.name}` : none}
           </label>
         ))}
       </div>

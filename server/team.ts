@@ -1,11 +1,12 @@
 import { basename } from "node:path";
 import { isRename } from "../shared/bot-names.ts";
 import { editProblem, placeOfEdit } from "../shared/edits.ts";
-import { outcomeOf, wayOf, type Facts } from "../shared/follow.ts";
+import { outcomeOf, wayOf } from "../shared/follow.ts";
+import { linkOf, type Facts } from "../shared/follow-sync.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type LaunchModel } from "../shared/schema/launch.ts";
 import {
-  teamId,
+  isTeamId,
   type TeamAnswer,
   type TeamEdit,
   type TeamRequest,
@@ -13,7 +14,7 @@ import {
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { toolName } from "../shared/tool-names.ts";
 import { usesTool } from "../shared/services.ts";
-import { stable, type Places } from "../shared/team.ts";
+import { stable, teamNameOf, type Places } from "../shared/team.ts";
 import { renameChats } from "./chats.ts";
 import { type Context } from "./context.ts";
 import { readAccounts } from "./launch-accounts.ts";
@@ -23,17 +24,24 @@ import { ok, refuse, type Answer } from "./route.ts";
 import { type Projects } from "./services.ts";
 import { checkoutAt } from "./located.ts";
 
-// Whether bots and their workflow can be saved here: in a project, or in My team.
+// Whether bots and their workflow can be saved here: in a project, or in a team.
 export const takesBots = (
-  projects: Pick<Projects, "enabled">,
+  {
+    projects,
+    team,
+  }: { projects: Pick<Projects, "enabled"> } & Pick<Context, "team">,
   sourceId: string,
-) => sourceId === teamId || projects.enabled().has(sourceId);
+) =>
+  isTeamId(sourceId)
+    ? team.teams().some((t) => t.id === sourceId)
+    : projects.enabled().has(sourceId);
 
 const placesOf = ({ bots, checks, limits, team, workflows }: Context) =>
   ({
     bots: bots.list(),
     follows: team.follows(),
     limits: limits.get(),
+    teams: team.teams(),
     workflows: {
       ...{ saved: workflows.list(), runs: [] },
       ...{ rules: workflows.rules(), places: workflows.places() },
@@ -68,7 +76,7 @@ function once<T>() {
 type Problem = ReturnType<Facts["unusable"]>;
 
 // Whether the projects can use the setups of the bots, for one request. The rules of
-// My team cannot wait for a tool, so they learn what is not known yet, and start again.
+// the teams cannot wait for a tool, so they learn what is not known yet, and start again.
 function checkSetups({ directory, projects, services }: Context) {
   const known = new Map<string, Problem>();
   const asked = new Map<string, [string, Bot]>();
@@ -151,7 +159,7 @@ function checkSetups({ directory, projects, services }: Context) {
   };
 }
 
-// Changes My team, what follows it, or how a project follows it. `shared/follow.ts` says
+// Changes a team, what follows it, or how a project follows it. `shared/follow.ts` says
 // what that does to every place.
 export async function changeTeam(
   ducky: Context,
@@ -185,7 +193,7 @@ export async function changeTeam(
 }
 
 // The answer to the usual request of a form, when it cannot save its edit by itself. What
-// follows My team changes only with `/api/team`, except a delete of a bot that is the
+// follows a team changes only with `/api/team`, except a delete of a bot that is the
 // project's own. Without an answer, nothing waited, so the request saves what this checked.
 export function notPlain(
   ducky: Context,
@@ -195,16 +203,16 @@ export function notPlain(
   const sourceId = placeOfEdit(edit, places);
   // A bot that is not there any more.
   if (!sourceId) return;
-  if (!takesBots(ducky.projects, sourceId)) return refuse(403, notInDucky);
+  if (!takesBots(ducky, sourceId)) return refuse(403, notInDucky);
   const way = wayOf(edit, places, factsOf(ducky));
   if (way === "here") return changeTeam(ducky, { type: "here", edit });
-  if (way === "ask")
+  if (way === "ask") {
+    const team = linkOf(places, sourceId)?.team;
     return refuse(
       409,
-      sourceId === teamId
-        ? "Projects follow My team now. Refresh the page, then make this change again."
-        : "This project follows My team now. Refresh the page, then make this change again.",
+      `${team ? "This project follows" : "Projects follow"} ${teamNameOf(places, team ?? sourceId)} now. Refresh the page, then make this change again.`,
     );
+  }
   const problem = editProblem(edit, places);
   if (problem) return refuse(409, problem);
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { botsOf } from "../shared/bots.ts";
-import { firstStart, outcomeOf } from "../shared/follow.ts";
+import { outcomeOf } from "../shared/follow.ts";
+import { firstStart } from "../shared/follow-start.ts";
 import { teamId } from "../shared/schema/team.ts";
 import { withServices } from "../shared/services.ts";
 import { bot } from "./lib/bots.mjs";
@@ -19,9 +20,9 @@ const several = proveDemo(async (demo) => {
   const { map, dialog, button, narrow, wide } = demo;
   const parts = teamOf(demo);
   const { answer, bot, effect, followers, following, line, closed } = parts;
-  const { openTab, question, start, toast } = parts;
-  await button("My team").click();
-  const follow = map.getByRole("button", { name: "Follow My team" });
+  const { openTab, openTeam, question, start, toast } = parts;
+  await button("Teams").click();
+  const follow = map.getByRole("button", { name: "Choose a team" });
   assert(await follow.isDisabled());
   const android = "Android (Browser, Improve the layout on tablets)";
   await map.getByLabel(new RegExp("^" + android.split(" (")[0])).check();
@@ -72,6 +73,7 @@ const several = proveDemo(async (demo) => {
   await toast.getByText("2 projects follow My team").waitFor();
   await closed();
   assert.equal(await question.count(), 0);
+  await openTeam();
   assert.equal(await followers.count(), 4);
   await followers
     .filter({ hasText: "Android" })
@@ -106,8 +108,8 @@ const careful = proveDemo(async (demo) => {
   const { answer, bots, line, openTab, question, start, closed } = teamOf(demo);
   // Another kind of bot has the name of one of My team.
   await openTab("recipes");
-  await button("Use as my team").waitFor();
-  await button("Follow My team").click();
+  await button("Use as a team").waitFor();
+  await button("Choose a team").click();
   const send = dialog.getByRole("button", { name: "Follow My team" });
   const recipes = start("Recipes");
   await recipes.getByText("Recipes has two bots with the name Sage.").waitFor();
@@ -125,12 +127,17 @@ const careful = proveDemo(async (demo) => {
   await onOff("Off");
   await openTab("plants");
   const count = await bots.count();
-  await button("Follow My team").click();
+  await button("Choose a team").click();
   await start("Plants").getByText("Ducky will merge here after").waitFor();
+  const merges = dialog.getByText(/Ducky merges after the final check\.$/);
+  await merges.waitFor();
   await line(start("Plants"), "Workflow")
     .getByLabel("Keep for this project")
     .check();
   await dialog.getByText("Ducky will merge").waitFor({ state: "hidden" });
+  // Its own workflow is off, so nothing merges by itself.
+  await merges.waitFor({ state: "hidden" });
+  await dialog.getByText(/You merge\.$/).waitFor();
   await viewsOf(demo)("one");
   await send.click();
   await closed();
@@ -138,7 +145,7 @@ const careful = proveDemo(async (demo) => {
   assert((await bots.count()) >= count);
   await button("Stop following").click();
   await answer("Stop following").click();
-  await button("Follow My team").waitFor();
+  await button("Choose a team").waitFor();
 });
 
 // Add project, for each owner and each state of the folder.
@@ -146,7 +153,7 @@ const adding = proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, pickFolder } = demo;
   const { narrow, wide, remove, nav, tabs } = demo;
   const { answer, bot, bots, closed, followers, following } = teamOf(demo);
-  const { question, toast } = teamOf(demo);
+  const { openTeam, question, toast } = teamOf(demo);
   const views = viewsOf(demo);
   const says = (text) => dialog.getByText(text).first().waitFor();
   const never = (text) =>
@@ -160,10 +167,12 @@ const adding = proveDemo(async (demo) => {
     await pickFolder(folder);
   };
 
-  // The own repository follows, and the form says all of it while the line is closed.
+  // The team that was chosen last for this owner, and the form says all of it while the line is
+  // closed.
   await open("pantry");
   await group.getByText("Follow My team").first().waitFor();
-  await says("This repository belongs to your GitHub account.");
+  await says("You chose My team last for a repository of sample-owner.");
+  await says("Codex in Paseo: Codex");
   await says("Each later change of My team changes this project too.");
   await says(starts);
   await says(
@@ -190,7 +199,7 @@ const adding = proveDemo(async (demo) => {
   await onOff("On");
   await line("Merge").open();
   await line("Merge").choice("Who merges?").is("You");
-  await button("My team").click();
+  await openTeam();
   await followers.filter({ hasText: "pantry" }).waitFor();
 
   // A folder that is only in Paseo: Helper waits for Orca, and the others are there.
@@ -221,31 +230,28 @@ const adding = proveDemo(async (demo) => {
   await question.waitFor();
   await answer("Cancel").click();
 
-  // Someone else owns it. The owner can still want the team.
+  // Another owner has the team of its last project, and the owner can want none.
   await open("garden");
-  await group.getByText("No bots for now").waitFor();
-  await says(
-    "This repository belongs to example, and not to your GitHub account.",
-  );
-  await never("Reviews are posted");
+  await says("You chose My team last for a repository of example.");
   await views("add-other");
   await button("Change bots").click();
   await dialog.getByLabel("Follow My team").check();
   await says("posted as sample-owner, and everyone can read them.");
   for (const name of ["Builder", "Reader", "Keeper", "Judge", "Sage", "Helper"])
     await picked(name).uncheck();
-  await says("Choose at least one bot, or No bots for now.");
+  await says("Choose at least one bot, or No team.");
   assert(await add.isDisabled());
-  await dialog.getByLabel("No bots for now").check();
+  await dialog.getByLabel("No team").check();
+  await never("Reviews are posted");
   await add.click();
   await toast.getByText("Demo · Project linked", { exact: true }).waitFor();
   await tabs.getByText("Team").click();
   await map.getByText("This project has no bots yet.").waitFor();
 
-  // Ducky cannot tell, so it starts nothing and says why.
-  await open("attic");
-  await says("Ducky could not check whose repository this is.");
-  await group.getByText("No bots for now").waitFor();
+  // Nothing says which of the teams a folder without a code service is for.
+  await open("scratch");
+  await says("This folder has no code service that says whose it is.");
+  await group.getByText("No team").first().waitFor();
   await add.click({ trial: true });
   await views("add-unchecked");
   await page.keyboard.press("Escape");
@@ -267,24 +273,25 @@ const adding = proveDemo(async (demo) => {
   await map.getByText("poems", { exact: true }).click();
   await tabs.getByText("Team").click();
   assert.equal(await bots.count(), 6);
-  await button("Follow My team").waitFor();
+  await button("Choose a team").waitFor();
   assert.equal(await following.count(), 0);
 });
 
 // The keyboard is enough to start.
 const keyboard = proveDemo(async (demo) => {
   const { page, map, dialog, button, tabs } = demo;
-  const { bot, closed, followers, following, line, start } = teamOf(demo);
-  await button("My team").focus();
+  const { bot, card, closed, followers, following, line, start } = teamOf(demo);
+  await button("Teams").focus();
   await page.keyboard.press("Enter");
   await press(map.getByLabel(/^Notes/), { use: "Space" });
-  await press(map.getByRole("button", { name: "Follow My team" }));
+  await press(map.getByRole("button", { name: "Choose a team" }));
   // The arrows change the choice of one bot.
   const judge = line(start("Notes"), "Judge");
   await press(judge.getByLabel("Use My team"), { use: "ArrowRight" });
   assert(await judge.getByLabel("Leave it out").isChecked());
   await press(dialog.getByRole("button", { name: "Follow My team" }));
   await closed();
+  await press(card("My team"), { go: "Shift+Tab" });
   await followers.filter({ hasText: "Left out: Judge" }).nth(1).waitFor();
 
   await press(button("Projects").first(), { go: "Shift+Tab" });
@@ -293,7 +300,10 @@ const keyboard = proveDemo(async (demo) => {
     dialog.getByRole("button", { name: /^garden Git repository/ }).first(),
   );
   await press(button("Change bots"));
-  await press(dialog.getByLabel("No bots for now"), { use: "ArrowLeft" });
+  // The arrows go through the teams and No team.
+  await press(dialog.getByLabel("Follow My team"), { use: "ArrowLeft" });
+  assert(await dialog.getByLabel("No team").isChecked());
+  await page.keyboard.press("ArrowRight");
   assert(await dialog.getByLabel("Follow My team").isChecked());
   await press(dialog.getByRole("checkbox", { name: "Sage" }), { use: "Space" });
   await press(button("Add"));
@@ -321,6 +331,7 @@ async function serve(page) {
     ...{ agents: [], tasks: [], prs: [], errors: {} },
     ...{ csrf: "proof", bots: [first, second], sources: [], projects: [] },
     follows: [],
+    teams: [{ id: teamId, name: "My team" }],
     limits: { running: 3, projects: [{ sourceId: teamId, reviewers: 5 }] },
     workflows: {
       ...{ runs: [], rules: [], places: [], merging: [], answering: [] },
@@ -362,15 +373,20 @@ async function serve(page) {
       }),
     ];
   };
-  const save = ({ bots, follows, limits, workflows }) => {
-    Object.assign(overview, { bots, follows, limits, workflows });
+  const save = ({ bots, follows, limits, teams, workflows }) => {
+    Object.assign(overview, { bots, follows, limits, teams, workflows });
     server.changes++;
   };
   // Both projects follow since before.
   server.follow = () => {
     for (const sourceId of [root, other]) server.add(sourceId);
-    const projects = [root, other].map((id) => firstStart(id, overview));
-    save(outcomeOf({ type: "follow", projects }, overview, facts).after);
+    const projects = [root, other].map((id) =>
+      firstStart(id, teamId, overview),
+    );
+    save(
+      outcomeOf({ type: "follow", team: teamId, projects }, overview, facts)
+        .after,
+    );
     server.changes = 0;
   };
   // Another device, or an older version, changes a bot of My team.
@@ -389,9 +405,9 @@ async function serve(page) {
       return [{ confirm: { seen, changed, projects } }];
     }
     if (JSON.stringify(after) !== JSON.stringify(overview)) save(after);
-    const { bots, follows, limits, workflows } = overview;
+    const { bots, follows, limits, teams, workflows } = overview;
     const { runs: _, ...work } = workflows;
-    return [{ saved: { bots, follows, limits, workflows: work } }];
+    return [{ saved: { bots, follows, limits, teams, workflows: work } }];
   }
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -455,7 +471,7 @@ const meanwhile = prove(async (tools) => {
   const { answer, bot, effect, question } = teamOf(tools);
   const server = await serve(page);
   server.follow();
-  await page.goto(base + "/#my-team");
+  await page.goto(base + "/#teams/my-team");
   await bot("First").click();
   await button("Change").click();
   await dialog.getByLabel("Name").fill("Early");
@@ -498,7 +514,7 @@ const lost = prove(async (tools) => {
   const { answer, bot, question, closed } = teamOf(tools);
   const server = await serve(page);
   server.follow();
-  await page.goto(base + "/#my-team");
+  await page.goto(base + "/#teams/my-team");
   await bot("Second").click();
   await button("Change").click();
   await dialog.getByLabel("Instructions of this bot").fill("Write less.");
@@ -539,7 +555,8 @@ const lost = prove(async (tools) => {
 // An older version of Ducky changed My team, and it does not know who follows.
 const behind = prove(async (tools) => {
   const { page, base, map, button } = tools;
-  const { answer, effect, followers, following, question } = teamOf(tools);
+  const { answer, effect, followers, following, openTeam, question } =
+    teamOf(tools);
   const server = await serve(page);
   server.follow();
   server.write(server.second, "Write more.");
@@ -549,7 +566,7 @@ const behind = prove(async (tools) => {
   await following.getByText("did not get it yet").waitFor();
   await following.getByText("Second changes.").waitFor();
   await areaViewsOf(tools)("behind", following);
-  await button("My team").click();
+  await openTeam();
   assert.equal(
     await followers.getByText("did not get the last change").count(),
     2,
@@ -583,11 +600,15 @@ const halfway = prove(async (tools) => {
   await button("Change bots").click();
   await dialog.getByLabel("No bots for now").check();
   assert(await button("Add").isEnabled());
+  const known = page.waitForResponse(/\/commenter/);
   server.owner.resolve();
-  // The answer changes nothing that was chosen.
-  await says("This repository belongs to your GitHub account.");
+  await known;
+  // The answer changes nothing that was chosen, and its reason is for the other choice.
+  const reason = dialog.getByText("This repository belongs to your GitHub");
   assert(await dialog.getByLabel("No bots for now").isChecked());
+  assert.equal(await reason.count(), 0);
   await dialog.getByLabel("Follow My team").check();
+  await reason.waitFor();
 
   server.refused = "Paseo does not answer.";
   server.held = Promise.withResolvers();
@@ -638,8 +659,36 @@ const closed = prove(async (tools) => {
   assert.equal(new URL(page.url()).hash, "#agents");
 });
 
+// The owner leaves while the projects of a team stop to follow, and the second one fails.
+const partly = prove(async (tools) => {
+  const { page, base, button } = tools;
+  const { toast, closed } = teamOf(tools);
+  const server = await serve(page);
+  server.follow();
+  await page.goto(base + "/#teams/my-team");
+  await button("Delete").click();
+  server.held = Promise.withResolvers();
+  await button("Stop following").click();
+  await button("Stopping…").waitFor();
+  await page.evaluate(() => (location.hash = "agents"));
+  await closed();
+  const { held } = server;
+  server.held = Promise.withResolvers();
+  held.resolve();
+  while (teamRequests(server).length < 2) await page.waitForTimeout(50);
+  server.refused = "Paseo does not answer.";
+  server.held.resolve();
+  await later(
+    toast.getByText(
+      "1 of 2 projects stopped following My team. The next one did not: Paseo does not answer.",
+    ),
+  );
+  assert.equal(server.changes, 1);
+  assert.equal(new URL(page.url()).hash, "#agents");
+});
+
 await Promise.all([several, careful, adding, keyboard]);
-await Promise.all([meanwhile, lost, behind, halfway, closed]);
+await Promise.all([meanwhile, lost, behind, halfway, closed, partly]);
 console.log(
   "projects start to follow My team, and no change is lost or made twice",
 );

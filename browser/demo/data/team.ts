@@ -7,13 +7,18 @@ import {
   type SourceProject,
 } from "../../../shared/schema/projects.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
-import { teamId, type TeamRequest } from "../../../shared/schema/team.ts";
+import {
+  teamId,
+  type NamedTeam,
+  type TeamRequest,
+} from "../../../shared/schema/team.ts";
 import { author, type Workflow } from "../../../shared/schema/workflows.ts";
 import { withServices } from "../../../shared/services.ts";
 import { serverFacts } from "../facts.ts";
 import { owner } from "./basics.ts";
 import { work } from "./folders.ts";
 import * as songs from "./reviews.ts";
+import * as second from "./second-team.ts";
 
 const claude = {
   orchestrator: "paseo",
@@ -99,6 +104,7 @@ const { id: sourceId } = songs.source;
 const requests: TeamRequest[] = [
   {
     type: "follow",
+    team: teamId,
     projects: [
       { sourceId: source.id, bots: bots.map((b) => ({ from: b.id })) },
       // Songs keeps the bots and the workflow that it had, and leaves one out.
@@ -120,9 +126,15 @@ const requests: TeamRequest[] = [
     ...{ type: "more", sourceId, bot: sage.id },
     more: "The words of a song are in `lyrics`.",
   },
+  second.request,
 ];
 
-// The projects that follow My team, as the server saved them.
+export const teams: NamedTeam[] = [
+  { id: teamId, name: "My team" },
+  second.team,
+];
+
+// The projects that follow a team, as the server saved them.
 export const withFollowers = (data: Snapshot): Snapshot =>
   requests.reduce((before, request) => {
     const outcome = outcomeOf(request, before, serverFacts(before));

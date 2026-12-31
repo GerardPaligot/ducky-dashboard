@@ -67,6 +67,7 @@ function pageFromHash(): Page {
   const hash = location.hash.split("/")[0];
   // The address of a page that is gone. Old links still use it.
   if (hash === "#local-projects") return "Projects";
+  if (hash === "#my-team") return "Teams";
   return pages.find((p) => pageHash(p.name) === hash)?.name ?? "Overview";
 }
 
@@ -498,7 +499,9 @@ export function App() {
           <main>
             <div className="heading">
               <div className="flex min-w-0 items-center gap-1">
-                <h1 className="break-anywhere">{project?.name ?? page}</h1>
+                <h1 className="break-anywhere">
+                  {project?.name ?? view.title?.(data) ?? page}
+                </h1>
                 {card && <StarButton card={card} />}
               </div>
               {project && (

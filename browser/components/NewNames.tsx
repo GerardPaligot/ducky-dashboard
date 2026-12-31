@@ -1,12 +1,12 @@
 import { Check, Tag } from "lucide-react";
 import { newNames, offerPlace } from "../../shared/bot-names.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { teamId } from "../../shared/schema/team.ts";
-import { teamName } from "../../shared/team.ts";
+import { isTeamId } from "../../shared/schema/team.ts";
+import { teamNameOf } from "../../shared/team.ts";
 import { useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { factsOf } from "../lib/follow.ts";
-import { isTeam, myTeam } from "../lib/team.ts";
+import { isTeam, teamProject } from "../lib/team.ts";
 
 // Offers the new first names, as long as a bot has the earlier one of its kind and the
 // owner did not refuse.
@@ -16,7 +16,9 @@ export function NewNames({ project }: { project: DuckyProject }) {
   const place = offerPlace(project.sourceId, data.follows);
   const count = newNames(place, data, factsOf(data).isHere).length;
   if (!count || data.keptNames?.includes(place)) return null;
-  const inTeam = place === teamId;
+  const team = isTeamId(place)
+    ? teamProject({ id: place, name: teamNameOf(data, place) })
+    : undefined;
   return (
     <div className="merged-bots">
       <section className="panel" aria-label="New names for your bots">
@@ -24,17 +26,15 @@ export function NewNames({ project }: { project: DuckyProject }) {
         <p>
           Ducky now has a short first name for each kind of bot. {count} of your
           bots can get theirs. Only the name changes.
-          {inTeam &&
+          {team &&
             !isTeam(project) &&
-            ` This project follows ${teamName}, so the change is made there, for all the projects that follow.`}
+            ` This project follows ${team.name}, so the change is made there, for all the projects that follow.`}
         </p>
         <div className="team-actions">
           <button
             className="secondary"
             disabled={change.isPending}
-            onClick={() =>
-              show({ kind: "newNames", project: inTeam ? myTeam : project })
-            }
+            onClick={() => show({ kind: "newNames", project: team ?? project })}
           >
             <Tag />
             Use the new names

@@ -4,7 +4,8 @@ import { asksOnly } from "../../shared/asking.ts";
 import { answerLimit } from "../../shared/blocked.ts";
 import { type AnswererChoice } from "../../shared/schema/blocks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { teamName } from "../../shared/team.ts";
+import { linkOf } from "../../shared/follow-sync.ts";
+import { teamNameOf } from "../../shared/team.ts";
 import { answererNames, reachOfTeam } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -17,7 +18,7 @@ type Props = {
 };
 
 // Asks before agents get answers without the owner, in a project or in all those that do as
-// My team.
+// their team.
 function ConfirmAnswering({ project, by }: Props) {
   const { close, data, finish } = useDucky();
   const { act } = useWorkflowChange({
@@ -26,20 +27,20 @@ function ConfirmAnswering({ project, by }: Props) {
   });
   const { name, sourceId } = project;
   const inTeam = isTeam(project);
-  const reach = inTeam ? reachOfTeam(data) : undefined;
+  const reach = inTeam ? reachOfTeam(data, sourceId) : undefined;
   return (
     <>
       <Dialog.Title>
         {inTeam
-          ? `Let the Chief of Staff answer for ${teamName}?`
+          ? `Let the Chief of Staff answer for ${name}?`
           : `Let the Chief of Staff answer in ${name}?`}
       </Dialog.Title>
       <FormNote />
       {reach && <Reach reach={reach} />}
       {by === "team" && (
         <p>
-          {teamName} says <b>{answererNames.lead}</b>. A later change there also
-          changes {name}.
+          {teamNameOf(data, linkOf(data, sourceId)?.team ?? "")} says{" "}
+          <b>{answererNames.lead}</b>. A later change there also changes {name}.
         </p>
       )}
       <p>
@@ -80,7 +81,7 @@ function ConfirmAnswering({ project, by }: Props) {
   );
 }
 
-// The projects that change with My team, and those that do not.
+// The projects that change with their team, and those that do not.
 function Reach({
   reach: { changed, missing, off, own },
 }: {

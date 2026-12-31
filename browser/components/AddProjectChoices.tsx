@@ -67,7 +67,7 @@ export function AddProjectChoices({
   arrive: (step: HTMLElement | null) => void;
   busy: boolean;
   failure?: string;
-  // The project is in Ducky, and only does not follow My team yet.
+  // The project is in Ducky, and only does not follow its team yet.
   landed: boolean;
   onChange: () => void;
   onDone: () => void;
@@ -222,7 +222,7 @@ export function AddProjectChoices({
   const submit = () => {
     setDecided(true);
     // The check that runs after a failure must not choose again.
-    team.choose(team.start);
+    team.choose(team.picked?.id ?? null);
     onSubmit({
       request: {
         sourceId: folder.id,
@@ -279,7 +279,9 @@ export function AddProjectChoices({
       <>
         <p role="status">
           <b>{repository ?? folder.name}</b> is in Ducky.
-          {team.following && !busy && " It does not follow My team yet."}
+          {team.following &&
+            !busy &&
+            ` It does not follow ${team.picked?.name} yet.`}
         </p>
         <fieldset key="form" disabled={busy || asking.busy}>
           {teamLine}
@@ -296,9 +298,10 @@ export function AddProjectChoices({
                 disabled={busy || asking.busy || !team.follow || !teamReady}
                 onClick={() =>
                   asking.ask({
-                    title: "Follow My team?",
-                    action: "Follow My team",
-                    ...team.follow!,
+                    title: `Follow ${team.picked?.name}?`,
+                    action: `Follow ${team.picked?.name}`,
+                    request: team.follow!.request,
+                    seen: team.follow!.seen,
                     done: onDone,
                   })
                 }

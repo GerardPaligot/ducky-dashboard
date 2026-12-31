@@ -30,6 +30,7 @@ test("A project that follows My team gets who chooses its reviewers", async (t) 
   // The first project has every bot, and the other one goes without the Chief of Staff.
   await change(w, {
     type: "follow",
+    team: teamId,
     projects: [
       await start(w, w.root),
       await start(w, other, ({ from }) =>

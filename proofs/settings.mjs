@@ -4,7 +4,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 
-const names = ["Agents", "My team", "Devices", "Settings", "Updates"];
+const names = ["Agents", "Teams", "Devices", "Settings", "Updates"];
 
 // Whether all of it is on screen.
 const inside = (target) =>
@@ -55,6 +55,7 @@ await proveDemo(async (demo) => {
   await removed("plants");
   await removed("songs");
   await removed("poems");
+  await removed("invoices");
   await removed("clock");
   await removed("lighthouse");
   await removed("Journal");
@@ -85,7 +86,7 @@ await proveDemo(async (demo) => {
     map.getByRole("heading", { level: 1, name, exact: true });
   const content = {
     Agents: map.getByLabel("Default orchestrator"),
-    "My team": map.getByText("the projects that follow My team change too"),
+    Teams: map.getByText("changes only the projects that follow it"),
     Devices: map.getByText("has no address for other devices yet"),
     Settings: map.getByLabel("Agents at the same time").first(),
     Updates: map.getByRole("heading", { name: /^Version/ }),
@@ -139,6 +140,15 @@ await proveDemo(async (demo) => {
   await title("Projects").waitFor();
   await page.reload();
   await title("Projects").waitFor();
+  // The only team of before is one of the teams now.
+  await page.goto(base + "/?demo#my-team");
+  await title("My team").waitFor();
+  await page.reload();
+  await title("My team").waitFor();
+  assert.equal(await button("Teams").getAttribute("aria-current"), "page");
+  // A team that is gone, or that nobody knows.
+  await page.goto(base + "/?demo#teams/unknown");
+  await title("Teams").waitFor();
 
   // The mark beside Updates goes away with the update.
   await button("Updates").click();

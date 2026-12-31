@@ -255,7 +255,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     apply: (data, request) => ({
       ...data,
       designs: withDesigner(data.designs, request),
-      workflows: withWorkflow(data.workflows, request),
+      workflows: withWorkflow(data.workflows, request, data.follows),
     }),
   },
   result: {

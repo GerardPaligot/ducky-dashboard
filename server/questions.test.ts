@@ -12,6 +12,7 @@ import {
   looking,
   looks,
   planned,
+  asMyTeam,
   setAnswerer,
   type Planned,
 } from "./unblock.fixture.ts";
@@ -480,7 +481,7 @@ test("When no question is for the owner, the agent gets all the answers at once"
 test("A change in My team counts at once where the project has no choice of its own", async (t) => {
   const l = await planned(t, { by: "you" });
   const { w } = l;
-  await setAnswerer(w, "team");
+  await asMyTeam(w);
   l.stops();
   await l.look();
   assert.equal(looks(w).length, 0);
@@ -498,6 +499,7 @@ test("A change in My team counts at once where the project has no choice of its 
 test("The choice of a project stays when My team changes, until it does as My team again", async (t) => {
   const l = await planned(t, { by: "you" });
   const { w } = l;
+  await asMyTeam(w);
   await setAnswerer(w, "you");
   await setAnswerer(w, "lead", teamId);
   l.stops();
@@ -516,6 +518,7 @@ test("The choice of a project stays when My team changes, until it does as My te
 test("A project without a Chief of Staff stays with the owner, also when My team says otherwise", async (t) => {
   const l = await planned(t, { by: "you" });
   const { w } = l;
+  await asMyTeam(w);
   await setAnswerer(w, "lead", teamId);
   const { bots } = await w.read();
   for (const { id, kind } of bots!)
@@ -530,7 +533,7 @@ test("A project without a Chief of Staff stays with the owner, also when My team
 test("A choice of My team is not saved for a project that the page did not name", async (t) => {
   const l = await planned(t, { by: "you" });
   const { w } = l;
-  await setAnswerer(w, "team");
+  await asMyTeam(w);
   const lead = { type: "answering", sourceId: teamId, by: "lead" };
   const save = (named?: string[]) => w.post("workflows", { ...lead, named });
   for (const named of [undefined, []])
@@ -550,6 +553,19 @@ test("A choice of My team is not saved for a project that the page did not name"
   assert.equal((await save([])).status, 200);
   await setAnswerer(w, "team");
   assert.equal((await save([w.root])).status, 200);
+});
+
+test("A project without a team is on the owner, whatever a team says", async (t) => {
+  const l = await planned(t, { by: "you" });
+  const { w } = l;
+  const same = { type: "answering", sourceId: w.root, by: "team" };
+  refused(await w.post("workflows", same), 409, /follows no team/);
+  // Nothing to name, because no project follows.
+  const lead = { type: "answering", sourceId: teamId, by: "lead", named: [] };
+  assert.equal((await w.post("workflows", lead)).status, 200);
+  l.stops();
+  await l.look();
+  assert.equal(looks(w).length, 0);
 });
 
 test("A permission after an answered question is news for the owner", async (t) => {

@@ -112,6 +112,21 @@ const showStack = ({
   ...(approvalLost && { approvalLost: true as const }),
 });
 
+// The bots of approved steps, each one once.
+export function botsOfSteps({
+  conflicts,
+  final,
+  fix,
+  review = [],
+  update,
+}: NextSteps): string[] {
+  const steps = [
+    ...[...review, fix, update?.fixer, conflicts],
+    ...[final?.check, final?.findings, final?.ci],
+  ];
+  return [...new Set(steps.flatMap((step) => step?.bot?.id ?? []))];
+}
+
 export function showRun(
   {
     next,
@@ -144,6 +159,7 @@ export function showRun(
   proof?: ProofCounts,
 ): ShownRun {
   const { open, review, fix, final, conflicts } = next;
+  const bots = botsOfSteps(next);
   const left = leftOut({ choices, kept, skipped });
   const failed = choices?.at(-1)?.failed;
   const opening = {
@@ -168,6 +184,7 @@ export function showRun(
     ...(final?.byYou && { byYou: true as const }),
     ...(reports.length && { reports }),
     ...(proof && { proof }),
+    ...(bots.length && { bots }),
     conflicts: conflicts && {
       by: conflicts.bot?.id ?? author,
       requestIds: conflicts.requestIds.filter(started),

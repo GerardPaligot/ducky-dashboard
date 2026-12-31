@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { freeName, newNames, type Rename } from "../shared/bot-names.ts";
 import { botsOf } from "../shared/bots.ts";
 import { chatPrompt } from "../shared/chat.ts";
-import { changedMeanwhile } from "../shared/follow.ts";
+import { changedMeanwhile } from "../shared/follow-sync.ts";
 import { kindOf } from "../shared/schema/kinds.ts";
 import { teamId, type TeamEdit } from "../shared/schema/team.ts";
 import {
@@ -121,6 +121,7 @@ test("My team gives the new names to the projects that follow, and not to their 
   ];
   await change(w, {
     type: "follow",
+    team: teamId,
     projects: [
       await start(w, w.root, ({ from }) =>
         from === own.id ? { keep: true } : {},
@@ -166,7 +167,11 @@ test("A project that follows cannot rename its bots by itself", async (t) => {
   await earlier(w);
   const list = await offer(w, w.root);
   await copy(w);
-  await change(w, { type: "follow", projects: [await start(w, w.root)] });
+  await change(w, {
+    type: "follow",
+    team: teamId,
+    projects: [await start(w, w.root)],
+  });
   const request = renaming(w.root, list);
   const edit: TeamEdit = { on: "bots", request };
   // A page from before the project followed.
@@ -179,7 +184,11 @@ test("The bot of a project that has the new name does not block My team", async 
   const w = await teamWorld(t);
   await earlier(w);
   await copy(w);
-  await change(w, { type: "follow", projects: [await start(w, w.root)] });
+  await change(w, {
+    type: "follow",
+    team: teamId,
+    projects: [await start(w, w.root)],
+  });
   const guest = { ...w.bots[0], id: crypto.randomUUID(), name: "Bug Hunter" };
   await post(w, "bots", { type: "save", bots: [guest] });
   await change(w, all(forTeam(await offer(w, teamId))));

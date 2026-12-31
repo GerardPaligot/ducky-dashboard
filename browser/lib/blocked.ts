@@ -10,33 +10,31 @@ import {
 import { asksOwner, isOpen } from "../../shared/designs.ts";
 import {
   lookingNote,
-  type AnswererChoice,
+  type Answering,
   type Block,
   type BlockEvent,
 } from "../../shared/schema/blocks.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { teamId } from "../../shared/schema/team.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { teamName } from "../../shared/team.ts";
 import { workflowOf } from "../../shared/workflows-bots.ts";
 import { folderName } from "./follow.ts";
 
 // What the page says about a blocked agent, and about who answers it.
 
-export const answererNames: Record<AnswererChoice, string> = {
-  team: `Same as ${teamName}`,
+export const answererNames: Record<Answering["by"], string> = {
   you: "You",
   lead: "Chief of Staff",
 };
 
 // Who answers in a project now, and what keeps its Chief of Staff from it.
 export function answererIn(
-  { bots, workflows }: Snapshot,
+  { bots, follows, workflows }: Snapshot,
   sourceId: string,
 ): { by: "you" | "lead"; missing?: true; off?: true } {
   const { final, on } = workflowOf(workflows?.saved, sourceId);
-  return answererOf(workflows?.answering, sourceId) === "you"
+  const { answering } = workflows ?? {};
+  return answererOf({ answering, follows }, sourceId) === "you"
     ? { by: "you" }
     : !chiefOf(bots, sourceId, final)
       ? { by: "you", missing: true }
@@ -45,15 +43,16 @@ export function answererIn(
         : { by: "you", off: true };
 }
 
-// What a choice of My team changes: nothing in a project with its own choice, without a
-// Chief of Staff or without its workflow.
-export function reachOfTeam(data: Snapshot) {
+// What a choice of a team changes: nothing in a project of another team or with its own
+// choice, without a Chief of Staff or without its workflow.
+export function reachOfTeam(data: Snapshot, team: string) {
+  const { follows } = data;
   const answering = data.workflows?.answering;
   const lead = {
     ...data,
     workflows: {
       ...(data.workflows ?? { saved: [], runs: [] }),
-      answering: withChoice(answering, teamId, "lead"),
+      answering: withChoice({ answering, follows }, team, "lead"),
     },
   };
   const all = [
@@ -62,7 +61,7 @@ export function reachOfTeam(data: Snapshot) {
         (p) => p.sourceId,
       ),
     ),
-  ];
+  ].filter((id) => follows?.some((f) => f.sourceId === id && f.team === team));
   const following = all.filter((id) => !choiceOf(answering, id));
   // A project that is not available has no folder in the lists of the tools.
   const names = (ids: string[]) =>

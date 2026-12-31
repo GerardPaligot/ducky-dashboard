@@ -12,7 +12,7 @@ const tools = new Intl.ListFormat("en").format(
   Object.values(orchestratorNames),
 );
 
-// The project can be My team.
+// The project can be a team.
 type Props = { project: DuckyProject };
 
 // Shows each new name before the owner confirms.

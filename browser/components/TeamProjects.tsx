@@ -2,10 +2,12 @@ import { ChevronRight, Users } from "lucide-react";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
-import { teamId } from "../../shared/schema/team.ts";
-import { teamName } from "../../shared/team.ts";
+import { linkOf } from "../../shared/follow-sync.ts";
+import { type NamedTeam } from "../../shared/schema/team.ts";
+import { teamNameOf, teamsWithBots } from "../../shared/team.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { folderName } from "../lib/follow.ts";
+import { pageHash } from "../lib/navigation.ts";
 import { standingOf, UpdateButton, type Standing } from "./Following.tsx";
 
 const listed = new Intl.ListFormat("en");
@@ -13,26 +15,17 @@ const listed = new Intl.ListFormat("en");
 const count = (n: number) =>
   n === 0 ? "No bots" : n === 1 ? "1 bot" : `${n} bots`;
 
-// Every folder of Ducky, and how it follows My team.
-export function TeamProjects() {
-  const { data, show } = useDucky();
-  const [chosen, setChosen] = useState<string[]>([]);
-  const { sources = [] } = data;
-  const all = sources.map((source) => ({
-    source,
-    standing: standingOf(data, source.id),
-  }));
-  const following = all.flatMap(({ source, standing }) =>
-    standing ? [{ source, standing }] : [],
-  );
-  const others = all.filter((p) => !p.standing).map((p) => p.source);
-  const ready = others.map((s) => s.id).filter((id) => chosen.includes(id));
-  const hasTeam = botsOf(data.bots, teamId).length > 0;
+// The projects that follow a team, and what each one has of its own.
+export function TeamFollowers({ team: { id, name } }: { team: NamedTeam }) {
+  const { data } = useDucky();
+  const following = (data.sources ?? []).flatMap((source) => {
+    const standing = standingOf(data, source.id);
+    return standing?.link.team === id ? [{ source, standing }] : [];
+  });
   const held = following.some(({ standing }) =>
     standing.link.bots.some((l) => l.held),
   );
   const behind = following.some(({ standing }) => standing.behind);
-  if (!sources.length) return null;
   return (
     <section className="team-projects" aria-label="Projects">
       <h2>
@@ -45,65 +38,98 @@ export function TeamProjects() {
           ))}
         </ul>
       ) : (
-        <p>No project follows {teamName} yet.</p>
+        <p>
+          No project follows {name} yet.{" "}
+          {botsOf(data.bots, id).length
+            ? "Choose them on the page"
+            : "Add a bot first. Then choose them on the page"}{" "}
+          <a className="inline-link" href={pageHash("Teams")}>
+            Teams
+          </a>
+          .
+        </p>
       )}
       {(behind || held) && (
         <div className="team-actions">
-          {behind && <UpdateButton name="Update" />}
-          {held && <UpdateButton name="Try again" />}
+          {behind && <UpdateButton name="Update" team={id} />}
+          {held && <UpdateButton name="Try again" team={id} />}
         </div>
       )}
-      {others.length > 0 && (
-        <>
-          <h2>
-            Projects that do not follow<code>{others.length}</code>
-          </h2>
-          <ul className="panel" aria-label="Projects that do not follow">
-            {others.map(({ id }) => {
-              const text = (
-                <span>
-                  <b>{folderName(data, id)}</b>
-                  <small>{count(botsOf(data.bots, id).length)}</small>
-                </span>
-              );
-              return (
-                <li key={id}>
-                  {hasTeam ? (
-                    <label className="select-project">
-                      <input
-                        type="checkbox"
-                        checked={ready.includes(id)}
-                        onChange={(e) =>
-                          setChosen(
-                            e.target.checked
-                              ? [...ready, id]
-                              : ready.filter((one) => one !== id),
-                          )
-                        }
-                      />
-                      {text}
-                    </label>
-                  ) : (
-                    <div className="select-project">{text}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {hasTeam && (
-            <div className="team-actions">
-              <button
-                className="primary"
-                disabled={!ready.length}
-                onClick={() => show({ kind: "followTeam", sourceIds: ready })}
-              >
-                <Users />
-                Follow {teamName}
-              </button>
-              {!ready.length && <small>Select one project or several.</small>}
-            </div>
+    </section>
+  );
+}
+
+// Every folder of Ducky with its team, to give several of them a team at once.
+export function AllProjects() {
+  const { data, show } = useDucky();
+  const [chosen, setChosen] = useState<string[]>([]);
+  const { sources = [] } = data;
+  const teams = teamsWithBots(data);
+  const teamOf = (id: string) => linkOf(data, id)?.team;
+  const ready = sources.map((s) => s.id).filter((id) => chosen.includes(id));
+  // With one team, those that follow it already have nothing to choose.
+  const some = ready.some((id) => teams.some((t) => t.id !== teamOf(id)));
+  if (!sources.length) return null;
+  return (
+    <section className="team-projects" aria-label="Projects">
+      <h2>
+        Projects<code>{sources.length}</code>
+      </h2>
+      <ul className="panel" aria-label="All projects">
+        {sources.map(({ id }) => {
+          const team = teamOf(id);
+          const text = (
+            <span>
+              <b>{folderName(data, id)}</b>
+              <small>
+                {team
+                  ? teamNameOf(data, team)
+                  : `No team · ${count(botsOf(data.bots, id).length)}`}
+              </small>
+            </span>
+          );
+          return (
+            <li key={id}>
+              {teams.length ? (
+                <label className="select-project">
+                  <input
+                    type="checkbox"
+                    checked={ready.includes(id)}
+                    onChange={(e) =>
+                      setChosen(
+                        e.target.checked
+                          ? [...ready, id]
+                          : ready.filter((one) => one !== id),
+                      )
+                    }
+                  />
+                  {text}
+                </label>
+              ) : (
+                <div className="select-project">{text}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {teams.length > 0 && (
+        <div className="team-actions">
+          <button
+            className="primary"
+            disabled={!some}
+            onClick={() => show({ kind: "followTeam", sourceIds: ready })}
+          >
+            <Users />
+            {teams.length > 1 ? "Choose a team" : `Follow ${teams[0].name}`}
+          </button>
+          {!some && (
+            <small>
+              {ready.length
+                ? `Already with ${teams[0].name}.`
+                : "Select one project or several."}
+            </small>
           )}
-        </>
+        </div>
       )}
     </section>
   );
@@ -130,7 +156,7 @@ function notesOf({ alone, behind, bots, link, stuck }: Standing) {
     waits: [
       ...bots.flatMap(({ link }) => link?.held ?? []),
       ...(stuck ? [stuck] : []),
-      ...(behind ? [`It did not get the last change of ${teamName}.`] : []),
+      ...(behind ? ["It did not get the last change of its team."] : []),
     ],
   };
 }

@@ -26,6 +26,7 @@ import * as learned from "./data/lessons.ts";
 import * as looked from "./data/garden.ts";
 import * as alone from "./data/alone.ts";
 import * as team from "./data/team.ts";
+import * as second from "./data/second-team.ts";
 import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
 import * as songs from "./data/reviews.ts";
@@ -97,6 +98,7 @@ let data = team.withFollowers({
     ...learned.bots,
     ...looked.bots,
     ...team.bots,
+    ...second.bots,
     ...songs.bots,
     ...parted.bots,
     ...alone.bots,
@@ -139,6 +141,7 @@ let data = team.withFollowers({
       plants.project,
       songs.project,
       team.project,
+      second.project,
       alone.project,
       distant.project,
     ],
@@ -164,12 +167,14 @@ let data = team.withFollowers({
       plants.source,
       songs.source,
       team.source,
+      second.source,
       alone.source,
       distant.source,
     ],
   ],
   starred: ["notes"],
   suggestions,
+  teams: team.teams,
   tasks: [
     ...tasks,
     ...recipes.tasks,
@@ -192,7 +197,13 @@ let data = team.withFollowers({
   workflows: {
     saved: [
       ...recipes.workflows.saved,
-      ...[checked.workflow, team.workflow, songs.workflow, alone.workflow],
+      ...[
+        checked.workflow,
+        team.workflow,
+        second.workflow,
+        songs.workflow,
+        alone.workflow,
+      ],
     ],
     places: [songs.place, checked.place],
     stacking: stacked.stacking,

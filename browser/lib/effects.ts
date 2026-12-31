@@ -1,14 +1,18 @@
 import { isRename } from "../../shared/bot-names.ts";
 import { placeOfEdit } from "../../shared/edits.ts";
-import { joined, linkOf, wayOf } from "../../shared/follow.ts";
+import { wayOf } from "../../shared/follow.ts";
+import { joined, linkOf } from "../../shared/follow-sync.ts";
+import { type Plan } from "../../shared/schema/plans.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
-  teamId,
+  isTeamId,
   type TeamEdit,
   type TeamEffect,
   type TeamRequest,
 } from "../../shared/schema/team.ts";
-import { teamName } from "../../shared/team.ts";
+import { teamNameOf, type Places } from "../../shared/team.ts";
+import { mergesItself } from "../../shared/workflows-deciders.ts";
+import { botsOfSteps } from "../../shared/workflows-runs.ts";
 import { leftBehind } from "./chats.ts";
 import { factsOf, folderName } from "./follow.ts";
 import { reviewedOtherwise } from "./planned.ts";
@@ -30,18 +34,22 @@ export type Question = {
 
 const verbs = { save: "Change", delete: "Delete" } as const;
 
-function titleOf(edit: TeamEdit, { bots = [] }: Snapshot) {
-  if (edit.on === "copy") return `Replace ${teamName} in all projects?`;
+// Everywhere that a change of this team arrives.
+const projectsOf = (team: string) => `in all the projects of ${team}`;
+
+function titleOf(edit: TeamEdit, team: string, { bots = [] }: Snapshot) {
+  const where = projectsOf(team);
+  if (edit.on === "copy") return `Replace the bots ${where}?`;
   if (edit.on === "reviewers")
-    return "Change the number of reviewers in all projects?";
-  if (edit.on === "workflow") return "Change the workflow in all projects?";
+    return `Change the number of reviewers ${where}?`;
+  if (edit.on === "workflow") return `Change the workflow ${where}?`;
   const { request } = edit;
-  if (request.type === "rename") return "Use the new names in all projects?";
+  if (request.type === "rename") return `Use the new names ${where}?`;
   const id = request.type === "save" ? request.bots[0].id : request.id;
   const known = bots.find((b) => b.id === id);
   return known || request.type === "delete"
-    ? `${verbs[request.type]} ${known?.name} in all projects?`
-    : `Add ${request.bots[0].name} to all projects?`;
+    ? `${verbs[request.type]} ${known?.name} ${where}?`
+    : `Add ${request.bots[0].name} to all the projects of ${team}?`;
 }
 
 type BotEdit = Extract<TeamEdit, { on: "bots" }>["request"];
@@ -58,7 +66,7 @@ export const withMore = (request: BotEdit, more?: string): BotEdit =>
       }
     : request;
 
-// The question about a change of a form, unless My team has nothing to do with it. `more`
+// The question about a change of a form, unless no team has something to do with it. `more`
 // is what the project adds to the instructions of this bot.
 export function questionOf(
   edit: TeamEdit,
@@ -67,20 +75,23 @@ export function questionOf(
 ): Question | undefined {
   const way = wayOf(edit, data, factsOf(data));
   if (way === "plain") return;
-  const title = titleOf(edit, data);
+  const place = placeOfEdit(edit, data)!;
+  const inTeam = isTeamId(place);
+  const team = teamNameOf(data, inTeam ? place : linkOf(data, place)!.team);
+  const title = titleOf(edit, team, data);
   if (way === "here") return { title, request: { type: "here", edit } };
   const question = { title, request: { type: "all", edit, more } } as const;
   // The new first names never go to one project alone.
-  if (isRename(edit) || placeOfEdit(edit, data) === teamId) return question;
+  if (isRename(edit) || inTeam) return question;
   const left = edit.on === "bots" && edit.request.type === "delete";
   return {
     ...question,
-    action: "In all projects",
+    action: `In all the projects of ${team}`,
     here: {
       action: left ? "Leave it out here" : "Only here",
       text: left
         ? "The other projects keep this bot, and this one goes without it."
-        : `The ${edit.on === "bots" ? "bot" : "workflow"} is then this project's own. A change of ${teamName} does not change it any more, until you choose Use ${teamName} again.`,
+        : `The ${edit.on === "bots" ? "bot" : "workflow"} is then this project's own. A change of ${team} does not change it any more, until you choose Use ${team} again.`,
       request: {
         type: "here",
         edit:
@@ -93,13 +104,25 @@ export function questionOf(
   };
 }
 
+// The bots that a planned agent starts after itself, or before it for the design.
+const laterBots = ({ request: { designer, workflow } }: Plan) => [
+  designer?.bot?.id,
+  ...(workflow ? botsOfSteps(workflow) : []),
+];
+
 // What still needs a bot that goes away.
 function needsOf(id: string, data: Snapshot): string[] {
-  const { chats = [], plans, roadmaps = [] } = data;
+  const { chats = [], plans, roadmaps = [], workflows } = data;
   return [
-    ...(plans?.list ?? [])
-      .filter((p) => p.request.bot?.id === id)
-      .map((p) => `The planned agent of “${p.title}” keeps its settings.`),
+    ...(plans?.list ?? []).flatMap((p) =>
+      p.request.bot?.id === id
+        ? [`The planned agent of “${p.title}” keeps its settings.`]
+        : laterBots(p).includes(id)
+          ? [
+              `The planned agent of “${p.title}” still starts it, with the settings that it has now.`,
+            ]
+          : [],
+    ),
     ...roadmaps.flatMap(({ state, steps }) => {
       const waiting = steps
         .filter(
@@ -116,6 +139,16 @@ function needsOf(id: string, data: Snapshot): string[] {
         : [];
     }),
     ...chats.filter((c) => c.botId === id).map((c) => leftBehind(c, "Its")),
+    ...new Set(
+      (workflows?.runs ?? [])
+        .filter(
+          (run) =>
+            run.state.kind !== "ready" &&
+            !run.dismissed &&
+            (run.botId === id || run.bots?.includes(id)),
+        )
+        .map((run) => `The task “${run.title}” started with it and keeps it.`),
+    ),
   ];
 }
 
@@ -134,7 +167,8 @@ const howNames = {
 };
 
 export function changesOf(effect: TeamEffect, data: Snapshot): Change[] {
-  const { answers, bots, held, merges, resets, sourceId, workflow } = effect;
+  const { answers, answersYou, merges, mergesYou, resets } = effect;
+  const { bots, held, sourceId, workflow } = effect;
   const known = linkOf(data, sourceId)?.bots ?? [];
   return [
     ...bots.flatMap(({ how, id, name, what }): Change[] => [
@@ -172,7 +206,23 @@ export function changesOf(effect: TeamEffect, data: Snapshot): Change[] {
     ...(answers
       ? [
           {
-            text: "Its Chief of Staff will answer the blocked agents, because this project already chose that.",
+            text: "The Chief of Staff will answer the blocked agents here.",
+            warns: true as const,
+          },
+        ]
+      : []),
+    ...(mergesYou
+      ? [
+          {
+            text: "Who merges goes back to You here, because this team has no bot for the final check.",
+            warns: true as const,
+          },
+        ]
+      : []),
+    ...(answersYou
+      ? [
+          {
+            text: "You answer the blocked agents here after this.",
             warns: true as const,
           },
         ]
@@ -186,6 +236,28 @@ export function changesOf(effect: TeamEffect, data: Snapshot): Change[] {
         ]
       : []),
   ];
+}
+
+// Who merges in these projects after a change, in one sentence.
+export function whoMerges(
+  sourceIds: string[],
+  after: Places,
+  data: Snapshot,
+): string {
+  const { bots, workflows } = after;
+  const itself = sourceIds.filter((id) =>
+    mergesItself(id, {
+      bots,
+      workflows: workflows && { ...workflows, runs: [] },
+    }),
+  );
+  if (!itself.length) return "You merge.";
+  const names = new Intl.ListFormat("en").format(
+    itself.map((id) => folderName(data, id)),
+  );
+  return itself.length === sourceIds.length
+    ? "Ducky merges after the final check."
+    : `You merge, but in ${names} Ducky merges after the final check.`;
 }
 
 // The projects with the same changes together, because most have the same ones.

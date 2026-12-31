@@ -82,7 +82,7 @@ export function TeamNotes({
   left: string[];
   // What they become.
   team: Team;
-  // Who would post their reviews. Absent for My team, where none does.
+  // Who would post their reviews. Absent for a team, where none does.
   commenting?: ReturnType<typeof useCommenter>;
   // What to check in the lists of files.
   advice: string;

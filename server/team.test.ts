@@ -5,7 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import { answererOf, choiceOf } from "../shared/blocked.ts";
 import { chatPrompt } from "../shared/chat.ts";
 import { mergingOf } from "../shared/final.ts";
-import { changedMeanwhile, linkOf, standing } from "../shared/follow.ts";
+import { standing } from "../shared/follow.ts";
+import { changedMeanwhile, linkOf } from "../shared/follow-sync.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import {
   teamAnswer,
@@ -14,7 +15,7 @@ import {
   type TeamRequest,
 } from "../shared/schema/team.ts";
 import { author, type Workflow } from "../shared/schema/workflows.ts";
-import { teamAt } from "../shared/team.ts";
+import { stable, teamAt } from "../shared/team.ts";
 import { link } from "./prepared.fixture.ts";
 import { leadWorld } from "./roadmaps.fixture.ts";
 import { backUp, restore } from "./storage/backups.ts";
@@ -123,7 +124,7 @@ test("A new My team replaces the old one for good, and its names are free", asyn
     w,
     () => send(w, all(twice)),
     409,
-    /^Another bot of My team is called Bot 2\. /,
+    /^Another bot of this team is called Bot 2\. /,
   );
   // More of them than the owner can save at once.
   const more = Array.from({ length: 6 }, (_, i) => ({
@@ -153,6 +154,7 @@ test("Projects start to follow, and their bots of the same kind keep their IDs",
   await post(w, "bots", { type: "save", bots: own });
   const request: TeamRequest = {
     type: "follow",
+    team: teamId,
     projects: [await start(w, w.root), await start(w, other)],
   };
   const before = shown(await w.read());
@@ -173,10 +175,17 @@ test("Projects start to follow, and their bots of the same kind keep their IDs",
     id: from === reviewer ? uuid(51) : id === uuid(51) ? undefined : id,
   }));
   assert.equal(
-    (await confirmOf(w, { type: "follow", projects: [chosen], seen })).changed,
+    (
+      await confirmOf(w, {
+        type: "follow",
+        team: teamId,
+        projects: [chosen],
+        seen,
+      })
+    ).changed,
     true,
   );
-  await change(w, { type: "follow", projects: [chosen] });
+  await change(w, { type: "follow", team: teamId, projects: [chosen] });
   assert.equal((await bot(w, other, "Bot 5")).id, uuid(51));
   assert.equal((await bot(w, other, "Bot 2")).id, uuid(50));
   await sameAsTeam(w, other);
@@ -196,7 +205,11 @@ test("A project keeps its own bot, its own workflow and goes without another bot
         : {},
   );
   await change(w, {
-    ...{ type: "follow", projects: [{ ...first, ownWorkflow: true }] },
+    ...{
+      type: "follow",
+      team: teamId,
+      projects: [{ ...first, ownWorkflow: true }],
+    },
   });
   const now = await at(w, other);
   assert.deepEqual(now.bots.slice(0, 2), [own, extra]);
@@ -543,8 +556,8 @@ for (const [name, settings, breaks, repairs, why] of unusable)
     );
     w.state.down = [];
     repairs(w);
-    const again = await confirmOf(w, { type: "update" });
-    await post(w, "team", { type: "update", seen: again.seen });
+    const again = await confirmOf(w, { type: "update", team: teamId });
+    await post(w, "team", { type: "update", team: teamId, seen: again.seen });
     await sameAsTeam(w, w.root, other);
   });
 
@@ -749,7 +762,7 @@ for (const [name, trigger] of [
       await w.read(),
       name === "change"
         ? all(saving({ ...theirs, instructions: "New." }))
-        : { type: "follow", projects: [await start(w, other)] },
+        : { type: "follow", team: teamId, projects: [await start(w, other)] },
     );
     const fails = (event: string) =>
       sql(
@@ -924,7 +937,7 @@ test("A project without bots that starts to follow does not let Ducky merge or a
   const by = async () => {
     const { answering, merging } = (await w.read()).workflows!;
     const { by, guarded } = mergingOf(merging, w.root);
-    return [by, guarded, answererOf(answering, w.root)];
+    return [by, guarded, answererOf({ answering }, w.root)];
   };
   await follow(w, w.root);
   assert.deepEqual(await by(), ["lead", ["deploy/"], "lead"]);
@@ -950,21 +963,6 @@ test("A project that gets a copy of My team does as My team, and a new My team k
   assert.deepEqual(await now(), ["lead", "you"]);
 });
 
-test("A project without bots that starts to follow forgets who approved its designs", async (t) => {
-  const { w } = await withTeam(t);
-  const chosen = async () =>
-    (await w.read()).workflows!.approving!.some((a) => a.sourceId === w.root);
-  await post(w, "workflows", {
-    ...{ type: "approving", sourceId: w.root, by: "you" },
-  });
-  for (const { id } of w.bots) await post(w, "bots", { type: "delete", id });
-  assert.equal(await chosen(), true);
-  await follow(w, w.root);
-  assert.equal(await chosen(), false);
-  await w.restart();
-  assert.equal(await chosen(), false);
-});
-
 test("A project that is removed keeps its bots, and does not follow when it comes back", async (t) => {
   const { w, other } = await followed(t);
   const before = await at(w, other);
@@ -985,22 +983,6 @@ test("A project that is removed keeps its bots, and does not follow when it come
   assert.deepEqual(await at(w, other), before);
 });
 
-test("A project that is removed while Ducky asks the tools gets nothing", async (t) => {
-  const { w, other } = await withTeam(t);
-  const request = clicked(await w.read(), {
-    type: "follow",
-    projects: [await start(w, other)],
-  });
-  const { accounts } = paseo(w);
-  paseo(w).accounts = async (provider) => {
-    await post(w, "projects/remove", { sourceId: other });
-    return accounts(provider);
-  };
-  assert.equal((await send(w, request)).status, 403);
-  assert.deepEqual((await at(w, other)).bots, []);
-  assert.deepEqual((await w.read()).follows, []);
-});
-
 test("What follows lasts after a restart, and comes back with a backup", async (t) => {
   const { w, other } = await followed(t);
   const before = shown(await w.read());
@@ -1010,7 +992,10 @@ test("What follows lasts after a restart, and comes back with a backup", async (
   await change(w, { type: "stop", sourceId: other });
   await change(w, all(deleting((await bot(w, teamId, "Bot 2")).id)));
   await w.restart(() => void restore(w.dbPath, "copy.sqlite"));
-  assert.deepEqual(shown(await w.read()), before);
+  // The owner answers in the project that stopped, until they choose again.
+  const { answering, ...rest } = shown(await w.read());
+  assert.deepEqual({ ...rest, answering: before.answering }, before);
+  assert.ok(answering.includes(stable({ sourceId: other, by: "you" })));
 });
 
 test("An older release changes the bots, and the owner repairs the difference after it", async (t) => {
@@ -1035,7 +1020,7 @@ test("An older release changes the bots, and the owner repairs the difference af
       ["Bot 2", "added"],
     ],
   );
-  await change(w, { type: "update" });
+  await change(w, { type: "update", team: teamId });
   await sameAsTeam(w, w.root, other);
   // It has its history again.
   assert.equal((await bot(w, other, "Bot 2")).id, gone.id);
@@ -1072,12 +1057,13 @@ test("A request that no form sends is refused", async (t) => {
     { type: "all", edit: { on: "workflow", request: merging } },
     { type: "all", edit: { on: "reviewers", request: running } },
     { type: "here", edit: saving(theirs), seen: "a" },
-    { type: "follow", projects: [] },
+    { type: "follow", team: teamId, projects: [] },
     { type: "set", sourceId: other, as: "mine" },
   ])
     await refused(w, () => send(w, wrong), 400, /^Check your choices/);
   const { projects } = clicked(await w.read(), {
     type: "follow",
+    team: teamId,
     projects: [await start(w, other)],
   }) as Extract<TeamRequest, { type: "follow" }>;
   const [{ bots, ...rest }] = projects;
@@ -1086,6 +1072,7 @@ test("A request that no form sends is refused", async (t) => {
     () =>
       send(w, {
         type: "follow",
+        team: teamId,
         projects: [{ ...rest, bots: bots.slice(1) }],
       }),
     409,

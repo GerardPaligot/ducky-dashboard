@@ -12,6 +12,42 @@
   justify-content: end;
   margin-top: 16px;
 }
+.team-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+  margin-block: 12px 24px;
+}
+.team-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  height: 100%;
+  padding: 14px 16px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.team-card:hover {
+  border-color: var(--dim);
+}
+.team-card b {
+  font-size: 14px;
+  font-weight: 560;
+}
+.team-card small,
+.team-accounts small {
+  color: var(--mid);
+  font-size: 12px;
+}
+.team-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.team-accounts {
+  display: grid;
+  gap: 2px;
+}
 .add-team {
   margin-block: 12px 20px;
   padding: 16px;
@@ -195,7 +231,7 @@ small.own {
   .popup .picked-bots .picked-bot,
   .popup .follow-choice label,
   .team-buttons button,
-  .team-actions button,
+  .team-actions :is(a, button),
   .missing-bots > li > button,
   .add-team button {
     min-height: 42px;

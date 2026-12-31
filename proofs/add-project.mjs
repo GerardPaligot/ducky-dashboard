@@ -230,7 +230,7 @@ const projects = proveDemo(async (demo) => {
   // Its main checkout is taken now, so other tasks need another place.
   await button("Projects").click();
   await project("tools").waitFor();
-  assert.equal(await count.innerText(), "12");
+  assert.equal(await count.innerText(), "13");
   await button("Add project").click();
   await pickFolder("tools");
   await dialog.getByText("Settings", { exact: true }).click();
@@ -301,7 +301,7 @@ const projects = proveDemo(async (demo) => {
   await remove("recipes");
   await button("Confirm removal").click();
   await recipes.waitFor({ state: "detached" });
-  assert.equal(await count.innerText(), "10");
+  assert.equal(await count.innerText(), "11");
   await page.goto(page.url().replace(/#.*/, "#projects/recipes"));
   await map.getByText("It is not in Ducky any more.").waitFor();
   await shot("removed");
@@ -412,9 +412,11 @@ const alone = proveDemo(async (demo) => {
     .getByText("This folder has no origin, or its origin is not on GitHub.")
     .waitFor();
   assert.equal(await button("Change code").count(), 0);
-  // Its bots post nothing, so nobody has to say whose repository it is.
-  await line("Bots").getByText("Follow My team", { exact: true }).waitFor();
-  await line("Bots").getByText("its bots write only in Ducky").waitFor();
+  // Nothing says which team it is for.
+  await line("Bots").getByText("No team", { exact: true }).waitFor();
+  await line("Bots")
+    .getByText("This folder has no code service that says whose it is.")
+    .waitFor();
   await hidesName(dialog);
   await shot("no-origin-dark");
   // The list of a repository needs the code there.
@@ -451,7 +453,7 @@ const alone = proveDemo(async (demo) => {
   await wide();
   await add.click();
   await dialog.waitFor({ state: "hidden" });
-  // No bot can start, so it does not follow My team.
+  // No bot can start, so it follows no team.
   await page.getByText("Demo · Project linked", { exact: true }).waitFor();
   await services.getByText("Nothing starts an agent.").waitFor();
   await services.getByText("there is no work to write").waitFor();

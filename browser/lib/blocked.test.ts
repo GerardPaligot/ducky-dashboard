@@ -280,25 +280,33 @@ const chief = (name: string): Bot => ({
   settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
 });
 const names = ["follows", "off", "bare", "chose"];
+// Its projects never change with the first team.
+const other = `team-${crypto.randomUUID()}` as const;
 const several: Snapshot = {
   ...{ agents: [], errors: {}, prs: [], tasks: [] },
-  projects: names.map(project),
+  projects: [...names, "other", "alone"].map(project),
   sources: names.map((name) => ({
     ...{ id: "/" + name, name, orchestrators: [], workspaceCount: 0 },
     ...{ workspaces: [] },
   })),
-  bots: ["follows", "off", "chose"].map(chief),
+  bots: ["follows", "off", "chose", "other", "alone"].map(chief),
   workflows: {
     runs: [],
-    saved: names.map((name) => ({
+    saved: [...names, "other", "alone"].map((name) => ({
       ...{ sourceId: "/" + name, on: name !== "off", openPR: true },
     })),
     answering: [{ sourceId: "/chose", by: "you" }],
   },
+  follows: [
+    ...names.map((name) => ({
+      ...{ sourceId: "/" + name, team: teamId, bots: [] },
+    })),
+    { sourceId: "/other", team: other, bots: [] },
+  ],
 };
 
-test("a choice of My team reaches the projects that have none and can use it", () => {
-  assert.deepEqual(reachOfTeam(several), {
+test("a choice of a team reaches only its projects that have none and can use it", () => {
+  assert.deepEqual(reachOfTeam(several, teamId), {
     ids: ["/follows"],
     ...{ changed: ["follows"], missing: ["bare"], off: ["off"] },
     own: ["chose"],
@@ -311,8 +319,10 @@ test("a choice of My team reaches the projects that have none and can use it", (
     }),
   });
   assert.deepEqual(
-    names.map((name) => answererIn(by("lead"), "/" + name).by),
-    ["lead", "you", "you", "you"],
+    [...names, "other", "alone"].map(
+      (name) => answererIn(by("lead"), "/" + name).by,
+    ),
+    ["lead", "you", "you", "you", "you", "you"],
   );
   assert.deepEqual(answererIn(by("lead"), "/bare"), {
     ...{ by: "you", missing: true },
@@ -320,9 +330,16 @@ test("a choice of My team reaches the projects that have none and can use it", (
   assert.equal(answererIn(by("you"), "/follows").by, "you");
 });
 
-test("Same as My team takes the choice of a project away", () => {
-  const next = withWorkflow(several.workflows, {
-    ...{ type: "answering", sourceId: "/chose", by: "team" },
+test("Same as the team takes the choice of a project away", () => {
+  const next = (sourceId: string) =>
+    withWorkflow(
+      several.workflows,
+      { type: "answering", sourceId, by: "team" },
+      several.follows,
+    ).answering;
+  assert.deepEqual(next("/chose"), []);
+  // An older version must not give it the choice of the first team.
+  assert.deepEqual(next("/other")?.at(-1), {
+    ...{ sourceId: "/other", by: "you", first: true },
   });
-  assert.deepEqual(next.answering, []);
 });

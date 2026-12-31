@@ -77,7 +77,7 @@ test("A name that the owner chose stays, and so does a deleted bot", () => {
 
 test("My team takes no name that only a project that follows has", () => {
   const links = (sourceId: string, bots: Following["bots"] = []) => ({
-    sourceId,
+    ...{ sourceId, team: teamId },
     bots,
   });
   const team = bot("tester", "Tester", { sourceId: teamId });
@@ -103,9 +103,11 @@ test("My team takes no name that only a project that follows has", () => {
   );
 });
 
-test("The owner of a project that follows answers for My team", () => {
-  const follows = [{ sourceId: app, bots: [] }];
-  assert.equal(offerPlace(app, follows), teamId);
+test("The owner of a project that follows answers for its team", () => {
+  const other = "team-00000000-0000-4000-8000-000000000001" as const;
+  for (const team of [teamId, other])
+    assert.equal(offerPlace(app, [{ sourceId: app, team, bots: [] }]), team);
+  const follows = [{ sourceId: app, team: teamId, bots: [] }];
   assert.equal(offerPlace("/other", follows), "/other");
   assert.equal(offerPlace(app), app);
 });

@@ -103,7 +103,7 @@ const stores = strict<Stores>("stores", {
   ...{ garden: known.garden, branches: known.branches },
   ...{ compass: known.compass, merges: known.merges, local: known.local },
   ...{ talks: known.talks, written: known.written, designs: known.designs },
-  ...{ checks: known.checks, completions },
+  ...{ checks: known.checks, team: known.team, completions },
 });
 
 const answers = <T>(value: () => T) => {
