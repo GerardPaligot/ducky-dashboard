@@ -161,6 +161,8 @@ export function pretend(saved = linux) {
         const db = new DatabaseSync(real(path), { readOnly: true });
         try {
           return db.prepare(sql).all(...values) as Row[];
+        } catch {
+          throw failure("ESQLITE");
         } finally {
           db.close();
         }
