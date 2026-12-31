@@ -21,6 +21,7 @@ import {
   readMain,
   repositoryUrl,
 } from "../services/github/main.ts";
+import { cached, quietly } from "./sources/cache.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { createCommands } from "./sources/commands.ts";
 import { start } from "./sources/run.ts";
@@ -75,6 +76,18 @@ const ways = openWays(settings, fromBefore, (names) =>
     note: failures.note,
   }),
 );
+const tools = [...new Set(chosen.data)].map((id) => ({
+  id,
+  adapter: adapters.get(toolOf(id).folder)!,
+}));
+// A Mac has the Finder, and each tool shows its window there.
+const isLinux = process.platform === "linux";
+const withoutWindow = cached(async () => {
+  const shown = await Promise.all(
+    tools.map(({ adapter }) => adapter.hasWindow?.() ?? true),
+  );
+  return tools.filter((_, i) => !shown[i]).map(({ id }) => id);
+}, 60);
 const read = guard(createCommands({ start, ...ways }), failures, limits);
 const services = {
   ...createSources(read, failures, limits, settings),
@@ -88,11 +101,18 @@ const services = {
     ...([disk, undefined] as const),
     (computer) => computers.link(computer)?.there()?.home,
   ),
-  orchestrators: [...new Set(chosen.data)].map((id) =>
-    adapters.get(toolOf(id).folder)!.agents!(computers),
-  ),
+  orchestrators: tools.map(({ adapter }) => adapter.agents!(computers)),
   sendPush,
-  openFolder: (path: string) => read("open", ["-a", "Finder", path]),
+  openFolder: isLinux
+    ? undefined
+    : (path: string) => read("open", ["-a", "Finder", path]),
+  cannotShow: isLinux
+    ? async () => ({
+        folder: true as const,
+        // Until the tools answer, the page has every button.
+        tools: await withoutWindow(quietly).catch(() => []),
+      })
+    : undefined,
   updates: openUpdates({
     readMain: (repository) => readMain(read, repository),
     own: ownRepository,

@@ -26,18 +26,17 @@ import {
   openSettings,
   settingsFile,
 } from "../server/storage/settings.ts";
+import { manager } from "./service.mjs";
 import {
   files,
   isLoaded,
   key,
   labels,
   live,
-  load,
   moveTunnel,
   readService,
   serverEnv,
   stillSending,
-  unload,
   writeFile,
   writeServer,
 } from "./services.mjs";
@@ -92,25 +91,24 @@ function readServer() {
 // never answered, so it is not one to restart.
 async function forgetInterrupted() {
   if (linked(live, "previous") || existsSync(join(live, "services"))) return;
-  await unload(labels.server);
+  await manager.stop(labels.server);
   rmSync(current, { force: true });
 }
 
 const isAtWork = () =>
   no("Another run is at work, so this one changed nothing more.");
 
-function putBack(old) {
-  const file = files().server;
-  if (old === undefined) rmSync(file, { force: true });
-  else writeFile(file, old);
+async function putBack(old) {
+  if (old === undefined) await manager.forget(labels.server);
+  else writeFile(files().server, old);
 }
 
 // Nothing stopped, so nothing has to start.
-function goOn(old) {
+async function goOn(old) {
   const lock = lockReleases(live, 5000);
   if (!lock) return isAtWork();
   try {
-    putBack(old);
+    await putBack(old);
   } finally {
     lock.close();
   }
@@ -123,17 +121,17 @@ async function cleanUp(before, old) {
   if (!lock) return isAtWork();
   if (before && old !== undefined) {
     lock.close();
-    putBack(old);
+    await putBack(old);
     return (await release("restart"))
       ? no("The repair failed. Ducky runs again with the old service.")
       : no("The repair failed. The old service is back, but it does not work.");
   }
   try {
-    // First, because launchd keeps a service whose file is gone, and starts it again and again.
-    await unload(labels.server);
+    // First, because the system keeps a service whose file is gone, and starts it again and again.
+    await manager.stop(labels.server);
     // Only the link. The data and the versions stay.
     if (!before) rmSync(current, { force: true });
-    putBack(old);
+    await putBack(old);
   } finally {
     lock.close();
   }
@@ -142,7 +140,8 @@ async function cleanUp(before, old) {
   );
 }
 
-export async function install() {
+// `orca` is the command of Orca that the setup found, where its name is not enough.
+export async function install({ orca } = {}) {
   mkdirSync(live, { recursive: true, mode: 0o700 });
   if (isBusy()) return busy();
   const known = readServer();
@@ -152,9 +151,13 @@ export async function install() {
   finishAnyway();
   if (linked(live, "current")) await forgetInterrupted();
   const before = linked(live, "current");
-  const kept = known.service?.EnvironmentVariables ?? {};
-  const env = serverEnv(kept, process.env);
-  writeServer(env);
+  const kept = known.service?.env ?? {};
+  const env = serverEnv(kept, {
+    ...process.env,
+    ORCA_CLI_COMMAND:
+      process.env.ORCA_CLI_COMMAND || kept.ORCA_CLI_COMMAND || orca,
+  });
+  await writeServer(env);
   const names = Object.keys(kept).filter(
     (name) => name !== "PATH" && kept[name] === env[name],
   );
@@ -166,9 +169,9 @@ export async function install() {
   const ready = `Ducky is ready at http://127.0.0.1:${env.DUCKY_PORT ?? 4179}/`;
   if (existsSync(files().tunnel))
     try {
-      moveTunnel(env.DUCKY_REMOTE_PORT);
-      await unload(labels.tunnel);
-      load("tunnel");
+      await moveTunnel(env.DUCKY_REMOTE_PORT);
+      await manager.stop(labels.tunnel);
+      await manager.start(labels.tunnel);
     } catch {
       say(ready);
       return no(
@@ -185,16 +188,17 @@ export async function remove() {
   const data = existsSync(live)
     ? [`The data of Ducky stays in ${live}. Remove this folder to forget it.`]
     : [];
-  if (!present.length && !Object.values(labels).some(isLoaded)) {
+  const loaded = [];
+  for (const label of Object.values(labels))
+    if (await isLoaded(label)) loaded.push(label);
+  if (!present.length && !loaded.length) {
     say("Nothing is installed.", ...data);
     return true;
   }
-  const db =
-    readServer()?.service?.EnvironmentVariables?.DUCKY_DB ??
-    process.env.DUCKY_DB;
+  const db = readServer()?.service?.env.DUCKY_DB ?? process.env.DUCKY_DB;
   if (!(await release("stop")))
     return no("Ducky did not stop, so nothing was removed.");
-  for (const file of present) rmSync(file, { force: true });
+  for (const label of Object.values(labels)) await manager.forget(label);
   say(
     "Ducky is removed.",
     ...(data.length ? data : [`The data of Ducky stays in ${live}.`]),
@@ -202,6 +206,11 @@ export async function remove() {
     ...(existsSync(key)
       ? [
           `The SSH key ${key} stays, and so does its line in ~/.ssh/authorized_keys on your server.`,
+        ]
+      : []),
+    ...(process.platform === "linux"
+      ? [
+          "The services of your account still start with the computer. To change this: loginctl disable-linger",
         ]
       : []),
   );
@@ -241,9 +250,7 @@ export async function launcher(folder, path, skill) {
   const { service } = known;
   // The settings are beside the database that the service uses.
   const db = expandHome(
-    service?.EnvironmentVariables?.DUCKY_DB ||
-      process.env.DUCKY_DB ||
-      "~/.ducky/projects.sqlite",
+    service?.env.DUCKY_DB || process.env.DUCKY_DB || "~/.ducky/projects.sqlite",
   );
   mkdirSync(dirname(db), { recursive: true, mode: 0o700 });
   try {

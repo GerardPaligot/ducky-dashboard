@@ -1,21 +1,21 @@
 # Ducky
 
-Ducky shows your coding agents, tasks and GitHub pull requests on one page. Each project takes its tasks from Asana, from GitHub Issues or from what you write. A Git folder is enough for a project, also without GitHub. You can start, follow and message agents in Paseo and Orca from it. It runs on your Mac and uses the tools you are already signed in to.
+Ducky shows your coding agents, tasks and GitHub pull requests on one page. Each project takes its tasks from Asana, from GitHub Issues or from what you write. A Git folder is enough for a project, also without GitHub. You can start, follow and message agents in Paseo and Orca from it. It runs on your Mac, or on a computer with Ubuntu that stays on, and uses the tools you are already signed in to.
 
 ## Run it
 
-Ducky works only on macOS for now. You need:
+Ducky works on macOS and on Ubuntu. You need:
 
 | Needed                                       | Version                              | Tested with                        |
 | -------------------------------------------- | ------------------------------------ | ---------------------------------- |
-| macOS                                        | 13.5 or later                        |                                    |
+| macOS or Ubuntu                              | macOS 13.5, Ubuntu 24.04, or later   |                                    |
 | Node.js, with npm                            | The one of [.nvmrc](.nvmrc) or later |                                    |
 | Git                                          | 2.41 or later                        |                                    |
 | `gh`, signed in                              |                                      | 2.103.3                            |
 | Paseo or Orca                                |                                      | Paseo 0.23.0, Orca 1.4.322         |
 | A coding agent, such as Claude Code or Codex |                                      | Claude Code 2.1.356, Codex 0.177.4 |
 
-Asana and the [access from other devices](docs/guide.md#use-ducky-from-other-devices) are optional.
+Asana and the [access from other devices](docs/guide.md#use-ducky-from-other-devices) are optional. The access from other devices works only on macOS for now.
 
 In the folder that you downloaded:
 
@@ -58,7 +58,7 @@ services/           One folder for each service: Asana, GitHub, Paseo, Orca
 shared/             Schemas, prompts and link rules used by both sides
 proofs/             Browser checks with sample data, one file for each topic
 evals/              Answers of a real agent to invented work, run by hand
-deploy/             Mac services, releases and access from other devices
+deploy/             Services, releases and access from other devices
 .agents/            Docs and skills for Claude Code and Codex
 ```
 
@@ -72,7 +72,7 @@ deploy/             Mac services, releases and access from other devices
 | `npm run check -- all` | The same, with every test                                                             |
 | `npm run proof`        | Drives the demo in Chrome and saves screenshots, or `npm run proof -- <name>` for one |
 | `npm test`             | Every test with full output, or `npm test -- <file>` for one                          |
-| `npm run setup`        | Installs Ducky on this Mac, or repairs it                                             |
+| `npm run setup`        | Installs Ducky on this computer, or repairs it                                        |
 | `npm run release`      | Makes the latest checked commit of `main` the live Ducky                              |
 
 To run your own changes, use `npm ci`, `npm run build` and `npm start`, with another `DUCKY_PORT` and `DUCKY_DB` than the installed Ducky.

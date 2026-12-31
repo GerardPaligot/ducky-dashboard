@@ -75,12 +75,18 @@ export const workflows: Routes = (ducky) => [
     path: "/api/workflows/folder",
     access: { only: "mac", refusal: "Open this folder on your Mac." },
     async answer(call) {
+      const { openFolder } = ducky.services;
+      if (!openFolder)
+        return refuse(
+          409,
+          "This computer cannot show a folder. Copy its path instead.",
+        );
       const { data } = folderRequest.safeParse(call.value);
       const path = data && ducky.workflows.run(data.id)?.local?.end?.path;
       if (!path || !(await exists(ducky.services.disk, path)))
         return refuse(404, "This folder is not on this Mac any more.");
       call.failure = "This Mac did not open the folder.";
-      await ducky.services.openFolder(path);
+      await openFolder(path);
       return ok();
     },
   },

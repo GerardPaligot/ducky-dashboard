@@ -173,13 +173,16 @@ describe("setup", { concurrency: 6, skip }, () => {
       writeFileSync(file, code);
       return f.setup(args, { NODE_OPTIONS: "--import=" + file });
     };
-    const linux =
-      'Object.defineProperty(process, "platform", { value: "linux" })';
+    const windows =
+      'Object.defineProperty(process, "platform", { value: "win32" })';
     for (const args of [[], ["remove"]]) {
-      const { ok, text } = await given("linux", linux, args);
+      const { ok, text } = await given("windows", windows, args);
       assert.deepEqual(
         [ok, text],
-        [false, "Ducky works only on macOS for now. Nothing changed.\n"],
+        [
+          false,
+          "Ducky works only on macOS and on Ubuntu 24.04 or later. Nothing changed.\n",
+        ],
       );
     }
     const old = await given(

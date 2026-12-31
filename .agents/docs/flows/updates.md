@@ -10,7 +10,7 @@ The place says the state. No other record does.
 - `~/.ducky/ready/<commit>` is complete and was never live. There is at most one.
 - `~/.ducky/ready/.new-*` is a draft. It gets the name of its commit by a rename, when it is complete. So an interrupted build is never installed, and the next build removes it.
 
-Two SQLite locks, which macOS frees if their process dies:
+Two SQLite locks, which the system frees if their process dies:
 
 - `release.lock` is for what changes the live version. The page shows a run while it is held.
 - `prepare.lock` is for what builds. An update that needs to build holds both until it ends. A preparation holds only this one, so it never looks like an update.
@@ -39,7 +39,7 @@ When the two differ, the status has `other`, and the offer is the first version 
 ## The update
 
 1. The page asks for the offered commit or the previous release. The server refuses any other, and a first version from another repository without its name. It kills a preparation of another version.
-2. `server/updates.ts` starts `deploy/release.mjs` as its own macOS job, because the script stops the service of Ducky. The job's file stays in `LaunchAgents` until the script ends, so a restart of the Mac runs it again. Each step of the script can run twice.
+2. `server/updates.ts` starts `deploy/release.mjs` as a job of the system, because the script stops the service of Ducky. The job's file stays until the script ends, so a restart of the computer runs it again. Each step of the script can run twice.
 3. The script holds `release.lock` and writes its step to `~/.ducky/update.json`. In the step `start`, it waits up to 10 minutes for `prepare.lock`, so it uses a preparation that runs. If the version is then not ready, it does the steps itself.
 4. The step `check` is only `npm run build`, because CI checked the commit. For `local`, it is `npm run check`. Without Git in that folder, this runs every test.
 5. From the step `restart`, the server refuses new requests. The script waits until `sending` in `/api/update` is 0, moves the version to `releases`, then restarts the service.
@@ -49,22 +49,29 @@ When the two differ, the status has `other`, and the offer is the first version 
 
 ## A failure
 
-- `during` in `update.json` has the step that failed, and the page names it. The server gives it when macOS did not start the job, or when the script died before the end. The script writes it otherwise.
+- `during` in `update.json` has the step that failed, and the page names it. The server gives it when the system did not start the job, or when the script died before the end. The script writes it otherwise.
 - `update.json` has no step for the preparation. After a return, an older version reads this file and would refuse a step that it does not know. It ignores `during`.
 - `~/.ducky/update.log` gets one line for each failure: the step, the last 20 lines of its output, the names of the tests that failed, the time waited and the last request. For the restart, the output is what `server.log` got since that start. Only this file has the output, because it can contain private names. No update erases it.
 - The whole output of the job is in `update-output.log`, which the next update from the page replaces.
 
-## The macOS services
+## The services
 
-`deploy/services.mjs` has the names, the files and the variables of the services. `npm run setup` installs or repairs the server, and `npm run remote:setup` prepares the tunnel too.
+`deploy/service.mjs` is the layer over the system: `launchd.mjs` on a Mac, `systemd.mjs` on Linux. Both have the same operations, in `service.d.mts`: write, read, start, stop, state and forget. They take any label and program. Nothing else starts `launchctl`, `plutil`, `systemctl` or `loginctl`.
 
-**`deploy/mac-services.mjs` never changes, and nothing runs it.** Every version compares the ID of this file on GitHub with the one in `~/.ducky/services`, or with the one of its own release. When they differ, the page refuses the update and gives commands. So a change of one character would stop the update of every installation. It stays as a marker, and setup records its ID. #213 has to decide what replaces it.
+- **On Linux, a service stops only its first process** (`KillMode=process`), so the agents that it started go on. That process is therefore the server itself, and not the command of tsx. The job of an update ends with all that it started.
+- **`forget` also removes the start with the computer.** On Linux, a file that is only deleted leaves its link in `default.target.wants`, and systemd still knows the unit.
+- **systemd reads a file only at `daemon-reload`**, which `start` does each time.
+- **The words.** The code says "this Mac". `shared/words.ts` has the words for another computer. `server/says.ts` changes them when the service on Linux loads the code, and `vite.config.ts` when `release.mjs` builds the page with `DUCKY_WORDS=computer`. The texts of `release.mjs` go through `worded` and `tell`. What the owner wrote never changes. For a new text about a Mac, add a line to `said`.
 
-1. `deploy/setup.mjs` imports only what Node has and `port.mjs`, which imports nothing, because it runs before `npm ci` and on an old Node. It names everything that is missing, then loads `setup-run.mjs`.
-2. `setup-run.mjs` writes the file of the service, then runs `release.mjs`: `latest` without a current version, or else `restart`. These commands take `release.lock`, so setup only checks it before. `quiet` asks the port that launchd says the server has now (`runningPort`), because the file can already have the next one. The port check skips only that port.
-3. A failure depends on what was there before. Without a current version, setup unloads the service, removes the link `current` and puts the old file back, or removes the new one. With a version and a file, the old file returns and `restart` runs. With a version and no file, such as after a removal, it unloads the service and removes the file. When a launch did not finish, `release.mjs` ends with `stillSending`: nothing stopped, so only the old file returns.
-4. After a start that worked, `moveTunnel` writes the tunnel again if `DUCKY_REMOTE_PORT` changed, then setup loads it.
-5. `unload` always comes before a change of the file. launchd keeps a service whose file is gone, starts it again and again, and holds its port.
+`deploy/services.mjs` has the names and the variables of the services of Ducky. `npm run setup` installs or repairs the server, and `npm run remote:setup` prepares the tunnel too, only on a Mac.
+
+**`deploy/mac-services.mjs` never changes, and nothing runs it.** Every version compares the ID of this file on GitHub with the one in `~/.ducky/services`, or with the one of its own release. When they differ, the page refuses the update and gives commands. So a change of one character would stop the update of every installation. It stays as a marker, also on Linux, and setup records its ID. #213 has to decide what replaces it.
+
+1. `deploy/setup.mjs` imports only what Node has and files that do the same: `basics.mjs`, `port.mjs`, the layer and `services/orca/places.mjs`. This is because it runs before `npm ci` and on an old Node. It names everything that is missing, then loads `setup-run.mjs`.
+2. `setup-run.mjs` writes the file of the service, then runs `release.mjs`: `latest` without a current version, or else `restart`. These commands take `release.lock`, so setup only checks it before. `quiet` asks the port that the running server has now (`runningPort`), from launchd or from `/proc`, because the file can already have the next one. The port check skips only that port.
+3. A failure depends on what was there before. Without a current version, setup stops the service, removes the link `current` and puts the old file back, or removes the new one. With a version and a file, the old file returns and `restart` runs. With a version and no file, such as after a removal, it stops the service and removes the file. When a launch did not finish, `release.mjs` ends with `stillSending`: nothing stopped, so only the old file returns.
+4. After a start that worked, `moveTunnel` writes the tunnel again if `DUCKY_REMOTE_PORT` changed, then setup starts it.
+5. `stop` always comes before the file goes. The system keeps a service whose file is gone, starts it again and again, and holds its port.
 6. `current` without `previous` and without the record `services` is a first installation that was interrupted. Setup forgets it and installs the latest version.
 
 `restart` and `stop` of `release.mjs` are only for setup. `stop` works without a file and without a version.

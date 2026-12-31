@@ -18,6 +18,7 @@ import {
 import { together } from "../../server/orchestrators/together.ts";
 import { createOrcaAt, createTurns, type Place, type Turns } from "./at.ts";
 import { createOrcaCommand, statusAnswer } from "./command.ts";
+import { places } from "./places.mjs";
 import { settingsThere } from "./settings.ts";
 
 // `environment` is this Mac, or the ID of a pairing with the Orca of another computer.
@@ -69,7 +70,10 @@ export function createOrca(
   run: typeof orca = orca,
   // Where Orca keeps its data.
   folder = process.env.ORCA_USER_DATA_PATH ||
-    join(homedir(), "Library/Application Support/orca"),
+    join(
+      homedir(),
+      places[process.platform === "linux" ? "linux" : "darwin"].folder,
+    ),
 ): Orchestrator {
   return createOrcaAt({
     run: (args) => run(args),
@@ -89,8 +93,8 @@ export function createOrca(
 
 const database = "agent-session-domain.db";
 
-// The usual folder of Orca on Linux.
-const folderThere = ".config/orca";
+// Ducky reads the Orca of another computer only on Linux.
+const folderThere = places.linux.folder;
 
 // The starts on each computer. They stay when its adapter is made again, such as for a new name,
 // because a start can still run.
@@ -206,7 +210,21 @@ export function orcaOn(
   return createOrcaAt(place, turns);
 }
 
+const shownWindow = z.object({
+  app: z.object({ desktopWindowStatus: z.string() }),
+});
+
+// Whether the Orca of this computer can show something. Only its own word counts, because a
+// button that is missing cannot say why.
+export async function hasWindow(ask: typeof orca = orca) {
+  const found = shownWindow.safeParse(
+    await ask(["status"]).catch(() => undefined),
+  );
+  return found.data?.app.desktopWindowStatus !== "blocked";
+}
+
 export default {
+  hasWindow,
   agents: (computers) =>
     together(createOrca(), computers, ({ name, orca = "" }, link) =>
       orcaOn(link, orca, name),

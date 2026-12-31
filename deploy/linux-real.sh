@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Prepares an account for `linux-real.ts`, which uses the real systemd. Only the CI job
+# `linux-service` runs it, as root, on a machine of GitHub that is thrown away.
+if [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
+  echo "This runs only on a machine of GitHub." >&2
+  exit 1
+fi
+set -Eeuo pipefail
+
+account=ducky-ci
+useradd --create-home --shell /bin/bash "$account"
+uid=$(id -u "$account")
+home=$(getent passwd "$account" | cut -d: -f6)
+cp -a . "$home/checkout"
+chown -R "$account:" "$home/checkout"
+
+loginctl enable-linger "$account"
+wait_for_services() {
+  for _ in $(seq 60); do
+    [ -S "/run/user/$uid/bus" ] && return
+    sleep 1
+  done
+  echo "The services of the account did not start." >&2
+  return 1
+}
+
+phase() {
+  wait_for_services
+  cd "$home/checkout"
+  runuser -u "$account" -- env -i HOME="$home" PATH="$PATH" \
+    XDG_RUNTIME_DIR="/run/user/$uid" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+    DUCKY_PHASE="$1" \
+    node --import tsx --import ./testing/setup.ts --test deploy/linux-real.ts
+}
+
+# Everything here is invented, so the log can show it.
+trap 'tail -n 50 "$home"/.ducky/*.log || true' ERR
+phase install
+# As a restart of the computer.
+systemctl restart "user@$uid.service"
+phase after

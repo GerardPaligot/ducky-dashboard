@@ -17,7 +17,7 @@ import { createDucky } from "../../server/server.ts";
 import { createPaseo } from "../paseo/server.ts";
 import { NotStarted } from "../../server/refusal.ts";
 import { fixture, type Fixture } from "./server.fixture.ts";
-import { createOrca, orca } from "./server.ts";
+import { createOrca, hasWindow, orca } from "./server.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
@@ -1088,4 +1088,15 @@ test("Orca opens a file in its worktree and brings the owner there", async () =>
     ],
   ]);
   assert.equal(createPaseo(async () => ({})).openFile, undefined);
+});
+
+test("Only an Orca that says so has no window", async () => {
+  const said = (app: unknown) => hasWindow(async () => ({ app }));
+  assert.equal(await said({ desktopWindowStatus: "blocked" }), false);
+  assert.equal(await said({ desktopWindowStatus: "available" }), true);
+  assert.equal(await said({ running: true }), true);
+  const silent = async () => {
+    throw Error("private");
+  };
+  assert.equal(await hasWindow(silent), true);
 });

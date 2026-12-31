@@ -2,6 +2,7 @@ import { type Way } from "../services/ways.ts";
 import { type CompassNames } from "../shared/launch-compass.ts";
 import { type BranchName } from "../shared/schema/branches.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Disk } from "./computers/disk.ts";
 import { type Unclear } from "./unclear.ts";
 import { type Checks } from "./computers/check.ts";
@@ -33,8 +34,10 @@ export interface Services extends Sources {
   // The folder where the owner browses. Tests give a temporary one.
   home: string;
   sendPush: Send;
-  // Shows a folder of this Mac to the owner.
-  openFolder: (path: string) => Promise<unknown>;
+  // Shows a folder of this Mac to the owner. Absent where nothing can.
+  openFolder?: (path: string) => Promise<unknown>;
+  // What this computer cannot show, for the buttons of the page. Absent on a Mac.
+  cannotShow?: () => Promise<Snapshot["cannotShow"]>;
   failures?: FailureLog;
   // The files where the providers keep what the agents did. Without it, their cost is
   // unknown.
