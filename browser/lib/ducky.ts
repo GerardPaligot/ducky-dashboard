@@ -26,6 +26,8 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   showWorktrees(place: WorktreePlace): void;
   // Shows an item: a task of the project on screen has an address there.
   open: Open;
+  // Opens what a notification names and the page does not hold.
+  openNamed(item: string): void;
   // The line of the task on screen that its address names.
   linked: Linked;
   // What the screen of a task remembers while a dialog takes its place.

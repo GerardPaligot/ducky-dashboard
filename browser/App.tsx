@@ -44,6 +44,7 @@ import {
 } from "./lib/navigation.ts";
 import { type LineId } from "../shared/state/stage-line.ts";
 import { needs as needsIn } from "../shared/state/needs.ts";
+import { readNamedPull } from "./lib/known.ts";
 import { useNotice } from "./lib/notice.ts";
 import { type Popup } from "./lib/popup.ts";
 import { projectCards } from "../shared/state/projects.ts";
@@ -54,6 +55,7 @@ import { useUpdate } from "./lib/update.ts";
 import { type View } from "./lib/view.ts";
 import {
   designEntry,
+  prEntry,
   projectFor,
   queue,
   runEntry,
@@ -357,8 +359,13 @@ export function App() {
     else viewTask();
   }
 
-  // A finished workflow or design left the overview, so its history is read once.
+  // What the overview does not hold is read once: a finished workflow or design left it,
+  // and a pull request of a project with no work there was never in it.
   async function openFinished(item: string) {
+    const pull = await readNamedPull(item, data?.projects).catch(
+      () => undefined,
+    );
+    if (pull) return open(prEntry(pull));
     const [, kind, id] = item.match(/^(Workflow|Design):(.+)$/) ?? [];
     let found: History | undefined;
     try {
@@ -430,6 +437,7 @@ export function App() {
     kept,
     linked: route,
     open: (entry, line) => open(entry, line),
+    openNamed: openFinished,
     report: notice.report,
     show,
     showTab,

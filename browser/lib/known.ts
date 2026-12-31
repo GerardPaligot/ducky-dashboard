@@ -11,6 +11,7 @@ import { added } from "../../shared/state/known.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { hasCode } from "../../shared/tasks.ts";
+import { client } from "./client.ts";
 import { read } from "./connection.ts";
 import { inTurn } from "./each-project.ts";
 
@@ -34,6 +35,15 @@ export type PullsOfProject = {
   failed: boolean;
 };
 
+const pullsQuery = (id: string) => ({
+  queryKey: ["pulls", id],
+  retry: false,
+  queryFn: () =>
+    inTurn(() =>
+      read(`/api/projects/${encodeURIComponent(id)}/pulls`, projectPulls),
+    ),
+});
+
 // With `enabled`, it asks each project. Without, it gives what a page already asked.
 export function useProjectPulls(
   projects: LinkedProject[] | undefined,
@@ -42,15 +52,10 @@ export function useProjectPulls(
   const asked = codeProjects(projects);
   const answers = useQueries({
     queries: asked.map(({ id }) => ({
-      queryKey: ["pulls", id],
+      ...pullsQuery(id),
       enabled,
-      retry: false,
       networkMode: "always" as const,
       refetchOnWindowFocus: false,
-      queryFn: () =>
-        inTurn(() =>
-          read(`/api/projects/${encodeURIComponent(id)}/pulls`, projectPulls),
-        ),
     })),
   });
   return asked.map((project, i) => ({
@@ -58,6 +63,22 @@ export function useProjectPulls(
     data: answers[i].data,
     failed: answers[i].isError,
   }));
+}
+
+// A notification can name a pull request of an open project that no task at work has, such
+// as "owner/name#7". Only the list of its project has it.
+export async function readNamedPull(
+  item: string,
+  projects: LinkedProject[] = [],
+) {
+  const [, repository, number] = item.match(/^([^:#]+\/[^:#]+)#(\d+)$/) ?? [];
+  const project = codeProjects(projects).find(
+    (p) => p.repository.toLowerCase() === repository?.toLowerCase(),
+  );
+  if (!project) return;
+  // In the cache of the lists, so that the dialog finds it in the data of the page.
+  const { prs } = await client.fetchQuery(pullsQuery(project.id));
+  return prs.find((p) => p.number === Number(number));
 }
 
 export function withPulls(data: Snapshot, answers: PullsOfProject[]): Snapshot {
