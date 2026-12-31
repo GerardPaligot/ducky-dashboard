@@ -563,7 +563,10 @@ export function openProjects(path: string) {
     },
     // Those of removed projects too, which `list` leaves out.
     all() {
-      return db.prepare("SELECT * FROM projects").all().map(fromRow);
+      return withOwnLists(
+        db.prepare("SELECT * FROM projects").all().map(fromRow),
+        this.list(),
+      );
     },
   };
 }

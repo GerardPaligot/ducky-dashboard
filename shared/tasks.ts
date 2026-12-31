@@ -142,10 +142,16 @@ const sourceText = (source: TaskSource) => tasksIn(source).toText(source);
 export const sameSource = (a: TaskSource, b: TaskSource) =>
   sourceText(a) === sourceText(b);
 
-// The projects, each with whether its agents can meet a list of the owner.
-export function withOwnLists<P extends DuckyProject>(projects: P[]): P[] {
-  const own = projects.filter((p) => tasksIn(p.tasks).commands);
+// The projects, each with whether its agents can meet a list of the owner. `inDucky` are those
+// whose lists count for the others, so not the removed ones.
+export function withOwnLists<P extends DuckyProject>(
+  projects: P[],
+  inDucky: DuckyProject[] = projects,
+): P[] {
+  const hasOwn = (p: DuckyProject) => !!tasksIn(p.tasks).commands;
+  const own = inDucky.filter(hasOwn);
   const isNear = (p: P) =>
+    hasOwn(p) ||
     own.some(
       (o) =>
         o.sourceId === p.sourceId ||

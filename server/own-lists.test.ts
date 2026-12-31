@@ -10,7 +10,8 @@ import { start } from "./lessons.fixture.ts";
 import { howToReview, uncheckedTitles } from "./reviews.ts";
 import { openProjects } from "./storage/projects.ts";
 import { titlesHere } from "./titles.ts";
-import { type World } from "./workflows.fixture.ts";
+import { mergeable } from "./final.fixture.ts";
+import { automatic, byHand, world, type World } from "./workflows.fixture.ts";
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -52,9 +53,35 @@ test("A project says if it is near a list of the owner, and no row keeps that", 
     near.map((p) => p.ownLists),
     [true, true],
   );
+  // The page and the start of an agent read them here.
+  assert.deepEqual(store.all(), near);
   store.rebind({ ...near[0], name: "Renamed" });
-  assert.deepEqual(store.all()[0], { ...project, name: "Renamed" });
+  assert.equal(store.all()[0].name, "Renamed");
+  // A project that was removed counts for no other one.
+  store.save({
+    ...beside(project),
+    ...{ id: uuid(4), sourceId: "/gone", workspaceId: "/gone" },
+  });
+  store.disable("/app");
+  assert.equal(store.all()[0].ownLists, undefined);
+  assert.equal(store.all()[2].ownLists, true);
 });
+
+for (const isBeside of [false, true])
+  test(`A review started from the page names ${isBeside ? "the list of a project beside" : "no list that nobody uses"}`, async (t) => {
+    const w = await world(t, automatic);
+    await w.reviewing(mergeable);
+    if (isBeside) addList(w);
+    // As the page has it, which the server compares with its own prompt.
+    const project = (await w.read()).projects!.find(
+      (p) => p.id === w.project.id,
+    )!;
+    const { requestId } = await byHand({ ...w, project }, "reviewer", "paseo", {
+      comments: { account: "sample-owner", audience: "public" },
+    });
+    const { prompt } = w.state.started.find((s) => s.requestId === requestId)!;
+    assert.equal(/your own list/.test(prompt), isBeside);
+  });
 
 test("The job to learn names the list only where a project beside has one", async (t) => {
   const l = await start(t);
