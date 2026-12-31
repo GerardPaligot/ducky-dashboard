@@ -5,6 +5,9 @@ import { type ProfileId } from "./schema/profiles.ts";
 import { type PR } from "./schema/pulls.ts";
 import {
   type After,
+  type AfterPlans,
+  type Roadmap,
+  type ShownRoadmap,
   type ShownStep,
   type StepState,
   until,
@@ -13,6 +16,29 @@ import { below } from "./stacks.ts";
 import { finishedHere } from "./workflows-words.ts";
 
 export const roadmapItem = (id: string) => "Roadmap:" + id;
+
+// What stays the same in every version of a plan. The steps of other plans name it.
+export const topicOf = ({
+  id,
+  state,
+  topic,
+}: Pick<Roadmap, "id" | "state" | "topic">) =>
+  topic ?? (state.kind === "proposed" ? state.revises : undefined) ?? id;
+
+export const nameOf = ({ name }: Pick<Roadmap, "name">) => name ?? "Plan";
+
+export const counted = (count: number) =>
+  count === 1 ? "1 step" : `${count} steps`;
+
+// A plan that nobody named keeps the title of before a project had several.
+export const titleOf = ({
+  name,
+  steps,
+}: Pick<ShownRoadmap, "name" | "steps">) =>
+  (name ? `${name} · ` : "Plan with ") + counted(steps.length);
+
+export const sameName = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // What a bot can do in a step, the most useful first. A step has a task and no pull
 // request yet.
@@ -27,7 +53,7 @@ export const stepUse = (
   return wanted && uses.includes(wanted) ? wanted : uses[0];
 };
 
-type Node = { key: string; after: After };
+type Node = { key: string; after: After; afterPlans?: AfterPlans };
 
 // The keys of a circle, in its order. Undefined when there is none.
 export function circle(steps: Node[]): string[] | undefined {
@@ -47,37 +73,76 @@ export function circle(steps: Node[]): string[] | undefined {
   }
 }
 
-const strictest = (after: After): After =>
-  [...new Set(after.map((a) => a.step))].map((step) => ({
-    step,
+// The steps of a plan and of the others, as one list that `circle` can read. The keys of the
+// others name their plan, and a key has no "/".
+export function joinedSteps(
+  topic: string,
+  steps: Node[],
+  others: { topic: string; steps: Node[] }[],
+): { key: string; after: After }[] {
+  const joined = (own: string, { key, after, afterPlans = [] }: Node) => {
+    const at = (plan: string, step: string) =>
+      plan === topic ? step : `${plan}/${step}`;
+    return {
+      key: at(own, key),
+      after: [...afterPlans, ...after.map((a) => ({ ...a, plan: own }))].map(
+        ({ plan, step, until }) => ({ step: at(plan, step), until }),
+      ),
+    };
+  };
+  return [
+    ...steps.map((s) => joined(topic, s)),
+    ...others.flatMap((o) => o.steps.map((s) => joined(o.topic, s))),
+  ];
+}
+
+const placeOf = (wait: { plan?: string; step: string }) =>
+  `${wait.plan ?? ""}/${wait.step}`;
+
+const strictest = <T extends After[number] & { plan?: string }>(
+  after: T[],
+): T[] =>
+  [...new Map(after.map((a) => [placeOf(a), a])).values()].map((wait) => ({
+    ...wait,
     until: until.options.findLast((event) =>
-      after.some((a) => a.step === step && a.until === event),
+      after.some((a) => placeOf(a) === placeOf(wait) && a.until === event),
     )!,
   }));
+
+// What a step waits for, once it also gets the waits of a step that is gone. Nobody checked
+// that it can start from the code of those, which can block its task. So it needs the merge,
+// unless it waited for that code itself.
+const inherited = <T extends After[number] & { plan?: string }>(
+  own: T[],
+  gone: T[],
+): T[] =>
+  strictest([
+    ...own,
+    ...gone.map((a) =>
+      a.until === "code" &&
+      !own.some((o) => placeOf(o) === placeOf(a) && o.until === "code")
+        ? { ...a, until: "merged" as const }
+        : a,
+    ),
+  ]);
 
 // Without a step, what waited for it waits for what it waited for. Otherwise a later step
 // could start before work that it needs.
 export function withoutStep<T extends Node>(steps: T[], key: string): T[] {
   const gone = steps.find((s) => s.key === key);
-  // Nobody checked that this step can start from the code of that one, which can block its
-  // task. So it needs the merge, unless it waited for that code itself.
-  const inherited = (own: After): After =>
-    (gone?.after ?? []).map((a) =>
-      a.until === "code" &&
-      !own.some((o) => o.step === a.step && o.until === "code")
-        ? { ...a, until: "merged" }
-        : a,
-    );
   return steps
     .filter((s) => s.key !== key)
     .map((s) =>
       s.after.some((a) => a.step === key)
         ? {
             ...s,
-            after: strictest([
-              ...s.after.filter((a) => a.step !== key),
-              ...inherited(s.after),
-            ]),
+            after: inherited(
+              s.after.filter((a) => a.step !== key),
+              gone?.after ?? [],
+            ),
+            ...(gone?.afterPlans?.length && {
+              afterPlans: inherited(s.afterPlans ?? [], gone.afterPlans),
+            }),
           }
         : s,
     );
@@ -103,6 +168,76 @@ export function inOrder<T extends Node>(steps: T[]): T[] {
     ordered.push(...left.splice(Math.max(next, 0), 1));
   }
   return ordered;
+}
+
+// Whether a wait in the same plan is over, as far as the plan says. A step that is left out
+// holds nothing back.
+export const isMet = (
+  { until }: Pick<After[number], "until">,
+  step?: Pick<ShownStep, "finished" | "state">,
+) =>
+  !!step && (isOver(step.state) || (until === "finished" && !!step.finished));
+
+// What the workflow of a step says about its work, in a record and on the page.
+type Work = { commit?: string; done?: unknown; stays?: true };
+
+type Awaitable = Pick<Roadmap, "createdAt" | "id" | "state" | "topic"> & {
+  steps: Pick<ShownStep, "finished" | "key" | "state">[];
+};
+
+const isMetBetween = (
+  { state: plan }: Pick<Awaitable, "state">,
+  { finished, state }: Awaitable["steps"][number],
+  { until }: AfterPlans[number],
+  work?: Work,
+) => {
+  if (state.kind === "done") return true;
+  if (until === "finished") return !!finished;
+  if (until === "merged") return !!(work?.stays && work.done);
+  // Nothing starts from code that the owner gave up, or that needs them in a plan that ended,
+  // because nobody asks about it there. The step would wait forever.
+  return (
+    !!work?.commit &&
+    state.kind !== "left" &&
+    (plan.kind === "running" || !needsOwner(state))
+  );
+};
+
+// The last one first. A plan that ended can have the same topic as a later one.
+export const lastFirst = <P extends Pick<Roadmap, "createdAt">>(plans: P[]) =>
+  plans.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+// Where a wait for a step of another plan is, for the server and for the page. Only the last
+// plan that has the step counts, because an older one can have another task with its key.
+export function awaitedIn<P extends Awaitable>(
+  plans: P[],
+  wait: AfterPlans[number],
+  workOf: (step: P["steps"][number]) => Work | undefined,
+): {
+  kind: "met" | "waits" | "lost";
+  // Absent when nothing has them any more.
+  roadmap?: P;
+  step?: P["steps"][number];
+} {
+  const versions = lastFirst(
+    plans.filter(
+      (r) =>
+        r.state.kind !== "proposed" &&
+        r.state.kind !== "refused" &&
+        topicOf(r) === wait.plan,
+    ),
+  );
+  const stepIn = (roadmap?: P) =>
+    roadmap?.steps.find((s) => s.key === wait.step);
+  const roadmap = versions.find(stepIn);
+  const step = stepIn(roadmap);
+  // A wait that is met stays met, whatever became of that plan.
+  if (roadmap && step && isMetBetween(roadmap, step, wait, workOf(step)))
+    return { kind: "met", roadmap, step };
+  const running = versions.find((r) => r.state.kind === "running");
+  return running && running === roadmap && step?.state.kind !== "left"
+    ? { kind: "waits", roadmap, step }
+    : { kind: "lost", roadmap: running ?? roadmap ?? versions[0], step };
 }
 
 export const hasStarted = ({ kind }: StepState) =>

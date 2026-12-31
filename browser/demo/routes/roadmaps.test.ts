@@ -116,3 +116,33 @@ test("the work of a plan goes on until every step is over", async () => {
     advance(id);
   assert.equal((await planOf("plants")).state.kind, "done");
 });
+
+const named = async (name: string) =>
+  (await overview()).roadmaps!.find((r) => r.name === name)!;
+
+test("a rename keeps the version, and takes no name of another plan", async () => {
+  const { id, version } = await named("Accounts");
+  assert.equal(await send({ type: "rename", id, name: "search" }), 409);
+  assert.equal(await send({ type: "rename", id, name: "People" }), 200);
+  assert.equal((await named("People")).version, version);
+  assert.equal(await send({ type: "approve", id, version }), 200);
+  assert.equal((await named("People")).state.kind, "running");
+});
+
+test("a step waits for another plan, and goes on without it only when the owner says so", async () => {
+  const { id } = await named("Search");
+  const filters = async () =>
+    (await named("Search")).steps.find((s) => s.key === "filters")!;
+  assert.equal((await filters()).state.kind, "waiting");
+  assert.equal(
+    await send({ type: "stop", id: (await named("Speed")).id }),
+    200,
+  );
+  const { launchId, state } = await filters();
+  assert.ok(state.kind === "stopped" && state.lost, JSON.stringify(state));
+  assert.match(state.reason, /The plan “Speed” was stopped/);
+  assert.equal(await send({ type: "retry", id, launchId }), 409);
+  assert.equal(await send({ type: "without", id, launchId }), 200);
+  const { afterPlans, state: next } = await filters();
+  assert.deepEqual([next.kind, afterPlans], ["working", undefined]);
+});
