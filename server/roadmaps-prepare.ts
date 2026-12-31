@@ -577,9 +577,12 @@ export function createPreparing(
     ]);
   };
 
-  const revisedBy = ({ projectId, state }: Roadmap) =>
+  // `all` is for a caller that already read the plans.
+  const revisedBy = ({ projectId, state }: Roadmap, all?: Roadmap[]) =>
     state.kind === "proposed" && state.revises
-      ? roadmaps.of(projectId).approved.find((r) => r.id === state.revises)
+      ? (all ?? roadmaps.list(projectId)).find(
+          (r) => r.id === state.revises && !r.dismissed,
+        )
       : undefined;
 
   // Also a step that the owner tried again, unless the owner then stopped the plan.

@@ -170,16 +170,75 @@ export function inOrder<T extends Node>(steps: T[]): T[] {
   return ordered;
 }
 
-// Whether a wait is over, as far as the plans say. In the same plan, a step that is left out
-// holds nothing back. In another plan, its wait is lost instead.
+// Whether a wait in the same plan is over, as far as the plan says. A step that is left out
+// holds nothing back.
 export const isMet = (
   { until }: Pick<After[number], "until">,
   step?: Pick<ShownStep, "finished" | "state">,
-  between = false,
 ) =>
-  !!step &&
-  ((between ? step.state.kind === "done" : isOver(step.state)) ||
-    (until === "finished" && !!step.finished));
+  !!step && (isOver(step.state) || (until === "finished" && !!step.finished));
+
+// What the workflow of a step says about its work, in a record and on the page.
+type Work = { commit?: string; done?: unknown; stays?: true };
+
+type Awaitable = Pick<Roadmap, "createdAt" | "id" | "state" | "topic"> & {
+  steps: Pick<ShownStep, "finished" | "key" | "state">[];
+};
+
+const isMetBetween = (
+  { state: plan }: Pick<Awaitable, "state">,
+  { finished, state }: Awaitable["steps"][number],
+  { until }: AfterPlans[number],
+  work?: Work,
+) => {
+  if (state.kind === "done") return true;
+  if (until === "finished") return !!finished;
+  if (until === "merged") return !!(work?.stays && work.done);
+  // Nothing starts from code that the owner gave up, or that needs them in a plan that ended,
+  // because nobody asks about it there. The step would wait forever.
+  return (
+    !!work?.commit &&
+    state.kind !== "left" &&
+    (plan.kind === "running" || !needsOwner(state))
+  );
+};
+
+// The last one first. A plan that ended can have the same topic as a later one.
+export const lastFirst = <P extends Pick<Roadmap, "createdAt">>(plans: P[]) =>
+  plans.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+// Where a wait for a step of another plan is, for the server and for the page. Only the last
+// plan that has the step counts, because an older one can have another task with its key.
+export function awaitedIn<P extends Awaitable>(
+  plans: P[],
+  wait: AfterPlans[number],
+  workOf: (step: P["steps"][number]) => Work | undefined,
+): {
+  kind: "met" | "waits" | "lost";
+  // Absent when nothing has them any more.
+  roadmap?: P;
+  step?: P["steps"][number];
+} {
+  const versions = lastFirst(
+    plans.filter(
+      (r) =>
+        r.state.kind !== "proposed" &&
+        r.state.kind !== "refused" &&
+        topicOf(r) === wait.plan,
+    ),
+  );
+  const stepIn = (roadmap?: P) =>
+    roadmap?.steps.find((s) => s.key === wait.step);
+  const roadmap = versions.find(stepIn);
+  const step = stepIn(roadmap);
+  // A wait that is met stays met, whatever became of that plan.
+  if (roadmap && step && isMetBetween(roadmap, step, wait, workOf(step)))
+    return { kind: "met", roadmap, step };
+  const running = versions.find((r) => r.state.kind === "running");
+  return running && running === roadmap && step?.state.kind !== "left"
+    ? { kind: "waits", roadmap, step }
+    : { kind: "lost", roadmap: running ?? roadmap ?? versions[0], step };
+}
 
 export const hasStarted = ({ kind }: StepState) =>
   !["waiting", "stopped", "unconfirmed", "left"].includes(kind);

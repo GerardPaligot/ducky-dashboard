@@ -2024,7 +2024,7 @@ A step also needs you if its agent does not end in 4 hours, or if Ducky cannot c
 
 The steps that are over are in one line at the top, such as **12 steps done**. Select it to see their rows. A step keeps its number, and one that needs you is never in this line.
 
-Below the plans, **Not in a plan** lists the other tasks of the project. A task of a plan is not in this list before its step is over. When the plan is finished or stopped, the list has all the tasks again.
+Below the plans, **Not in a plan** lists the other tasks of the project. A task of a plan is not in this list before its step is over. When a plan is finished or stopped, its tasks are in the list again.
 
 - The steps follow the rules of [planned agents](#plan-an-agent-for-later). A step also waits, and says so, when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). **Start planned agents** also pauses the plan. If GitHub, Asana, Paseo or Orca does not answer, the plan waits.
 - A step that waits stops after 14 days, and then needs you. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, but the time that it waits for a place does. These 14 days start again each time a step of its plan is over, so a long plan can take more time.

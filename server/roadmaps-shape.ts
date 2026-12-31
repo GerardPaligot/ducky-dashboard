@@ -178,7 +178,7 @@ export function misshaped(
   // Why it cannot wait for these steps of other plans.
   function checkOthers({ afterPlans = [], key, taskId }: ProposedStep) {
     if (!others) return;
-    const { awaited, plans, revised, topic } = others;
+    const { awaited, earlier, plans, topic } = others;
     for (const wait of afterPlans) {
       const { plan, step, until } = wait;
       if (plan === topic) {
@@ -201,7 +201,7 @@ export function misshaped(
         if (problem) add(key, problem);
       }
     }
-    const before = revised?.steps.find((s) => s.key === key);
+    const before = earlier.flatMap((r) => r.steps).find((s) => s.key === key);
     if (
       before &&
       before.taskId !== taskId &&

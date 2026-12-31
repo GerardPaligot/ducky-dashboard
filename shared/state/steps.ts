@@ -5,6 +5,7 @@ import {
   counted,
   hasStarted,
   inOrder,
+  awaitedIn,
   isMet,
   isOver,
   nameOf,
@@ -239,13 +240,24 @@ export const otherSteps = (
     )
     .flatMap((r) => r.steps.map((step) => ({ plan: r, step })));
 
+// Where a wait for another plan is, by the rule of the server.
+export const awaitedOn = (
+  wait: Wait,
+  projectId: string,
+  { roadmaps = [], workflows }: Snapshot,
+) =>
+  awaitedIn(
+    roadmaps.filter((r) => r.projectId === projectId),
+    wait,
+    ({ launchId }) => workflows?.runs.find((r) => r.id === launchId)?.local,
+  );
+
 // What a step still waits for in other plans.
 export const openWaits = (
   { afterPlans = [] }: Pick<ShownStep, "afterPlans">,
   projectId: string,
   data: Snapshot,
-) =>
-  afterPlans.filter((w) => !isMet(w, stepAt(w, projectId, data)?.step, true));
+) => afterPlans.filter((w) => awaitedOn(w, projectId, data).kind !== "met");
 
 export function waitsUntil(after: After, names: Names) {
   if (after.length <= nameLimit)

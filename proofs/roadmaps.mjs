@@ -36,6 +36,8 @@ await proveDemo(async (demo) => {
     "It reads the rules that the first step changes.",
     "The text of the task is different.",
     "Ducky sends it when you approve, and never later.",
+    // No step of it has a guess.
+    "Not compared, because their files are not known: all steps",
   ])
     await toApprove.getByText(text).waitFor();
   await views("proposed", map, toApprove);

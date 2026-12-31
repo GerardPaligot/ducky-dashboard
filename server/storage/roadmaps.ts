@@ -27,10 +27,16 @@ export function openRoadmaps(path: string) {
       chatId TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE
     ) STRICT;
   `);
-  const list = (): Roadmap[] =>
+  // Of every project, or of one. It reads each record whole, so ask for one where that is
+  // enough.
+  const list = (projectId?: string): Roadmap[] =>
     db
-      .prepare("SELECT record FROM roadmaps ORDER BY rowid")
-      .all()
+      .prepare(
+        `SELECT record FROM roadmaps
+          WHERE ?1 IS NULL OR json_extract(record, '$.projectId') = ?1
+          ORDER BY rowid`,
+      )
+      .all(projectId ?? null)
       .map(toRoadmap);
   const get = (id: string): Roadmap | undefined => {
     const row = db.prepare("SELECT record FROM roadmaps WHERE id=?").get(id);
@@ -69,9 +75,7 @@ export function openRoadmaps(path: string) {
   // The plans of a project that the owner approved, and those that wait for an answer or
   // got one. Without those that the owner took off the page.
   const of = (projectId: string) => {
-    const mine = list().filter(
-      (r) => r.projectId === projectId && !r.dismissed,
-    );
+    const mine = list(projectId).filter((r) => !r.dismissed);
     return {
       approved: mine.filter((r) => !isAnswer(r)),
       answers: mine.filter(isAnswer),

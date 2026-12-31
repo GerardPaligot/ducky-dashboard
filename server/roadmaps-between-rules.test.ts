@@ -274,3 +274,20 @@ test("After a crash between the stop and the question, the next look asks", asyn
   const { state } = await p.step("Search", 3);
   assert.ok(state.kind === "stopped" && state.lost, JSON.stringify(state));
 });
+
+test("A proposal keeps what it waits for in a plan that the owner dismisses", async (t) => {
+  const l = await leadWorld(t);
+  const p = several(l);
+  await p.run("Speed", [step(1)]);
+  await p.propose("Search", [step(2, await p.waits("Speed", 1))]);
+  await l.finish(1);
+  await l.look();
+  await p.act("Speed", "dismiss");
+  await l.look();
+  accepted(await p.approve("Search"));
+  await l.look();
+  assert.equal(await p.states("Search"), "2 working");
+  await l.look();
+  // Nothing reads it any more.
+  assert.equal(recordsOf(l.w.dbPath).length, 1);
+});

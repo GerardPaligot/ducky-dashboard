@@ -47,11 +47,12 @@ export function createRoadmaps(
   const { approve, edit, failed, goOnWithout, inTurn, propose } = answers;
   const { rename, send, shownAs, solve } = answers;
 
-  function show(roadmap: Roadmap): ShownRoadmap {
+  // `all` has every plan of its project.
+  function show(roadmap: Roadmap, all: Roadmap[]): ShownRoadmap {
     const { message, steps, ...value } = roadmap;
     const loses =
       value.state.kind === "proposed"
-        ? losesOf(roadmap, [...fixedIn(revisedBy(roadmap)), ...steps])
+        ? losesOf(roadmap, [...fixedIn(revisedBy(roadmap, all)), ...steps], all)
         : [];
     // What each step waits for now, also after the owner left another one out.
     const now = withoutLeft(steps);
@@ -75,23 +76,26 @@ export function createRoadmaps(
     // For the parts of a split, which go on in the same way.
     following,
     propose,
-    shown: (visible: Pick<DuckyProject, "id">[]) =>
-      roadmaps
-        .list()
+    shown(visible: Pick<DuckyProject, "id">[]) {
+      const all = roadmaps.list();
+      return all
         .filter(
           (r) => !r.dismissed && visible.some((p) => p.id === r.projectId),
         )
-        .map(show),
+        .map((r) => show(r, all));
+    },
     of(projectId: string) {
       const { answers, approved } = roadmaps.of(projectId);
-      return { approved: approved.map(show), answers: answers.map(show) };
+      const all = [...approved, ...answers];
+      const shown = (r: Roadmap) => show(r, all);
+      return { approved: approved.map(shown), answers: answers.map(shown) };
     },
     async tick(listed: typeof directory) {
       const all = roadmaps.list();
       for (const projectId of new Set(all.map((r) => r.projectId)))
-        loseWaits(projectId);
+        loseWaits(projectId, undefined, all);
       for (const old of all)
-        if (old.dismissed && !isRead(old)) roadmaps.remove(old.id);
+        if (old.dismissed && !isRead(old, all)) roadmaps.remove(old.id);
       const list = all.filter(
         (r) =>
           !r.dismissed &&

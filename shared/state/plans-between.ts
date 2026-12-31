@@ -6,12 +6,12 @@ import {
   needsOwner,
   topicOf,
 } from "../roadmaps.ts";
-import { type ShownRoadmap } from "../schema/roadmaps.ts";
+import { type AfterPlans, type ShownRoadmap } from "../schema/roadmaps.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import {
+  awaitedOn,
   type Between,
   doneOf,
-  openWaits,
   planLabel,
   roadmapsOf,
   stepAt,
@@ -96,6 +96,26 @@ export function losers(
   key?: string,
 ): Between[] {
   const topic = topicOf(plan);
+  // As the plans are after the click.
+  const then: Snapshot = {
+    ...data,
+    roadmaps: data.roadmaps?.map((r) =>
+      r.id !== plan.id
+        ? r
+        : key === undefined
+          ? { ...r, state: { kind: "stopped", at: r.createdAt } }
+          : {
+              ...r,
+              steps: r.steps.map((s) =>
+                s.key === key && !isOver(s.state)
+                  ? { ...s, state: { kind: "left" } }
+                  : s,
+              ),
+            },
+    ),
+  };
+  const isLost = (wait: AfterPlans[number], at: Snapshot) =>
+    awaitedOn(wait, plan.projectId, at).kind === "lost";
   return running(plan.projectId, data)
     .filter((r) => topicOf(r) !== topic)
     .flatMap((other) =>
@@ -104,8 +124,8 @@ export function losers(
           (s) =>
             !hasStarted(s.state) &&
             !isOver(s.state) &&
-            openWaits(s, plan.projectId, data).some(
-              (w) => w.plan === topic && (key === undefined || w.step === key),
+            (s.afterPlans ?? []).some(
+              (w) => w.plan === topic && !isLost(w, data) && isLost(w, then),
             ),
         )
         .map((step) => ({ plan: other, step })),

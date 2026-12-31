@@ -173,3 +173,27 @@ test("The note about the files is a guess, and says what was not compared", () =
     unread: true,
   });
 });
+
+test("A wait for code is over with its commit, but not for code that the owner gives up", () => {
+  const code = { ...wait, until: "code" as const };
+  const search = plan("two", "running", {
+    steps: [step("c", { afterPlans: [code] })],
+  });
+  const seen = (state: ShownStep["state"], commit?: string) => {
+    const first = step("a", { state });
+    const speed = plan("one", "running", { steps: [first] });
+    const data = {
+      ...view(speed, search),
+      workflows: { runs: [{ id: first.launchId, local: { commit } }] },
+    } as unknown as Snapshot;
+    return [
+      openWaits(search.steps[0], "project", data).length,
+      losers(speed, data).length,
+      losers(speed, data, "a").length,
+    ];
+  };
+  const reason = "It failed.";
+  assert.deepEqual(seen({ kind: "review" }), [1, 1, 1]);
+  assert.deepEqual(seen({ kind: "review" }, "abc"), [0, 0, 1]);
+  assert.deepEqual(seen({ kind: "held", reason }, "abc"), [0, 1, 1]);
+});

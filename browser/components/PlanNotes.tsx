@@ -31,9 +31,9 @@ const quoted = (titles: string[]) =>
 // it stops nothing.
 export function FilesLine({ plan }: { plan: ShownRoadmap }) {
   const { data } = useDucky();
-  if (!plan.steps.some((s) => s.files)) return null;
   const { notCompared, shared, unread } = filesNote(plan, data);
   const [first, ...others] = shared;
+  if (!first && !notCompared.length && !unread) return null;
   return (
     <div className="plan-files">
       {first && (
@@ -57,7 +57,8 @@ export function FilesLine({ plan }: { plan: ShownRoadmap }) {
       )}
       {notCompared.length > 0 && (
         <p className="muted">
-          Not compared, because their files are not known: {quoted(notCompared)}
+          Not compared, because their files are not known:{" "}
+          {plan.steps.some((s) => s.files) ? quoted(notCompared) : "all steps"}
         </p>
       )}
       {unread && (

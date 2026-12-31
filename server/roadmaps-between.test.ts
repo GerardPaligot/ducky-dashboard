@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { topicOf } from "../shared/roadmaps.ts";
 import { type Until } from "../shared/schema/roadmaps.ts";
+import { losers } from "../shared/state/plans-between.ts";
 import { earlyWorld } from "./early.fixture.ts";
 import { after, leadWorld, step } from "./roadmaps.fixture.ts";
 import { accepted, refusedWith, several } from "./roadmaps-several.fixture.ts";
@@ -218,4 +219,65 @@ test("A new try does not ask again about a wait that was met before the start", 
   await l.look();
   assert.equal(await p.states("Search"), "2 working");
   assert.equal(l.started().length, 3);
+});
+
+// "Speed" ended with its first step done. A new plan with the same topic has another task there.
+async function reused(l: Awaited<ReturnType<typeof leadWorld>>) {
+  const p = several(l);
+  l.addTasks(7);
+  await p.run("Speed", [step(1), step(2)]);
+  const topic = topicOf(await p.plan("Speed"));
+  await l.finish(1);
+  await p.version("Speed", [step(3)]);
+  await p.act("Speed", "stop");
+  const again = () =>
+    l.propose([{ ...step(4), key: "step-1" }], { changes: topic });
+  const waits = {
+    afterPlans: [{ plan: topic, step: "step-1", until: "merged" }],
+  };
+  return { again, p, waits };
+}
+
+test("A step waits for the plan that runs, not for an older one with the same key", async (t) => {
+  const l = await leadWorld(t);
+  const { again, p, waits } = await reused(l);
+  accepted(await again());
+  accepted(await p.approve("Speed"));
+  await l.look();
+  assert.equal(await p.states("Speed"), "1 working");
+  await p.run("Search", [step(5, waits)]);
+  await l.look();
+  assert.equal(await p.states("Search"), "5 waiting");
+  // Also once that plan ended. The step of the older one is another task.
+  await p.act("Speed", "stop");
+  assert.equal(await p.states("Search"), "5 stopped");
+});
+
+test("A new plan cannot use the key of a step that another plan waits for", async (t) => {
+  const l = await leadWorld(t);
+  const { again, p, waits } = await reused(l);
+  await l.ok("plans", { type: "pause", paused: true });
+  await p.run("Search", [step(5, waits)]);
+  assert.equal(await p.states("Search"), "5 waiting");
+  refusedWith(await again(), /A step of another plan waits for this one/);
+});
+
+test("The page names the steps that a stop takes a wait from, and no others", async (t) => {
+  const l = await earlyWorld(t);
+  const p = several(l);
+  await p.run("Speed", [step(1), step(2)]);
+  await l.code(1, { "src/a.ts": "one" });
+  await l.ok("plans", { type: "pause", paused: true });
+  await p.run("Search", [
+    step(3, await p.waits("Speed", 1, "code")),
+    step(4, await p.waits("Speed", 2, "code")),
+  ]);
+  const named = losers(await p.plan("Speed"), await l.w.read());
+  assert.deepEqual(
+    named.map(({ step }) => step.key),
+    ["step-4"],
+  );
+  await p.act("Speed", "stop");
+  await l.look();
+  assert.equal(await p.states("Search"), "3 waiting, 4 stopped");
 });

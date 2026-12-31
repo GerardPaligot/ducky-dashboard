@@ -52,7 +52,7 @@ When the two differ, the status has `other`, and the offer is the first version 
 An older release does not know what a newer one started or left open in a plan. So each return changes the current database while Ducky is stopped. `server/storage/starts-return.ts` has all of it, and `activate` in `deploy/release.mjs` only calls it.
 
 1. `pauseForReturn` turns the planned starts off, with a reason, when a plan runs. It reads only the state in the record, so a record of a later release cannot make it fail. A pause that is there already stays. It runs in a rollback and after an update that failed.
-2. `fitOnePlan` runs only in a rollback to a release that does not have this file, because that one knows one plan for each project. It removes the proposals, puts the plans that run first, and stops each step that waited for another plan, with a reason.
+2. `fitOnePlan` runs only in a rollback to a release that does not have this file, because that one knows one plan for each project. It changes only a project that this release cannot read as it is: one with several approved plans, with several that are proposed or refused, or with a wait in `afterPlans`. There it removes the proposals, puts the plans that run first, and stops each step that waited for another plan, with a reason.
 3. If the pause fails, the copy from before the update is used when it is new, because a restore that cannot compare pauses by itself. Without one, the message says to check the planned starts.
 4. `restart` and `restore` are no return, and do not pause.
 
