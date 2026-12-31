@@ -114,9 +114,15 @@ async function openDucky(t: TestContext, port: number) {
 }
 
 const terminalEnv = () => {
-  process.env.PATH = path;
+  // `ducky join` only asks Git for its version, and this file cannot start the real one.
+  const bin = join(home, "terminal");
+  fs.mkdirSync(bin, { recursive: true });
+  const git = "#!/bin/sh\necho git version 2.50.0\n";
+  fs.writeFileSync(join(bin, "git"), git, { mode: 0o755 });
+  const PATH = bin + ":" + path;
+  process.env.PATH = PATH;
   const { HOME, XDG_RUNTIME_DIR } = process.env;
-  return { HOME, XDG_RUNTIME_DIR, PATH: path, SHELL: "/bin/bash" };
+  return { HOME, XDG_RUNTIME_DIR, PATH, SHELL: "/bin/bash" };
 };
 
 if (process.env.DUCKY_PHASE === "install")
