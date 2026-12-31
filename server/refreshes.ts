@@ -12,14 +12,36 @@ export const refreshes = {
 export type RefreshName = keyof typeof refreshes;
 
 export type Why =
-  | { kind: "refresh"; name: RefreshName; projectId?: string }
+  // With `since` after a click on Refresh. `unanswered` gets what took too long for it.
+  | ({
+      kind: "refresh";
+      name: RefreshName;
+      projectId?: string;
+    } & Partial<Click>)
   // An engine, before it starts, sends or merges, or for the number it waits for. Without
   // a project while it goes over its own records, which can be of several.
   | { kind: "decision"; projectId?: string }
-  // The owner opened or clicked something. `since` is the time of a click on Refresh.
-  | { kind: "click"; projectId?: string; since?: number };
+  // The owner opened or clicked something.
+  | { kind: "click"; projectId?: string };
+
+export type Click = {
+  // Nothing that was read before this stands for what is read now.
+  since: number;
+  unanswered: Set<string>;
+};
 
 export const why = new AsyncLocalStorage<Why>();
+
+// How long a click waits for each read, before the older answer stands.
+export const clickWait = 30_000;
+
+// The click that asked for what is read now.
+export function clicked(): Click | undefined {
+  const reason = why.getStore();
+  return reason?.kind === "refresh" && reason.since !== undefined
+    ? { since: reason.since, unanswered: reason.unanswered! }
+    : undefined;
+}
 
 type Watch = {
   // The projects of a folder or of a repository. Undefined when none is linked there.

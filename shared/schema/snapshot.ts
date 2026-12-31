@@ -169,6 +169,8 @@ export const snapshot = z.object({
       startedAt: z.number().optional(),
       // The answer is from before the restart.
       checking: z.literal(true).optional(),
+      // What did not answer in time after a click on Refresh.
+      unanswered: z.array(text).optional(),
     })
     .optional(),
   // The last one of each task. Only the overview has them.

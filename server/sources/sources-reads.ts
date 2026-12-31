@@ -1,5 +1,11 @@
 import { timed } from "../refresh-log.ts";
-import { checkRead, why, type RefreshName } from "../refreshes.ts";
+import {
+  checkRead,
+  clicked,
+  clickWait,
+  why,
+  type RefreshName,
+} from "../refreshes.ts";
 import { codeOf, services, tasksIn, tasksOf } from "../../services/index.ts";
 import { none } from "../../services/none/index.ts";
 import { repositoryOf } from "../../shared/links.ts";
@@ -96,6 +102,10 @@ export function createReads(
     ) =>
     (...args: Args) => {
       const start = Date.now();
+      const click = clicked();
+      const slow =
+        click &&
+        setTimeout(() => click.unanswered.add(service), clickWait).unref();
       const key = [name, ...args].join(" ");
       const part = ofPulls.includes(name) ? "pull requests" : "tasks";
       // A list is named by its repository, or by the project that has it.
@@ -111,11 +121,13 @@ export function createReads(
       reading.set(value, by);
       value.then(
         () => {
+          clearTimeout(slow);
           reading.delete(value);
           landed.add(by);
           log?.worked(service, key);
         },
         (error: unknown) => {
+          clearTimeout(slow);
           reading.delete(value);
           log?.failed(service, key, error, Date.now() - start);
         },

@@ -10,6 +10,7 @@ import { type Catalog, type Scoped } from "./orchestrators/index.ts";
 import { keepPages, pageText } from "./pages.ts";
 import { projectAnswer } from "./project-answer.ts";
 import { createRefreshLog } from "./refresh-log.ts";
+import { type Click } from "./refreshes.ts";
 import { share, type Changes } from "./refresh.ts";
 import { why } from "./refreshes.ts";
 import { type Answer } from "./route.ts";
@@ -56,8 +57,15 @@ export function createViews({
   // The first full refresh after a start waits for every source, so that what was
   // saved is not replaced by a page without its lists.
   let refreshed = false;
-  const waiting = <T>(touch: Touch | undefined, build: () => Promise<T>) =>
-    waits.run({ touched: !!touch, unhurried: !refreshed && !touch }, build);
+  // A click on Refresh never waits without an end.
+  const waiting = <T>(
+    { touch, click }: { touch?: Touch; click?: Click },
+    build: () => Promise<T>,
+  ) =>
+    waits.run(
+      { touched: !!touch, unhurried: !refreshed && !touch && !click },
+      build,
+    );
   const slowness = createRefreshLog((line) => services.failures?.note(line));
   const pages = keepPages(stores.pages, () => projects.list());
   fillLists(stores, pages.saved("overview")?.value);
@@ -71,9 +79,9 @@ export function createViews({
           : [],
       );
   const work = share(
-    (touch) =>
-      waiting(touch, () =>
-        why.run({ kind: "refresh", name: "work" }, async () => {
+    (touch, click) =>
+      waiting({ touch, click }, () =>
+        why.run({ kind: "refresh", name: "work", ...click }, async () => {
           const make = async () => {
             const catalog = await (touch
               ? catalogAfter(touch)
@@ -106,10 +114,10 @@ export function createViews({
       // Anyone can ask for an address that has no project.
       const known = projects.list().some((p) => p.id === id);
       view = share<Snapshot | Answer>(
-        (touch) =>
-          waiting(touch, () =>
+        (touch, click) =>
+          waiting({ touch, click }, () =>
             why.run(
-              { kind: "refresh", name: "project", projectId: id },
+              { kind: "refresh", name: "project", projectId: id, ...click },
               async () => {
                 // Nothing outside Ducky changed, or only some projects did.
                 const listed =

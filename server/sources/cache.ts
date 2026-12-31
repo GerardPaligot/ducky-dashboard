@@ -3,6 +3,7 @@ import { type z } from "zod";
 import { Refusal } from "../refusal.ts";
 import { Paused } from "./gate.ts";
 import { joined } from "../refresh-log.ts";
+import { clicked, clickWait } from "../refreshes.ts";
 
 // Long enough to share one failure between callers, short enough for the next
 // refresh to try again.
@@ -72,7 +73,7 @@ export function cached<T>(
   rest: (value: T, readAt: number) => number = () => 0,
 ) {
   // The last read. It can still run, or have failed.
-  let last: { value: Promise<T>; expires: number } | undefined;
+  let last: { value: Promise<T>; expires: number; at: number } | undefined;
   let good: { value: T; readAt: number } | undefined;
   let failures = 0;
   let problem: unknown;
@@ -92,7 +93,7 @@ export function cached<T>(
   function read() {
     if (last && !due()) return last.value;
     const readAt = Date.now();
-    const entry = { value: load(), expires: Infinity };
+    const entry = { value: load(), expires: Infinity, at: readAt };
     last = entry;
     entry.value.then(
       (value) => {
@@ -135,8 +136,16 @@ export function cached<T>(
     return entry.value;
   }
   async function get(late?: Late): Promise<T> {
+    const since = clicked()?.since;
+    // What was read before the click on Refresh counts as expired.
+    if (since !== undefined && last && last.at < since) last = undefined;
     if (!late) return joined(read());
-    if (good && !outdated && !(renewed && !waits.getStore()?.touched)) {
+    if (
+      since === undefined &&
+      good &&
+      !outdated &&
+      !(renewed && !waits.getStore()?.touched)
+    ) {
       if (due() && !isEnough()) read().catch(() => {});
     } else {
       // It failed and nothing stands for it, so the next try is not waited for.
@@ -146,12 +155,16 @@ export function cached<T>(
       }
       try {
         // Another call can forget it meanwhile, so `good` may not hold it.
-        return await inTime(joined(read()), () => {
-          const slow = new StillReading();
-          if (!good) throw slow;
-          late(slow, good.readAt);
-          return good.value;
-        });
+        return await inTime(
+          joined(read()),
+          () => {
+            const slow = new StillReading();
+            if (!good) throw slow;
+            late(slow, good.readAt);
+            return good.value;
+          },
+          since === undefined ? patience : clickWait,
+        );
       } catch (error) {
         if (!good) throw error;
       }

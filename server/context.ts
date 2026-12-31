@@ -532,7 +532,10 @@ export function createContext(
   }
   // A linked project to read only, so an outage does not hide it.
   async function viewProject(id: string, listed?: ReturnType<typeof view>) {
-    const catalog = await (listed ?? keptView(undefined, projectScope(id)));
+    // Anyone can ask for an address that has no project, which reads nothing new.
+    const known = projects.list().some((p) => p.id === id);
+    const catalog = await (listed ??
+      (known ? keptView(undefined, projectScope(id)) : catalogs.recent()));
     const project = findLinked(projects, catalog, id, "read");
     return "status" in project ? project : { catalog, project };
   }
