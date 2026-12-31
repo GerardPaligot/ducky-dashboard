@@ -231,7 +231,9 @@ function Form({
             <>
               <b className={tasks ? "" : "waiting"}>
                 {own.words
-                  ? own.name || (tasks ? project.name : "Write your commands")
+                  ? tasks
+                    ? own.name || project.name
+                    : own.step
                   : lists
                     ? (list?.name ?? "Choose " + lists.what)
                     : label}

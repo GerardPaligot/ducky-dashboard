@@ -49,6 +49,7 @@ async function answer(page) {
       {
         ...{ id: crypto.randomUUID(), taskId: task.id, projectId },
         ...{ title: task.title, createdAt: at, tries: 1 },
+        url: "https://example.com/b1",
         state: { kind: "unknown", at, reason: "Look at the task first." },
       },
     ],
@@ -81,7 +82,10 @@ async function answer(page) {
       if (pathname === "/api/task-ends") return reply({ ok: true });
       return reply({ error: "Not now. Nothing was changed." }, 409);
     }
-    if (pathname === "/api/task-commands") return reply(server.commands);
+    if (pathname === "/api/task-commands")
+      return server.commands
+        ? reply(server.commands)
+        : reply({ error: "No commands now." }, 500);
     if (pathname === "/api/folder")
       return reply({
         ...{ id: root, name: "app", repository: "example/app", added: true },
@@ -130,8 +134,15 @@ const adding = proveDemo(async (demo) => {
   await keyboard.press("Tab");
   assert(await focused(done));
   await keyboard.type('node ~/bin/beds.mjs done "$1"');
+  // The line says which step is left, then the name with its service.
+  await tasks.getByText("Confirm your commands", { exact: true }).waitFor();
+  await name.fill("");
+  await tasks.getByText("Name your list", { exact: true }).waitFor();
+  await name.fill("Beds");
   await rights.focus();
   await keyboard.press("Space");
+  await tasks.locator("b", { hasText: /^Beds$/ }).waitFor();
+  await tasks.locator("small", { hasText: /^My own list$/ }).waitFor();
   assert(await tryIt.isEnabled());
   assert(await add.isEnabled());
 
@@ -220,6 +231,10 @@ const ending = proveDemo(async (demo) => {
   const ask = dialog.getByRole("group", { name: /^Mark this task as done/ });
   await ask.waitFor();
   assert(await focused(ask.getByRole("button", { name: "Mark as done" })));
+  // Start stays the only main button.
+  assert.deepEqual(await dialog.locator(".task-now .primary").allInnerTexts(), [
+    "Start",
+  ]);
   await shot("ask-dark");
   // A cancel changes nothing and gives the focus back.
   await keyboard.press("Tab");
@@ -235,12 +250,20 @@ const ending = proveDemo(async (demo) => {
 // The commands are saved first. When the project is refused after that, a new try sends the
 // same list again and makes no second one.
 const saving = prove(async (demo) => {
-  const { page, base, button, dialog, map } = demo;
+  const { page, base, button, dialog, map, shot } = demo;
   const { list, name, rights, tasks } = formOf(demo);
   const server = await answer(page);
+  // The first read fails.
+  server.commands = undefined;
   await page.goto(base);
   await openServices(demo);
   await tasks.getByRole("button", { name: "Change tasks" }).click();
+  const unread = tasks.getByRole("alert");
+  await unread.getByText("No commands now.").waitFor();
+  assert.match(await unread.getAttribute("class"), /failed/);
+  await shot("unread-dark");
+  server.commands = saved;
+  await unread.getByRole("button", { name: "Retry" }).click();
   await name.waitFor();
   assert.equal(await list.inputValue(), "beds list");
   assert(
@@ -251,6 +274,7 @@ const saving = prove(async (demo) => {
   assert(await button("Save").isEnabled());
   await list.fill("beds list --all");
   assert(await button("Save").isDisabled());
+  await tasks.getByText("Confirm your commands", { exact: true }).waitFor();
   await rights.check();
   await button("Save").click();
   await dialog.getByRole("alert").getByText("Not now.").waitFor();
@@ -269,8 +293,25 @@ const saving = prove(async (demo) => {
     assert.deepEqual(body.tasks, { tracker: "mylist", id: listId });
   await button("Cancel").click();
 
+  // The link of the card says where it goes, as the one in the head of the screen.
+  await page.goto(
+    base +
+      `/#projects/${projectId}/tasks/` +
+      encodeURIComponent(`mylist:${listId}:b1`),
+  );
+  const card = dialog.getByRole("region", { name: "Mark as done" });
+  const link = card.getByRole("link", { name: "Open My own list" });
+  await link.waitFor();
+  assert.equal(await link.getAttribute("href"), "https://example.com/b1");
+  // Its arrow is on the same line.
+  const arrow = await link.locator("svg").boundingBox();
+  const { height, y } = await link.boundingBox();
+  assert(arrow.y >= y && arrow.y + arrow.height <= y + height);
+  assert(height < 30);
+  await shot("end-link-dark");
+  await page.goto("about:blank");
+
   // A command that may have worked asks first.
-  await button("Overview").click();
   await page.goto(base + "/#projects/" + projectId);
   // The list has no page of its own, so its name is no link.
   const meta = page.locator(".project-meta");

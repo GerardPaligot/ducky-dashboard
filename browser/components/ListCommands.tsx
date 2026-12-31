@@ -86,6 +86,12 @@ export function useListCommands(tracker: Tracker | "none", id?: string) {
     ...{ words, fields, confirmed, found, trying, isReady },
     name: fields.name.trim(),
     isTouched: isEdited || confirmed,
+    // What the owner must still do, while `source` is not there.
+    step: !fields.list.trim()
+      ? "Write your commands"
+      : fields.name.trim()
+        ? "Confirm your commands"
+        : "Name your list",
     source: isReady ? source : undefined,
     confirm: setConfirmed,
     change(next: Partial<Fields>) {
@@ -159,10 +165,12 @@ export function ListCommandsForm({
   if (!words || remote) return null;
   if (found.isError)
     return (
-      <div className="catalog">
-        <p role="alert">{found.error.message}</p>
-        <button onClick={() => found.refetch()}>Retry</button>
-      </div>
+      <p role="alert" className="failed">
+        {found.error.message}{" "}
+        <button className="inline-action" onClick={() => void found.refetch()}>
+          Retry
+        </button>
+      </p>
     );
   if (found.isLoading) return <p role="status">Reading your commands…</p>;
   const edit = (next: Partial<Fields>) => {

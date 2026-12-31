@@ -1,4 +1,4 @@
-import { Check, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Check, RotateCcw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { tasksOf } from "../../services/index.ts";
 import { isOver } from "../../shared/completions.ts";
@@ -17,14 +17,12 @@ import { ActButton, Reason, Status } from "./ui.tsx";
 function AskFirst({
   children,
   label,
-  main,
   off,
   onSure,
   question,
 }: {
   children: ReactNode;
   label: string;
-  main?: boolean;
   off?: string;
   onSure: () => void;
   question: string;
@@ -34,7 +32,7 @@ function AskFirst({
   if (!asked)
     return (
       <ActButton
-        className={main ? "primary" : "secondary"}
+        className="secondary"
         autoFocus={asked === false}
         off={off}
         onClick={() => ask(true)}
@@ -46,7 +44,7 @@ function AskFirst({
     <div className="ask-first" role="group" aria-label={question}>
       <p>{question}</p>
       <ActButton
-        className="primary"
+        className="secondary"
         autoFocus
         off={off}
         onClick={() => {
@@ -134,7 +132,7 @@ export function TaskEndCard({ end }: { end: ShownTaskEnd }) {
       {end.url && /^https?:\/\//.test(end.url) && (
         <p>
           <a href={end.url} target="_blank" rel="noreferrer">
-            Look at the task
+            Open {tasksOf(end.taskId).name} <ArrowUpRight />
           </a>
         </p>
       )}
@@ -160,13 +158,7 @@ export const canMark = (subject: Subject) => {
   );
 };
 
-export function MarkDone({
-  subject,
-  main,
-}: {
-  subject: Subject;
-  main?: boolean;
-}) {
+export function MarkDone({ subject }: { subject: Subject }) {
   const act = useClick();
   const { project, task } = subject;
   const taskKey = ["Task:" + task?.id];
@@ -177,7 +169,7 @@ export function MarkDone({
       <AskFirst
         question="Mark this task as done in your list? Ducky runs your command for it, once."
         label="Mark as done"
-        {...{ main, off }}
+        off={off}
         onSure={() =>
           act({
             ...{ kind: "taskEnd", title: task!.title, on: taskKey },

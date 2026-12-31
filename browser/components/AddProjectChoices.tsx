@@ -140,7 +140,7 @@ export function AddProjectChoices({
   const unchosen = tasks
     ? undefined
     : commands.words
-      ? "Write your commands"
+      ? commands.step
       : service?.lists && "Choose " + service.lists.what;
   const idle = !!returning || (tracker !== "none" && wanted === "none");
   // A folder without tasks has every tool that knows it.
@@ -457,7 +457,8 @@ export function AddProjectChoices({
                       {chosen
                         ? sourceName(tasks) + (links.length ? " · New" : "")
                         : hasList({ tasks })
-                          ? service?.words.readers
+                          ? (service?.words.readers ??
+                            (commands.words && service?.label))
                           : withoutTasks(!idle)}
                     </small>
                     <LostList lost={lost} />

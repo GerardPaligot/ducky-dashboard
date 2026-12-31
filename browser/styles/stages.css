@@ -227,6 +227,11 @@
 .task-end {
   margin-bottom: 12px;
 }
+.popup .task-end.task-now p a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .end-actions,
 .ask-first {
   display: flex;
