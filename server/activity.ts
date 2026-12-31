@@ -115,6 +115,15 @@ export type News = {
   open: OpenNews;
   // The default branches that a merge of a task at work asked about just now.
   merged: Health[];
+  // Absent without the request for the reviews.
+  reviewed?: Reviewed;
+};
+
+export type Reviewed = {
+  // The pull requests that only this request has.
+  added: Set<string>;
+  // It answered at least once, so a review that it does not have is gone.
+  read: boolean;
 };
 
 // Matches the key that the page gives to the same card.
@@ -365,7 +374,11 @@ export async function compare(
     ["work", data.prs],
   ] as const)
     for (const pr of prs) pulls.set(prKey(pr), { pr, from });
-  for (const [item, { pr, from }] of pulls) {
+  for (const [item, entry] of pulls) {
+    const { pr } = entry;
+    const from: PullFrom = news.reviewed?.added.has(pr.url)
+      ? "review"
+      : entry.from;
     const kinds: ActivityKind[] = [
       ...prNeeds(pr),
       ...(pr.review === "approved" ? (["pr-approved"] as const) : []),
@@ -416,6 +429,9 @@ export async function compare(
     const asked =
       pr.from === "work" ||
       (pr.from === "open" && openRepositories.has(repositoryOf(pr.url) ?? ""));
+    // Before the first answer about the reviews, nothing says that one is gone.
+    if (pr.from === "review" && news.reviewed && !news.reviewed.read)
+      next.prs[item] = pr;
     if (!asked) continue;
     const state = isUnread(pr.url)
       ? undefined

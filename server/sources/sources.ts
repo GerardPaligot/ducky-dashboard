@@ -1,3 +1,5 @@
+import { services } from "../../services/index.ts";
+import { explain } from "./problems.ts";
 import { toTask } from "../../shared/written.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { openSettings, type OpenSettings } from "../storage/settings.ts";
@@ -101,12 +103,29 @@ export function createSources(
       ])
       .map((kept) => [kept.name, kept]),
   );
+  async function readReviewRequests() {
+    const answers = await Promise.all(
+      services.map(({ folder, name }) =>
+        made
+          .get(folder)
+          ?.code?.readReviewRequests?.()
+          .catch((error: unknown) => {
+            throw new Error(explain(name, error));
+          }),
+      ),
+    );
+    return {
+      prs: answers.flatMap((a) => a?.prs ?? []),
+      more: answers.some((a) => a?.more),
+    };
+  }
   // A new read gets a file of its own, and one line here in alphabetical order.
   return {
     ...(Object.fromEntries(
       repositoryReads.map((name) => [name, byRepository(name)]),
     ) as Pick<CodeReads, RepositoryRead>),
     arrived: reads.arrived,
+    readReviewRequests,
     // The last answers of what these projects pause, to keep them after a restart.
     pausedAnswers: (projects: Used[]): KeptAnswer[] =>
       projects.flatMap((project) => {

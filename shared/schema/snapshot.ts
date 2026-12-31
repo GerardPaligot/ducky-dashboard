@@ -143,6 +143,15 @@ export const snapshot = z.object({
   // One at most for each pull request. Only the overview has them.
   screenshots: z.array(screenshots).optional(),
   sources: z.array(sourceProject).optional(),
+  // The state of the request for the reviews asked from the owner.
+  reviews: z
+    .object({
+      readAt: text.optional(),
+      problem: text.optional(),
+      // There are more than the page shows.
+      more: z.literal(true).optional(),
+    })
+    .optional(),
   // The IDs of the starred projects. One can be unavailable. Only the overview has them.
   starred: z.array(text).optional(),
   // What a new bot starts with. Only the overview has them.

@@ -13,6 +13,7 @@ export const fakeServices: Services = {
     throw Error("This test did not say what GitHub or Asana answers.");
   }),
   arrived: async () => false,
+  readReviewRequests: async () => ({ prs: [], more: false }),
   forgetTasks: () => {},
   // Most tests are about the tasks of the project.
   readOrigin: async () => "inside",

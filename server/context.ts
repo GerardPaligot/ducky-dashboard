@@ -77,6 +77,7 @@ import { type Services } from "./services.ts";
 import { createScreenshots } from "./screenshots.ts";
 import { createSlots } from "./slots.ts";
 import { createSizes, measureWith } from "./sizes.ts";
+import { createReviewRequests } from "./review-requests.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { createViews } from "./views.ts";
 import { openStores } from "./storage/index.ts";
@@ -398,6 +399,7 @@ export function createContext(
     fillEnd,
     fillReport,
   );
+  const reviewRequests = createReviewRequests(services, projects);
   const snapshots = createSnapshots(
     services,
     stores,
@@ -417,6 +419,7 @@ export function createContext(
     csrf,
     (agent) => workflowEngine.asksInTask(agent),
     latest,
+    reviewRequests.current,
   );
   const workflowEngine = createWorkflows(
     services,
@@ -599,6 +602,8 @@ export function createContext(
     work,
     openNews: newsOfOpen,
     overIn: snapshots.overIn,
+    reviewedOnly: snapshots.reviewedOnly,
+    reviewRequests,
     // It asks no tool, Git or service.
     async historyOf(of: string) {
       const linked = projects.list();
@@ -725,6 +730,7 @@ export function createContext(
     compared: overlaps.idle,
     close() {
       closeViews();
+      reviewRequests.close();
       worktreeCheck.close();
       costEngine.close();
       resultEngine.close();

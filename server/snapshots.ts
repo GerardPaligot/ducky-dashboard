@@ -1,3 +1,5 @@
+import { type ReviewRequests, withReviews } from "./review-requests.ts";
+import { type Reviewed } from "./activity.ts";
 import { type Latest } from "./latest.ts";
 import { codeOf } from "../services/index.ts";
 import { visibleActivity } from "../shared/attention.ts";
@@ -135,6 +137,7 @@ export function createSnapshots(
   csrf: string,
   asksInTask: WorkflowEngine["asksInTask"],
   latest: Latest,
+  reviews: ReviewRequests["current"],
 ) {
   const {
     activity,
@@ -245,6 +248,7 @@ export function createSnapshots(
     ...([latest, csrf, lastKnown, withUnlistedPRs] as const),
   );
   const overAfter = new WeakMap<Snapshot, Agent[]>();
+  const fromReviews = new WeakMap<Snapshot, Reviewed>();
   // The answer about the tasks at work, or about one project. `strict` only gives what was
   // read now.
   async function build(catalog: Catalog, scope: Scope): Promise<Snapshot> {
@@ -390,7 +394,11 @@ export function createSnapshots(
       pulls.remember(current);
       overviewed = new Set(current.map((p) => p.url.toLowerCase()));
     }
-    const prs = atWork ? pulls.complete(current) : lastKnown(current);
+    const asked = atWork ? reviews() : undefined;
+    const { prs, added } = withReviews(
+      atWork ? pulls.complete(current) : lastKnown(current),
+      asked?.prs,
+    );
     const connected = connect(
       { ...data, prs, agents: rows, sources },
       refs,
@@ -653,6 +661,7 @@ export function createSnapshots(
       errors: { ...result.errors, screenshots: imageProblem },
       agents,
       held: atWork ? held : undefined,
+      reviews: asked?.state,
       overlaps,
       workflows: {
         ...{ saved: workflows.list(), runs, merging: checks.merging() },
@@ -716,6 +725,8 @@ export function createSnapshots(
       times,
     });
     if (atWork)
+      fromReviews.set(answer, { added, read: asked?.prs !== undefined });
+    if (atWork)
       overAfter.set(
         answer,
         rows.filter((a) => !isGoingOn(a) && isOver(checked, a, result)),
@@ -770,5 +781,7 @@ export function createSnapshots(
     ...{ lastKnown, projectSnapshot, build },
     // The agents of an answer about the tasks at work whose work is over.
     overIn: (answer: Snapshot) => overAfter.get(answer) ?? [],
+    // What of an answer about the tasks at work only the request for reviews said.
+    reviewedOnly: (answer: Snapshot) => fromReviews.get(answer),
   };
 }

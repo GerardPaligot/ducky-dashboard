@@ -1,3 +1,4 @@
+import { readReviewRequests } from "./review-requests.ts";
 import { z } from "zod";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
@@ -357,6 +358,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     whyRefused,
     // Who the owner is there.
     me,
+    readReviewRequests: () => readReviewRequests(readGitHub),
     // The open pull requests of everybody.
     listPulls: (repository: string, late?: Late) => openPulls(repository, late),
     // The last answer, without a read.

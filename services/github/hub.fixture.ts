@@ -128,6 +128,25 @@ export function hub() {
           },
         };
       }
+      // Everything that another one wrote asks for the review of the owner.
+      case "Reviews":
+        return {
+          data: {
+            search: {
+              pageInfo: { hasNextPage: false },
+              nodes: [...repositories.values()].flatMap(({ pulls }) =>
+                pulls
+                  .filter(
+                    (p) => (p.author as { login: string }).login !== "owner",
+                  )
+                  .map((p) => ({
+                    ...p,
+                    ...{ isDraft: false, isCrossRepository: false },
+                  })),
+              ),
+            },
+          },
+        };
       case "Commenter":
         return {
           data: {

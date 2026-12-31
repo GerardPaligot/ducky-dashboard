@@ -27,6 +27,7 @@ export async function observe(ducky: Context) {
     lessons,
     over,
     overIn,
+    reviewedOnly,
     planner,
     plans,
     projects,
@@ -159,7 +160,11 @@ export async function observe(ducky: Context) {
     data,
     services.readPRState,
     projects.inDoubt(),
-    { open: ducky.openNews(), merged: decidedLately(ducky) },
+    {
+      open: ducky.openNews(),
+      merged: decidedLately(ducky),
+      reviewed: reviewedOnly(data),
+    },
   );
   try {
     // Before the news is saved, because it comes once.

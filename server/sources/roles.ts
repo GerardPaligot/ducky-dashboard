@@ -287,6 +287,9 @@ export interface Stacks {
 export interface CodeReads {
   // The open pull requests of everybody.
   listPulls(repository: string, late?: Late): Promise<Open[]>;
+  // The reviews asked from the owner, in all repositories. Absent where one request
+  // cannot say it. `more` says that there are more than these.
+  readReviewRequests?(): Promise<{ prs: PR[]; more: boolean }>;
   // The last answer, and when it was read. Without a read.
   lastPulls(repository: string): Open[] | undefined;
   pullsReadAt(repository: string): number | undefined;
