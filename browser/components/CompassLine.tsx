@@ -10,6 +10,7 @@ import {
 } from "../../shared/schema/compass.ts";
 import { fieldsToSend } from "../lib/compass.ts";
 import { counted } from "../lib/results.ts";
+import { Discuss } from "./Discuss.tsx";
 import { PullLink } from "./Results.tsx";
 import { Status } from "./ui.tsx";
 import { type CompassChange } from "./useCompass.ts";
@@ -232,6 +233,10 @@ export function CompassLine({
                 {own ? "Undo" : "Change"}
               </button>
             )}
+            <Discuss
+              {...{ name }}
+              about={{ kind: "line", of: kind, value: line }}
+            />
           </>
         )}
         <span className="compass-moves">

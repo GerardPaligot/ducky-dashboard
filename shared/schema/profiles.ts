@@ -9,7 +9,8 @@ import { allParts, purposeOf } from "./parts.ts";
 // `review` is set when it only reads a pull request to report on it, so it can start
 // without a task. "posts" can also publish its findings on the code service, "local"
 // cannot. `shares` is set when several of its agents can work in one worktree at the same
-// time, because they only read it.
+// time, because they only read it. `looks` is set when it looks at the whole project in the
+// reading folder, which is only for uses that neither edit nor push.
 export const profiles = [
   {
     id: "auto",
@@ -452,8 +453,7 @@ export const profiles = [
     shares: true,
   },
   {
-    // Only the Workflow tab of a project starts it. It works in a worktree of its own, and
-    // can only send its proposals to Ducky.
+    // Only the Workflow tab of a project starts it. It can only send its proposals to Ducky.
     id: "lesson-finder",
     label: "Learn from the reviews",
     use: "Learn from the reviews",
@@ -465,10 +465,11 @@ export const profiles = [
     pushes: false,
     review: false,
     shares: false,
+    looks: true,
   },
   {
     // Only Ducky starts these three, for the principles and the goals of a project. Each one
-    // works in a worktree of its own, and can only send its answer to Ducky.
+    // can only send its answer to Ducky. The two of the test have a worktree of their own.
     id: "compass-finder",
     label: "Propose principles and goals",
     use: "Propose principles and goals",
@@ -480,6 +481,7 @@ export const profiles = [
     pushes: false,
     review: false,
     shares: false,
+    looks: true,
   },
   {
     id: "compass-writer",
@@ -509,7 +511,7 @@ export const profiles = [
   },
   {
     // Only the Workflow tab of a project starts it, or Ducky after a number of merges. It
-    // works in a worktree of its own, and can only send its proposals to Ducky.
+    // can only send its proposals to Ducky.
     id: "cleanup-finder",
     label: "Look for what to clean",
     use: "Look for what to clean",
@@ -521,6 +523,7 @@ export const profiles = [
     pushes: false,
     review: false,
     shares: false,
+    looks: true,
   },
   {
     // Only the page of a bot starts it. It works on an old commit, whose review stays in
@@ -603,11 +606,15 @@ export const profiles = [
   pushes: boolean;
   review: false | "local" | "posts";
   shares: boolean;
+  looks?: true;
 }[];
 
 export type ProfileId = (typeof profiles)[number]["id"];
 
-export const profileOf = (id: ProfileId) => profiles.find((p) => p.id === id)!;
+export const profileOf = (
+  id: ProfileId,
+): (typeof profiles)[number] & { looks?: true } =>
+  profiles.find((p) => p.id === id)!;
 
 // A sentence about a use, for a project whose work stays on this Mac.
 export const withoutPull = (said: string) =>

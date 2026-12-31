@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { needsDecision } from "../../shared/lessons.ts";
+import { DiscussNote } from "../components/Discuss.tsx";
 import { LessonCard } from "../components/Lesson.tsx";
 import { useLessonChange } from "../components/useLessons.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -18,6 +19,7 @@ function LessonPanel({ projectId }: Props) {
   return (
     <>
       <Dialog.Title>Rules from the reviews</Dialog.Title>
+      <DiscussNote projectId={projectId} />
       {project && lesson && needsDecision(lesson) ? (
         <LessonCard
           {...{ change, lesson, project }}

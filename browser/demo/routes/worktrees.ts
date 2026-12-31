@@ -231,6 +231,30 @@ let list: Worktree[] = (
       commits: 0,
       manager: "paseo",
     },
+    // Where the looks at the whole project read, and one that had its own place.
+    {
+      id: "/work/worktrees/android-reading",
+      title: "Reading folder",
+      branch: undefined,
+      group: "reading",
+      removable: true,
+      activeAt: days(1),
+      files: 0,
+      commits: 0,
+      manager: "paseo",
+    },
+    {
+      id: "/work/worktrees/android-look",
+      title: "Look for cleanups",
+      branch: "ducky/look-for-cleanups",
+      group: "safe",
+      reason: "look-over",
+      removable: true,
+      activeAt: ago(300),
+      files: 0,
+      commits: 0,
+      manager: "paseo",
+    },
     // Those of the pull requests that are ready to merge, with a reviewer each.
     {
       id: "/work/worktrees/android-privacy-port",

@@ -55,6 +55,20 @@ export const fillEarly = (
     earlyNote(early),
   ].join("\n");
 
+// The approved prompt of a look at the whole project, once Ducky knows where it reads.
+export const fillReading = (
+  prompt: string,
+  // `shared` in the reading folder, and else in a worktree of its own.
+  { commit, shared }: { commit: string; shared: boolean },
+  repository?: string,
+  computer?: ComputerId,
+) =>
+  prompt.replace(startsAt(startOf(repository, computer)), () =>
+    shared
+      ? `You are in the reading folder of this project, at \`${commit}\` without a branch. Other agents can read here at the same time. Never change its commit, a branch or a file. Do your experiments in a temporary copy outside it, and delete the copy when you finish.`
+      : startsAt(commit),
+  );
+
 // The line of a description, and what the task waits for.
 export const mergeFirst = (number: number) => `Merge #${number} first.`;
 

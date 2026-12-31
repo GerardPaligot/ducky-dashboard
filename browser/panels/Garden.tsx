@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import { type GardenCleanup } from "../../shared/schema/garden.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { DiscussNote } from "../components/Discuss.tsx";
 import { CleanupCard, GardenFailed } from "../components/GardenCleanup.tsx";
 import { useOwnWords } from "../components/useCompass.ts";
 import {
@@ -27,6 +28,7 @@ function GardenPanel({ projectId }: Props) {
     <>
       <Dialog.Title>{gardenTitle}</Dialog.Title>
       {project && <p className="place">{project.name}</p>}
+      <DiscussNote projectId={projectId} />
       {look?.state.kind === "stopped" && (
         <div className="lesson panel">
           <div className="lesson-part">

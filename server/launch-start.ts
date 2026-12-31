@@ -1,7 +1,7 @@
 import { compassNames, readsCompass } from "../shared/launch-compass.ts";
 import { fillApproved, reviewsArchitecture } from "../shared/architecture.ts";
 import { isFixing } from "../shared/conflicts.ts";
-import { fillEarly } from "../shared/early.ts";
+import { fillEarly, fillReading } from "../shared/early.ts";
 import { fillFile, fillOpinion } from "../shared/designs.ts";
 import {
   fillWorktree,
@@ -52,6 +52,7 @@ import {
   type SourceRef,
 } from "./orchestrators/index.ts";
 import { OpenedTerminal } from "./orchestrators/tools.ts";
+import { type Spot } from "./reading.ts";
 import { NotStarted } from "./refusal.ts";
 import { whyRepaired } from "./repairs.ts";
 import { silent } from "./slots.ts";
@@ -140,6 +141,8 @@ export async function startAgent(
     place = worktreeId,
     apart?: string,
     listing?: Catalog,
+    // Only for a look at the whole project.
+    spot?: Spot,
   ) => {
     // A repeated request may have waited for the first one.
     const previous = replay();
@@ -191,7 +194,14 @@ export async function startAgent(
         : fillOpinion(fillFile(seen, file), opinion ?? "");
     const complete = early
       ? fillEarly(known, early, project.repository, request.computer)
-      : known;
+      : spot
+        ? fillReading(
+            known,
+            { commit: spot.commit, shared: !!spot.room },
+            project.repository,
+            request.computer,
+          )
+        : known;
     // Not every step of a workflow has its task.
     const run = planning.workflow
       ? workflows.run(planning.workflow)
@@ -403,6 +413,8 @@ export async function startAgent(
       });
     } else if (place) {
       const find = async (listing?: Catalog) => {
+        // Not every tool calls `ready` before it starts the agent.
+        if (spot?.room) return spot.room.find();
         const found = await findPlace(listing ?? (await directory()));
         if ("reason" in found) throw new NotShared(found.reason);
         if (found.id !== place)
@@ -427,7 +439,9 @@ export async function startAgent(
       });
     } else {
       const base =
-        early?.start ?? (await defaultBranch(services.git, source.project.id));
+        spot?.commit ??
+        early?.start ??
+        (await defaultBranch(services.git, source.project.id));
       if (!base) return error(409, noDefaultBranch(hasCode(project)));
       start = () =>
         orchestrator.launch(
@@ -589,8 +603,18 @@ export async function startAgent(
       throw problem;
     });
   };
+  const { reading } = planning;
   const turn = () =>
-    share ? review() : shared ? alone(shared, () => begin()) : begin();
+    reading
+      ? reading(
+          { requestId, root: project.root, tool: orchestrator, ref },
+          (spot) => begin(spot.room?.id, undefined, undefined, spot),
+        )
+      : share
+        ? review()
+        : shared
+          ? alone(shared, () => begin())
+          : begin();
   // Two projects can share a repository, so the pull request has its own turn.
   return (
     solving || conflicts || findings

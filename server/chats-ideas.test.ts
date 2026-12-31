@@ -212,7 +212,7 @@ test("Orca sends nothing to a terminal", async (t) => {
   const { w, chat } = await open(t, f, "chat");
   assert.deepEqual(await refusal(w, askOf(w, chat)), [
     409,
-    "Orca cannot send a message to this conversation. Write your idea there. Ducky sent nothing.",
+    "Orca cannot send a message to this conversation. Write it there. Ducky sent nothing.",
   ]);
   assert.deepEqual(f.state.writes, []);
 });

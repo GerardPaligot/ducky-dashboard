@@ -14,7 +14,6 @@ import {
   leadJob,
   talkOf,
 } from "../../shared/chat.ts";
-import { askIdea, ideaLimit } from "../../shared/ideas.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit, promptLimit } from "../../shared/schema/launch.ts";
@@ -37,6 +36,7 @@ import { Cards, CreateCard } from "../components/Cards.tsx";
 import { ChatName } from "../components/ChatName.tsx";
 import { FormNote } from "../components/ClickNotes.tsx";
 import { LaunchDetails, useWorktree } from "../components/LaunchDetails.tsx";
+import { type About } from "../components/ToAssistant.tsx";
 import { TooLong } from "../components/TooLong.tsx";
 import { ActButton, Empty, Reason } from "../components/ui.tsx";
 import {
@@ -259,29 +259,6 @@ function WithNewBot({
   );
 }
 
-// An idea that the owner writes in the form, in place of a first question.
-export type Idea = {
-  words: string;
-  write: (words: string) => void;
-  // Once an agent has them.
-  forget: () => void;
-  // The choice between several, in place of the only one that the form offers.
-  teammates?: ReactNode;
-};
-
-export const IdeaField = ({ words, write }: Pick<Idea, "words" | "write">) => (
-  <label>
-    Your idea
-    <textarea
-      data-first
-      placeholder="A few words are enough…"
-      value={words}
-      maxLength={ideaLimit}
-      onChange={(e) => write(e.target.value)}
-    />
-  </label>
-);
-
 export const PromptPreview = ({ prompt }: { prompt: string }) => (
   <details>
     <summary>
@@ -295,18 +272,21 @@ export function Start({
   project,
   bot: only,
   earlier,
-  idea,
-}: StepProps & { idea?: Idea }) {
+  about,
+}: StepProps & {
+  // In place of a first question.
+  about?: About;
+}) {
   const { close, data, finish } = useDucky();
   const { id: projectId, sourceId } = project;
   const lost = useLost();
   // A retry must never start a second conversation.
   const [id] = useKept("id", () => crypto.randomUUID(), { text: true });
   const [written, setQuestion] = useKept("question", "", { text: true });
-  const question = idea ? askIdea(idea.words) : written;
+  const question = about?.instructions ?? written;
   const { offered, reason } = useOffered({ project, bot: only });
   const chosen = useBotChoice({
-    // The form of an idea has one for each teammate.
+    // The form about something has one for each teammate.
     name: "bot" + (only ? " " + only.id : ""),
     sourceId,
     place: { project: sourceId, computer: runsOnOf(data, sourceId) },
@@ -316,9 +296,7 @@ export function Start({
   const { bot, picked, choice } = chosen;
   const { off, act } = useChatChange(
     onChat(projectId, bot?.id),
-    idea
-      ? { kind: "idea", project }
-      : { kind: "chat", project, botId: only?.id, step: "start" },
+    about?.again ?? { kind: "chat", project, botId: only?.id, step: "start" },
   );
   // It works in the main folder, so there is no worktree to choose.
   const worktree = useWorktree({
@@ -334,23 +312,22 @@ export function Start({
       )
     : "";
   const problem = projectProblem(project, data);
+  const arrived = () => about?.arrived?.();
   const ready =
     !!bot &&
     !problem &&
     !chosen.stale &&
     !choice.blocked &&
-    (!idea || !!idea.words.trim()) &&
+    (about?.ready ?? true) &&
     prompt.length <= promptLimit.chat;
   return (
     <WithNewBot project={project} saved={chosen.pick}>
       {(create) => (
         <>
-          <Dialog.Title>
-            {idea ? "New task from an idea" : "Start a conversation"}
-          </Dialog.Title>
+          <Dialog.Title>{about?.title ?? "Start a conversation"}</Dialog.Title>
           <Place project={project} />
           <FormNote />
-          {idea && (
+          {about && (
             <p>
               This starts a conversation with your Assistant. You answer its
               questions there, in {toolNames("or")}.
@@ -370,7 +347,7 @@ export function Start({
           )}
           {earlier && <p>{leftBehind(earlier)}</p>}
           <fieldset disabled={!!lost}>
-            {idea?.teammates || (
+            {about?.teammates || (
               <Cards legend="Teammate" cards={botCards(chosen, offered)}>
                 {!offered.length && !only && (
                   <CreateCard reason={reason} create={create} />
@@ -378,9 +355,7 @@ export function Start({
               </Cards>
             )}
             <BotAlert choice={chosen} offered={offered} />
-            {idea ? (
-              <IdeaField {...idea} />
-            ) : (
+            {about?.field ?? (
               <>
                 <label>
                   First question (optional)
@@ -424,7 +399,7 @@ export function Start({
               off={off}
               onClick={() => {
                 const accepted = lost
-                  ? act(lost.request, lost.title, idea?.forget)
+                  ? act(lost.request, lost.title, arrived)
                   : ready &&
                     act(
                       {
@@ -438,7 +413,7 @@ export function Start({
                         prompt,
                       },
                       nameOfChat(picked),
-                      idea?.forget,
+                      arrived,
                     );
                 if (accepted) finish();
               }}

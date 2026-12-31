@@ -145,7 +145,7 @@ export const nameOfChat = (bot?: Pick<Bot, "name">) =>
 
 // Starts, links, renames or unlinks one conversation of a project, or writes to it. `on` is
 // from `onChat`, and `again` is what Try again opens. `arrived` runs once an agent has the
-// words of the owner.
+// words of the owner, and can say it in other words.
 export function useChatChange(on: string[], again: Again) {
   const { data } = useDucky();
   const click = useClick();
@@ -166,12 +166,15 @@ export function useChatChange(on: string[], again: Again) {
   }
   return {
     off: useOff(on),
-    act: (request: ChatRequest, title: string, arrived?: () => void): boolean =>
+    act: (
+      request: ChatRequest,
+      title: string,
+      arrived?: () => string | void,
+    ): boolean =>
       click({
         ...{ kind: "chat", request, title, on, again, form },
         said(body) {
-          arrived?.();
-          return saidOf(request, body);
+          return arrived?.() || saidOf(request, body);
         },
       }),
   };

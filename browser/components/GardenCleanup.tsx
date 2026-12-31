@@ -15,6 +15,7 @@ import { cleanerOf, workOn } from "../lib/garden.ts";
 import { useGone } from "../lib/gone.ts";
 import { counted } from "../lib/results.ts";
 import { projectProblem } from "../lib/work.ts";
+import { Discuss } from "./Discuss.tsx";
 import { Applied } from "./Learning.tsx";
 import { PullLink } from "./Results.tsx";
 import { Reasons } from "./RuleParts.tsx";
@@ -273,6 +274,12 @@ export function CleanupCard({
                 <X />
                 Refuse
               </button>
+              {isOpen && (
+                <Discuss
+                  {...{ name }}
+                  about={{ kind: "cleanup", value: cleanup }}
+                />
+              )}
             </div>
             {canAccept && <Reason projectId={project.id}>{problem}</Reason>}
           </>

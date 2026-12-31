@@ -50,7 +50,7 @@ export function notNow({
 }: Pick<Agent, "orchestrator" | "status">) {
   const tool = orchestratorNames[orchestrator];
   if (status === "running")
-    return `This teammate works now. Wait until it finishes in ${tool}, then send your idea.`;
+    return `This teammate works now. Wait until it finishes in ${tool}, then send your message.`;
   if (status === "waiting")
-    return `This teammate waits for you in ${tool}. Answer it there, then send your idea.`;
+    return `This teammate waits for you in ${tool}. Answer it there, then send your message.`;
 }

@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { CompassFiles, Proposal } from "../components/Compass.tsx";
 import { CompassPaths } from "../components/CompassPaths.tsx";
 import { TestPart } from "../components/CompassTest.tsx";
+import { DiscussNote } from "../components/Discuss.tsx";
 import { useCompass } from "../components/useCompass.ts";
 import { compassTitle } from "../lib/compass.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -19,6 +20,7 @@ function CompassPanel({ projectId }: Props) {
     <>
       <Dialog.Title>{compassTitle}</Dialog.Title>
       {project && <p className="place">{project.name}</p>}
+      <DiscussNote projectId={projectId} />
       {unread && (
         <p role="alert" className="failed">
           {unread}{" "}

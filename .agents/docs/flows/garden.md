@@ -24,11 +24,26 @@ A Gardener reads the whole project and proposes three cleanups at most, each wit
 ## A look
 
 1. `POST /api/garden` with `look` starts one agent with the settings of the Gardener. Its use is `cleanup-finder`. Without a click, a look starts after the number of merges in `gardenStarts`.
-2. Just before the start, `beginning` saves `commit` (the default branch now), `from` (the commit of the last look with an answer) and `pulls` (merged since then, 50 at most).
+2. Just before the start, `beginning` saves `commit` (`reading.latest`: the default branch, just fetched), `from` (the commit of the last look with an answer) and `pulls` (merged since then, 50 at most).
 3. No look starts while another one works, while a cleanup waits for the owner, or while an accepted one has no pull request. It would hide them, because the page shows only the cleanups of the last look with an answer (`latest`).
 4. Without a click, Ducky counts the merges since the last look **began**, whatever its end was. So a look that failed does not start again each hour. What was merged while it waited is in its `pulls`, so it does not count again.
 5. The agent reads and answers with its key at `/api/garden/agent`, and nowhere else. It gets the commits, the refused cleanups, the titles of the accepted ones and the open work: numbers, branches and files, never a title.
 6. Only an answer sets `read`. It is the latest merge that the agent read, or the earlier `read` (`readAfter`), and never the time of now. A merge from before would be lost.
+
+## Where a look reads
+
+The three looks (`cleanup-finder`, `lesson-finder`, `compass-finder`) have `looks` in `shared/launch.ts`. They share one worktree without a branch for each checkout and tool. `server/reading.ts` decides, `server/looks.ts` says who looks, and the table `reading` in `server/storage/reading.ts` has the path.
+
+- `latest` fetches and gives the commit. The look starts at this commit, and its prompt names it (`fillReading`). The Gardener and the principles also save it.
+- `use` runs in one turn for each checkout and tool, and inside it in the turn of the path, which a removal takes too. Always take them in this order.
+- It has five ends. **Move**: nobody is there and nothing can be lost, so `detachAt` moves the folder. **Share**: only looks at the same commit are there. **Apart**: somebody else is there, so this look gets a worktree of its own. **Retire**: something is in it, or a branch is checked out, so Ducky forgets the row, never touches the folder and creates another. **Silence**: a question had no answer, so nothing starts and the row stays.
+- The row is saved with its branch before the tool creates the folder. A creation that was cut off is found by this branch, and adopted. For five minutes, a folder that the tool does not show yet is not missing.
+- Only the server can ask for it, with `planning.reading`. `refuseRequest` accepts this only for a profile with `looks`, without `edits` and `pushes`.
+- `eligibleAgents` leaves out the agent of a look, so no task goes to it in the shared folder.
+
+## Discuss
+
+`askProposal` in `shared/discuss.ts` writes the message about a rule, a cleanup or a line of the principles. The proposal is quoted as data. It has no comment, ID or link. `browser/components/ToAssistant.tsx` sends it, as it sends [an idea](chat.md). It changes nothing in the proposal.
 
 ## What Ducky checks
 

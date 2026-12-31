@@ -82,6 +82,7 @@ const answers: {
   dropPush: same,
   replayOnto: same,
   moveTo: same,
+  detachAt: same,
   treeOf: same,
   pushOver: same,
   hasMerges: same,
