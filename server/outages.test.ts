@@ -850,6 +850,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ],
       ["/api/projects/:id/worktrees", mine + "/worktrees"],
       ["/api/quotas", "/api/quotas"],
+      ["/api/relay", "/api/relay"],
       ["/api/results/suspects", `/api/results/suspects?${about}&pull=7`],
       ["/api/screenshots/:id", "/api/screenshots/" + image],
       everything,

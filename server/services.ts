@@ -9,6 +9,7 @@ import { type Computers } from "./computers/index.ts";
 import { type Git } from "./git.ts";
 import { type GuardedTool } from "./orchestrators/guarded.ts";
 import { type Send } from "./push.ts";
+import { type Relay } from "./relay/index.ts";
 import { type Records } from "./records.ts";
 import { type FailureLog } from "./sources/problems.ts";
 import { type Sources } from "./sources/sources.ts";
@@ -24,6 +25,8 @@ export interface Services extends Sources {
   disk: Disk;
   // The other computers. Without it, everything is on this Mac.
   computers?: Computers;
+  // The computers that reach Ducky through a relay. Without it, there is none.
+  relay?: Relay;
   // Whether each of them has what an agent needs. The context adds it without one.
   checks?: Checks;
   // The starts there whose answer got lost.

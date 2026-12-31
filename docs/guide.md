@@ -40,6 +40,8 @@ Put these in `.env`, then run `npm run setup`. Variables set in the shell win. A
 
 Without this file, Ducky uses its defaults. For Asana, that is the public command. A Ducky that you installed before `npm run setup` existed returns to the launcher of that time. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
 
+Beside the database, `projects-relay.json` holds the address of your [relay](#reach-your-computers-through-a-relay), the key of this Ducky for it, and the paired computers with their keys. Only your account can read it. If Ducky cannot read this file, the relay is off, everything else works, and nothing overwrites it. Correct it, or move it away and restart Ducky. You then need the new line for the relay, and pair each computer again.
+
 ## Connect your tools
 
 - **Paseo**. Install the `paseo` CLI and start the local daemon.
@@ -2279,7 +2281,7 @@ npm run release -- restore                           # lists the copies
 npm run release -- restore daily-2026-01-31.sqlite   # uses that copy
 ```
 
-You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected, and [workflows and planned agents](#workflows-and-planned-agents-after-a-return-or-a-restore) continue when Ducky can tell where they were. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
+You lose what changed in Ducky since that copy, such as project links and paired devices. The computers that you paired through a [relay](#reach-your-computers-through-a-relay) are not in the copy, so one that you removed never comes back. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected, and [workflows and planned agents](#workflows-and-planned-agents-after-a-return-or-a-restore) continue when Ducky can tell where they were. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
 
 ### Workflows and planned agents after a return or a restore
 
@@ -2317,6 +2319,65 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) or a [blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) that needs your answer, a pull request that Ducky merged, a [result](#complete-a-task-that-needs-no-pull-request) that needs you, a task that Ducky completed, a project whose workflows wait for you, and work that waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), once until its reset. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
+
+## Reach your computers through a relay
+
+A relay is a small program on a server that you control. Ducky calls it, and so does each of your other computers, wherever they are. So no port is open at home. The relay passes what they say and cannot read or change it. Ducky, the projects and the merges stay on your Mac.
+
+**For now, a link has no command that uses it.** The next versions add what a paired computer can do. You can already run the relay and see whether it answers. A phone does not use it, and stays with [the address for other devices](#use-ducky-from-other-devices).
+
+### Run a relay
+
+You need a server with a public name, a certificate for HTTPS, and a web server that forwards WebSocket.
+
+1. In [Settings](http://127.0.0.1:4179/#settings), find **Relay**, enter the address that it will have, such as `https://relay.example.com`, and choose **Use this relay**. The address has no path.
+2. Copy the folder `relay` of Ducky to the server. Copy its `example.env` to `.env`.
+3. Put the line `RELAY_ALLOW` of your Ducky in `.env`. **Settings** shows it once a relay answers that it does not know this Ducky. So you can start the relay with the invented line first, copy yours, and start it again. For several Duckys, separate their addresses with commas. This line is not a secret. Others are refused.
+4. Start it with `docker compose up -d --build`. It listens on `127.0.0.1:8080` of the server. Without Docker, use Node.js 24.22 or later: `npm ci --omit=dev`, then `node --env-file=.env index.ts`, with `RELAY_HOST=127.0.0.1`.
+5. Forward the address to `127.0.0.1:8080` over HTTPS, with WebSocket and with the header `Authorization`. The web server must not close a quiet connection in less than 20 seconds.
+
+**The container was not tried.** The tests start the same files alone, without Docker.
+
+`example.env` explains each setting: how many connections and computers, how much waits for a slow one, and how much one can send in a second. The relay keeps nothing else on the disk. Its log has numbers and the codes of errors.
+
+### What the relay can see
+
+- **It sees** the addresses of your computers on the network, when they connect, how much they send, and which pairing it is, by a number.
+- **It cannot see** a text, a name or a key of a pairing. It cannot pretend to be Ducky or one of your computers. If it changes, repeats or drops a message, the connection ends.
+- **It can always** delay or cut a connection. Ducky then says that it does not answer, or the computers connect again by themselves, in less than 30 seconds.
+
+### Pair a computer
+
+In the folder of Ducky on your Mac, because the command is not in your `PATH` yet:
+
+```sh
+npm run --silent ducky -- pair run   # for a computer that will run agents
+npm run --silent ducky -- pair use   # for a computer that will use Ducky
+```
+
+It prints a link that works once, for ten minutes. A new link or a restart of Ducky ends the one before. **Who has the link can pair in place of your computer**, so send it in a private way. Never open it in a browser.
+
+**Settings** then shows the computer with its name, what it does, and when it was last there. A new one says **New** for a day. If you do not know it, remove it. At most 32 computers are paired.
+
+**To remove a computer**, choose **Remove**. Its connection ends at once, and it cannot come back without a new link. If you change the address of the relay, pair the computers again: each one keeps the address of its link.
+
+### When the relay does not answer
+
+**Settings** says since when, and what to check:
+
+- **It cannot be reached.** Check that the relay runs, that its address is right, and that your Mac is on the network. A network that lets only a proxy through does not work.
+- **The certificate is not valid.** Correct it on the web server.
+- **It does not know this Ducky.** Copy the line that Settings shows to `.env`, then start the relay again.
+- **It is full.** Give it more in `.env`, or end other connections.
+- **Something else answers.** The web server does not forward WebSocket, or the address is of another program.
+
+### Do without a relay
+
+Choose **Turn off** in Settings. Every connection through it ends, and Ducky works as before. For agents on a computer that you reach with SSH, you need [no relay](#run-agents-on-another-computer).
+
+### What a relay does not protect
+
+[A program with your account](#what-an-agent-can-do-on-this-mac) on your Mac can create a link, or read the file of the pairings and pretend to be one of your computers. **New** shows a computer that was paired, and not a key that was copied. The key of an agent opens none of this.
 
 ## See what changed while you were away
 
