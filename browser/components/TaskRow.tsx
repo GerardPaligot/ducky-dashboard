@@ -4,11 +4,15 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { prEntry } from "../lib/work.ts";
 import { ClickNote } from "./ClickNotes.tsx";
+import { Explain } from "./Explain.tsx";
 
 // The names of the three columns, above the rows.
 export const TaskColumns = ({ first = "Task" }: { first?: string }) => (
   <div className="project-task cols">
-    <span>{first}</span>
+    <span className="with-explain">
+      {first}
+      <Explain of="usual" />
+    </span>
     <span>Agents</span>
     <span>Pull request · CI</span>
   </div>

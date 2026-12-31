@@ -88,7 +88,8 @@ test("a new version keeps the steps that are over", async () => {
     [
       ...["water", "find", "backup", "calendar", "units", "photo", "weather"],
       // The last one did not start, so the new version leaves it out.
-      ...["note", "timeline", "space", "garden", "fresh"],
+      ...["note", "timeline", "space", "garden"],
+      ...["harvest", "soil", "shed", "fresh"],
     ],
   );
 });

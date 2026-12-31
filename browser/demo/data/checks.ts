@@ -36,7 +36,7 @@ export const reviewer: Bot = {
 };
 
 // It checks the tests of one task. Its account has room, so it can start at once.
-const checker: Bot = {
+export const checker: Bot = {
   ...{ ...reviewer, id: crypto.randomUUID(), name: "Weevil" },
   ...{ picture: "rat", kind: "tester", settings: gardener.settings },
 };

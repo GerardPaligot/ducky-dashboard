@@ -56,6 +56,7 @@ import { type Services } from "./services.ts";
 import { inBatches, quietly, type LateIn } from "./sources/cache.ts";
 import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
+import { showTimes } from "./step-times.ts";
 import { type Stores } from "./storage/index.ts";
 import { showCompletions } from "./completions-shown.ts";
 import { showGoals } from "./goals.ts";
@@ -588,6 +589,11 @@ export function createSnapshots(
       checked,
       runs,
     );
+    const times = showTimes(
+      stores,
+      { agents, assignments, runs: stored, errors: work.errors },
+      Date.now(),
+    );
     await setImmediate();
     // From the lists that were just read. The page of a project has more than these.
     const starts = projects.starts();
@@ -668,6 +674,7 @@ export function createSnapshots(
       suggestions: bots.suggestions(),
       follows: team.follows(),
       starred: stars.list(),
+      times,
     });
   }
   return { lastKnown, projectSnapshot, overview };

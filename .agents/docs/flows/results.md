@@ -42,6 +42,16 @@ Each row has a natural key, and writing it again changes nothing. So a restart, 
 - **The table of the reviewers** in **Team** reads `compareReviewers`. It has the order, who has enough pull requests, and what each row counts. Its link to the guide opens **Compare the reviewers of a project** (`guideAt` in `browser/lib/guide.ts`), so a new title of that section needs the new anchor there.
 - **A comparison** of the cost for each result, or of the numbers of a project, needs `enoughPulls` in both periods, and `resultSince` before the first one. The whole cost of a bot only needs a complete cost in both periods.
 
+## How long a step takes
+
+The rows of the tasks and their cards show the time of each step at work, beside its usual time. `shared/step-times.ts` has the rules.
+
+- **A chain** is a launch and the `block-fixer` launches after it of the same agent. They are the answers to its questions. The next launch with another profile begins a new chain. A chain has the ID, the profile, the bot and the start of its first launch, and its time has no wait for the owner. `workedFor` and `resultsOf` count launches, so the numbers of the results can differ.
+- **The server** gives the facts. `showTimes` in `server/step-times.ts` reads the stores, and puts `times` in the overview: the steps at work with the two limits of their usual time (`usualOf`), and since when each workflow waits.
+- **The page** computes the rest in `browser/lib/step-time.ts`: the time until now, whether it is late (`isLate`), and which step a row shows. So the time moves without a request.
+- **The history never goes to the overview.** Only its two limits do, without a title.
+- The demo makes its `times` with `workingIn`, the same function as the server.
+
 ## The findings, for another feature
 
 `results.findings(url)` has one row for each finding on GitHub, with the launch of its mark, what became of it, and the commit that fixed it. Those of a [review in Ducky](reviews.md) are only in `local.findings`. `findingsOf` joins both. `results.judgments(url)` has what the final check and the owner said, in rows of their own. `settledOf` puts them together:

@@ -1,4 +1,6 @@
 import { visibleActivity } from "../../../shared/attention.ts";
+import { bugTestUses } from "../../../shared/bug-tests.ts";
+import { chatJobs } from "../../../shared/chat.ts";
 import { endedAgents } from "../../../shared/completions.ts";
 import { fixesOf } from "../../../shared/conflicts.ts";
 import {
@@ -15,7 +17,10 @@ import { sameModels } from "../../../shared/same-model.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Side } from "../../../shared/schema/overlaps.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { type StepTimes } from "../../../shared/schema/step-times.ts";
 import { olderProblem, reviewsSecurity } from "../../../shared/security.ts";
+import { workingIn } from "../../../shared/step-times.ts";
+import { talkJob } from "../../../shared/talks.ts";
 import { taskRepository } from "../../../shared/tasks.ts";
 import { whyUnavailable } from "../../../shared/unavailable.ts";
 import { followedAs } from "../../../shared/workflows-runs.ts";
@@ -25,6 +30,7 @@ import { repository } from "../data/basics.ts";
 import { earlier } from "../data/checks.ts";
 import { overlaps } from "../data/overlaps.ts";
 import { names } from "../data/pulls.ts";
+import { usualTimes, waits } from "../data/times.ts";
 import { findingsIn } from "../findings.ts";
 import { servicesOf } from "../services.ts";
 import { type Route } from "../route.ts";
@@ -74,6 +80,24 @@ function labelled(data: Snapshot): Agent[] {
         : undefined,
     });
   });
+}
+
+// At each read, so that an agent that ended has no time any more.
+function timesIn(data: Snapshot, agents: Agent[]): StepTimes {
+  const runs = data.workflows?.runs ?? [];
+  return {
+    working: workingIn({
+      ...{ agents, assignments: data.assignments ?? [], errors: data.errors },
+      runIds: new Set(runs.map((run) => run.id)),
+      isEnded: () => false,
+      askedOf: () => ({ asked: 0 }),
+      usualFor: ({ profile, projectId }) => usualTimes[projectId]?.[profile],
+      skips: [...chatJobs, talkJob, ...bugTestUses],
+    }),
+    waits: waits.filter((w) =>
+      runs.some((run) => run.id === w.runId && run.state.kind === "waiting"),
+    ),
+  };
 }
 
 // What the overview shows of the projects in Ducky.
@@ -166,6 +190,7 @@ function overview(): Snapshot {
     names: names.filter((n) => prs.some((p) => p.branch === n.local)),
     tasks,
     activity: visibleActivity(data.activity ?? [], agents),
+    times: timesIn(data, agents),
     projects,
     unavailable: data.projects
       ?.filter((p) => !inDucky(p.sourceId))

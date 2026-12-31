@@ -313,6 +313,16 @@ export function openWorkflows(path: string) {
             .prepare("SELECT runId,at,step,kind FROM runMoves ORDER BY seq")
             .all(),
         ),
+    // What each run waits for now.
+    lastMoves: (): Move[] =>
+      z.array(move).parse(
+        db
+          .prepare(
+            `SELECT runId,at,step,kind FROM runMoves
+              WHERE seq IN (SELECT max(seq) FROM runMoves GROUP BY runId)`,
+          )
+          .all(),
+      ),
     // When it ended for good. Absent while the owner can still continue it.
     endedAt(runId: string): string | undefined {
       const row = db

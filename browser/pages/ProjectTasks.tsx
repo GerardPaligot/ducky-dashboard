@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { OutsideLabel } from "../components/Outside.tsx";
+import { RowTime } from "../components/StepTime.tsx";
 import { TaskAgents } from "../components/TaskAgents.tsx";
 import { TaskColumns, TaskPulls, TaskRow } from "../components/TaskRow.tsx";
 import { TaskState } from "../components/TaskState.tsx";
@@ -14,6 +15,7 @@ import { costText } from "../lib/costs.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Open } from "../lib/navigation.ts";
 import { workersOf } from "../lib/planned.ts";
+import { scaleOf } from "../lib/step-time.ts";
 import { plannedTasks, roadmapsOf } from "../lib/steps.ts";
 import { taskEntry } from "../lib/work.ts";
 import { taskPRs } from "../../shared/links.ts";
@@ -56,6 +58,10 @@ export function ProjectTasks({
     Completed: completed,
   };
   const workers = workersOf(data);
+  const scale = scaleOf(
+    listed.map(({ id }) => ({ taskId: id })),
+    overview,
+  );
   const depths = new Map<string, number>();
   const hidden = new Set<string>();
   const tree = filter === "All";
@@ -153,6 +159,9 @@ export function ProjectTasks({
               pulls={<TaskPulls prs={prs} none="No linked PR" />}
             >
               <TaskState task={task} data={data} />
+              {!task.completed && (
+                <RowTime about={{ taskId: task.id }} scale={scale} />
+              )}
               {under && <small>Under {parent.title}</small>}
               {!task.completed && task.due && <small>Due {task.due}</small>}
               {task.author && (

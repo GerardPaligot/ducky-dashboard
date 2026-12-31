@@ -31,8 +31,8 @@ const planTools = (demo) => {
     openPlan: map.getByRole("button", { name: "Open the plan" }),
     // The numbers that the owner sees, which are also those in the texts.
     numbersIn: async (place) =>
-      (await place.locator(".task-title .sr-only").allTextContents()).map(
-        (text) => Number(/^Step (\d+)\./.exec(text)[1]),
+      (await place.getByText(/^Step \d+\./).allTextContents()).map((text) =>
+        Number(/^Step (\d+)\./.exec(text)[1]),
       ),
     says: (text) => dialog.getByText(text).first().waitFor(),
     toast: (text) => toast(page, text),
@@ -219,7 +219,7 @@ await proveDemo(async (demo) => {
     await atWork.getByText("1 ready to merge", { exact: true }).waitFor();
     await atWork.getByText("5 wait", { exact: true }).waitFor();
     await enter(openPlan);
-    await atWork.getByText("5 of 17 done").waitFor();
+    await atWork.getByText("5 of 20 done").waitFor();
     // The bar has the numbers, so no sentence says them again.
     await atWork.getByText("2 need you", { exact: true }).waitFor();
     assert.equal(
@@ -260,12 +260,14 @@ await proveDemo(async (demo) => {
     assert.equal(await line.innerText(), "5 steps done, 1 left out");
     assert.equal(await fold.getByRole("listitem").count(), 0);
     assert((await line.boundingBox()).height >= 40);
-    const open = [6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+    const open = [6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
     assert.deepEqual(await numbersIn(stepsOf(atWork)), open);
     await atWork.focus();
     await page.keyboard.press("Tab");
     await focused(atWork.getByRole("button", { name: "Stop the plan" }));
     await page.keyboard.press("Tab");
+    // A phone has no icon that explains the time.
+    if (size === "wide") await page.keyboard.press("Tab");
     await focused(line);
     await shot("folded-focus-" + size);
     await page.keyboard.press("Enter");
@@ -289,15 +291,15 @@ await proveDemo(async (demo) => {
       await inPlan(atWork, "Simulate: work goes on")
         .click({ timeout: 500 })
         .catch(() => {});
-    await finished.getByText("16 steps done, 1 left out").waitFor();
+    await finished.getByText("19 steps done, 1 left out").waitFor();
     assert.equal(await stepsOf(finished).count(), 0);
     assert.equal(await finished.locator("ol").count(), 1);
     assert(await fits(map));
     await shot("finished-" + size);
     // The first tab has its card, which leads to all of its steps.
     await overview();
-    await finished.getByText("16 of 17 done", { exact: true }).waitFor();
-    for (const text of ["16 done", "1 left out"])
+    await finished.getByText("19 of 20 done", { exact: true }).waitFor();
+    for (const text of ["19 done", "1 left out"])
       await finished.getByText(text, { exact: true }).waitFor();
     assert(await fits(map));
     await shot("finished-overview-" + size);
@@ -306,7 +308,7 @@ await proveDemo(async (demo) => {
     await enter(foldOf(finished).locator(":scope > summary"));
     assert.deepEqual(
       await numbersIn(foldOf(finished)),
-      Array.from({ length: 17 }, (_, i) => i + 1),
+      Array.from({ length: 20 }, (_, i) => i + 1),
     );
 
     // A step that needs the owner. Only what waits for it is held.
@@ -660,10 +662,10 @@ await prove(async (proof) => {
   await views("long", map, atWork);
   await views("long-end", map, stepsOf(atWork).last());
 
-  // The keyboard reaches everything, from the folded line to the last button.
+  // The keyboard reaches everything, from the folded line, after the stop and an icon, to
+  // the last button.
   await atWork.focus();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
   await line.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Space");
   await fold.getByText("Left out", { exact: true }).waitFor();

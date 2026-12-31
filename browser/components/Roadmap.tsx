@@ -46,6 +46,7 @@ import {
   roadmapsOf,
   type Names,
 } from "../lib/steps.ts";
+import { scaleOf } from "../lib/step-time.ts";
 import { age, agentEntry, offIn, taskEntry, type Entry } from "../lib/work.ts";
 import { ClickNote, ClickState } from "./ClickNotes.tsx";
 import { LimitLink } from "./Limits.tsx";
@@ -53,6 +54,7 @@ import { MergeButton } from "./Merge.tsx";
 import { PlanProgress } from "./PlanProgress.tsx";
 import { GoesOn } from "./Quotas.tsx";
 import { RetryOrLeave, Said, StepReasons } from "./PlanStep.tsx";
+import { RowTime } from "./StepTime.tsx";
 import { TaskAgents } from "./TaskAgents.tsx";
 import { TaskColumns, TaskPulls, TaskRow } from "./TaskRow.tsx";
 import { ActButton, Reason, Status } from "./ui.tsx";
@@ -87,6 +89,10 @@ function Roadmap({ roadmap }: Shown) {
   const names = namesOf(steps, revised?.steps);
   const { title, tone } = planTitle(roadmap, data);
   const workers = workersOf(shown);
+  const scale = scaleOf(
+    steps.map(({ taskId }) => ({ taskId })),
+    data,
+  );
   const list = (over: boolean) => (
     <ol>
       {steps.map(
@@ -94,7 +100,7 @@ function Roadmap({ roadmap }: Shown) {
           isOver(step.state) === over && (
             <Step
               key={step.key}
-              {...{ roadmap, step, names, workers }}
+              {...{ roadmap, step, names, workers, scale }}
               number={i + 1}
             />
           ),
@@ -251,7 +257,12 @@ function AtWork({ roadmap }: Shown) {
 }
 
 // The agents and the tasks that every row reads.
-type Rows = Shown & { names: Names; workers: Map<string, Agent[]> };
+type Rows = Shown & {
+  names: Names;
+  workers: Map<string, Agent[]>;
+  // How long each bar is.
+  scale: number;
+};
 
 function Step({
   roadmap,
@@ -259,6 +270,7 @@ function Step({
   number,
   names,
   workers,
+  scale,
 }: Rows & { step: ShownStep; number: number }) {
   const { data, open, pulls, shown } = useDucky();
   const { changes, problem, state, taskId, title, url } = step;
@@ -302,6 +314,10 @@ function Step({
         actions={action && <StepAction {...{ action, entry, roadmap, step }} />}
       >
         <small className={"task-state " + tone}>{text}</small>
+        <RowTime
+          about={{ taskId, step: { plan: roadmap, step, needsYou: !!action } }}
+          scale={scale}
+        />
         {why && <small>{why}</small>}
       </TaskRow>
       {isWhole && (

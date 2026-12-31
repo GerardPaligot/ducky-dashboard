@@ -31,13 +31,19 @@ const withRoadmap = (data: Snapshot, next: ShownRoadmap): Snapshot => ({
   roadmaps: data.roadmaps?.map((r) => (r.id === next.id ? next : r)),
 });
 
+// As the storage of the server does it.
+const moved = (step: ShownStep, part: Partial<ShownStep>): ShownStep => ({
+  ...{ ...step, ...part },
+  ...(part.state && part.state.kind !== step.state.kind && { stateAt: ago(0) }),
+});
+
 const withStep = (
   roadmap: ShownRoadmap,
   key: string,
   part: Partial<ShownStep>,
 ): ShownRoadmap => ({
   ...roadmap,
-  steps: roadmap.steps.map((s) => (s.key === key ? { ...s, ...part } : s)),
+  steps: roadmap.steps.map((s) => (s.key === key ? moved(s, part) : s)),
 });
 
 // What a step starts, with the settings of its teammate.
@@ -98,7 +104,9 @@ export function follow(data: Snapshot): Snapshot {
   for (const { id } of data.roadmaps ?? []) {
     const current = () => next.roadmaps!.find((r) => r.id === id)!;
     if (current().state.kind !== "running") continue;
-    const steps = current().steps.map((s) => ({ ...s, state: seen(s, next) }));
+    const steps = current().steps.map((s) =>
+      moved(s, { state: seen(s, next) }),
+    );
     next = withRoadmap(next, { ...current(), steps });
     if (!next.plans?.paused)
       for (const step of steps)
@@ -135,7 +143,11 @@ function checked(
         p.url === pull?.url ? { ...p, review: "approved" } : p,
       ),
       agents: data.agents.map((a) =>
-        a.id === talker ? { ...a, status: "idle" } : a,
+        a.id === talker
+          ? { ...a, status: "idle" }
+          : a.taskId === taskId && a.status === "running"
+            ? { ...a, status: "done", updatedAt: ago(0) }
+            : a,
       ),
     },
     withStep(roadmap, key, { state: { kind: "ready" } }),

@@ -118,7 +118,7 @@ await proveDemo(async (demo) => {
     sorted,
     sorted.toSorted((a, b) => b - a),
   );
-  assert.deepEqual((await names()).slice(-2), ["Heron", "Weevil"]);
+  assert.deepEqual((await names()).slice(-1), ["Heron"]);
   await shot("team-by-cost");
 
   // The details start with the same cost, and lead to the tab with all the results.
