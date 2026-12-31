@@ -83,6 +83,10 @@ export const plainOf = (value: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+// Whether a text has these words in a row, whatever their signs.
+export const hasWords = (text: string, words: string) =>
+  !!plainOf(words) && ` ${plainOf(text)} `.includes(` ${plainOf(words)} `);
+
 export const sameWords = (a: string, b: string) => plainOf(a) === plainOf(b);
 
 // How the tokens of some services begin.

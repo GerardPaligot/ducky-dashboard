@@ -23,8 +23,6 @@ const source = z.object({
   rule: z.uuid(),
 });
 
-export type LessonSource = z.infer<typeof source>;
-
 export const teamLesson = z.object({
   id: z.uuid(),
   team: teamRef,
@@ -56,8 +54,6 @@ export const teamAnswer = z.strictObject({
   lesson: z.uuid().optional(),
 });
 
-export type TeamLessonAnswer = z.infer<typeof teamAnswer>;
-
 export const teamLessonRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("accept"), id: z.uuid(), text: lessonText }),
   z.strictObject({ type: z.literal("refuse"), id: z.uuid() }),
@@ -75,7 +71,7 @@ export type LessonMark = z.infer<typeof mark>;
 export const shownTeamLessons = z.object({
   lessons: z.array(
     teamLesson.omit({ sources: true, refusedWith: true }).extend({
-      // Without `text`, the rule is not there any more.
+      // Only for one that waits. Without `text`, the rule is not there any more.
       from: z.array(
         z.object({ projectId: z.uuid(), project: text, text: text.optional() }),
       ),
@@ -84,7 +80,7 @@ export const shownTeamLessons = z.object({
   ),
   // Those that follow the team.
   projects: z.array(z.object({ sourceId: resourceId, name: text })),
-  // Why nothing can be proposed. Empty when it can.
+  // What cannot be proposed or checked now, and why.
   why: z.array(text),
 });
 

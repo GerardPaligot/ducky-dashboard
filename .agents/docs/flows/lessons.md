@@ -19,7 +19,7 @@ The numbers of the reviewers in the **Results** tab are not part of this. They c
 ## What the agent can read
 
 - The findings of a [review in Ducky](reviews.md) come with their text, while Ducky still has it. The text of a comment on GitHub never goes through Ducky. The agent reads it with `gh`, and `ownComments` in `services/github/index.ts` writes the command: only the comments of the account of the owner that end with 🤖. A thread where a person wrote is not in the list.
-- For a project of a team, it also gets [`teamRules`](#a-lesson-for-the-whole-team): the texts of the rules of other projects, as data, without their project.
+- For a project of a team, it also gets [`teamRules`](#a-lesson-for-the-whole-team): the texts of the rules of other projects, as data, without their project, and the ID and the text of the lessons of the team.
 - Its key opens `/api/lesson` and nothing else, only on this Mac, and only while the lesson works. The database has only its hash, in the table of the keys of the [final check](workflows.md).
 - Ducky does not lock its tools. As for a reviewer, the prompt says that it changes and posts nothing.
 
@@ -65,11 +65,11 @@ An answer saves its lesson, its looks and what changed in the rules in one trans
 
 `server/team-lessons.ts` finds what several projects of one [team](team.md) learned, `shared/team-lessons.ts` has its pure rules, and `shared/schema/team-lessons.ts` its shapes. `createLessons` makes the engine and gives it back as `team`. The table `teamLessons` has one record for each lesson, also a refused one.
 
-1. `describe` adds `teamRules` to `GET /api/lesson`: the rules of the other repositories of the team with the same owner, only their ID, `how` and text. `rulesInProject` gives them, so one that is not merged or that is gone never leaves. One that comes back, or in which `leakIn` finds something, stays too. When anything fails, `teamRules` is absent and the lesson of the project goes on.
+1. `describe` adds `teamRules` to `GET /api/lesson`: the rules of the other repositories of the team with the same owner, only their ID, `how` and text. `rulesInProject` gives them, so one that is not merged or that is gone never leaves. One that comes back, or in which `leakIn` finds something, stays too. `lessons` has the ID and the text of each lesson of the team with the same owner, also one that waits or that the owner refused, so that the agent finds the one that says it already. When anything fails, `teamRules` is absent and the lesson of the project goes on.
 2. The agent answers `team`: its own followed rule, the IDs of the same mistake, and one general sentence. `check` reads all of it again and refuses an unknown ID or a text with `leakInLesson`. `borrowed` refuses a proposed rule that has the words or the name of another project, from the store alone.
-3. `place` runs just before `lessons.change`, without an `await` between them, so two projects that learn at the same time make one lesson. `placeIn` says what it becomes: Ducky counts the repositories, never the agent.
+3. `place` runs just before `lessons.change`, without an `await` between them, so two projects that learn at the same time make one lesson. `placeIn` says what it becomes: Ducky counts the repositories, never the agent. Two wait at most: `openIn` shows only the first ones when a hidden lesson can be decided again.
 4. The snapshot has only the IDs, the team and the projects of the lessons that wait. Their text comes from `GET /api/lessons/team`, only for the page.
-5. `accept` checks the text again and saves it, but the state stays `proposed`. The panel then opens the form of a bot, and only the usual save of a bot writes the line. Never write a bot from `/api/lessons/team`.
+5. `accept` checks the text again and saves it with `personal` from the account of now, but the state stays `proposed`. The panel then opens the form of a bot, and only the usual save of a bot writes the line. Never write a bot from `/api/lessons/team`.
 6. `settle` runs after each save of a bot or of a team, and in `tick`. It makes a lesson `accepted` when a bot of its team has the line, and `refused` when no bot has it any more.
 
 The owner of a repository comes from `readOwner` at each use and is never cached. `ownersOf` is its only caller, and `ownerKey` the only form to compare. A project without a code service has no owner, and that is no failure. `reachOf` says who can get a lesson.

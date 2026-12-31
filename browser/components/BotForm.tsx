@@ -132,8 +132,8 @@ export function BotForm({
   bot?: Bot;
   // The kinds to choose from. A new bot starts with the first one.
   kinds?: KindId[];
-  // A lesson of its team to add.
-  lesson?: { id: string; text: string };
+  // The text of a lesson of its team to add.
+  lesson?: string;
   saved: (bot: Bot) => void;
   cancel: () => void;
 }) {

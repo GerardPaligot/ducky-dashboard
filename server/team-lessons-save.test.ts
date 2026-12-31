@@ -222,6 +222,26 @@ test("Only a project of the same owner joins a team with a lesson of an organiza
   assert.equal(linkOf(await w.read(), other)!.team, teamId);
 });
 
+test("After an organization moved, each step that takes its lesson out is saved", async (t) => {
+  const { other, w } = await followed(t);
+  const l = lessonsAt(w);
+  l.save(lesson({ personal: false }));
+  const first = await builder(w, [lessonWords]);
+  const second = (await w.read()).bots!.find(
+    (b) => b.sourceId === teamId && b.id !== first.id && !b.deleted,
+  )!;
+  const both = [first, { ...second, instructions: first.instructions }];
+  await change(w, all(saving(...both)));
+  for (const repository of ["example/app", "example/poems"])
+    l.owners.set(repository, { owner: "moved" });
+  // Nothing more gets it, and what has it can lose it.
+  await change(w, all(saving({ ...both[1], instructions: "Be kind." })));
+  await refused(w, () => send(w, all(saving(both[1]))), 409, /another owner/);
+  await change(w, { type: "stop", sourceId: other });
+  await give(w, []);
+  assert.equal(l.lessons()[0].state, "refused");
+});
+
 test("A project that is not in Ducky any more stops no save", async (t) => {
   const { other, w } = await followed(t);
   const l = lessonsAt(w);

@@ -1,5 +1,4 @@
 import { tasksOf } from "../../../services/index.ts";
-import { botsOf } from "../../../shared/bots.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import {
   type ShownTeamLessons,
@@ -7,13 +6,12 @@ import {
   type TeamLessonRequest,
 } from "../../../shared/schema/team-lessons.ts";
 import {
-  hasLesson,
   leakInLesson,
-  lessonsIn,
   namesOf,
   ownerKey,
   reachOf,
   refusedNow,
+  settledWith,
   teamLessonsPath,
   teamProblem,
   type Follower,
@@ -59,15 +57,7 @@ export const waitingLessons = (data: Snapshot) =>
 
 // After each save of a bot, as the server does it.
 export function settle() {
-  const { bots } = read();
-  for (const lesson of list) {
-    const has = botsOf(bots, lesson.team).some((b) =>
-      hasLesson(lessonsIn(b.instructions).lessons, lesson.text),
-    );
-    if (lesson.state === "proposed" && has)
-      put({ ...lesson, state: "accepted", at: ago(0) });
-    if (lesson.state === "accepted" && !has) put(refusedNow(lesson, ago(0)));
-  }
+  settledWith(list, read().bots, ago(0)).forEach(put);
   changed();
 }
 

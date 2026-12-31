@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { withServices } from "../shared/services.ts";
 import { withLessons } from "../shared/team-lessons.ts";
-import { proveDemo } from "./lib/demo.mjs";
+import { bot } from "./lib/bots.mjs";
+import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
+import { answerOverview } from "./lib/server.mjs";
 import { press, teamOf, touchable } from "./lib/team.mjs";
 import { contrast, viewsOf } from "./lib/views.mjs";
 
@@ -197,4 +200,60 @@ const copying = proveDemo(async (demo) => {
   assert.equal(await section.count(), 0);
 });
 
-await Promise.all([accepting, refusing, replacing, copying]);
+// Outside the demo, which reads everything again after each change.
+const reopening = prove(async (tools) => {
+  const { base, page } = tools;
+  const { inDialog, need, text } = parts(tools);
+  const team = "my-team";
+  const id = crypto.randomUUID();
+  const at = new Date().toISOString();
+  const shown = {
+    ...{ id, team, at, text: known, owner: "github:example" },
+    ...{ personal: true, state: "proposed", from: [], marks: [] },
+  };
+  const overview = await answerOverview(page);
+  const project = withServices({
+    ...{ id: crypto.randomUUID(), name: "Example", sourceId: "p1" },
+    ...{ workspaceId: "demo", workspaceName: "Example" },
+    ...{ repository: "example/android", tasks: { tracker: "github" } },
+  });
+  overview.projects = [project];
+  Object.assign(overview, {
+    ...{ teams: [{ id: team, name: "My team" }], bots: [bot(team, "Builder")] },
+    lessons: {
+      ...{ list: [], weekly: [] },
+      team: [{ id, team, at, name: "My team", projectIds: [project.id] }],
+    },
+  });
+  let reads = 0;
+  await page.route("**/api/lessons/team*", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      shown.text = request.postDataJSON().text;
+      return route.fulfill({ json: {} });
+    }
+    reads++;
+    const json = { lessons: [{ ...shown }], projects: [], why: [] };
+    // Longer than the panel needs to open.
+    if (reads > 1) await new Promise((done) => setTimeout(done, 500));
+    return route.fulfill({ json });
+  });
+  await page.goto(base + "/");
+  await need.click();
+  await text.waitFor();
+  // The owner comes back to this window, and Ducky asks GitHub nothing.
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  const words = "Try a change once with an empty field.";
+  await text.fill(words);
+  assert.equal(reads, 1);
+  await inDialog("button", "Accept").click();
+  await inDialog("heading", "Change Builder").waitFor();
+  await inDialog("button", "Cancel").click();
+  await need.click();
+  await text.waitFor();
+  assert.equal(await text.inputValue(), words);
+});
+
+await Promise.all([accepting, refusing, replacing, copying, reopening]);

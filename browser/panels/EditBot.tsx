@@ -12,8 +12,8 @@ type Props = {
   bot?: Bot;
   // The kinds to choose from.
   kinds?: KindId[];
-  // A lesson of its team to add.
-  lesson?: { id: string; text: string };
+  // The text of a lesson of its team to add.
+  lesson?: string;
 };
 
 function EditBot({ project, bot, kinds, lesson }: Props) {

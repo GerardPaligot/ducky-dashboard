@@ -3,7 +3,8 @@
 // server and the demo share this.
 import { codeOf } from "../services/index.ts";
 import { botsOf } from "./bots.ts";
-import { leakIn, plainOf, sameWords } from "./lessons.ts";
+import { hasWords, leakIn, plainOf, sameWords } from "./lessons.ts";
+import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
 import { isTeamId } from "./schema/team.ts";
 import {
@@ -12,7 +13,7 @@ import {
   type LessonMark,
   type TeamLesson,
 } from "./schema/team-lessons.ts";
-import { stable, teamNameOf, type Places } from "./team.ts";
+import { teamNameOf, type Places } from "./team.ts";
 
 export const teamLessonsPath = "/api/lessons/team";
 
@@ -55,6 +56,10 @@ export const withLessons = (text: string, lessons: string[]) =>
 export const hasLesson = (lessons: string[], text: string) =>
   lessons.some((lesson) => sameWords(lesson, text));
 
+// Whether a bot has this lesson in its instructions.
+const has = ({ instructions }: Bot, { text }: TeamLesson) =>
+  hasLesson(lessonsIn(instructions).lessons, text);
+
 // The instructions of a bot with one more lesson. A bot that is full says which one of its
 // lessons goes, and gives nothing before.
 export function withOneMore(
@@ -89,9 +94,6 @@ const hasFile = (text: string) =>
     ),
   ].some(([, word]) => (word.match(/\p{L}/gu) ?? []).length > 1);
 
-const holds = (text: string, words: string) =>
-  !!plainOf(words) && ` ${plainOf(text)} `.includes(` ${plainOf(words)} `);
-
 // The first thing that a lesson cannot have. `names` are the projects, the repositories and
 // the owners of the team.
 export function leakInLesson(
@@ -111,7 +113,7 @@ export function leakInLesson(
   if (text.includes("`")) return "code";
   if (/@\p{L}/u.test(text)) return "the name of an account";
   if (/#\d/.test(text)) return "the number of a task or a pull request";
-  if (names.some((name) => name.trim().length >= 4 && holds(text, name)))
+  if (names.some((name) => name.trim().length >= 4 && hasWords(text, name)))
     return "the name of a project or an owner";
 }
 
@@ -176,9 +178,9 @@ export function otherNameIn(
     .flatMap(namesOf)
     .find(
       (name) =>
-        holds(text, name) &&
+        hasWords(text, name) &&
         !known.includes(plainOf(name)) &&
-        !own.rules.some((rule) => holds(rule, name)),
+        !own.rules.some((rule) => hasWords(rule, name)),
     );
 }
 
@@ -191,6 +193,21 @@ export const refusedNow = (lesson: TeamLesson, at: string): TeamLesson => ({
   ...{ ...lesson, at, state: "refused", again: undefined },
   refusedWith: repositoriesOf(lesson),
 });
+
+// The lessons whose state changes with the bots of now. After that, it gives none.
+export const settledWith = (
+  lessons: TeamLesson[],
+  bots: Bot[] | undefined,
+  at: string,
+) =>
+  lessons.flatMap((lesson): TeamLesson[] => {
+    const isThere = botsOf(bots, lesson.team).some((b) => has(b, lesson));
+    if (lesson.state === "proposed" && isThere)
+      return [{ ...lesson, state: "accepted", at }];
+    return lesson.state === "accepted" && !isThere
+      ? [refusedNow(lesson, at)]
+      : [];
+  });
 
 // What the agent found, once Ducky checked it.
 export type FoundLesson = Pick<
@@ -249,10 +266,6 @@ export function placeIn(
   return [...changed.values()];
 }
 
-// The lines of the lessons of each bot of a team.
-const linesOf = (places: Places, team: string) =>
-  botsOf(places.bots, team).flatMap((b) => lessonsIn(b.instructions).lessons);
-
 // Why a save of the teams cannot be done, or the projects whose owner is not known yet.
 // `ownerOf` gives null for a project without a code service, and undefined for one that nobody
 // asked about.
@@ -289,20 +302,24 @@ export function teamProblem(
         };
     }
   const unknown = new Set<string>();
-  // Another team that this save does not change cannot stop it.
-  const partOf = ({ bots, follows = [] }: Places, team: string) =>
-    stable([botsOf(bots, team), follows.filter((f) => f.team === team)]);
+  // Only what this save adds can stop it. So the owner of a repository can change, and each
+  // step that takes a lesson or a project out is still possible.
+  const inTeam = ({ follows = [] }: Places, team: string) =>
+    follows.filter((f) => f.team === team).map((f) => f.sourceId);
   for (const team of teams) {
-    if (partOf(before, team) === partOf(after, team)) continue;
-    const lines = linesOf(after, team);
-    if (!lines.length) continue;
-    const bound = lessons.filter(
-      (l) => l.team === team && !l.personal && hasLesson(lines, l.text),
-    );
-    for (const lesson of bound)
-      for (const { sourceId } of (after.follows ?? []).filter(
-        (f) => f.team === team,
-      )) {
+    const here = inTeam(before, team);
+    const all = inTeam(after, team);
+    const old = botsOf(before.bots, team);
+    for (const lesson of lessons) {
+      if (lesson.team !== team || lesson.personal) continue;
+      const having = botsOf(after.bots, team).filter((b) => has(b, lesson));
+      if (!having.length) continue;
+      const isAdded = having.some(
+        ({ id }) => !old.some((b) => b.id === id && has(b, lesson)),
+      );
+      for (const sourceId of isAdded
+        ? all
+        : all.filter((one) => !here.includes(one))) {
         const found = ownerOf(sourceId);
         if (!found) unknown.add(sourceId);
         else if (found.owner !== lesson.owner) {
@@ -313,6 +330,7 @@ export function teamProblem(
           };
         }
       }
+    }
   }
   return { unknown: [...unknown] };
 }

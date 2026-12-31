@@ -7,6 +7,7 @@ import { instructionLimit } from "../../shared/schema/launch.ts";
 import {
   mostLessons,
   shownTeamLessons,
+  type ShownTeamLessons,
 } from "../../shared/schema/team-lessons.ts";
 import { type NamedTeam } from "../../shared/schema/team.ts";
 import { counted } from "../../shared/state/stage-line.ts";
@@ -17,6 +18,7 @@ import {
   teamLessonsPath,
   withOneMore,
 } from "../../shared/team-lessons.ts";
+import { client } from "../lib/client.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 
@@ -39,6 +41,8 @@ export function useTeamLessons(team: string) {
   return useQuery({
     queryKey: ["team-lessons", team, stamp],
     retry: false,
+    // Each read asks GitHub who owns the repositories.
+    refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
       read(
@@ -48,6 +52,17 @@ export function useTeamLessons(team: string) {
       ),
   });
 }
+
+// Keeps the words that Ducky saved, so that the panel starts with them when it opens again.
+export const keepLesson = (team: string, id: string, text: string) =>
+  client.setQueriesData<ShownTeamLessons>(
+    { queryKey: ["team-lessons", team] },
+    (shown) =>
+      shown && {
+        ...shown,
+        lessons: shown.lessons.map((l) => (l.id === id ? { ...l, text } : l)),
+      },
+  );
 
 // The lessons that wait for the owner, and those that the bots of the team have.
 export function TeamLessons({ team }: { team: NamedTeam }) {
@@ -121,13 +136,13 @@ export function useNewLesson({
   sourceId,
 }: {
   id: string;
-  lesson?: { id: string; text: string };
+  lesson?: string;
   sourceId: string;
 }) {
   const { data } = useDucky();
   const candidates = lesson
     ? botsOf(data.bots, sourceId).filter(
-        (b) => b.id !== id && !hasLesson(linesOf(b), lesson.text),
+        (b) => b.id !== id && !hasLesson(linesOf(b), lesson),
       )
     : [];
   // By bot, the lesson that goes. Empty while nobody chose it.
@@ -138,7 +153,7 @@ export function useNewLesson({
   });
   const into = (bot: string, instructions: string) =>
     lesson && chosen[bot] !== undefined
-      ? withOneMore(instructions, lesson.text, chosen[bot])
+      ? withOneMore(instructions, lesson, chosen[bot])
       : instructions;
   const picked = candidates
     .filter((b) => chosen[b.id] !== undefined)
@@ -184,7 +199,7 @@ function Replaced({
     lesson &&
     chosen[id] !== undefined &&
     lessons.length >= mostLessons &&
-    !hasLesson(lessons, lesson.text);
+    !hasLesson(lessons, lesson);
   if (!isAsked) return null;
   return (
     <label>

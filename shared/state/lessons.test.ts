@@ -12,6 +12,7 @@ import { type ShownRun } from "../schema/workflows.ts";
 import { pullMerged } from "../workflows-words.ts";
 import { detailOf } from "./details.ts";
 import { lessonProblem, unwritten, withLesson, writerOf } from "./lessons.ts";
+import { projectView } from "./held.ts";
 import { needs } from "./needs.ts";
 import { withServices } from "../services.ts";
 
@@ -201,4 +202,8 @@ test("Needs you shows a lesson of two projects once, in one group", () => {
     detailOf(item.entry),
     "Several projects learned it from their reviews.",
   );
+  // The page of a project has only those that it is behind.
+  const shownIn = (id: string) => projectView(id, whole).lessons?.team;
+  assert.deepEqual(shownIn(songs.id), [waiting]);
+  assert.deepEqual(shownIn("5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a13"), []);
 });

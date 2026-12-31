@@ -10,7 +10,7 @@ import {
 } from "../../shared/schema/team-lessons.ts";
 import { type NamedTeam } from "../../shared/schema/team.ts";
 import { notProven, teamLessonsPath } from "../../shared/team-lessons.ts";
-import { useTeamLessons } from "../components/TeamLessons.tsx";
+import { keepLesson, useTeamLessons } from "../components/TeamLessons.tsx";
 import { holding } from "../lib/client.ts";
 import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -74,11 +74,12 @@ function Decision({
     mutationFn: (request: TeamLessonRequest) =>
       send(teamLessonsPath, request, "Nothing was changed. Try again."),
     onSuccess(_, request) {
+      if (request.type === "accept") keepLesson(team.id, id, request.text);
       if (gone.current) return;
       if (request.type === "accept")
         return finish({
           ...{ kind: "editBot", project: teamProject(team), bot },
-          lesson: { id, text: request.text },
+          lesson: request.text,
         });
       finish();
       report("Lesson refused");

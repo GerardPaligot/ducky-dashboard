@@ -243,13 +243,21 @@ test("Ducky refuses what the agent cannot know or say about the team", async (t)
 
 const text = "Look for sentences that are wrong now.";
 
+const copied =
+  "It copies a rule of another project. Say it in the words of this project. In `replaces.text`, quote a part without its words.";
+
 test("A rule of the project never copies one of another project", async (t) => {
   const l = await lessonWorld(t);
   const pulls = l.g.work(3, { seen: 3 });
   await l.learn();
   const copies = "Always read the manual again and correct what it says.";
   assert.deepEqual(await l.problems({}, [rule(pulls, { text: copies })]), [
-    "rules.0.text: It copies a rule of another project. Say it in the words of this project.",
+    `rules.0.text: ${copied}`,
+  ]);
+  // A quote cannot have other words, only fewer.
+  const replaces = { file: "AGENTS.md", text: copies };
+  assert.deepEqual(await l.problems({}, [rule(pulls, { text, replaces })]), [
+    `rules.0.replaces.text: ${copied}`,
   ]);
   // This project has these words already.
   l.rule(l.w.project, otherRule, { end: endOf() });
@@ -397,6 +405,76 @@ for (const change of ["a rule that comes back", "a repository that moved"])
     assert.equal(status, 409);
     assert.match(body.error, /^Fewer than two projects/);
   });
+
+test("Accept knows whose lesson it is with the account of now", async (t) => {
+  const l = await lessonWorld(t);
+  await l.taught(l.said());
+  const [lesson] = l.lessons();
+  const { id } = lesson;
+  for (const personal of [true, false]) {
+    l.save({ ...lesson, personal: !personal });
+    if (!personal)
+      for (const { repository } of [l.w.project, l.poems])
+        l.owners.set(repository, { account: "me" });
+    const answer = await l.answers({ type: "accept", id, text: lessonWords });
+    assert.equal(answer.status, 200);
+    assert.equal(l.lessons()[0].personal, personal);
+  }
+});
+
+test("Two lessons wait at most, also when a project joins the team again", async (t) => {
+  const l = await lessonWorld(t);
+  await l.taught(l.said());
+  const [first] = l.lessons();
+  l.follows(l.poems.sourceId, work);
+  const songs = l.project("Songs");
+  l.follows(songs.sourceId);
+  const more = [1, 2].map(() => ({
+    ...{ ...first, id: crypto.randomUUID() },
+    sources: [l.w.project, songs].map(({ id, repository }) => ({
+      ...{ projectId: id, repository, rule: crypto.randomUUID() },
+    })),
+  }));
+  l.save(...more);
+  const seen = async () => {
+    const page = (await l.shows()).lessons.map((s) => s.id);
+    const { team = [] } = (await l.w.read()).lessons!;
+    assert.deepEqual(
+      team.map((s) => s.id),
+      page,
+    );
+    return page;
+  };
+  const [second, third] = more.map((m) => m.id);
+  assert.deepEqual(await seen(), [second, third]);
+  l.follows(l.poems.sourceId);
+  assert.deepEqual(await seen(), [first.id, second]);
+  // The last one comes back when there is a place.
+  await l.answers({ type: "refuse", id: second });
+  const { team } = (await l.w.read()).lessons!;
+  assert.deepEqual(
+    team!.map((s) => s.id),
+    [first.id, third],
+  );
+});
+
+test("The page reads the rules only of a lesson that waits", async (t) => {
+  const l = await lessonWorld(t);
+  await l.taught(l.said());
+  const [lesson] = l.lessons();
+  // The files of Poems do not answer.
+  memory.init(l.poems.sourceId + "/none");
+  memory.connect(l.poems.sourceId, l.poems.sourceId + "/none");
+  memory.setDefault(l.poems.sourceId, "nothing");
+  const waits = await l.shows();
+  assert.match(waits.why.join(), /could not check the rules behind a lesson/);
+  // It shows their last known words.
+  assert.equal(waits.lessons[0].from[1].text, otherRule);
+  l.save({ ...lesson, state: "accepted" });
+  const { lessons, why } = await l.shows();
+  assert.deepEqual([lessons[0].text, lessons[0].from], [lessonWords, []]);
+  assert.deepEqual(why, []);
+});
 
 test("Only the last decision counts, and only while the lesson waits", async (t) => {
   const l = await lessonWorld(t);

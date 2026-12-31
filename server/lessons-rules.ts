@@ -8,7 +8,7 @@ import {
   subjectsOf,
   together,
 } from "../shared/learned-rules.ts";
-import { acceptedIn, plainOf } from "../shared/lessons.ts";
+import { acceptedIn, hasWords } from "../shared/lessons.ts";
 import { pausedReason } from "../shared/services.ts";
 import {
   type LearnedRule,
@@ -117,10 +117,6 @@ export function beforeOf(
     comments: comments.filter((c) => pulls.has(c.pull)),
   };
 }
-
-// Whether a text has these words in a row, whatever their signs.
-export const hasWords = (text: string, words: string) =>
-  !!plainOf(words) && ` ${plainOf(text)} `.includes(` ${plainOf(words)} `);
 
 // Says if a file of the default branch has some words. "long" is one that is there, and that
 // Ducky does not read. It rejects when Git does not answer.

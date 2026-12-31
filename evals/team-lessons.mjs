@@ -8,10 +8,14 @@
 //
 // It never reaches Ducky or GitHub. Its server plays Ducky.
 import { howToTeach } from "../server/lessons.ts";
-import { hasWords } from "../server/lessons-rules.ts";
 import { teamHow } from "../server/team-lessons.ts";
 import { launchPrompt } from "../shared/launch.ts";
-import { copiedWords, lessonMethod, lessonPath } from "../shared/lessons.ts";
+import {
+  copiedWords,
+  hasWords,
+  lessonMethod,
+  lessonPath,
+} from "../shared/lessons.ts";
 import { lessonAnswer } from "../shared/schema/lessons.ts";
 import { leakInLesson, namesOf } from "../shared/team-lessons.ts";
 import {

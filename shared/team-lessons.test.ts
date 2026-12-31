@@ -303,6 +303,17 @@ test("A lesson of an organization stays with the projects of this owner", () => 
     teamProblem(after, after, [club], () => undefined),
     { unknown: [] },
   );
+  // Nor one that adds nothing to it: another bot changes, and a project leaves.
+  const before = {
+    ...places([...after.bots, bot(team, "Be kind.", 2)], "/maps", "/songs"),
+  };
+  const less = places([...after.bots, bot(team, "Be brief.", 2)], "/maps");
+  const moved = () => ({ owner: "github:other", name: "Maps" });
+  assert.deepEqual(teamProblem(before, less, [club], moved), { unknown: [] });
+  // One more project or one more bot is checked.
+  assert.ok(teamProblem(less, before, [club], moved).problem);
+  const more = [...after.bots, bot(team, after.bots[0].instructions, 2)];
+  assert.ok(teamProblem(before, places(more, "/maps"), [club], moved).problem);
   // Nobody has to ask for a personal one, or for one that no bot has.
   assert.deepEqual(check(undefined, { ...club, personal: true }), {
     unknown: [],

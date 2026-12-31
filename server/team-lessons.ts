@@ -3,12 +3,12 @@
 // projects itself, and the owner decides. Nothing here writes a bot.
 import { basename } from "node:path";
 import { codeName, codeOf } from "../services/index.ts";
-import { botsOf } from "../shared/bots.ts";
-import { copiedWords, leakIn } from "../shared/lessons.ts";
+import { copiedWords, hasWords, leakIn } from "../shared/lessons.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type LessonAnswer } from "../shared/schema/lessons.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import {
+  mostOpen,
   type ShownTeamLessons,
   type TeamLesson,
   type TeamLessonRequest,
@@ -16,21 +16,20 @@ import {
 import { type Following } from "../shared/schema/team.ts";
 import { hasCode } from "../shared/tasks.ts";
 import {
-  hasLesson,
   leakInLesson,
-  lessonsIn,
   namesOf,
   otherNameIn,
   ownerKey,
   placeIn,
   reachOf,
   refusedNow,
+  settledWith,
   teamProblem,
   type Follower,
   type FoundLesson,
 } from "../shared/team-lessons.ts";
 import { teamNameOf, type Places } from "../shared/team.ts";
-import { hasWords, type LearnedRules } from "./lessons-rules.ts";
+import { type LearnedRules } from "./lessons-rules.ts";
 import { now } from "./proposals.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -217,7 +216,7 @@ export function createTeamLessons(
       if (copies)
         add(
           at,
-          "It copies a rule of another project. Say it in the words of this project.",
+          "It copies a rule of another project. Say it in the words of this project. In `replaces.text`, quote a part without its words.",
         );
       // The agent wrote it itself, so this tells it nothing new.
       const name = otherNameIn(words, others, own);
@@ -301,6 +300,13 @@ export function createTeamLessons(
   const isOpen = (lesson: TeamLesson, all: DuckyProject[]) =>
     lesson.state !== "proposed" || repositories(sourcesOf(lesson, all)) > 1;
 
+  // Those of one team that the owner sees now. One that nobody could decide can be open again
+  // beside two others, and then the last one waits for a place.
+  const openIn = (own: TeamLesson[], all: DuckyProject[]) =>
+    own
+      .filter((l) => l.state === "proposed" && isOpen(l, all))
+      .slice(0, mostOpen);
+
   // Which lessons change with what `check` found. The caller saves them at once, so two
   // projects that learn at the same time make one lesson.
   function place(project: DuckyProject, found: FoundLesson[]): TeamLesson[] {
@@ -314,10 +320,14 @@ export function createTeamLessons(
   }
 
   // The rules behind a lesson, with their words of now. It rejects when Git does not answer.
-  async function readRules(lesson: TeamLesson, all: DuckyProject[]) {
+  async function readRules(
+    lesson: TeamLesson,
+    all: DuckyProject[],
+    rulesOf = learned.rulesInProject,
+  ) {
     const own = sourcesOf(lesson, all);
     const wanted = all.filter((p) => own.some((s) => s.projectId === p.id));
-    const read = await Promise.all(wanted.map(learned.rulesInProject));
+    const read = await Promise.all(wanted.map(rulesOf));
     const rules = new Map(read.flat().map((r) => [r.id, r]));
     return own.flatMap((source) => {
       const rule = rules.get(source.rule);
@@ -340,32 +350,42 @@ export function createTeamLessons(
       if (reach.why) why.add(reach.why);
     }
     const linked = projects.list();
+    // Two lessons can be from the same project.
+    const read = new Map<string, ReturnType<typeof learned.rulesInProject>>();
+    const rulesOf = (project: DuckyProject) => {
+      const rules = read.get(project.id) ?? learned.rulesInProject(project);
+      read.set(project.id, rules);
+      return rules;
+    };
+    async function fromOf(lesson: TeamLesson) {
+      const { sources } = lesson;
+      const rules = await readRules(lesson, all, rulesOf).catch(() => {
+        why.add(
+          "Ducky could not check the rules behind a lesson, because Git did not answer.",
+        );
+        // Their last known words.
+        return sources.flatMap((s) => {
+          const rows = learned.all(s.projectId);
+          const row = rows.find((r) => r.id === s.rule && !r.end);
+          return row ? [{ ...s, text: row.rule.text }] : [];
+        });
+      });
+      return sources.map(({ projectId, repository, rule }) => ({
+        projectId,
+        project: linked.find((p) => p.id === projectId)?.name ?? repository,
+        text: rules.find((r) => r.rule === rule)?.text,
+      }));
+    }
+    const own = lessons.teamLessonsOf(team);
+    const open = openIn(own, all);
     const shown = await Promise.all(
-      lessons
-        .teamLessonsOf(team)
-        .filter((l) => isOpen(l, all))
+      own
+        .filter((l) => l.state !== "proposed" || open.includes(l))
         .map(async (lesson): Promise<ShownTeamLessons["lessons"][number]> => {
-          const { refusedWith: _, sources, ...rest } = lesson;
-          const rules = await readRules(lesson, all).catch((error: unknown) => {
-            why.add(
-              "Ducky could not check the rules behind a lesson. " +
-                explain("Git", error),
-            );
-            // Their last known words.
-            return sources.flatMap((s) => {
-              const rows = learned.all(s.projectId);
-              const row = rows.find((r) => r.id === s.rule && !r.end);
-              return row ? [{ ...s, text: row.rule.text }] : [];
-            });
-          });
+          const { refusedWith: _, sources: __, ...rest } = lesson;
           return {
             ...rest,
-            from: sources.map(({ projectId, repository, rule }) => ({
-              projectId,
-              project:
-                linked.find((p) => p.id === projectId)?.name ?? repository,
-              text: rules.find((r) => r.rule === rule)?.text,
-            })),
+            from: lesson.state === "proposed" ? await fromOf(lesson) : [],
             marks: followers
               ? reachOf(
                   lesson.owner,
@@ -432,7 +452,9 @@ export function createTeamLessons(
     // Another request can decide during the reads.
     const last = waiting(id);
     if (!last) return refuse(409, gone);
-    lessons.saveTeamLessons([{ ...last, text }]);
+    // The account can be another one since the agent found it.
+    const { personal } = reach;
+    lessons.saveTeamLessons([{ ...last, text, personal }]);
     return ok();
   }
 
@@ -453,37 +475,31 @@ export function createTeamLessons(
         : decline(request.id),
     // Those that wait for the owner, for the snapshot. Never their text.
     waiting(): NonNullable<Snapshot["lessons"]>["team"] {
-      const open = lessons
+      const proposed = lessons
         .teamLessonsList()
         .filter((l) => l.state === "proposed");
-      if (!open.length) return;
+      if (!proposed.length) return;
       const named = { teams: teams.teams() };
       const follows = teams.follows();
-      const found = open.flatMap((lesson) => {
-        const { at, id, team } = lesson;
-        const all = projectsIn(membersOf(team, follows));
-        if (!isOpen(lesson, all)) return [];
-        const own = sourcesOf(lesson, all).map((s) => s.projectId);
-        const name = teamNameOf(named, team);
-        return [{ id, team, name, projectIds: [...new Set(own)], at }];
-      });
+      const found = [...new Set(proposed.map((l) => l.team))].flatMap(
+        (team) => {
+          const all = projectsIn(membersOf(team, follows));
+          const name = teamNameOf(named, team);
+          const own = proposed.filter((l) => l.team === team);
+          return openIn(own, all).map((lesson) => {
+            const from = sourcesOf(lesson, all).map((s) => s.projectId);
+            const { at, id } = lesson;
+            return { id, team, name, projectIds: [...new Set(from)], at };
+          });
+        },
+      );
       return found.length ? found : undefined;
     },
     // Whether the bots of each team have its lessons now. The second time, it changes nothing.
     settle() {
       const list = lessons.teamLessonsList();
       if (!list.length) return;
-      const all = bots.list();
-      const changed = list.flatMap((lesson): TeamLesson[] => {
-        const has = botsOf(all, lesson.team).some((b) =>
-          hasLesson(lessonsIn(b.instructions).lessons, lesson.text),
-        );
-        if (lesson.state === "proposed" && has)
-          return [{ ...lesson, state: "accepted", at: now() }];
-        return lesson.state === "accepted" && !has
-          ? [refusedNow(lesson, now())]
-          : [];
-      });
+      const changed = settledWith(list, bots.list(), now());
       if (changed.length) lessons.saveTeamLessons(changed);
     },
     // Checks one save of the teams. The computation cannot wait for an owner, so it says what
@@ -531,5 +547,3 @@ export function createTeamLessons(
     },
   };
 }
-
-export type TeamLessonEngine = ReturnType<typeof createTeamLessons>;
