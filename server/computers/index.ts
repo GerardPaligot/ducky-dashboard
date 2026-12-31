@@ -15,6 +15,7 @@ import { ComputerAway } from "./away.ts";
 import { reasonText } from "./words.ts";
 import { createLink, type Events, type Link } from "./link.ts";
 import { type Run } from "./run.ts";
+import { slowLine, type SlowQuestion } from "./slow-log.ts";
 
 // The other computers of the owner that are on, each with its connection. Nothing here asks a
 // computer that is off.
@@ -49,6 +50,7 @@ export function openComputers(
   settings: OpenSettings,
   open: Open = openLink,
   gitOn = ({ disk, run }: Link): Git => createGit(run, disk),
+  note: (text: string) => void = () => {},
 ) {
   type One = { saved: SavedComputer; link: Link; git: Git };
   const all = new Map<ComputerId, One>();
@@ -69,6 +71,7 @@ export function openComputers(
         if (all.get(saved.id)?.link !== link) return void stream.destroy();
         for (const listener of listeners.connected) listener(saved.id, stream);
       },
+      slow: (question) => noteSlow(saved.id, question),
     });
     all.set(saved.id, { saved, link, git: gitOn(link) });
   }
@@ -82,6 +85,12 @@ export function openComputers(
       return lastSaved;
     }
   };
+
+  // The log names a computer by its place in the list of the owner.
+  function noteSlow(id: ComputerId, question: SlowQuestion) {
+    const number = saved().findIndex((c) => c.id === id) + 1;
+    if (number) note(slowLine(number, question));
+  }
 
   // Opens and closes the connections, so that they are those of the settings.
   function follow() {
@@ -123,6 +132,7 @@ export function openComputers(
     // Those that are on.
     on: () => [...all.values()].map(({ saved }) => saved),
     link,
+    noteSlow,
     git: (id: ComputerId) => all.get(id)?.git,
     disk: (id: ComputerId) => link(id)?.disk,
     run(id: ComputerId): Run {

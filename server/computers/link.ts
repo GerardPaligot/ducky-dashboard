@@ -8,6 +8,13 @@ import { ComputerAway } from "./away.ts";
 import { type Disk } from "./disk.ts";
 import { diskOver } from "./disk-there.ts";
 import { type Run } from "./run.ts";
+import {
+  listing,
+  partOf,
+  pulseLimit,
+  reportSlow,
+  type SlowQuestion,
+} from "./slow-log.ts";
 import { helper, reasonIn, startSsh, type Child, type Reason } from "./ssh.ts";
 
 // One connection to another computer, with the helper of Ducky at its end. Everything here has
@@ -51,6 +58,8 @@ export interface Link {
   state(): LinkState;
   // Undefined until it answered once.
   there(): There | undefined;
+  // How many ms a small question takes now. Undefined when it fails.
+  pulse(): Promise<number | undefined>;
   // Tries to connect now, when it does not answer.
   again(): void;
   close(): void;
@@ -60,6 +69,8 @@ export type Events = {
   changed(): void;
   // An agent there reached Ducky.
   connected(stream: Duplex): void;
+  // A question reached its limit, or its answer came after that.
+  slow?(question: SlowQuestion): void;
 };
 
 export type Ask = (
@@ -136,6 +147,8 @@ export function createLink(
     number,
     { resolve(value: unknown): void; reject(error: Error): void }
   >();
+  // The questions that reached their limit, each with what reports its answer.
+  const late = new Map<number, () => void>();
   const streams = new Map<number, Duplex>();
 
   function become(kind: LinkState["kind"], reason?: Reason) {
@@ -149,6 +162,8 @@ export function createLink(
     op: string,
     args: Record<string, unknown>,
     { signal, timeout = times.answers }: Parameters<Ask>[2] = {},
+    // The small question says nothing about itself.
+    isPulse = false,
   ) =>
     new Promise<unknown>((resolve, reject) => {
       const sending = send;
@@ -156,6 +171,11 @@ export function createLink(
       const id = ++next;
       const store = waits.getStore();
       const isPage = !!store && !store.unhurried;
+      const limit = isPage ? times.page : timeout;
+      const start = Date.now();
+      const open = { part: partOf(op, args) };
+      const list = isPulse ? undefined : listing.getStore();
+      list?.add(open);
       const cancel = () => {
         sending({ cancel: id });
         done(() =>
@@ -166,14 +186,21 @@ export function createLink(
           ),
         );
       };
-      const timer = setTimeout(
-        () => done(() => reject(new ComputerAway(computer))),
-        isPage ? times.page : timeout,
-      );
+      const timer = setTimeout(() => {
+        done(() => reject(new ComputerAway(computer)));
+        const { slow } = events;
+        if (isPulse || !slow) return;
+        const isReady = state.kind === "ready";
+        late.set(
+          id,
+          reportSlow(slow, { ...open, start, limit }, isReady, pulse),
+        );
+      }, limit);
       const done = (end: () => void) => {
         clearTimeout(timer);
         signal?.removeEventListener("abort", cancel);
         asked.delete(id);
+        list?.delete(open);
         end();
       };
       asked.set(id, {
@@ -189,6 +216,18 @@ export function createLink(
     state.kind === "ready"
       ? question(op, args, limits)
       : Promise.reject(new ComputerAway(computer));
+
+  // The limit of the page that waits is not for this one.
+  const pulse = () =>
+    waits.exit(async () => {
+      const start = Date.now();
+      try {
+        await question("info", { paths: [] }, { timeout: pulseLimit }, true);
+        return Date.now() - start;
+      } catch {
+        return undefined;
+      }
+    });
 
   function open(id: number) {
     const sending = send!;
@@ -237,10 +276,13 @@ export function createLink(
     else if ("conn" in data)
       streams.get(data.conn)?.push(Buffer.from(data.data, "base64"));
     else if ("end" in data) streams.get(data.end)?.push(null);
-    // An answer that comes too late has nobody who waits for it.
-    else if ("error" in data)
-      asked.get(data.id)?.reject(failed(data.error.name));
-    else asked.get(data.id)?.resolve(data.ok);
+    else {
+      // An answer that comes too late has nobody who waits for it.
+      late.get(data.id)?.();
+      late.delete(data.id);
+      if ("error" in data) asked.get(data.id)?.reject(failed(data.error.name));
+      else asked.get(data.id)?.resolve(data.ok);
+    }
   }
 
   // The limit of the page that wanted it is not for the connection.
@@ -262,6 +304,7 @@ export function createLink(
       send = undefined;
       for (const one of [...asked.values()])
         one.reject(new ComputerAway(computer));
+      late.clear();
       for (const stream of [...streams.values()]) stream.destroy();
       if (closed) return;
       const seconds =
@@ -343,6 +386,7 @@ export function createLink(
     rename: async (from, to) => void (await ask("rename", { from, to })),
     state: () => state,
     there: () => there,
+    pulse,
     again() {
       if (closed || state.kind === "ready") return;
       tries = 0;

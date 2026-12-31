@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 import { waits } from "../sources/cache.ts";
 import { isAway } from "./away.ts";
 import { createLink, defaults, type LinkState } from "./link.ts";
+import { listing, type Part, type SlowQuestion } from "./slow-log.ts";
 import { reasonIn, type Child } from "./ssh.ts";
 
 const computer = "computer-1a2b3c4d";
@@ -57,9 +58,14 @@ const settle = () => new Promise((r) => setTimeout(r, 15));
 function link(t: TestContext, times = {}, greets = () => true) {
   const fars: Far[] = [];
   const states: LinkState[] = [];
+  const slow: SlowQuestion[] = [];
   const it = createLink(
     ...([computer, "linux"] as const),
-    { changed: () => states.push(it.state()), connected() {} },
+    {
+      changed: () => states.push(it.state()),
+      connected() {},
+      slow: (question) => slow.push(question),
+    },
     () => {
       fars.push(new Far(greets()));
       return fars.at(-1)! as unknown as Child;
@@ -67,7 +73,7 @@ function link(t: TestContext, times = {}, greets = () => true) {
     { ...defaults, retries: [0.02], ...times },
   );
   t.after(() => it.close());
-  return { it, fars, states };
+  return { it, fars, slow, states };
 }
 
 const away = (error: unknown) => isAway(error);
@@ -112,6 +118,89 @@ test("An answer that comes too late changes nothing", async (t) => {
   fars[0].stdout.write("Welcome to this computer\n{}\n[1]\n");
   fars[0].say(second.id, "/real");
   assert.equal(await slow, "/real");
+});
+
+// What goes through the streams, without a timer.
+const passes = async () => {
+  for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+};
+
+test("A question over its limit reports its part, then its late answer", async (t) => {
+  const { it, fars, slow } = link(t);
+  await settle();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const open = new Set<{ part: Part }>();
+  const page = waits.run({}, () =>
+    listing.run(open, () => it.run({ argv: ["git", "status"] })),
+  );
+  const refused = assert.rejects(page, away);
+  assert.deepEqual([...open], [{ part: "Git" }]);
+  t.mock.timers.tick(3000);
+  await refused;
+  assert.equal(open.size, 0);
+  await passes();
+  const [git, pulse] = fars[0].asked;
+  assert.deepEqual([pulse.op, pulse.args], ["info", { paths: [] }]);
+  t.mock.timers.tick(200);
+  // The late answer comes first, and its line is still the second one.
+  fars[0].say(git.id, {});
+  await passes();
+  assert.equal(slow.length, 0);
+  t.mock.timers.tick(100);
+  fars[0].say(pulse.id, []);
+  fars[0].say(git.id, {});
+  await passes();
+  const { load, ...first } = slow[0];
+  assert.equal(typeof load, "number");
+  assert.deepEqual(first, {
+    ...{ part: "Git", ms: 3000, connected: true, pulse: 300, behind: 0 },
+  });
+  assert.deepEqual(slow.slice(1), [{ part: "Git", ms: 3200, answered: true }]);
+});
+
+test("A small question without an answer ends, and reports nothing about itself", async (t) => {
+  const { it, fars, slow } = link(t);
+  await settle();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const open = new Set<{ part: Part }>();
+  // Neither the limit of a page nor the list that is read is for it.
+  const pulse = waits.run({}, () => listing.run(open, () => it.pulse()));
+  assert.equal(open.size, 0);
+  let isOver = false;
+  void pulse.then(() => (isOver = true));
+  t.mock.timers.tick(4999);
+  await passes();
+  assert.equal(isOver, false);
+  t.mock.timers.tick(1);
+  assert.equal(await pulse, undefined);
+  await passes();
+  assert.equal(fars[0].asked.length, 1);
+  assert.equal(slow.length, 0);
+});
+
+test("A late question of a connection that is lost has no second line", async (t) => {
+  const { it, fars, slow } = link(t, { retries: [0] });
+  await settle();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const refused = assert.rejects(
+    waits.run({}, () => it.disk.real("/a")),
+    away,
+  );
+  t.mock.timers.tick(3000);
+  await refused;
+  await passes();
+  const { id } = fars[0].asked[0];
+  fars[0].end(255);
+  await passes();
+  assert.equal(await it.pulse(), undefined);
+  t.mock.timers.tick(1);
+  await passes();
+  fars[1].say(id, "/late");
+  await passes();
+  assert.deepEqual(
+    slow.map((s) => [s.part, s.connected, s.pulse, s.answered]),
+    [["files", true, undefined, undefined]],
+  );
 });
 
 test("A page that waits too long does not cut a new connection", async (t) => {

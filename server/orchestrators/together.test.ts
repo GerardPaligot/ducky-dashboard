@@ -4,6 +4,7 @@ import { test, type TestContext } from "node:test";
 import { isAway } from "../computers/away.ts";
 import { openComputers } from "../computers/index.ts";
 import { linux, pretend } from "../computers/pretend.fixture.ts";
+import { listing, type Part } from "../computers/slow-log.ts";
 import { waits } from "../sources/cache.ts";
 import { openSettings } from "../storage/settings.ts";
 import { type Orchestrator } from "./index.ts";
@@ -30,7 +31,13 @@ const shows = (id: string): Inventory => ({
 function world(t: TestContext, overSsh = true) {
   const there = pretend();
   const settings = openSettings();
-  const computers = openComputers(settings, (_, events) => there.open(events));
+  const lines: string[] = [];
+  const computers = openComputers(
+    settings,
+    (_, events) => there.open(events),
+    undefined,
+    (line) => lines.push(line.replace(/load [\d.]+$/, "load")),
+  );
   t.after(() => computers.close());
   const asked: string[] = [];
   const answers = {
@@ -65,7 +72,7 @@ function world(t: TestContext, overSsh = true) {
     };
   });
   computers.change(() => [linux]);
-  return { answers, asked, both, computers, there };
+  return { answers, asked, both, computers, lines, there };
 }
 
 const ids = (found: Inventory | null) => found?.agents.map((a) => a.id);
@@ -161,6 +168,76 @@ test("A slow computer does not hold back this Mac, and an older answer never rep
   await new Promise(setImmediate);
   const last = computers.lastOf("paseo", there.computer)!.inventory;
   assert.deepEqual(ids(last), [there.computer + "_newer"]);
+});
+
+test("The log says that a list is late, then that it came", async (t) => {
+  const { answers, both, computers, lines, there } = world(t);
+  let come!: (found: Inventory) => void;
+  let part: Part | undefined = "files";
+  answers.far = () => {
+    // What the connection does with a question of the list, and with its limit for a page.
+    assert.equal(waits.getStore(), undefined);
+    if (part) listing.getStore()!.add({ part });
+    return new Promise((resolve) => (come = resolve));
+  };
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const start = "Another computer (1) · slow · ";
+  const ssh = "SSH connected, answers in 0.0 s · Ducky 0.0 s behind · load";
+  const ask = async (how: () => Promise<unknown>, ms: number) => {
+    lines.length = 0;
+    const asked = how();
+    await new Promise(setImmediate);
+    t.mock.timers.tick(ms - 1);
+    await new Promise(setImmediate);
+    assert.deepEqual(lines, []);
+    t.mock.timers.tick(1);
+    await asked;
+    await new Promise(setImmediate);
+  };
+  await ask(() => waits.run({}, () => both.inventory()), 2500);
+  assert.deepEqual(lines, [`${start}files · no answer after 2.5 s · ${ssh}`]);
+  t.mock.timers.tick(5900);
+  come(shows("late"));
+  await new Promise(setImmediate);
+  assert.deepEqual(lines.slice(1), [`${start}files · answered after 8.4 s`]);
+  const last = computers.lastOf("paseo", there.computer)!.inventory;
+  assert.deepEqual(ids(last), [there.computer + "_late"]);
+
+  // Nothing is open over SSH, as for a tool that a command on this Mac asks.
+  part = undefined;
+  await ask(() => both.inventory(), 5000);
+  assert.deepEqual(lines, [
+    `${start}agent tool · no answer after 5.0 s · ${ssh}`,
+  ]);
+  come(shows("late"));
+});
+
+test("The log says that SSH was not connected, and nothing about a computer that was removed", async (t) => {
+  const { answers, both, computers, lines, there } = world(t);
+  let fail!: (error: Error) => void;
+  answers.far = () => new Promise((_, reject) => (fail = reject));
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const isLate = async () => {
+    const page = waits.run({}, () => both.inventory());
+    await new Promise(setImmediate);
+    there.become("away");
+    t.mock.timers.tick(2500);
+    await page;
+    await new Promise(setImmediate);
+  };
+  await isLate();
+  assert.match(lines[0], /agent tool · no answer after 2\.5 s · SSH not conn/);
+  t.mock.timers.tick(500);
+  fail(Error("Its command failed."));
+  await new Promise(setImmediate);
+  assert.match(lines[1], /agent tool · answered after 3\.0 s$/);
+  there.become("ready");
+  await isLate();
+  assert.equal(lines.length, 3);
+  computers.change(() => []);
+  fail(Error("Its command failed."));
+  await new Promise(setImmediate);
+  assert.equal(lines.length, 3);
 });
 
 test("A tool that is not asked over SSH is not asked while its computer is away", async (t) => {

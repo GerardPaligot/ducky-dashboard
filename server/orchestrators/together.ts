@@ -12,6 +12,7 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { ComputerAway, isAway } from "../computers/away.ts";
 import { type Computers } from "../computers/index.ts";
 import { type Link } from "../computers/link.ts";
+import { listing, type Part, reportSlow } from "../computers/slow-log.ts";
 import { Refusal } from "../refusal.ts";
 import { patience, waits } from "../sources/cache.ts";
 import { explain } from "../sources/problems.ts";
@@ -211,12 +212,19 @@ export function together(
   const read = new Map<ComputerId, number>();
   const isReady = (computer: ComputerId) =>
     computers.link(computer)?.state().kind === "ready";
-  async function inventoryOf(computer: ComputerId, there: Orchestrator) {
+  async function inventoryOf(
+    computer: ComputerId,
+    there: Orchestrator,
+    open: Set<{ part: Part }>,
+  ) {
     // A tool that is asked in another way than SSH can take long to say it.
     if (!isReady(computer)) throw new ComputerAway(computer);
     const start = ++step;
     const at = new Date().toISOString();
-    const found = await there.inventory();
+    // A page stops waiting before the list comes, and the log still wants to know when it does.
+    const found = await waits.exit(() =>
+      listing.run(open, () => there.inventory()),
+    );
     if (!found) throw new Refusal(409, `${name} is not installed there.`);
     if (start > (read.get(computer) ?? 0)) {
       read.set(computer, start);
@@ -225,13 +233,27 @@ export function together(
     return found;
   }
 
-  const inTime = <T>(asked: Promise<T>, computer: ComputerId) => {
+  const inTime = (computer: ComputerId, there: Orchestrator) => {
+    const open = new Set<{ part: Part }>();
+    const start = Date.now();
+    const asked = inventoryOf(computer, there, open);
     const store = waits.getStore();
     const most = store && !store.unhurried ? pageWait : mostWait;
     // A late failure is not a failure of Ducky.
     asked.catch(() => {});
-    return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new ComputerAway(computer)), most);
+    return new Promise<Inventory>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new ComputerAway(computer));
+        // Orca of another computer is asked by a command on this Mac, which is not in `open`.
+        const [first] = open;
+        const answered = reportSlow(
+          (question) => computers!.noteSlow(computer, question),
+          { part: first?.part ?? "agent tool", start, limit: most },
+          isReady(computer),
+          async () => computers!.link(computer)?.pulse(),
+        );
+        asked.then(answered, answered);
+      }, most);
       asked.then(resolve, reject).finally(() => clearTimeout(timer));
     });
   };
@@ -258,7 +280,7 @@ export function together(
       here.inventory(),
       ...others.map(async ({ computer, tool: there }) => {
         try {
-          return await inTime(inventoryOf(computer, there), computer);
+          return await inTime(computer, there);
         } catch (error) {
           const reason =
             isAway(error) || !isReady(computer)
