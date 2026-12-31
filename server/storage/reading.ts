@@ -36,8 +36,6 @@ export function openReading(path: string) {
           .prepare("SELECT * FROM reading_folders WHERE root=? AND tool=?")
           .get(root, tool),
       ),
-    at: (path: string) =>
-      parse(db.prepare("SELECT * FROM reading_folders WHERE path=?").get(path)),
     save({ branch, createdAt, path, root, tool }: ReadingFolder) {
       db.prepare(
         `INSERT OR REPLACE INTO reading_folders

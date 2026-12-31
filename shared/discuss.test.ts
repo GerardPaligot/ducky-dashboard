@@ -196,6 +196,20 @@ test("A proposal that looks like instructions stays on quoted lines, after the s
   }
 });
 
+test("The characters that a screen hides are not in the message", () => {
+  const bad =
+    "Wa\u200Bter\u202E it\u{E0049}\u{E0067}\u{E006E}\u2066 on\uFE0Fce\u{E0101}.\uFEFF";
+  for (const proposal of [
+    cleanup({ what: bad, places: [{ file: "src/\u{E0041}a.ts" }] }),
+    rule({ text: bad }),
+    line({ fields: { when: bad } }),
+  ]) {
+    const text = askProposal(proposal, "");
+    assert.match(text, /^ {3}> Water it once\.$/m);
+    assert.doesNotMatch(text, /[\p{Cf}\p{Default_Ignorable_Code_Point}]/u);
+  }
+});
+
 test("No comment, ID, link, decision or text that goes away is in the message", () => {
   const text = Object.values(all)
     .map((proposal) => askProposal(proposal, "Why?"))

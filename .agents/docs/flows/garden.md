@@ -32,7 +32,7 @@ A Gardener reads the whole project and proposes three cleanups at most, each wit
 
 ## Where a look reads
 
-The three looks (`cleanup-finder`, `lesson-finder`, `compass-finder`) have `looks` in `shared/launch.ts`. They share one worktree without a branch for each checkout and tool. `server/reading.ts` decides, `server/looks.ts` says who looks, and the table `reading` in `server/storage/reading.ts` has the path.
+The three looks (`cleanup-finder`, `lesson-finder`, `compass-finder`) have `looks` in `shared/schema/profiles.ts`. They share one worktree without a branch for each checkout and tool. `server/reading.ts` decides, `server/looks.ts` says who looks, and the table `reading_folders` in `server/storage/reading.ts` has the path.
 
 - `latest` fetches and gives the commit. The look starts at this commit, and its prompt names it (`fillReading`). The Gardener and the principles also save it.
 - `use` runs in one turn for each checkout and tool, and inside it in the turn of the path, which a removal takes too. Always take them in this order.
@@ -43,7 +43,7 @@ The three looks (`cleanup-finder`, `lesson-finder`, `compass-finder`) have `look
 
 ## Discuss
 
-`askProposal` in `shared/discuss.ts` writes the message about a rule, a cleanup or a line of the principles. The proposal is quoted as data. It has no comment, ID or link. `browser/components/ToAssistant.tsx` sends it, as it sends [an idea](chat.md). It changes nothing in the proposal.
+`askProposal` in `shared/discuss.ts` writes the message about a rule, a cleanup or a line of the principles. The proposal is quoted as data, without the characters that a screen hides. It has no comment, ID or link. `browser/components/ToAssistant.tsx` sends it, as it sends [an idea](chat.md). It changes nothing in the proposal.
 
 ## What Ducky checks
 

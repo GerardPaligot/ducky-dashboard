@@ -2917,7 +2917,7 @@ You select these worktrees one by one. **Select all**, the number on the home pa
 
 ### The reading folder
 
-Three agents read a whole project and only propose: the one that [learns from the reviews](#learn-from-the-reviews), the [Gardener](#let-a-gardener-find-what-to-clean) and the one that proposes the [principles and goals](#principles-and-goals). They work one after the other in the same worktree, the **Reading folder**, so each look does not leave a worktree behind. The project has one for each tool, Paseo or Orca, on the computer where the agents work.
+Three agents read a whole project and only propose: the one that [learns from the reviews](#learn-from-the-reviews), the [Gardener](#let-a-gardener-find-what-to-clean) and the one that proposes the [principles and goals](#principles-and-goals). They share one worktree, the **Reading folder**, so each look does not leave a worktree behind. Two looks at the same commit can read there at the same time. The project has one for each tool, Paseo or Orca, on the computer where the agents work.
 
 - Before each look, Ducky gets the latest code from the default branch and moves the folder to it. The folder has no branch. Your main folder does not move.
 - Ducky moves it only when it has nothing to lose. With a changed file, or a commit that is nowhere else, Ducky leaves it as it is and makes a new one for this look. The old one is then a worktree like the others.

@@ -206,6 +206,7 @@ await prove(async (tools) => {
   for (const [state, agents, says] of [
     [{ kind: "open" }, [{ ...agent, status: "running" }], "works now"],
     [{ kind: "open" }, [{ ...agent, status: "waiting" }], "waits for you in"],
+    [{ kind: "open" }, [{ ...agent, hears: false }], "cannot send a message"],
     [{ kind: "unconfirmed" }, [], "does not know if this conversation"],
     [{ kind: "unchecked", reason: "Paseo is silent." }, [], "Paseo is silent."],
   ]) {

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canCreateIssues, chatMessage, leadJob } from "../shared/chat.ts";
-import { askIdea, ideaLimit, ideaMethod } from "../shared/ideas.ts";
+import { askIdea, ideaLimit, ideaMethod, notNow } from "../shared/ideas.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { instructionLimit, promptLimit } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -210,6 +210,12 @@ test("Orca sends nothing to a terminal", async (t) => {
         } as never)
       : run(args);
   const { w, chat } = await open(t, f, "chat");
+  // The page knows it before the owner writes.
+  const { agents } = await w.read();
+  assert.equal(
+    notNow(agents.find((a) => a.chat)!),
+    "Orca cannot send a message to this conversation. Write it there.",
+  );
   assert.deepEqual(await refusal(w, askOf(w, chat)), [
     409,
     "Orca cannot send a message to this conversation. Write it there. Ducky sent nothing.",

@@ -102,7 +102,7 @@ for (const [name, leave] of work)
       ["refs/heads/" + b.folder()!.branch],
     );
     assert.equal(b.folder()!.path, look.path);
-    assert.equal(b.stores.reading.at(path), undefined);
+    assert.ok(b.stores.reading.list().every((row) => row.path !== path));
     assert.equal((await b.trees()).length, 2);
   });
 

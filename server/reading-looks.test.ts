@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import {
   type ProfileId,
@@ -12,6 +13,7 @@ import { farWorld } from "./computers/world.fixture.ts";
 import { gardener, observed, type Gardener } from "./garden.fixture.ts";
 import { jobOf, refuseRequest } from "./launch-request.ts";
 import * as lessons from "./lessons.fixture.ts";
+import { link } from "./prepared.fixture.ts";
 import { makingIn } from "./reading.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 
@@ -91,6 +93,65 @@ test("A look at another commit starts in a worktree at that commit, also when th
   assert.doesNotMatch(second.prompt, inFolder);
   assert.equal(memory.id(first.path), before);
   assert.notEqual(memory.id(g.github), commit);
+});
+
+test("A folder that changes while the start waits gets no agent", async (t) => {
+  const g = await begun(t);
+  const { path } = await started(g);
+  await finish(g);
+  g.pass(10);
+  const count = g.state.started.length;
+  // Orca makes a start wait for its turn.
+  const settings = { orchestrator: "orca", account: "codex" };
+  const bots = (await g.read()).bots!.map((bot) => ({
+    ...{ ...bot, settings: { ...bot.settings, ...settings } },
+  }));
+  const saved = await g.post("bots", { type: "save", bots });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  let waited: string | undefined;
+  g.state.queue = async () => {
+    g.state.queue = undefined;
+    waited = makingIn(g.state).asked.at(-1)!.path;
+    memory.checkout(waited, { create: "mine" });
+  };
+  const { body, status } = await g.look();
+  assert.ok(waited && waited !== path);
+  assert.equal(status, 409, JSON.stringify(body));
+  assert.match(body.error, /The reading folder changed meanwhile/);
+  assert.equal(g.state.started.length, count);
+  assert.equal(memory.branchOf(waited), "mine");
+});
+
+test("Two projects with one checkout read in one folder", async (t) => {
+  const g = await begun(t);
+  const { repository, sourceId } = g.project;
+  // Each project has its own folder of the checkout.
+  const path = join(g.trees, "twin");
+  memory.addWorktree(g.root, path, { create: "twin", from: "origin/main" });
+  g.state.workspaces.push({ path, root: g.root, name: "Twin", handle: path });
+  link(g.dbPath, [
+    {
+      ...{ name: "Twin", repository, sourceId },
+      ...{ workspaceId: path, workspaceName: "Twin" },
+      tasks: { tracker: "asana", kind: "project", id: "71" },
+    },
+  ]);
+  const twin = (await g.read()).projects!.find((p) => p.name === "Twin")!;
+  assert.ok(twin.id !== g.projectId && twin.sourceId === sourceId);
+  const looks = await Promise.all([
+    g.look(),
+    g.sendGarden({ type: "look", projectId: twin.id }),
+  ]);
+  for (const { body, status } of looks)
+    assert.equal(status, 200, JSON.stringify(body));
+  const { asked } = makingIn(g.state);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(
+    g
+      .gardeners()
+      .map((s) => g.state.agents.find((a) => a.launchId === s.requestId)!.path),
+    [asked[0].path, asked[0].path],
+  );
 });
 
 test("The commit that a look says is the one of the folder", async (t) => {

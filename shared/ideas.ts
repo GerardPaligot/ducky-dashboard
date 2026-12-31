@@ -45,12 +45,15 @@ export const ideaLimit = instructionLimit.project - heading.length;
 // Why an open conversation cannot get a message now. The page says it before a click, and
 // the server checks it again.
 export function notNow({
+  hears,
   orchestrator,
   status,
-}: Pick<Agent, "orchestrator" | "status">) {
+}: Pick<Agent, "hears" | "orchestrator" | "status">) {
   const tool = orchestratorNames[orchestrator];
   if (status === "running")
     return `This teammate works now. Wait until it finishes in ${tool}, then send your message.`;
   if (status === "waiting")
     return `This teammate waits for you in ${tool}. Answer it there, then send your message.`;
+  if (hears === false)
+    return `${tool} cannot send a message to this conversation. Write it there.`;
 }

@@ -47,6 +47,7 @@ export type InventoryAgent = Pick<
   // No tool knows these. `server/chats.ts` and `server/talks.ts` add them.
   | "chat"
   | "talk"
+  | "hears"
 > & {
   path: string;
   cwd: string;
