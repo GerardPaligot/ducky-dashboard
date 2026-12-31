@@ -173,6 +173,7 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
   clone: () => words("Cloning…", "Cloned", "The project was not cloned"),
   runsOn: () => choice,
   account: () => choice,
+  standIn: () => choice,
   taskPlace: () => choice,
   verdict: () => choice,
 };

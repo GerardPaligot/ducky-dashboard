@@ -8,11 +8,12 @@ import { type Entry, type QueueItem } from "./work.ts";
 
 type Waiting = ReturnType<typeof waitingForTool>[number];
 
-// A tool that work waits for. `items` has this work, the longest first.
+// A tool that work waits for, or the account that a computer does not have for it. `items` has this work, the longest first.
 export interface MissingTool {
   id: string;
   title: string;
-  tool: ToolRef & { computer?: ComputerId };
+  // `account` is one of this Mac, and `bot` the ID of one that has it.
+  tool: ToolRef & { account?: string; bot?: string; computer?: ComputerId };
   detail?: string;
   since: string;
   items: Waiting[];
@@ -30,6 +31,7 @@ export const toolEntries = (data: Snapshot) =>
         ...{ id: toolItem(tool).replace("Tool:", ""), tool, items },
         title:
           toolName(tool) +
+          (tool.account ? " account" : "") +
           (tool.computer ? " on " + nameOf(data, tool.computer) : ""),
         ...{ detail, since },
       },
@@ -54,7 +56,7 @@ export const computerEntries = (data: Snapshot) =>
 export const toolQueue = (data: Snapshot): QueueItem[] => [
   ...toolEntries(data).map((entry) => ({
     ...{ entry, tone: "waiting" },
-    reason: "Tool missing",
+    reason: entry.value.tool.account ? "Account missing" : "Tool missing",
   })),
   ...computerEntries(data).map((entry) => ({
     ...{ entry, tone: "waiting" },

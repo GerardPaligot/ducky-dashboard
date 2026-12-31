@@ -124,8 +124,11 @@ export function createQueue<
       } else if ("note" in answer) wait(answer);
       else if (answer.status !== 200) {
         const { error } = answer.body as { error: string };
-        if (answer.status === 502) wait({ note: error });
-        else stop(error);
+        if (answer.status !== 502) stop(error);
+        else {
+          const lacks = heldNow();
+          wait(lacks?.tool ? lacks : { note: error });
+        }
       }
     } catch {
       wait({ note: "Ducky could not check everything that it needs." });

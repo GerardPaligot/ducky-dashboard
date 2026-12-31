@@ -26,6 +26,7 @@ import { read, remote } from "../lib/connection.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Explain } from "./Explain.tsx";
 import { ComputerLimit } from "./Limits.tsx";
+import { StandIns } from "./StandIns.tsx";
 import { ActButton, Reason, Status } from "./ui.tsx";
 
 type Computer = ComputerList["computers"][number];
@@ -193,6 +194,7 @@ function ComputerCard({
         />
       )}
       <ComputerLimit id={id} />
+      {now.on && computer.state === "ready" && <StandIns id={id} name={name} />}
       {items && now.on && <Checked items={items} />}
       <ClickNote on={[...on, scope]} />
       {!remote && now.on && (

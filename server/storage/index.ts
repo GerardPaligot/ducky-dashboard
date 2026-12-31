@@ -33,6 +33,7 @@ import { openResults } from "./results.ts";
 import { openRoadmaps } from "./roadmaps.ts";
 import { openPages } from "./pages.ts";
 import { openScreenshots } from "./screenshots.ts";
+import { openStandIns } from "./stand-ins.ts";
 import { openStars } from "./stars.ts";
 import { openTalks } from "./talks.ts";
 import { openTeam } from "./team.ts";
@@ -81,6 +82,7 @@ export function openStores(dbPath?: string) {
     roadmaps: openRoadmaps(path),
     screenshots: openScreenshots(dbPath),
     pages: openPages(dbPath),
+    standIns: openStandIns(path),
     stars: openStars(path),
     talks: openTalks(path),
     team: openTeam(path),

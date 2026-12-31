@@ -43,6 +43,9 @@ export const options = {
 
 export const createTimeout = 120_000;
 
+// `owner` says whose it is, and never leaves the server. Undefined when nobody knows it.
+export type KnownAccount = Account & { owner?: string };
+
 export interface SourceRef {
   root: string;
   name: string;
@@ -98,7 +101,7 @@ export interface Orchestrator {
   // Those that it can start now. Rejects when it does not answer. Without a computer, these
   // three are about this Mac.
   tools(computer?: ComputerId): Promise<FoundTool[]>;
-  accounts(provider: Provider, computer?: ComputerId): Promise<Account[]>;
+  accounts(provider: Provider, computer?: ComputerId): Promise<KnownAccount[]>;
   models(
     provider: Provider,
     account?: string,

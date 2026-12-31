@@ -443,7 +443,7 @@ export interface Elsewhere {
   check: {
     what: string;
     help(name: string): string;
-    // Rejects when it cannot be used there.
+    // Rejects when it cannot be used there. The message of a `Refusal` takes the place of `help`.
     run(saved: SavedComputer, link: Link): Promise<unknown>;
   };
   // Copies a repository into a folder that is not there yet.

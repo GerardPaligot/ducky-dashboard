@@ -14,19 +14,10 @@ export const canAsk = [...asks.keys()] as Provider[];
 
 // The name of the account, or undefined when the command does not say it. Rejects without a
 // sign-in.
-export async function askAccount(
-  run: Run,
-  provider: Provider,
-  // The folder of its settings, when it is not the usual one.
-  settings?: string,
-) {
+export async function askAccount(run: Run, provider: Provider) {
   const argv = asks.get(provider);
   if (!argv) return;
-  const variable = provider === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME";
-  const { stderr, stdout } = await run({
-    ...{ argv, timeout: 10_000 },
-    ...(settings && { set: { [variable]: settings } }),
-  });
+  const { stderr, stdout } = await run({ argv, timeout: 10_000 });
   if (provider === "claude") return signedIn.parse(JSON.parse(stdout)).email;
   // Codex writes it as a sentence, such as "Logged in using ChatGPT".
   const [line] = (stdout.trim() || stderr.trim()).split("\n");

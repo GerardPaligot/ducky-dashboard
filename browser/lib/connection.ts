@@ -1,6 +1,7 @@
 import { type z } from "zod";
 import { setWays } from "../../services/ways.ts";
 import { setToolNames } from "../../shared/tool-names.ts";
+import { accountRef, type AccountRef } from "../../shared/schema/quotas.ts";
 import { snapshot } from "../../shared/schema/snapshot.ts";
 import { answer } from "../demo/server.ts";
 
@@ -22,15 +23,22 @@ export class Refused extends Error {
   changed?: Changed;
   // The task whose text the owner has to confirm first.
   confirm?: string;
+  // The one of this Mac that is missing on another computer. The page adds its name.
+  account?: AccountRef;
   constructor(
     status: number,
     message: string,
-    { changed, confirm }: { changed?: Changed; confirm?: string } = {},
+    {
+      account,
+      changed,
+      confirm,
+    }: { account?: AccountRef; changed?: Changed; confirm?: string } = {},
   ) {
     super(message);
     this.status = status;
     this.changed = changed;
     this.confirm = confirm;
+    this.account = account;
   }
 }
 
@@ -45,6 +53,7 @@ export const failureOf = (error: unknown) => ({
     reason: error.message || undefined,
     changed: error.changed,
     confirm: error.confirm,
+    account: error.account,
   }),
 });
 
@@ -90,6 +99,7 @@ async function bodyOf(response: Response, failure: string) {
     : new Refused(response.status, reason, {
         changed: changedOf(response),
         confirm: body.confirm,
+        account: accountRef.safeParse(body.account).data,
       });
 }
 
