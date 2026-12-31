@@ -18,7 +18,7 @@ What a task or a project costs, from the records that Claude, Codex and Antigrav
 - **The largest context** of an agent is the most tokens that one of its requests sent, with what it read from the cache and wrote in it. It comes from `costMessages`, so it is also known for older agents.
 - **A compaction** is a line `compact_boundary` of Claude Code, or `compacted` of Codex. Codex also writes an event `context_compacted` about the same one, which does not count. `costCompactions` has one row for each, with only its ID, its agent and its time.
 - **A helper agent** has a context of its own, so its messages and its compactions change neither number. This is also true for an agent that another one started in its tool.
-- **They are known or not.** `costContexts` has the agents whose compactions are all known: each of their files was read since its start by a Ducky that counts them, in the known format. A state without `compactions` in `costFiles` is from an older Ducky, so that file is read once more. For a record that is gone, the number stays unknown.
+- **They are known or not.** `costContexts` has the agents whose compactions are all known: each of their files was read since its start by a Ducky that counts them, in the known format. For a file with lines, a state without `compactions` in `costFiles` is from an older Ducky, so that file is read once more. A state of Antigravity never has it, because its records do not say them, so its number stays unknown. For a record that is gone, the number stays unknown.
 - `contextOf` in `shared/costs.ts` gives both numbers of an agent, and `periodOf` the median and the average of the agents of a bot. An unknown number is absent, never 0, and is left out.
 - These are two tables, and not columns of an older one, because an older Ducky has to write in that one after a rollback.
 
@@ -26,15 +26,15 @@ What a task or a project costs, from the records that Claude, Codex and Antigrav
 
 Each conversation is a SQLite file, `conversations/<ID>.db`, in a folder of `~/.gemini` or in two folders of Orca (`also` of an `AgentRecord`). Its format has no documentation. It was found in real conversations of Antigravity 1.6.7.
 
-- **`Disk.rows`** reads it and leaves no file beside it. A normal open for reading makes a `-wal` and a `-shm`. So it opens a closed database with `immutable=1`, and compares the size and the time before and after. `EBUSY` means that the next read tries again. `ESQLITE` means another format.
+- **`Disk.rows`** reads it and leaves no file beside it. A normal open for reading makes a `-wal` and a `-shm`. So it opens a closed database with `immutable=1`, and compares the size and the time before and after. While the `-wal` has something, it uses `readonly_shm=1`, so that SQLite does not repair the index in the file of the tool. `EBUSY` means that the next read tries again. `ESQLITE` means another format.
 - **`steps`** has each request once, in field 9 of `metadata`: the number of the model (1), the input without the cache (2), the output with the thinking (3), what was written to the cache (4) and read from it (5), the thinking (9), the answer (10) and the ID (11). Field 1 is the time. Each attempt of a request that was sent again is a step of its own, and both count.
 - **`gen_metadata`** has the same numbers again in 1.17, and the name of the model in 1.21 and 1.19. Its 1.4 is a sum of all the attempts, so it does not count. A row has long private texts, so Ducky asks for one row at a time, by the ID of a request.
 - **`parent_references`** says at which step a copied conversation begins its own work.
-- **`conversation_summaries.db`**, beside `conversations`, says which conversation started another one.
+- **`conversation_summaries.db`**, beside `conversations`, says which conversation started another one. One that it names without a file is `missing`, so the cost is not complete unless it was read before.
 - **The state** of a file: `offset` is the first step that is not finished, `last` is the last request that was counted, and `models` has the name of each number. Without `last` at its step, the conversation went back, and it is read again from its start. A read begins after `last` at most, because the steps after it can also be others.
 - **A file that did not change** is not read again, but only if the last read reached its end and its state was saved.
 - **Another format.** Before a page counts, its numbers must agree with each other, and its newest request with `gen_metadata`. That second check is a sample. If not, nothing of the page counts, the state gets `failed`, and `note` writes one line for each version.
-- **A model without a name.** A new request waits for its name for ten minutes. After that, and for the small requests of type 23, the model is `unknown`. It has no price, `models` of an agent leaves it out, and so does `lastModel`.
+- **A model without a name.** A new request waits for its name for ten minutes, and the read fails with `EBUSY` meanwhile, so the cost is not complete. After that, and for the small requests of type 23, the model is `unknown`. It has no price, `models` of an agent leaves it out, and so does `lastModel`.
 
 ## Whose cost it is
 

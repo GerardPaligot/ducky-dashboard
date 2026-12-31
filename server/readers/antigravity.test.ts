@@ -360,6 +360,20 @@ test("a request whose model has no name is unknown, and does not wait", async ()
   assert.equal(r.states.get("one")!.models, undefined);
 });
 
+test("many small requests without a name do not each search the whole table", async () => {
+  const r = reading();
+  r.f.write("one", (c) => {
+    for (let i = 0; i < 50; i++)
+      c.step(i, { type: 23, request: request("s" + i, { model: 9 }) });
+    c.ask(50, request("a"));
+  });
+  const messages = await r.read("one");
+  assert.equal(messages.filter((m) => m.model === "unknown").length, 50);
+  assert.equal(messages.at(-1)!.model, "gemini-4-neon");
+  const searches = r.asked.filter((sql) => sql.includes("FROM gen_metadata"));
+  assert.ok(searches.length < 5, `${searches.length} searches`);
+});
+
 test("a new request waits for its model, and for ten minutes at most", async () => {
   const r = reading();
   r.f.write("one", (c) =>
@@ -369,9 +383,11 @@ test("a new request waits for its model, and for ten minutes at most", async () 
       .ask(2, request("c")),
   );
   r.clock.now = start + 9 * minute;
-  assert.deepEqual(ids(await r.read("one")), ["a"]);
+  // What came before it counts, and the read says that it is not whole.
+  await assert.rejects(r.read("one"), { code: "EBUSY" });
+  assert.deepEqual(r.states.get("one")!.last, { step: 0, id: idOf("a") });
   assert.equal(r.states.get("one")!.offset, 1);
-  assert.deepEqual(await r.read("one"), []);
+  await assert.rejects(r.read("one"), { code: "EBUSY" });
   // The file is the same.
   r.clock.now = start + 10 * minute;
   assert.deepEqual(

@@ -92,12 +92,17 @@ export function openRecords(
           if (error instanceof UnknownFormat) unknown = true;
           else unlisted = true;
         }
-        for (const record of records)
+        for (const record of records) {
+          const named = record.sessions.flatMap((id) => files.get(id) ?? []);
           located.set(record, {
-            files: record.sessions.flatMap((id) => files.get(id) ?? []),
-            missing: record.sessions.filter((id) => !files.has(id)),
+            files: named.filter((file) => !file.gone),
+            missing: [
+              ...record.sessions.filter((id) => !files.has(id)),
+              ...named.flatMap((file) => (file.gone ? file.key : [])),
+            ],
             ...{ unlisted, unknown },
           });
+        }
       }
       return located;
     },

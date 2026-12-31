@@ -180,9 +180,10 @@ async function rowsOf(
   // To open it would make the index.
   if (before.hasLog && !before.hasIndex) throw failure("EBUSY");
   const address = pathToFileURL(path);
-  // A normal open for reading makes two files. This one makes none, but does not see that
-  // another program writes.
-  if (!before.hasLog) address.search = "?immutable=1";
+  // A normal open for reading makes two files, and `immutable` makes none, but it does not
+  // see that another program writes. With a log, SQLite would repair a wrong index in its
+  // file, except with `readonly_shm`.
+  address.search = before.hasLog ? "?readonly_shm=1" : "?immutable=1";
   let rows: Row[] | undefined;
   let code = "ESQLITE";
   try {
@@ -195,9 +196,10 @@ async function rowsOf(
       db.close();
     }
   } catch (error) {
-    // Its text can have a path. The last byte is the kind: 5 is busy and 6 is locked.
+    // Its text can have a path. The last byte is the kind: 5 is busy, 6 is locked,
+    // and 8 is an index that it may not repair.
     const { errcode = 0 } = error as { errcode?: number };
-    if ([5, 6].includes(errcode & 0xff)) code = "EBUSY";
+    if ([5, 6, 8].includes(errcode & 0xff)) code = "EBUSY";
   }
   if (!rows || !before.hasLog) {
     const after = await databaseAt(path);

@@ -38,13 +38,19 @@ export function CostBot({ botId }: { botId?: string }) {
 }
 
 // The models without a price in a cost, below what it says.
-export const Unpriced = ({ cost }: { cost?: Cost }) =>
-  cost &&
-  unpricedText(cost).map((line) => (
-    <p className="muted" key={line}>
-      {line}
+export function Unpriced({ cost }: { cost?: Cost }) {
+  const lines = cost ? unpricedText(cost) : [];
+  if (!lines.length) return null;
+  return (
+    <p className="muted">
+      {lines.map((line) => (
+        <span className="block" key={line}>
+          {line}
+        </span>
+      ))}
     </p>
-  ));
+  );
+}
 
 // What the page says while it has no cost to show.
 export function CostState({
@@ -175,8 +181,8 @@ function Costs({ total, agents }: Costs) {
       ) : (
         <>
           {total.partial && <p className="waiting">{incomplete}</p>}
-          <Unpriced cost={total} />
           <p className="muted">{estimate}</p>
+          <Unpriced cost={total} />
         </>
       )}
       <ul aria-label="Cost of each agent">

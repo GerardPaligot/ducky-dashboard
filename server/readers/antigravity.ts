@@ -263,6 +263,8 @@ export function antigravity(
     { inside, path }: RecordFile,
     steps: Step[],
     models: Record<string, string>,
+    // The numbers of small requests that have no name.
+    nameless: Set<number>,
   ) {
     const found: { step: number; used: Used; message: RecordMessage }[] = [];
     let end: number | undefined;
@@ -280,9 +282,15 @@ export function antigravity(
       if (!input && !output && !cacheRead && !cacheWrite) continue;
       let model = models[used.model];
       if (!model) {
-        const name = await checked(path, used);
+        // Each search goes through the whole table.
+        const isSmall = step_type === small;
+        const name =
+          isSmall && nameless.has(used.model)
+            ? undefined
+            : await checked(path, used);
+        if (isSmall && !name) nameless.add(used.model);
         // Perhaps Antigravity did not write it yet.
-        if (!name && step_type !== small && now() - at < patience) {
+        if (!name && !isSmall && now() - at < patience) {
           end = idx;
           break;
         }
@@ -349,6 +357,7 @@ export function antigravity(
       let { at, ...resumed } = await resume(path, known);
       state = resumed.state;
       let { last, models = {} } = resumed.state as ReadState;
+      const nameless = new Set<number>();
       let unfinished: number | undefined;
       for (;;) {
         const steps = await rows(
@@ -359,7 +368,9 @@ export function antigravity(
           at,
         );
         models = { ...models };
-        const { end, found } = await requestsIn(file, steps, models);
+        const { end, found } = await requestsIn(
+          ...([file, steps, models, nameless] as const),
+        );
         const next = end ?? (steps.at(-1)?.idx ?? at - 1) + 1;
         unfinished ??= steps.find(
           (step) => step.idx < next && step.status !== finished,
@@ -373,7 +384,8 @@ export function antigravity(
           },
           found.map((f) => f.message),
         );
-        if (end !== undefined) return;
+        // What this request used is not known yet, so the cost is not complete.
+        if (end !== undefined) throw failure("EBUSY");
         if (steps.length < pageSize) break;
         at = next;
       }
@@ -398,12 +410,13 @@ export function antigravity(
           // A set also gives what is added to it meanwhile, and each one only once.
           const ids = new Set([root]);
           for (const id of ids)
-            for (const child of children.get(id) ?? [])
-              if (paths.has(child)) ids.add(child);
+            for (const child of children.get(id) ?? []) ids.add(child);
           return [
             root,
             [...ids].map((id) => ({
-              ...{ key: id, path: paths.get(id)!, provider: "antigravity" },
+              ...{ key: id, path: paths.get(id) ?? "" },
+              ...{ provider: "antigravity" },
+              ...(!paths.has(id) && { gone: true as const }),
               ...(id !== root && { inside: id }),
             })),
           ];

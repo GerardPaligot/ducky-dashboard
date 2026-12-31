@@ -36,7 +36,9 @@ export function fieldsOf(bytes: Buffer): Fields {
       value = bytes.subarray(from, at);
     } else throw new UnknownFormat();
     if (!field || at > bytes.length) throw new UnknownFormat();
-    fields.set(field, [...(fields.get(field) ?? []), value]);
+    const known = fields.get(field);
+    if (known) known.push(value);
+    else fields.set(field, [value]);
   }
   return fields;
 }

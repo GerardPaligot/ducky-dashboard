@@ -377,9 +377,9 @@ def database_at(path):
 def is_busy(error):
     code = getattr(error, "sqlite_errorcode", None)
     if code is not None:
-        return code & 0xFF in (5, 6)
+        return code & 0xFF in (5, 6, 8)
     # Python has the code since 3.11.
-    return "locked" in str(error)
+    return "locked" in str(error) or "readonly" in str(error)
 
 
 def rows(args, _):
@@ -396,7 +396,8 @@ def rows(args, _):
     if log and not index:
         raise Failed("EBUSY")
     # A normal open for reading makes two files, and `immutable` makes none.
-    how = "?mode=ro" if log else "?immutable=1"
+    # With a log, SQLite would repair a wrong index in its file, except with `readonly_shm`.
+    how = "?mode=ro&readonly_shm=1" if log else "?immutable=1"
     found, failed = None, "ESQLITE"
     try:
         base = sqlite3.connect("file:" + quote(path) + how, uri=True, timeout=0)

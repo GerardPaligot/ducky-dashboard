@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -86,4 +88,22 @@ export async function databases(disk: Disk) {
     writer.close();
   }
   assert.equal((await read()).length, 3);
+
+  // A program that was killed leaves its log and an index that nobody can trust.
+  const left = join(at, "left.db");
+  const { signal } = spawnSync(process.execPath, [
+    "-e",
+    `const db = new (require("node:sqlite").DatabaseSync)(process.argv[1]);
+    db.exec("PRAGMA journal_mode=WAL; CREATE TABLE a (y); INSERT INTO a VALUES (7)");
+    process.kill(process.pid, "SIGKILL");`,
+    left,
+  ]);
+  assert.equal(signal, "SIGKILL");
+  const files = () =>
+    [left, left + "-wal", left + "-shm"].map((name) => [
+      ...[statSync(name).mtimeMs, readFileSync(name).toString("base64")],
+    ]);
+  const killed = files();
+  assert.deepEqual(await disk.rows(left, "SELECT y FROM a"), [{ y: 7 }]);
+  assert.deepEqual(files(), killed);
 }

@@ -28,6 +28,8 @@ export interface RecordFile {
   path: string;
   provider: Provider;
   inside?: string;
+  // Its tool names the conversation, and has no file for it.
+  gone?: true;
   // The first line that is not a copy of the conversation it continues.
   start?: number;
 }
@@ -42,7 +44,8 @@ export const readState = z.object({
   // A line does not have the known format, so what the file says is not complete.
   failed: z.literal(true).optional(),
   // The compactions are counted since the start of the file. Absent for one that was
-  // read before Ducky counted them, and for a helper agent, whose context is its own.
+  // read before Ducky counted them, for a helper agent, whose context is its own, and for
+  // a file with rows, which does not say them.
   compactions: z.literal(true).optional(),
   // The next two are for a file with rows, whose `offset` is a row and not a byte. The last
   // request that was counted. When it is gone, the conversation was changed before it.

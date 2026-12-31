@@ -92,3 +92,45 @@ test("After an unknown format, what was read stays and nothing waits", async (t)
   }
   list.close();
 });
+
+test("A request that waits for its name makes the cost incomplete", async (t) => {
+  const { agent, c, f, requestId, w } = await agentOf(t);
+  const recent = Date.now() - 60_000;
+  const next = { ...request("b"), model: 8 };
+  f.write(agent, (conversation) =>
+    conversation.ask(0, request("a"), { at }).step(1, {
+      ...{ at: recent, request: next },
+    }),
+  );
+  const { total } = await c.task();
+  assert.deepEqual([total.tokens.input, total.partial], [100_000, true]);
+  const stores = openStores(w.dbPath);
+  const costs = createCosts(w.services, stores, () => true);
+  assert.equal(await costs.readLaunches([requestId]), false);
+  f.write(agent, (conversation) => conversation.row(1, [next]));
+  const after = await c.task();
+  assert.deepEqual(
+    [after.total.tokens.input, after.total.partial],
+    [200_000, undefined],
+  );
+  assert.equal(await costs.readLaunches([requestId]), true);
+  costs.close();
+  stores.close();
+});
+
+test("A helper agent whose record is gone makes the cost incomplete, unless it was read", async (t) => {
+  const { agent, c, f } = await agentOf(t);
+  f.write(agent, (conversation) => conversation.ask(0, request("a"), { at }));
+  f.summaries({ id: "helper", spawner: agent }).close();
+  assert.equal((await c.task()).total.partial, true);
+  f.write("helper", (conversation) =>
+    conversation.ask(0, request("b"), { at }),
+  );
+  const whole = await c.task();
+  assert.deepEqual(
+    [whole.total.tokens.input, whole.total.partial],
+    [200_000, undefined],
+  );
+  rmSync(f.path("helper"));
+  assert.deepEqual(await c.task(), whole);
+});
