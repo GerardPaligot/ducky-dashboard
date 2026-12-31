@@ -7,7 +7,8 @@ import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
 
-type Props = { projectId: string };
+// `at` is the proposal that the owner comes back to.
+type Props = { projectId: string; at?: string };
 
 // Where the owner decides about the rules that an agent proposes for a project.
 function LessonPanel({ projectId }: Props) {

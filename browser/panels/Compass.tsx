@@ -8,7 +8,8 @@ import { compassTitle } from "../lib/compass.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 
-type Props = { projectId: string };
+// `at` is the proposal that the owner comes back to.
+type Props = { projectId: string; at?: string };
 
 // The principles and the goals of a project: its files, what an agent proposes, and the test.
 function CompassPanel({ projectId }: Props) {

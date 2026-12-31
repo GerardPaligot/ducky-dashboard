@@ -325,6 +325,7 @@ export function Start({
       {(create) => (
         <>
           <Dialog.Title>{about?.title ?? "Start a conversation"}</Dialog.Title>
+          {about?.subject && <p>{about.subject}</p>}
           <Place project={project} />
           <FormNote />
           {about && (

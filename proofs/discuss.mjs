@@ -53,6 +53,14 @@ await proveDemo(async (demo) => {
   const { enter, focused, form, named, openCard } = parts(demo);
   const { prompt, question, start, toast } = parts(demo);
   const views = viewsOf(demo);
+  // The button has the focus again, and is on screen.
+  const comesBack = async (card, name) => {
+    await card.waitFor();
+    const button = discuss(card, name);
+    await focused(button);
+    const { y, height } = await button.boundingBox();
+    assert(y >= 0 && y + height <= page.viewportSize().height, name);
+  };
   const visit = async (place) => {
     await page.goto("about:blank");
     await page.goto(base + "/?demo#projects/plants" + place);
@@ -71,10 +79,15 @@ await proveDemo(async (demo) => {
   await page.keyboard.type("Is it worth it?");
   assert.match(await prompt(), /The question of the owner:\nIs it worth it\?$/);
   await views("start");
-  // Escape goes back to the proposals, where the words of the owner still are.
+  // It names the proposal, also while the prompt is closed.
+  await form
+    .locator("p")
+    .getByText(/^One place that writes an amount/)
+    .waitFor();
+  // Escape goes back to the button of this proposal, where the words of the owner still are.
   await page.keyboard.press("Escape");
   await form.waitFor({ state: "detached" });
-  await cleanups.waitFor();
+  await comesBack(cleanups, "cleanup 1");
   assert.equal(await words.inputValue(), "My own words");
   // The question was only for that form.
   await enter(discuss(cleanups, "cleanup 1"));
@@ -96,7 +109,7 @@ await proveDemo(async (demo) => {
   await enter(discuss(rules, "rule 2"));
   assert.match(await prompt(), /Kind of proposal:\n {3}> \w+ a rule/);
   await enter(form.getByRole("button", { name: "Cancel" }));
-  await rules.waitFor();
+  await comesBack(rules, "rule 2");
 
   await visit("/workflow");
   const line = workflowIn(page).line("Principles and goals");
@@ -119,7 +132,24 @@ await proveDemo(async (demo) => {
   await enter(discuss(compass, name));
   assert((await prompt()).includes(`Name:\n   > ${name}\n`));
   await page.keyboard.press("Escape");
-  await compass.waitFor();
+  await comesBack(compass, name);
+  // Once it is sent, the button is off. The reason is below the row, and the arrows stay.
+  await enter(discuss(compass, name));
+  await enter(start);
+  await comesBack(compass, name);
+  const row = list.getByRole("listitem", { name, exact: true });
+  const reason = row.getByText("This teammate works now.");
+  await reason.waitFor();
+  const [off, down, below] = await Promise.all(
+    [
+      discuss(compass, name),
+      row.getByRole("button", { name: `Move ${name} down` }),
+      reason,
+    ].map((part) => part.boundingBox()),
+  );
+  assert(Math.abs(off.y - down.y) < 8, "The arrows left the row.");
+  assert(below.y >= off.y + off.height, "The reason is in the row.");
+  await viewsOf({ ...demo, dialog: compass })("line");
 });
 
 const at = "2026-01-31T10:00:00.000Z";

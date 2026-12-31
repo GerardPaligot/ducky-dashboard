@@ -127,7 +127,7 @@ await prove(async ({ page, base, shot, narrow, wide, fits }) => {
 
 // The demo has both, and its numbers leave the folder out.
 await proveDemo(async ({ page, base }) => {
-  const { ready, use, box, all, press } = partsOf(page);
+  const { map, ready, use, box, all, press } = partsOf(page);
   await page.goto(base + "/?demo#worktrees");
   await ready.getByText(/Its look is over/).waitFor();
   await press(use.locator("summary, button").first());
@@ -135,4 +135,5 @@ await proveDemo(async ({ page, base }) => {
   await press(all, "Space");
   assert(await box("Look for cleanups").isChecked());
   assert(!(await box("Reading folder").isChecked()));
+  assert.equal(await map.getByText("Size unknown").count(), 0);
 });

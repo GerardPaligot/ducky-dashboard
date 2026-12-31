@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
   askProposal,
+  nameOfProposal,
   type Proposal,
   questionLimit,
 } from "../../shared/discuss.ts";
@@ -54,6 +55,7 @@ function Question({ project, ...props }: Props & { project: DuckyProject }) {
       project={project}
       about={{
         title: "Discuss a proposal",
+        subject: nameOfProposal(props.about),
         field: (
           <label>
             Your question (optional)
@@ -77,7 +79,9 @@ function Question({ project, ...props }: Props & { project: DuckyProject }) {
 }
 
 export const discuss: Popup<Props> = {
-  back: ({ from, projectId }) => ({ kind: from, projectId }),
+  back: ({ about, from, projectId }) => ({
+    ...{ kind: from, projectId, at: about.value.id },
+  }),
   form: ({ about, projectId }) => `discuss:${projectId}:${about.value.id}`,
   className: "project-form launch-form",
   Content: DiscussPanel,

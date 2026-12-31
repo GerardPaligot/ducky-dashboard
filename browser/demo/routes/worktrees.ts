@@ -391,6 +391,8 @@ const bytes: Record<string, number> = {
   "/work/worktrees/android-downloads": 3.4e9,
   "/work/worktrees/android-reader": 2.8e9,
   [busyWorktree]: 2.9e9,
+  "/work/worktrees/android-reading": 2.6e9,
+  "/work/worktrees/android-look": 2.6e9,
   "/work/worktrees/notes-search": 96e6,
   "/work/worktrees/notes-find-review": 88e6,
   "/work/worktrees/android-flaky-test": 1.7e9,

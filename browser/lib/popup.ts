@@ -15,6 +15,8 @@ export interface Popup<Props> {
   back?(props: Props): {
     kind: "lesson" | "garden" | "compass";
     projectId: string;
+    // The proposal whose button gets the focus again.
+    at: string;
   };
   // The name of its form, whose values stay until its action is confirmed.
   form?(props: Props): string;

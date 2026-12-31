@@ -16,7 +16,8 @@ import { gardenTitle } from "../lib/garden.ts";
 import { type Popup } from "../lib/popup.ts";
 import { counted } from "../lib/results.ts";
 
-type Props = { projectId: string };
+// `at` is the proposal that the owner comes back to.
+type Props = { projectId: string; at?: string };
 
 // Where the owner decides about what the Gardener found in a project.
 function GardenPanel({ projectId }: Props) {

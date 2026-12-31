@@ -36,6 +36,8 @@ import { ActButton, Reason } from "./ui.tsx";
 // What the owner brings to an Assistant, in place of a first question.
 export type About = {
   title: string;
+  // What it is about, below the title.
+  subject?: string;
   // What the owner writes.
   field: ReactNode;
   instructions: string;
@@ -156,6 +158,7 @@ function Ask({
   return (
     <>
       <Dialog.Title>{about.title}</Dialog.Title>
+      {about.subject && <p>{about.subject}</p>}
       <Place project={project} bot={about.teammates ? undefined : bot} />
       <FormNote />
       <fieldset disabled={!!lost}>

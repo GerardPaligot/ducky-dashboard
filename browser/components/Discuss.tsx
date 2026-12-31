@@ -39,7 +39,7 @@ export function Discuss({ about, name }: { about: Proposal; name: string }) {
     shown?.kind !== "compass"
   )
     return null;
-  const { kind: from, projectId } = shown;
+  const { at, kind: from, projectId } = shown;
   const project = data.projects?.find((p) => p.id === projectId);
   if (!project) return null;
   const problem = problemIn(data, project);
@@ -49,6 +49,7 @@ export function Discuss({ about, name }: { about: Proposal; name: string }) {
         className="secondary"
         aria-label={"Discuss " + name}
         off={problem}
+        data-first={at === about.value.id || undefined}
         onClick={() => show({ kind: "discuss", projectId, about, from })}
       >
         <MessagesSquare />

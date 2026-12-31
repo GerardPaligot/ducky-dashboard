@@ -1,7 +1,12 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askProposal, type Proposal, questionLimit } from "./discuss.ts";
+import {
+  askProposal,
+  nameOfProposal,
+  type Proposal,
+  questionLimit,
+} from "./discuss.ts";
 import { gardenCleanup, type GardenCleanup } from "./schema/garden.ts";
 import { instructionLimit } from "./schema/launch.ts";
 import { compassLine, type CompassLine } from "./schema/compass.ts";
@@ -121,6 +126,14 @@ test("Each kind of proposal has its fields, and the question of the owner comes 
     );
     assert.doesNotMatch(askProposal(proposal, "  "), /question of the owner/);
   }
+});
+
+test("The name of a proposal is one line that a screen shows whole", () => {
+  assert.deepEqual(Object.values(all).map(nameOfProposal), [
+    ...["Water once", "Dates have a zone.", "Offline first"],
+  ]);
+  const text = "Dates\n\u200Bhave\u202E a zone.";
+  assert.equal(nameOfProposal(rule({ text })), "Dates have a zone.");
 });
 
 test("The longest proposal fits in a message, and says how many places it leaves out", () => {
