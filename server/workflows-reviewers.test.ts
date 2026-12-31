@@ -8,8 +8,6 @@ import { type Workflow } from "../shared/schema/workflows.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import {
   automatic,
-  guarded,
-  guardian,
   noteOf,
   reasonOf,
   review,
@@ -18,6 +16,7 @@ import {
   world,
   type World,
 } from "./workflows.fixture.ts";
+import { guarded, guardian } from "./guarded.fixture.ts";
 
 // Bot 2 and Bot 5 post on GitHub, and Bot 6 does not.
 const team = (t: TestContext, ...bots: number[]) =>
