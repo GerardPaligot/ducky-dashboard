@@ -12,7 +12,7 @@ import {
   type About,
   type StepTime,
   type WorkTime,
-} from "../lib/step-time.ts";
+} from "../../shared/state/step-time.ts";
 import { Explain } from "./Explain.tsx";
 import { useNow } from "./useNow.ts";
 

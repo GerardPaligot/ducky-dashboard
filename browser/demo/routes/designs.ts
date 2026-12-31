@@ -23,7 +23,7 @@ import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { type WorkflowRequest } from "../../../shared/schema/workflows.ts";
 import { approverOf } from "../../../shared/workflows-deciders.ts";
 import { settledSteps } from "../../../shared/workflows-runs.ts";
-import { withAnswers } from "../../lib/blocked-answers.ts";
+import { withAnswers } from "../../../shared/state/blocked-answers.ts";
 import { ago } from "../data/basics.ts";
 import {
   opinionPathOf,

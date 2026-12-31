@@ -23,7 +23,7 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { useChoices, useClick, useOff } from "../lib/clicking.ts";
-import { slowText } from "../lib/computers.ts";
+import { slowText } from "../../shared/state/computers.ts";
 import { computerId } from "../../shared/places.ts";
 import { read, remote } from "../lib/connection.ts";
 import { ClickNote } from "./ClickNotes.tsx";

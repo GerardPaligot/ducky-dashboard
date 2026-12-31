@@ -7,7 +7,7 @@ import {
 import { onPlan, useClick } from "./clicking.ts";
 import { useDucky } from "./ducky.ts";
 import { launchNotice, launchedOf, startOf } from "./launch.ts";
-import { planEntry } from "./work.ts";
+import { planEntry } from "../../shared/state/work.ts";
 
 // What a planned agent waits for, with the title that the owner chose.
 export type Awaited = { condition: Condition; title: string };

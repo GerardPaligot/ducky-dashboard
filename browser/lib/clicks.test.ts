@@ -5,7 +5,8 @@ import { setImmediate } from "node:timers/promises";
 import { type AccountRef } from "../../shared/schema/quotas.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ClickKind, type Kind } from "./click-kinds.ts";
-import { clickOn, createClicks, type Act, type Message } from "./clicks.ts";
+import { createClicks, type Act, type Message } from "./clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 
 const uuid = (n: number) =>
   "00000000-0000-4000-8000-" + String(n).padStart(12, "0");

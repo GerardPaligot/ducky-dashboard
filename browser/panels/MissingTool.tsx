@@ -2,7 +2,10 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
 import { AccountReason } from "../components/Accounts.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { toolEntries, type MissingTool } from "../lib/missingTools.ts";
+import {
+  toolEntries,
+  type MissingTool,
+} from "../../shared/state/missingTools.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { type Popup } from "../lib/popup.ts";
 import { checkTool } from "../lib/tools.ts";

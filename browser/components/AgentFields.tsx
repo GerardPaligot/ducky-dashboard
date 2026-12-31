@@ -9,12 +9,15 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
-import { toolProblem as silence, whereName } from "../lib/computers.ts";
+import {
+  toolProblem as silence,
+  whereName,
+} from "../../shared/state/computers.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { sameSettings, type Settings, type Setup } from "../lib/setup.ts";
 import { toolProblem, useTools } from "../lib/tools.ts";
-import { removedTool } from "../lib/work.ts";
+import { removedTool } from "../../shared/state/work.ts";
 import {
   AccountField,
   accountProblem,

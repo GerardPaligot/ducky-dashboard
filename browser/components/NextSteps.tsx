@@ -38,7 +38,7 @@ import { worktreeBlank } from "../../shared/launch.ts";
 import { localBlanks, reviewPlaceOf } from "../../shared/local.ts";
 import { alwaysReviews, ruleOf } from "../../shared/rules.ts";
 import { read } from "../lib/connection.ts";
-import { whereName } from "../lib/computers.ts";
+import { whereName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useCommenter } from "./Commenter.tsx";
 import { StepBot } from "./Steps.tsx";

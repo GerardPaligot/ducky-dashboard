@@ -24,7 +24,7 @@ export const folderIn = ({
 }: Pick<There, "home" | "platform">) => inHome(home, placesOn(platform).folder);
 
 // What each command of Orca gets, also on another computer.
-export function callOf(args: string[]) {
+export function callOf(args: string[], environment = "local") {
   const [group, action] = args;
   const creates =
     (group === "worktree" && action === "create") ||
@@ -36,7 +36,7 @@ export function callOf(args: string[]) {
       // Orca refuses this option here, because accounts and pairings are always local.
       ...(["account", "environment"].includes(group)
         ? []
-        : ["--environment", "local"]),
+        : ["--environment", environment]),
       "--json",
     ],
     timeout: removes

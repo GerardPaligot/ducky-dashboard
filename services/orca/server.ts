@@ -20,6 +20,7 @@ import { answerOf, callOf, createOrcaCommand, folderIn } from "./command.ts";
 import { findOrca } from "./find.mjs";
 import { places } from "./places.mjs";
 import { settingsThere } from "./settings.ts";
+import { type Desktop, showThere } from "./show-there.ts";
 
 // On Linux, `orca` alone can start the screen reader, so only a command that was found counts.
 function commandHere() {
@@ -31,7 +32,11 @@ function commandHere() {
   return found;
 }
 
-export async function orca(args: string[]): Promise<unknown> {
+// `environment` is this Mac, or the ID of a pairing. Only Open asks through one.
+export async function orca(
+  args: string[],
+  environment?: string,
+): Promise<unknown> {
   // Orca's variables identify the calling chat. Ducky must never act as it.
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -41,7 +46,7 @@ export async function orca(args: string[]): Promise<unknown> {
         key === "ORCA_USER_DATA_PATH",
     ),
   );
-  const { args: all, most, timeout } = callOf(args);
+  const { args: all, most, timeout } = callOf(args, environment);
   const { stdout } = await execute(commandHere(), all, {
     ...options,
     ...{ env, timeout, maxBuffer: most },
@@ -49,14 +54,17 @@ export async function orca(args: string[]): Promise<unknown> {
   return answerOf(stdout);
 }
 
+// Where the Orca of this computer keeps its data.
+const folderHere = () =>
+  process.env.ORCA_USER_DATA_PATH ||
+  join(
+    homedir(),
+    places[process.platform === "linux" ? "linux" : "darwin"].folder,
+  );
+
 export function createOrca(
   run: typeof orca = orca,
-  // Where Orca keeps its data.
-  folder = process.env.ORCA_USER_DATA_PATH ||
-    join(
-      homedir(),
-      places[process.platform === "linux" ? "linux" : "darwin"].folder,
-    ),
+  folder = folderHere(),
 ): Orchestrator {
   return createOrcaAt({
     run: (args) => run(args),
@@ -103,6 +111,8 @@ export function orcaOn(
   pairing: string | undefined,
   // What the owner calls the computer.
   name: string,
+  // The Orca of this Mac, which shows its agents. A test always names an invented one.
+  desktop: Omit<Desktop, "ask">,
   ask: typeof orca = orca,
 ): Orchestrator {
   const { computer, disk, query, there } = link;
@@ -147,14 +157,13 @@ export function orcaOn(
           account,
         );
       },
-      async open(path) {
+      async open({ id, title, workspace }) {
         if (!pairing) throw cannotShow("agent");
-        await ask([
-          ...["open", "--new-window", "path:" + path],
-          ...["--host", "runtime:" + pairing],
-        ]).catch(() => {
-          throw cannotShow("agent");
-        });
+        await showThere(
+          { ...desktop, ask },
+          { computer: name, pairing },
+          { id, title, workspace: workspace!.name },
+        );
       },
       async openFile() {
         throw cannotShow("file");
@@ -181,7 +190,7 @@ export default {
   hasWindow,
   agents: (computers) =>
     together(createOrca(), computers, (saved, link) =>
-      orcaOn(link, pairingOf(saved), saved.name),
+      orcaOn(link, pairingOf(saved), saved.name, { folder: folderHere() }),
     ),
   elsewhere: orcaElsewhere(),
 } satisfies Adapter;

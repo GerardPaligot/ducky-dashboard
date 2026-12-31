@@ -1,4 +1,5 @@
 import "../../testing/setup.ts";
+import { folder } from "../../testing/folder.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -12,19 +13,24 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { orcaOn } from "./server.ts";
 import { orcaThere } from "./there.fixture.ts";
 
-// `here` is the Orca of this Mac.
 function world(
   answer: (args: string[]) => unknown = () => ({}),
-  { here = () => {}, isPaired = true } = {},
+  { isPaired = true } = {},
 ) {
   const there = pretend();
   const asked: string[][] = [];
   const orca = orcaThere(there, undefined, answer);
   const raw = (name: string) =>
-    orcaOn(there.link, isPaired ? "pairing" : undefined, name, async (args) => {
-      asked.push(args);
-      return here();
-    });
+    orcaOn(
+      there.link,
+      isPaired ? "pairing" : undefined,
+      name,
+      { folder: folder("no-orca") },
+      async (args) => {
+        asked.push(args);
+        return {};
+      },
+    );
   const place = there.computer + ":/srv/app";
   const agent = {
     ...{ id: there.computer + "_one", cwd: place, orchestrator: "orca" },
@@ -137,31 +143,20 @@ test("An account that Orca did not select there starts nothing, and one that cha
   assert.deepEqual([account, used], [undefined, ["one"]]);
 });
 
-test("The Orca of this Mac opens an agent of another computer, or says where it is", async () => {
-  let works = true;
-  const here = () => {
-    if (!works) throw Error("private");
-  };
-  const { agent, asked, there, tool } = world(undefined, { here });
-  await tool.open!(agent);
-  assert.deepEqual(asked, [
-    [
-      ...["open", "--new-window", "path:/srv/app"],
-      ...["--host", "runtime:pairing"],
-    ],
-  ]);
-  works = false;
-  await assert.rejects(tool.open!(agent), {
-    message: "Orca cannot show this agent from here. Open it in Orca on Linux.",
-  });
+test("A file of another computer is not opened here, and Ducky says where it is", async () => {
+  const { asked, there, tool } = world();
   await assert.rejects(tool.openFile!(there.computer + ":/srv/app", "a.md"), {
     message: "Orca cannot show this file from here. Open it in Orca on Linux.",
   });
-  assert.equal(asked.length, 2);
-  // Without a pairing, it asks nobody.
-  const alone = world(undefined, { isPaired: false });
-  await assert.rejects(alone.tool.open!(alone.agent), /Orca cannot show this/);
-  assert.deepEqual([alone.asked, alone.orca.asked], [[], []]);
+  assert.deepEqual(asked, []);
+});
+
+test("Without a pairing, Open asks no Orca and says where the agent is", async () => {
+  const { agent, asked, orca, tool } = world(undefined, { isPaired: false });
+  await assert.rejects(tool.open!(agent), {
+    message: "Orca cannot show this agent from here. Open it in Orca on Linux.",
+  });
+  assert.deepEqual([asked, orca.asked], [[], []]);
 });
 
 test("What an agent did there is unknown without its record, never nothing", async () => {

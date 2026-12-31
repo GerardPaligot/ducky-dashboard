@@ -40,6 +40,35 @@ export const ruleReasons = {
   replaces: z.object({ file, text: ruleText() }).optional(),
 };
 
+// What a review looks at. It outlives the names and the kinds of the bots.
+export const subject = z.enum([
+  ...(["code", "speed", "simplicity", "architecture"] as const),
+  ...(["documentation", "behavior", "tests", "interface", "security"] as const),
+]);
+
+export type Subject = z.infer<typeof subject>;
+
+// How a rule of the project does. `shared/learned-rules.ts` has the limits.
+export const ruleState = z.enum(["back", "early", "less", "never", "gone"]);
+
+export type RuleState = z.infer<typeof ruleState>;
+
+// In how many of the pull requests that count the mistake was.
+const seenIn = z.object({
+  count: z.int().min(0),
+  of: z.int().min(0),
+});
+
+// The rule that a proposal changes, as it was when the proposal came.
+export const ruleToday = z.object({
+  ...{ text: ruleText(), file, how: ruleHow, since: seenIn, before: seenIn },
+  // Its words in that file, which the agent quoted. Ducky cannot tell if they are of this
+  // rule, so the owner and the writer see both.
+  quote: ruleText(200),
+});
+
+export type RuleToday = z.infer<typeof ruleToday>;
+
 // What an answer has to say about `why`. Undefined when nothing is wrong.
 export const whyProblem = ({ how, why }: { how: RuleHow; why?: string }) =>
   how === "text"

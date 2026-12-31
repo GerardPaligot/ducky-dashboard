@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { openWork } from "../../shared/schema/garden.ts";
 import { read } from "../lib/connection.ts";
-import { gardenNotice, gardenOf } from "../lib/garden.ts";
+import { gardenNotice, gardenOf } from "../../shared/state/garden.ts";
 import { useChange } from "./useChange.ts";
 
 export type GardenChange = ReturnType<typeof useGarden>;

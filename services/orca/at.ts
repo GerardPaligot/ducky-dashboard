@@ -49,7 +49,7 @@ export interface Place {
       provider: Provider,
       account?: string,
     ): Promise<{ home: string; settings?: string } | undefined>;
-    open(path: string): Promise<void>;
+    open(agent: Agent): Promise<void>;
     openFile(): Promise<void>;
   };
 }
@@ -650,7 +650,7 @@ export function createOrcaAt(
       await run(["worktree", "rm", "--worktree", "path:" + path]);
     },
     async open(agent) {
-      if (there) return there.open(agent.workspace!.id);
+      if (there) return there.open(agent);
       await run([
         "worktree",
         "activate",

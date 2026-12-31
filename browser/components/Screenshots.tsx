@@ -10,7 +10,7 @@ import {
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { imagesKey, screenshotsOf, titleOf } from "../../shared/screenshots.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { pullLabel } from "../lib/work.ts";
+import { pullLabel } from "../../shared/state/work.ts";
 
 const heading = "What changed on screen";
 

@@ -18,7 +18,7 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 3. `server/computers/git.ts` sends each question to the Git of its computer. Its table has a line for each question, so a new one does not compile without it.
 4. `createOrcaAt` and `createPaseoAt` are the adapters for one computer. `server/orchestrators/together.ts` makes one tool of them.
 5. What another computer says can be a trap. `placeOn` and the list of a folder refuse `.` and `..`, and `diskOf` refuses a path without a computer that is not absolute, because `join` can take the name away.
-6. A computer that does not answer throws `ComputerAway`. Never turn it into "not there", because Ducky would then delete or repeat work. The pages read the last inventory from `computerStates`, and an action never does. One that is only late throws `ComputerSlow`: `isAway` is true for both, and `isSlow` only for this one. `server/computers/tool-states.ts` decides for each tool. A late one is slow for 2 minutes, then silent. One that fails is silent at once.
+6. A computer that does not answer throws `ComputerAway`. Never turn it into "not there", because Ducky would then delete or repeat work. The pages read the last inventory from `computerStates`, and an action never does, except Open: it changes nothing, and its tool looks for the conversation again. One that is only late throws `ComputerSlow`: `isAway` is true for both, and `isSlow` only for this one. `server/computers/tool-states.ts` decides for each tool. A late one is slow for 2 minutes, then silent. One that fails is silent at once.
 7. After a lost connection, a question is refused and never asked again by itself.
 
 ### The two ways
@@ -38,7 +38,7 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 
 ### The log of a slow computer
 
-`server/computers/slow-log.ts` writes the lines of the log about a slow computer, with its number in the list, and never a name, an address or a path. These get one: a list of agents that is late, a question at the limit of the connection or of a page, and a command that the helper stopped at its own limit. The commands of Orca run on the other computer too, so a late one gets its line as "agent tool". Only the command that opens a window from this Mac gets none. A late answer gets a second line. A lost connection or a stopped command gives none. The small question that measures the connection is `ping`, which the helper answers outside its pools, and the time that Ducky itself was busy is not in it.
+`server/computers/slow-log.ts` writes the lines of the log about a slow computer, with its number in the list, and never a name, an address or a path. These get one: a list of agents that is late, a question at the limit of the connection or of a page, and a command that the helper stopped at its own limit. The commands of Orca run on the other computer too, so a late one gets its line as "agent tool". Only the questions of `showThere`, which run on this Mac, get none. A late answer gets a second line. A lost connection or a stopped command gives none. The small question that measures the connection is `ping`, which the helper answers outside its pools, and the time that Ducky itself was busy is not in it.
 
 ## The keys
 
@@ -69,6 +69,7 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 
 - `settings.json` has the computers, because their names and addresses are personal. Only `GET /api/computers` gives the SSH name and the pairing, and never to a paired device. `ssh` stays required in the file and is `joined.invalid` for a computer that never had it, and `there` means an Orca without a pairing. The version before could not read the file otherwise.
 - `server/computers/check.ts` has one line for each check, with its help. A service adds its own with `elsewhere` in its adapter, and a `Refusal` of it takes the place of the usual help. The checks run again before the first start of each connection.
+- `showThere` in `services/orca/show-there.ts` shows an agent of another computer in the Orca of this Mac. It is the only way to do it, and the only place with a request that is not a public command of Orca. Orca also says yes for a chat that does not exist, so `showThere` looks for it first, through the pairing of the Orca of this Mac. It is the only thing that needs this pairing.
 - `server/computers/clone.ts` clones into a folder beside the last one, then renames it. Each step can be done again. A checkout is saved only once each tool there has the folder.
 - With SSH, a computer cannot be turned off while work needs it (`held.ts`). One that joined can, and its work waits. One of its tools can never be turned off then, also while the computer is off.
 - Another way to a computer with work or a checkout needs the proof of `knows`. From one SSH name to another, nothing can prove it, so work refuses it.
@@ -76,7 +77,7 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 
 ## The page
 
-`browser/lib/computers.ts` answers where something is and what it is called. `whereName` gives "this Mac" or the name. A prompt has `hereIn`, which gives "this Mac" or "this computer" and never a name. The texts of the Mac must stay the same, because approved prompts are compared.
+`shared/state/computers.ts` answers where something is and what it is called. `whereName` gives "this Mac" or the name. A prompt has `hereIn`, which gives "this Mac" or "this computer" and never a name. The texts of the Mac must stay the same, because approved prompts are compared.
 
 A form that starts an agent uses `useWhichComputer`, and everything after it follows that computer: the tools, the accounts and the models.
 

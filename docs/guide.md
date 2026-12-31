@@ -102,13 +102,13 @@ Both tools show up in the same projects and workspaces, which Ducky identifies b
 
 Orca agents lack some features.
 
-| Feature                     | With Orca                                                          |
-| --------------------------- | ------------------------------------------------------------------ |
-| Stop                        | Not available. Stop the agent in Orca.                             |
-| Link from the first request | Not available. Ducky reads only Paseo's local database.            |
-| Reuse                       | Chat agents only. Terminal agents cannot receive a message.        |
-| Account of an agent         | Not reported. Ducky shows the one it last confirmed.               |
-| Open                        | **Open in Orca** opens the agent's workspace, not the exact agent. |
+| Feature                     | With Orca                                                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stop                        | Not available. Stop the agent in Orca.                                                                                                                                       |
+| Link from the first request | Not available. Ducky reads only Paseo's local database.                                                                                                                      |
+| Reuse                       | Chat agents only. Terminal agents cannot receive a message.                                                                                                                  |
+| Account of an agent         | Not reported. Ducky shows the one it last confirmed.                                                                                                                         |
+| Open                        | **Open in Orca** opens the agent's workspace, not the exact agent. For an agent of [another computer](#open-an-agent-of-another-computer), it shows the conversation itself. |
 
 Orca has no agent labels. Ducky recognizes its own Orca launches by their `ducky/` branch.
 
@@ -1446,7 +1446,7 @@ Open the task, then the line [**Agents**](#open-a-line). The conversation is its
 
 The closed line names the Chief of Staff while it works or waits for a permission, or when the task has no other agent, as in **Chief of Staff: waits for a message**. Else the line says nothing about it. A final check from before this update is still an agent of its own in the list.
 
-Select the row to open its panel, or choose **Talk to the Chief of Staff** on it. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings, the reports and the last answer of each agent. It runs a test or a build only if you ask for it there.
+Select the row to open its panel, or choose **Talk to the Chief of Staff** on it. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. For a conversation on another computer, Orca [shows the conversation itself](#open-an-agent-of-another-computer). Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings, the reports and the last answer of each agent. It runs a test or a build only if you ask for it there.
 
 You can also ask it to do something:
 
@@ -1849,7 +1849,7 @@ A project can have several conversations, for ideas and questions that are not a
 
 **Conversations** is under the name of the project, on every tab. Choose a teammate to open its conversation. You read and write in Paseo or Orca, not in Ducky. Try it in the demo, with [two conversations](http://127.0.0.1:4179/?demo#projects/browser), [without one](http://127.0.0.1:4179/?demo#projects/notes) and with [one that was deleted](http://127.0.0.1:4179/?demo#projects/recipes).
 
-- Paseo opens the exact conversation, also from a paired device. Orca opens the main folder of the project, only on your Mac, and Ducky says which title to look for.
+- Paseo opens the exact conversation, also from a paired device. Orca opens the main folder of the project, only on your Mac, and Ducky says which title to look for. For a conversation on another computer, Orca [shows the conversation itself](#open-an-agent-of-another-computer).
 - A teammate without a conversation says **No conversation**. Choose it, then **Start a conversation** or **Link an existing one**.
 - If the project has no such teammate, **Project chat** offers the same two ways. **Project chat** is also the name of a conversation that you linked without a teammate.
 
@@ -2160,9 +2160,23 @@ To add a project that is only on the other computer, choose the computer in **Ad
 - **Work that started stays where it is.** Its reviews, its fixes and its messages go to the same computer. A conversation stays where it started too.
 - **Each computer has its own limit** of [agents at the same time](#choose-how-many-agents-run-at-the-same-time), which is 3 at first.
 - A task and an agent say **On** and the name of the computer, but only when it is not this Mac.
-- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** needs a pairing with the Orca of your Mac: choose **Used, and opened from here with** its name.
+- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** [shows the conversation](#open-an-agent-of-another-computer) in the Orca of your Mac.
 
 You manage the computers only on your Mac. A paired device shows them, and can change **Runs on**.
+
+### Open an agent of another computer
+
+**Open in Orca** shows the conversation in the Orca of your Mac, in the workspace of the other computer. It works for a chat and for an agent in a terminal, also when the conversation is at rest. It only shows it: nothing starts, and the agent gets no message. If this takes more than 2 seconds, the button says **Still trying…** until Orca answers.
+
+When Orca cannot show it, Ducky says why until you choose **Close**. It also gives the names of the conversation and of the workspace. Look for them in Orca on your Mac, below the name of the computer. You do not need to open Orca on the other computer.
+
+- **Orca is closed** on your Mac, or has no open window. Open it, then try again.
+- **The computer is not paired any more** with the Orca of your Mac. Pair it again there.
+- **The workspace is not in the list** of this computer in the Orca of your Mac, or its conversation did not load there in time.
+- **The conversation was closed** in Orca.
+- **This version of Orca cannot do it.** Ducky uses a request that Orca can change in an update. Only this button then stops working.
+
+It works only on your Mac, and not for a file: open a file in Orca on the other computer. For Paseo, use **Open in Paseo**.
 
 ### What does not move
 
@@ -2733,7 +2747,7 @@ A text says why no check or test can do it. When a stronger way takes the place 
 
 ### Decide about each rule
 
-When you have to decide, **Needs you** has one line about the rules, such as **4 rules to decide**. Select it to open the panel **Rules from the reviews**. Each proposal says [how it prevents the mistake](#the-five-ways-to-prevent-a-mistake), and in which file it goes. It says how many of your corrections it comes from, and how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead.
+When you have to decide, **Needs you** has one line about the rules, such as **4 rules to decide**. Select it to open the panel **Rules from the reviews**. Each proposal says [how it prevents the mistake](#the-five-ways-to-prevent-a-mistake), and in which file it goes. It says how many of your corrections it comes from, and how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead. When a proposal changes or removes a rule that Ducky [follows](#see-if-a-rule-worked), it also shows that rule and how often its mistake came back. If the file has other words, it shows those too. An agent chose them, so check that they are of the same rule.
 
 - Choose **Accept** or **Refuse** for each rule. You can change your answer until you apply them, and a second click takes it back.
 - Change the text if you want other words. **Accept** and **Refuse** save it. If you change it later, choose **Save the text**. Until then, this tab of the browser keeps your words, also after a reload or when you close the panel, and **Apply** waits.
@@ -2741,7 +2755,7 @@ When you have to decide, **Needs you** has one line about the rules, such as **4
 - The cross only closes the panel. The proposals and your answers stay, and **Needs you** opens the panel again.
 - The button **Close**, below the rules, drops the proposals and applies nothing. You cannot undo it, and the next agent does not read these pull requests again. The rules that you refused stay refused.
 
-**A refused rule can come back.** Ducky keeps it, with its comments and corrections. The next agents add the new ones about it. When there are twice as many as when you refused it, or a new correction with **Never again**, you see it once more, and the panel says so. A removal that you refused never comes back.
+**A refused rule can come back.** Ducky keeps it, with its comments and corrections. The next agents add the new ones about it. When there are twice as many as when you refused it, or a new correction with **Never again**, you see it once more, and the panel says so. A removal that you refused never comes back, except for a rule that Ducky [follows](#see-if-a-rule-worked).
 
 ### Apply them
 
@@ -2751,12 +2765,33 @@ The agent writes the rules, shows that each new structure, type, check or test f
 
 The line **Rules from the reviews** in the tab **Workflow** says how far it is. No other agent learns in this project until a pull request has the rules. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** to change them or to apply them again, or **Close**. If an open or merged pull request has the rules already, or if GitHub does not answer, Ducky says so and does not show them again.
 
+### See if a rule worked
+
+Once a pull request brought a rule into the project, Ducky follows it. Each time that an agent [learns](#ask-an-agent-to-learn), it also says which new comments the rule should have avoided. The line **Rules from the reviews** in the tab **Workflow** then says, for example, **14 rules · 2 come back**. Open it to see each rule, with a link to each comment where the mistake came back.
+
+| State                        | What it means                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------ |
+| **Comes back**               | It came back in at least three pull requests, and more than half as often as before. |
+| **Too early**                | Fewer than ten pull requests count since the rule.                                   |
+| **Seen less**                | It came back, but less than that.                                                    |
+| **Not seen again**           | It did not come back in ten pull requests or more.                                   |
+| **No longer in the project** | Somebody removed or changed the rule. The number of rules in the line leaves it out. |
+
+**1 of 24 pull requests, 9 of 50 before** means that 24 pull requests count since the rule, and that the mistake was in one of them. Before the rule, it was in 9 of 50. **No number from before** means that Ducky does not know how often it came then, so three returns are enough.
+
+- A pull request counts only if its work started after the rule was merged and has the rule, and if a review of the same subject, such as security, ended there. So the first numbers need some time, and work that began before the rule never counts.
+- For a rule that comes back, the agent proposes a stronger way, a clearer text, or a removal when the rule changed nothing. You decide, as for each rule. If you refuse, it comes back only when twice as many comments are about it.
+- **Its earlier version** shows the rule that it took the place of, with its numbers. The new one starts at zero.
+- A rule that somebody removed by hand is **No longer in the project** only after the next time that an agent learns.
+
+**These numbers do not prove that a rule worked.** The bots, the reviewers and the work also change, and a rule starts from a mistake that was frequent, so it often comes less by itself. An agent decides which comments are about the rule. It leaves out those that it is not sure about, so open the links before you remove a rule.
+
 ### What the agent can read and do
 
 - It reads the comments that your reviewers wrote with your GitHub account, and the findings of a [review in Ducky](#review-in-ducky-before-the-pull-request). Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project, and [what you wrote to correct a bot](#your-corrections-become-rules).
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
-- Ducky keeps the rules, the links and your answers on your Mac, and never the text of a comment.
+- Ducky keeps the rules, the links and your answers on your Mac. For each rule that it [follows](#see-if-a-rule-worked), it also keeps the numbers and a short quote of the rule from a file of the project. It never keeps the text of a comment.
 
 ## Let a Gardener find what to clean
 

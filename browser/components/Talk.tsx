@@ -10,10 +10,16 @@ import { openProblem } from "../lib/chats.ts";
 import { onTalk, useClick, useFailed, useOff } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { FormContext, openForm, useForm, useKept } from "../lib/forms.ts";
-import { joined } from "../lib/stage-line.ts";
-import { type Subject } from "../lib/stage-subject.ts";
-import { chiefName, conversationOf } from "../lib/talks.ts";
-import { agentEntry, ago, appLink, offIn, taskEntry } from "../lib/work.ts";
+import { joined } from "../../shared/state/stage-line.ts";
+import { type Subject } from "../../shared/state/stage-subject.ts";
+import { chiefName, conversationOf } from "../../shared/state/talks.ts";
+import {
+  agentEntry,
+  ago,
+  appLink,
+  offIn,
+  taskEntry,
+} from "../../shared/state/work.ts";
 import { useOpening } from "./AgentLink.tsx";
 import { BotPicture } from "./BotTag.tsx";
 import { ClickNote, ClickState } from "./ClickNotes.tsx";
@@ -108,7 +114,7 @@ function OpenTalk({ agent, over }: { agent: Agent; over: boolean }) {
         if (!opening.isPending) opening.mutate(agent);
       }}
     >
-      {face}
+      {opening.wait ?? face}
     </button>
   );
 }

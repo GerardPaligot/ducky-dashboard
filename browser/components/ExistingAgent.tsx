@@ -9,7 +9,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { read } from "../lib/connection.ts";
-import { reusableAgents } from "../lib/work.ts";
+import { reusableAgents } from "../../shared/state/work.ts";
 import { AgentAccount } from "./Accounts.tsx";
 import { type Draft } from "./AgentActions.tsx";
 import { useBotOf } from "./BotTag.tsx";

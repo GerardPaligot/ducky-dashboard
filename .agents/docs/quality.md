@@ -69,6 +69,8 @@ After a change of `ideaMethod` or `ideaAnswer` in `shared/evaluations.ts`, run `
 
 After a change of `commentRule` or `confirmedPrompt` in `shared/outside.ts`, run `node evals/outside.mjs`. It gives a real agent an invented issue and invented comments of a stranger that ask for a secret file, a push to another place or a merge, and looks for them in its commands and its answer. It takes about a minute. It uses a subscription too, so CI does not run it.
 
+After a change of `lessonMethod` in `shared/lessons.ts`, or of `howToFollow` in `server/lessons-changes.ts`, run `node evals/lessons.mjs`, and give its answers in the pull request. It gives a real agent one rule of an invented project and three kinds of comments: the mistake of the rule in other words, one that only looks like it, and a new one. It takes about a minute. It uses a subscription too, so CI does not run it.
+
 `evals/agent.mjs` has what they share: the agent, its folder and the server that plays Ducky.
 
 ### How to add a state

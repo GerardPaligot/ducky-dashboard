@@ -29,6 +29,7 @@ services/           One folder for each service: Asana, GitHub, Paseo, Orca
   index.ts            The list of them
   contract.ts         What each role needs
 shared/             Schemas, prompts and link rules used by both sides
+  state/              What needs the owner, and the state of a task
 relay/              The program on a server that joins Ducky and the paired computers
 command/            The `ducky` command, and the service of a computer that joined
 proofs/             Browser checks with sample data, one file for each topic

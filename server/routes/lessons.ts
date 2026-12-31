@@ -35,6 +35,17 @@ export const lessons: Routes = ({ correctionEngine, lessonEngine }) => [
         : refuse(400, "Choose a project.");
     },
   },
+  // The merged rules of a project, and what came back since. Only for the page.
+  {
+    method: "GET",
+    path: "/api/lessons/rules",
+    answer({ query }) {
+      const { data } = z.uuid().safeParse(query.get("project"));
+      return data
+        ? ok(lessonEngine.rulesOf(data))
+        : refuse(400, "Choose a project.");
+    },
+  },
   // All that the agent that learns can do in Ducky. A new right is a new line here, and
   // needs a decision of the owner.
   {

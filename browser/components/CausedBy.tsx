@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { type CausedItem } from "../../shared/schema/merge-days.ts";
 import { type Results } from "../../shared/schema/results.ts";
-import { causeOf, counted, pullLink } from "../lib/results.ts";
+import { causeOf, pullLink } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { CauseFrame } from "./CauseFrame.tsx";
 import { PullLink, ResultState } from "./Results.tsx";
 import { useResults, useSuspects, useVerdict } from "./useResults.ts";

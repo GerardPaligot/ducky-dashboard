@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { type Entry } from "../lib/work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 import { type Place } from "./Accounts.tsx";
 import { hasCode } from "../../shared/tasks.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";

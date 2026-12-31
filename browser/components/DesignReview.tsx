@@ -36,7 +36,7 @@ import {
   projectFor,
   projectProblem,
   offIn,
-} from "../lib/work.ts";
+} from "../../shared/state/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { AskForChanges } from "./AskForChanges.tsx";
 import { ClickState } from "./ClickNotes.tsx";

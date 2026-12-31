@@ -1,4 +1,5 @@
 import "../../testing/setup.ts";
+import { folder } from "../../testing/folder.ts";
 import assert from "node:assert/strict";
 import {
   chmodSync,
@@ -100,7 +101,13 @@ function world(
       ? "/Applications/Orca.app/Contents/Resources/bin/orca"
       : undefined;
   const own = orcaThere(there, path, answer, data);
-  const raw = orcaOn(there.link, "pairing", "Linux", ask);
+  const raw = orcaOn(
+    there.link,
+    "pairing",
+    "Linux",
+    { folder: folder("no-orca") },
+    ask,
+  );
   const tool = onComputer(raw, there.computer);
   const write = (path: string, value: unknown) => {
     mkdirSync(dirname(there.path(path)), { recursive: true });
@@ -352,15 +359,17 @@ test("Only the window of an agent there is asked of the Orca of this Mac", async
   };
   // Each one goes on to its end, so that no later command is missed.
   for (const [name, part] of Object.entries(parts))
-    if (name === "openFile") await assert.rejects(async () => part());
+    if (["open", "openFile"].includes(name))
+      await assert.rejects(async () => part());
     else await part();
   await orcaElsewhere(ask).check!.run(there.saved, there.link);
   // The accounts are asked with the command of that computer.
   assert.ok(own.asked.some(([group]) => group === "account"));
-  assert.deepEqual(
-    asked.map(([command]) => command),
-    ["open"],
-  );
+  assert.deepEqual(asked.map((args) => args.join(" ")).sort(), [
+    "agent list",
+    "environment list",
+    "status",
+  ]);
 });
 
 test("The skills are those of the account of the start, whichever one Orca uses now", async () => {

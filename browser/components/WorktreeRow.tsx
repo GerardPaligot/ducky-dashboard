@@ -5,9 +5,9 @@ import { progressTone } from "../../shared/progress.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type Worktree } from "../../shared/schema/worktrees.ts";
 import { computerOf, pathOf } from "../../shared/places.ts";
-import { nameOf } from "../lib/computers.ts";
+import { nameOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { agentEntry, age } from "../lib/work.ts";
+import { agentEntry, age } from "../../shared/state/work.ts";
 import { plural, reasonOf, type Result } from "../lib/worktrees.ts";
 import { Status } from "./ui.tsx";
 

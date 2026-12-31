@@ -27,6 +27,7 @@ export async function answer(
         return reply(error.status, {
           error: error.message,
           confirm: error.confirm,
+          projects: error.projects,
         });
       throw error;
     }

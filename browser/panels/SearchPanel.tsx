@@ -4,7 +4,7 @@ import { Empty } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { entriesOf } from "../lib/snapshots.ts";
-import { key, label } from "../lib/work.ts";
+import { key, label } from "../../shared/state/work.ts";
 import { pages } from "../pages/index.ts";
 
 function SearchPanel() {

@@ -2,7 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { ReadOutside } from "../components/Outside.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
-import { type Entry } from "../lib/work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 // The task, and the panel to return to.
 type Props = { taskId: string; source?: Entry };

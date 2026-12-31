@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Ducky } from "./ducky.ts";
-import { type Entry } from "./work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 // What a file of `panels/` adds to the list of dialogs.
 export interface Popup<Props> {

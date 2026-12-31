@@ -1,7 +1,7 @@
 import { type CompletionRequest } from "../../shared/schema/completions.ts";
 import { onResult, useClick, useOff } from "./clicking.ts";
 import { useDucky } from "./ducky.ts";
-import { resultEntry } from "./work.ts";
+import { resultEntry } from "../../shared/state/work.ts";
 
 const notices: Record<CompletionRequest["type"], string> = {
   complete: "Ducky completes the task soon",

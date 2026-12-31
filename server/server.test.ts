@@ -25,7 +25,7 @@ import { type Orchestrator } from "./orchestrators/index.ts";
 import { createOrca } from "../services/orca/server.ts";
 import { createPaseo } from "../services/paseo/server.ts";
 import { createDucky } from "./server.ts";
-import { agentEntry, linked } from "../browser/lib/work.ts";
+import { agentEntry, linked } from "../shared/state/work.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
 const project = { projectId: "android", name: "Android", kind: "git", path };

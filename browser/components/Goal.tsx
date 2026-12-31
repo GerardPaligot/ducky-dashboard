@@ -8,9 +8,9 @@ import {
 import { type Drafts, type GoalDraft } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useCorrection } from "../lib/goals.ts";
-import { goalEvents } from "../lib/stage-line-history.ts";
-import { type Subject } from "../lib/stage-subject.ts";
-import { age, since } from "../lib/work.ts";
+import { goalEvents } from "../../shared/state/stage-line-history.ts";
+import { type Subject } from "../../shared/state/stage-subject.ts";
+import { age, since } from "../../shared/state/work.ts";
 import { BotTag } from "./BotTag.tsx";
 import { OwnWords } from "./FinalChecks.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";

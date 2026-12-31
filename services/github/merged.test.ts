@@ -135,4 +135,53 @@ test("A list that GitHub does not give is a failure, and not an empty list", asy
   });
   await assert.rejects(sources.readMergedFiles(repository));
   await assert.rejects(sources.readMergedTimes(repository));
+  await assert.rejects(sources.readStarts(repository, [1]));
+});
+
+test("The work of a pull request begins below its first commit, also without a merge", async () => {
+  const day = "2026-01-02T00:00:00Z";
+  const [merge, start] = ["a".repeat(40), "b".repeat(40)];
+  const asked: string[] = [];
+  const row = (more: object = {}) => ({
+    ...{ mergedAt: day, mergeCommit: { oid: merge } },
+    commits: {
+      nodes: [
+        { commit: { authoredDate: day, parents: { nodes: [{ oid: start }] } } },
+      ],
+    },
+    ...more,
+  });
+  const sources = sourcesOf(async (_, args) => {
+    const query = args.at(-1)!;
+    asked.push(query);
+    const numbers = [...query.matchAll(/number: (\d+)/g)].map(([, n]) => n);
+    return {
+      data: {
+        repository: Object.fromEntries(
+          numbers.map((n) => [
+            "p" + n,
+            n === "2"
+              ? row({ mergedAt: null, mergeCommit: null })
+              : n === "3"
+                ? null
+                : row(),
+          ]),
+        ),
+      },
+    };
+  });
+  const [one, two, ...none] = await sources.readStarts(repository, [1, 2, 3]);
+  assert.deepEqual(one, {
+    ...{ number: 1, mergedAt: day, commit: merge, start, startedAt: day },
+  });
+  assert.deepEqual(
+    [two.mergedAt, two.commit, two.start],
+    [undefined, undefined, start],
+  );
+  assert.equal(none.length, 0);
+  const many = Array.from({ length: 61 }, (_, i) => i + 10);
+  assert.equal((await sources.readStarts(repository, many)).length, 61);
+  assert.equal(asked.length, 3);
+  assert.deepEqual(await sources.readStarts(repository, []), []);
+  assert.equal(asked.length, 3);
 });

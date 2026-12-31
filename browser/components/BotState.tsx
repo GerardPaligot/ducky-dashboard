@@ -1,8 +1,8 @@
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { accountsOf, runsOnOf } from "../lib/computers.ts";
+import { accountsOf, runsOnOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { toolsOf } from "../lib/work.ts";
+import { toolsOf } from "../../shared/state/work.ts";
 import { AccountReason, placeOf } from "./Accounts.tsx";
 import { SetupLine, useAgentChoice } from "./AgentFields.tsx";
 
