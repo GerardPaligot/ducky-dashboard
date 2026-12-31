@@ -5,15 +5,16 @@ import { action } from "../../shared/schema/runs.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { agentGone, notListed, unconfirmed } from "../messages.ts";
 import { describeAgents } from "../orchestrators/index.ts";
+import { type Context } from "../context.ts";
+import { homeOf } from "../located.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { startRun } from "../runs.ts";
-import { type Services } from "../services.ts";
 
 // An agent of another computer, as the page shows it. Open changes nothing and asks its tool
 // again, so it needs no list from now: a conversation or a pairing that is gone then gets its
 // own reason, and a slow computer does not hold the button.
 function shownThere(
-  { computers, orchestrators }: Services,
+  { projects, services: { computers, orchestrators } }: Context,
   id: string,
 ): Agent | undefined {
   const computer = computerOf(id);
@@ -24,9 +25,12 @@ function shownThere(
     const last = computers!.lastOf(orchestrator, saved.id)?.inventory;
     const agent = last?.agents.find((a) => a.id === id);
     const workspace = last?.workspaces.find((w) => w.path === agent?.path);
-    if (agent && workspace)
+    if (!agent || !workspace) continue;
+    const sourceId = homeOf(projects, workspace.root);
+    // A tool also lists the projects that are not in Ducky.
+    if (projects.enabled().has(sourceId))
       return {
-        ...{ ...agent, orchestrator, sourceId: workspace.root },
+        ...{ ...agent, orchestrator, sourceId },
         ...{ canOpen: !!open, canStop: !!stop },
         workspace: { id: workspace.path, name: workspace.name },
       };
@@ -47,7 +51,7 @@ export const runs: Routes = (ducky) => [
         return startRun(ducky, catalog, data, askedAt);
       }
       const { type, id } = data;
-      let agent = type === "open" ? shownThere(ducky.services, id) : undefined;
+      let agent = type === "open" ? shownThere(ducky, id) : undefined;
       if (!agent) {
         const catalog = await ducky.directory();
         agent = (await describeAgents(catalog)).find((a) => a.id === id);

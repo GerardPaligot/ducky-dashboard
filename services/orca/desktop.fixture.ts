@@ -33,6 +33,8 @@ export async function desktop(t: TestContext) {
     // The agents and the workspaces by pairing.
     agents: { pairing: [chat, terminal] } as Record<string, unknown[]>,
     workspaces: { pairing: ["app::/srv/app"] } as Record<string, string[]>,
+    // The list of agents has only a part of them.
+    truncated: false,
     // What it says in place of its own answer.
     says: undefined as ((socket: Socket, request: Request) => void) | undefined,
     // The commands that get no answer.
@@ -99,7 +101,10 @@ export async function desktop(t: TestContext) {
       if (args[0] === "environment") return { environments: state.pairings };
       if (state.hangs) return new Promise(() => {});
       if (args[1] === "list")
-        return { truncated: false, agents: state.agents[environment!] };
+        return {
+          truncated: state.truncated,
+          agents: state.agents[environment!],
+        };
       throw Error("Ducky asked for something else: " + args.join(" "));
     },
     place: {

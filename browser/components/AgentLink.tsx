@@ -2,6 +2,7 @@ import { agentProblem } from "../lib/computers.ts";
 import { computerOf } from "../../shared/places.ts";
 import { ArrowUpRight } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
 import { canOpen } from "../lib/chats.ts";
 import { remote, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -13,15 +14,11 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 // the conversation itself of one of another computer.
 export function useOpening() {
   const { notify, report } = useDucky();
-  return useMutation({
-    async mutationFn({ id, orchestrator, title }: Agent) {
-      const tool = orchestratorNames[orchestrator];
-      const late = computerOf(id)
-        ? setTimeout(
-            () => report(`${tool} still tries to show “${title}”.`),
-            2000,
-          )
-        : undefined;
+  const [isLate, setLate] = useState(false);
+  const opening = useMutation({
+    async mutationFn({ id }: Agent) {
+      setLate(false);
+      const late = setTimeout(() => setLate(true), 2000);
       try {
         return await send("/api/action", { type: "open", id }, "Action failed");
       } finally {
@@ -36,8 +33,17 @@ export function useOpening() {
           : "Opened in " + tool,
       );
     },
-    onError: (error) => notify(error.message, true),
+    // The reason has names to look for in the tool.
+    onError: (error, { id }) => notify(error.message, true, !!computerOf(id)),
   });
+  // Another computer can take long, so its button says it until the answer.
+  const wait =
+    opening.isPending && computerOf(opening.variables.id)
+      ? isLate
+        ? "Still trying…"
+        : "Opening…"
+      : undefined;
+  return { ...opening, wait };
 }
 
 export function AgentLink({
@@ -66,9 +72,17 @@ export function AgentLink({
       className="agent-link"
       disabled={!!problem}
       title={problem}
-      onClick={() => opening.mutate(agent)}
+      // A disabled button would lose the focus.
+      aria-disabled={!!opening.wait}
+      onClick={() => {
+        if (!opening.wait) opening.mutate(agent);
+      }}
     >
-      {open} in {orchestratorNames[agent.orchestrator]} <ArrowUpRight />
+      {opening.wait ?? (
+        <>
+          {open} in {orchestratorNames[agent.orchestrator]} <ArrowUpRight />
+        </>
+      )}
     </button>
   );
 }

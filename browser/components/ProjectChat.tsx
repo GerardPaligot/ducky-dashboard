@@ -133,7 +133,8 @@ function ProjectChat({
   const off = useOff(on);
   const click = clickOn(on, data);
   const sign = chat && !click && signOf(chat);
-  const note = click?.label ?? (chat ? left : "No conversation");
+  const note =
+    opening.wait ?? click?.label ?? (chat ? left : "No conversation");
   const change = bot
     ? "Change the conversation with " + bot.name
     : "Change the project chat";

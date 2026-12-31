@@ -1,8 +1,11 @@
 import "../../testing/setup.ts";
+import { folder } from "../../testing/folder.ts";
+import { enable } from "../../server/prepared.fixture.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { type AddressInfo } from "node:net";
 import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
   computersWith,
@@ -69,6 +72,23 @@ test("Open shows a chat and a terminal of another computer, and only shows them"
   await on("pairing")("one");
 });
 
+test("A terminal opens by the ID that the page knows, also once Orca gave it another one", async (t) => {
+  const { open, state } = await world(t);
+  state.agents.pairing = [{ ...terminal, orcaSessionId: "new" }];
+  await open("tab:leaf");
+  await open("new");
+  assert.equal(state.requests.length, 2);
+});
+
+test("A command that fails on this Mac is no reason to refuse", async (t) => {
+  const { open, state } = await world(t);
+  for (const command of ["status", "environment"]) {
+    state.silent = [command];
+    await open("one");
+  }
+  assert.equal(state.fronts, 2);
+});
+
 test("The same project on two computers opens on the one of the agent", async (t) => {
   const { on, state } = await world(t);
   state.pairings.push({ id: "other", name: "Attic" });
@@ -123,10 +143,13 @@ test("Each reason why Orca cannot show it has its own words, and says where to l
   state.workspaces.pairing = [chat.worktreeId];
   state.agents.pairing = [terminal];
   await refused("This conversation was closed in Orca.");
-  state.silent = ["agent"];
-  await refused(
-    "The Orca of The Linux computer did not say if this conversation is still there.",
-  );
+  // A list with only a part of the agents says no more than a list that failed.
+  for (const change of [{ truncated: true }, { silent: ["agent"] }]) {
+    Object.assign(state, { truncated: false }, change);
+    await refused(
+      "The Orca of The Linux computer did not say if this conversation is still there.",
+    );
+  }
   state.pairings = [];
   await refused(
     "Orca on this Mac is not paired with The Linux computer any more. Pair it again first.",
@@ -222,7 +245,7 @@ async function serve(t: TestContext) {
     ...{ agentType: "codex", conversationName: "Fix the total" },
     updatedAt: 1_700_000_000_000,
   };
-  const state = { lists: true };
+  const state = { lists: true, rows: [row], stopped: [] as string[] };
   const ask = async (args: string[], environment?: string) => {
     if (args[1] !== "ps") return orca.ask(args, environment);
     if (!state.lists) throw Error("private");
@@ -232,22 +255,33 @@ async function serve(t: TestContext) {
         {
           ...{ hostId: "local", workspaceKind: "git", isMainWorktree: true },
           ...{ repoId: "app", repo: "app", path: "/srv/app" },
-          ...{ branch: "refs/heads/main", displayName: "App", agents: [row] },
+          ...{
+            branch: "refs/heads/main",
+            displayName: "App",
+            agents: state.rows,
+          },
         },
       ],
     };
   };
-  const here = createOrca(async (args) => {
-    mac.push(args);
-    return args[1] === "ps"
-      ? { truncated: false, worktrees: [] }
-      : { truncated: false, agents: [] };
-  });
-  const tool = together(here, computers, ({ name, orca: pairing }, link) =>
-    orcaOn(link, pairing!, name, orca.place, ask),
-  );
+  // Orca cannot stop an agent, and another tool can.
+  const stop = async (agent: Agent) => void state.stopped.push(agent.id);
+  const here = {
+    ...createOrca(async (args) => {
+      mac.push(args);
+      return args[1] === "ps"
+        ? { truncated: false, worktrees: [] }
+        : { truncated: false, agents: [] };
+    }),
+    stop,
+  };
+  const tool = together(here, computers, ({ name, orca: pairing }, link) => ({
+    ...orcaOn(link, pairing!, name, orca.place, ask),
+    stop,
+  }));
+  const dbPath = join(folder("open"), "ducky.sqlite");
   const { local } = createDucky({
-    ...{ ...fakeServices, computers, orchestrators: [tool] },
+    ...{ ...fakeServices, computers, dbPath, orchestrators: [tool] },
   });
   local.listen(0, "127.0.0.1");
   await once(local, "listening");
@@ -261,26 +295,32 @@ async function serve(t: TestContext) {
   // What the page shows.
   await tool.inventory();
   mac.length = 0;
+  const act = (type: "open" | "stop") => async (id: string) => {
+    const answer = await fetch(origin + "/api/action", {
+      method: "POST",
+      headers: {
+        origin,
+        "content-type": "application/json",
+        "x-ducky-token": csrf,
+      },
+      body: JSON.stringify({ type, id }),
+    });
+    return { status: answer.status, error: (await answer.json()).error };
+  };
   return {
     ...{ computers, mac, orca, state },
-    async open(id: string) {
-      const answer = await fetch(origin + "/api/action", {
-        method: "POST",
-        headers: {
-          origin,
-          "content-type": "application/json",
-          "x-ducky-token": csrf,
-        },
-        body: JSON.stringify({ type: "open", id }),
-      });
-      return { status: answer.status, error: (await answer.json()).error };
-    },
+    ...{ open: act("open"), stop: act("stop") },
+    link: () => enable(dbPath, there.computer + ":/srv/app"),
   };
 }
 
 test("The page opens an agent that it shows, also when its list is late, and hears the reason", async (t) => {
-  const { computers, mac, open, orca, state } = await serve(t);
+  const { computers, link, mac, open, orca, state } = await serve(t);
   const id = linux.id + "_one";
+  // Its project is not in Ducky yet.
+  assert.equal((await open(id)).status, 404);
+  link();
+  mac.length = 0;
   // Its next list does not come, and Open does not wait for it.
   state.lists = false;
   assert.deepEqual(await open(id), { status: 200, error: undefined });
@@ -301,4 +341,16 @@ test("The page opens an agent that it shows, also when its list is late, and hea
   }
   // One that the page never had.
   assert.equal((await open(linux.id + "_other")).status, 404);
+});
+
+test("Only Open takes an agent from the last list", async (t) => {
+  const { link, state, stop } = await serve(t);
+  link();
+  const id = linux.id + "_one";
+  assert.deepEqual(await stop(id), { status: 200, error: undefined });
+  assert.deepEqual(state.stopped, ["one"]);
+  // It is in the last list, and not in the one of now.
+  state.rows = [];
+  assert.equal((await stop(id)).status, 404);
+  assert.deepEqual(state.stopped, ["one"]);
 });
