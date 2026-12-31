@@ -212,6 +212,19 @@ test("A bot is paired with the one that has the other first name of its kind", (
       ["Breaker 2", "Tester 2"],
     ],
   );
+  // Another bot had the name Breaker, so the numbers are not the same.
+  assert.deepEqual(
+    [...pairs([tester("Breaker 3"), tester("Breaker 2")], [first, second])],
+    [
+      ["Breaker 2", "Tester"],
+      ["Breaker 3", "Tester 2"],
+    ],
+  );
+  // With one bot less, the number says which one is missing.
+  assert.deepEqual(
+    [...pairs([tester("Breaker 2")], [first, second])],
+    [["Breaker 2", "Tester 2"]],
+  );
   // Without one, any bot of the kind will do.
   assert.deepEqual(
     [...pairs([tester("Breaker")], [night])],

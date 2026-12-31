@@ -5,6 +5,7 @@ import { answerTask } from "./lib/server.mjs";
 import { readable } from "./lib/steps.mjs";
 import { press, teamOf, touchable } from "./lib/team.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
+import { workflowIn } from "./lib/workflow.mjs";
 
 // 60 characters is the longest name that Ducky accepts.
 const long = "Careful reviewer of accessibility and internationalization 1";
@@ -74,6 +75,15 @@ const inProject = proveDemo(async (demo) => {
   await button("Save bot").click();
   await dialog.waitFor({ state: "hidden" });
   await views("rows", map, bot(long));
+  // The list of the reviewers has the room of a phone too.
+  await openTab("browser", "workflow");
+  const review = workflowIn(page).line("Review");
+  await review.open();
+  await narrow();
+  await readable(review.area.locator("li", { hasText: long }), "reviewers");
+  await wide();
+  await views("reviewers", review.area, review.bot(long));
+  await openTab("browser");
   await bot(long).click();
   await dialog.getByRole("heading", { name: long }).waitFor();
   await views("bot", dialog);

@@ -205,7 +205,19 @@ export function pairs(
     }
   };
   match((a, b) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase());
-  // One can still have the earlier first name of its kind.
+  // One can still have the earlier first name of its kind. A name that was taken moves the
+  // numbers, but not their order.
+  for (const kind of new Set(first.map((b) => b.kind))) {
+    const taken = new Set(found.values());
+    const usual = (bots: Bot[], isPaired: (id: string) => boolean) =>
+      bots
+        .filter((b) => b.kind === kind && usualNumber(b) && !isPaired(b.id))
+        .sort((a, b) => usualNumber(a)! - usualNumber(b)!);
+    const ours = usual(first, (id) => found.has(id));
+    const theirs = usual(second, (id) => taken.has(id));
+    if (ours.length === theirs.length)
+      ours.forEach((bot, i) => found.set(bot.id, theirs[i].id));
+  }
   match((a, b) => !!usualNumber(a) && usualNumber(a) === usualNumber(b));
   match(() => true);
   return found;

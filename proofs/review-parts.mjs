@@ -38,7 +38,7 @@ await proveDemo(async (demo) => {
       await closed();
     }
     await review.area
-      .locator(`.bot-option[aria-pressed=${before !== "true"}] > b`)
+      .locator(`.bot-option[aria-pressed=${before !== "true"}] b`)
       .getByText(name, { exact: true })
       .waitFor();
   };

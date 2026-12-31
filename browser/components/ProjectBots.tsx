@@ -209,6 +209,7 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
           >
             <b>
               <BotTag bot={look} />
+              <BesideName bot={{ ...look, kind }} />
             </b>
             <Uses kind={kind} stays={!posts} />
             <small className="block muted wrap-anywhere">

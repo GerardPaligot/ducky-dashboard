@@ -188,6 +188,19 @@ test("The bot of a project that has the new name does not block My team", async 
   assert.equal((await bot(w, w.root, "Bug Hunter")).id, guest.id);
 });
 
+test("Each bot follows its own copy, also when a taken name moved the numbers", async (t) => {
+  const w = await teamWorld(t);
+  await earlier(w);
+  const guest = { ...w.bots[0], id: crypto.randomUUID(), name: "Bug Hunter" };
+  await post(w, "bots", { type: "save", bots: [guest] });
+  const { bots } = await copy(w);
+  await change(w, all(forTeam(await offer(w, teamId))));
+  assert.ok((await names(w, teamId)).includes("Bug Hunter 3"));
+  const lines = (await start(w, w.root)).bots;
+  for (const { from, id } of bots)
+    assert.equal(lines.find((l) => l.from === id)?.id, from);
+});
+
 test("The owner refuses once in each place, also after a restart", async (t) => {
   const w = await teamWorld(t);
   const keep = (sourceId: string) =>

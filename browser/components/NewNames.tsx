@@ -1,4 +1,4 @@
-import { Check, PenLine } from "lucide-react";
+import { Check, Tag } from "lucide-react";
 import { newNames, offerPlace } from "../../shared/bot-names.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { teamId } from "../../shared/schema/team.ts";
@@ -36,7 +36,7 @@ export function NewNames({ project }: { project: DuckyProject }) {
               show({ kind: "newNames", project: inTeam ? myTeam : project })
             }
           >
-            <PenLine />
+            <Tag />
             Use the new names
           </button>
           <button

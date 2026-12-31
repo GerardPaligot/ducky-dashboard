@@ -137,6 +137,10 @@ await proveDemo(async (demo) => {
     .getByText("It posts no comment. You can change that in its settings.")
     .nth(1)
     .waitFor();
+  // Each card says the kind beside the name.
+  assert.deepEqual(await map.locator("fieldset .beside-name").allInnerTexts(), [
+    ...[" · Implementer", " · Reviewer", " · Architect"],
+  ]);
   await views("suggested", map);
   // On a large screen too, the Architect is under the Reviewer.
   await page.setViewportSize({ width: 1920, height: 1000 });

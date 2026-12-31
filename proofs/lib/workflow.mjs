@@ -46,10 +46,8 @@ export function workflowIn(page) {
           .filter({
             has: page.locator("b").getByText(name, { exact: true }),
           }),
-      offered: (list) =>
-        bots(list).locator(".bot-option > b").allTextContents(),
-      chosen: (list) =>
-        bots(list).locator(".bot-option[aria-pressed=true] > b"),
+      offered: (list) => bots(list).locator(".bot-option b").allTextContents(),
+      chosen: (list) => bots(list).locator(".bot-option[aria-pressed=true] b"),
       choice: (name) => choice(name, area),
       // When a reviewer reviews.
       rule: (bot) => area.getByRole("button", { name: `When ${bot} reviews:` }),

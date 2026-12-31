@@ -66,8 +66,10 @@ export function BotList({
         return option(
           <>
             <BotPicture picture={bot.picture} />
-            <b>{bot.name}</b>
-            <BesideName bot={bot} />
+            <span className="named-bot">
+              <b>{bot.name}</b>
+              <BesideName bot={bot} />
+            </span>
           </>,
           picked,
           bot.id,
