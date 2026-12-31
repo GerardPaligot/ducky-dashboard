@@ -1,7 +1,5 @@
-import { pullAt } from "../../shared/links.ts";
-import { codeOf } from "../../services/index.ts";
 import { Check, Rocket, Save, Undo2, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import {
   acceptedIn,
   applyProblem,
@@ -14,8 +12,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { counted } from "../../shared/state/stage-line.ts";
 import { ago, projectProblem } from "../../shared/state/work.ts";
-import { PullLink } from "./Results.tsx";
-import { Reasons } from "./RuleParts.tsx";
+import { ChangedRule, CommentLinks, Reasons } from "./RuleParts.tsx";
 import { Reason, Status } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 import { useTexts, type LessonChange } from "./useLessons.ts";
@@ -307,7 +304,9 @@ function Rule({
           <p>
             <small>Way</small> {howNames[rule.how]}
           </p>
-          <Reasons rule={rule} />
+          <ChangedRule rule={rule} />
+          {/* Ducky says more about a rule that it follows. */}
+          <Reasons rule={rule.today ? { why: rule.why } : rule} />
           {rule.comments.length > 0 && <Avoided {...{ rule, repository }} />}
           {!!rule.corrections?.length && (
             <p>
@@ -320,11 +319,14 @@ function Rule({
           )}
         </>
       ) : (
-        <p>
-          <small>Why</small> {rule.reason}
-        </p>
+        <>
+          <ChangedRule rule={rule} />
+          <p>
+            <small>Why</small> {rule.reason}
+          </p>
+        </>
       )}
-      {rule.type === "add" && rule.again && (
+      {rule.again && (
         <p className="waiting">
           You refused it before, and there is more about it now.
         </p>
@@ -344,54 +346,19 @@ function Rule({
   );
 }
 
-const fewLinks = 8;
-
-// The comments that would not have been needed. Ducky does not have their text.
-function Avoided({
+// The comments that would not have been needed.
+const Avoided = ({
   rule,
   repository,
 }: {
   rule: Extract<LessonRule, { type: "add" }>;
   repository: string;
-}) {
-  const [all, setAll] = useState(false);
-  const comments = rule.comments.toSorted(
-    (a, b) =>
-      b.pull - a.pull ||
-      String(a.id).localeCompare(String(b.id), "en", { numeric: true }),
-  );
-  const more = comments.length - fewLinks;
-  return (
-    <div className="lesson-comments">
-      <p>
-        It would have avoided {counted(comments.length, "comment")} in{" "}
-        {counted(pullsOf(rule).length, "pull request")}.
-      </p>
-      <ul aria-label="Comments">
-        {comments.slice(0, all ? undefined : fewLinks).map(({ id, pull }) => (
-          <li key={id}>
-            {typeof id === "number" ? (
-              <PullLink
-                url={codeOf(repository).pull.comment(
-                  pullAt(repository, pull),
-                  id,
-                )}
-                number={pull}
-              />
-            ) : (
-              // It is a finding of a review in Ducky, so the pull request has no comment.
-              <span className="muted">#{pull}, in Ducky</span>
-            )}
-          </li>
-        ))}
-        {more > 0 && !all && (
-          <li>
-            <button className="textbtn" onClick={() => setAll(true)}>
-              Show {more} more
-            </button>
-          </li>
-        )}
-      </ul>
-    </div>
-  );
-}
+}) => (
+  <div className="lesson-comments">
+    <p>
+      It would have avoided {counted(rule.comments.length, "comment")} in{" "}
+      {counted(pullsOf(rule).length, "pull request")}.
+    </p>
+    <CommentLinks comments={rule.comments} repository={repository} />
+  </div>
+);

@@ -6,6 +6,7 @@ import {
   type LessonRule,
 } from "../../../shared/schema/lessons.ts";
 import { days } from "./basics.ts";
+import { returned } from "./learned-rules.ts";
 import { modelOf, used, type Work } from "./costs.ts";
 import { results } from "./results.ts";
 import { gardener, project } from "./roadmaps.ts";
@@ -54,7 +55,10 @@ const rules: LessonRule[] = [
     ...{ id: crypto.randomUUID(), type: "add", how: "test" },
     text: "Each date in a test has a time zone. A test finds the ones without it.",
     file: "tests/dates.test.ts",
-    comments: fixed.filter((_, i) => i % 3 === 1),
+    // A stronger way for the rule that comes back.
+    ...{ changes: returned.id, today: returned.today },
+    replaces: { file: returned.today.file, text: returned.today.quote },
+    comments: returned.comments,
   },
   {
     ...{ id: crypto.randomUUID(), type: "add", how: "text", again: true },

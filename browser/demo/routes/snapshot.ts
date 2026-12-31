@@ -169,6 +169,9 @@ export function overview(): Snapshot {
           projects.some((p) => p.id === projectId) &&
           all.findIndex((l) => l.projectId === projectId) === i,
       ),
+      followed: data.lessons!.followed?.filter((f) =>
+        projects.some((p) => p.id === f.projectId),
+      ),
       weekly: data.lessons!.weekly.filter((id) =>
         projects.some((p) => p.id === id),
       ),

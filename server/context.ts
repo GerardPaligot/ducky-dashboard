@@ -512,6 +512,7 @@ export function createContext(
     slots,
     () => overview.recent(),
     correctionEngine,
+    resultEngine,
   );
   const gardenEngine = createGarden(proposing, slots, () => overview.recent());
   const compassEngine = createCompass(proposing, choiceEngine, () =>

@@ -39,7 +39,12 @@ import {
   requireIssues,
   toTask,
 } from "./issues.ts";
-import { readEnded, readMerged, readMergedTimes } from "./merged.ts";
+import {
+  readEnded,
+  readMerged,
+  readMergedTimes,
+  readStarts,
+} from "./merged.ts";
 import { readPersonComments } from "./person-comments.ts";
 import { createMerges, whyRefused } from "./merges.ts";
 import { readOrigin } from "./origin.ts";
@@ -391,6 +396,10 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       "merged",
       (repository: string, from: string, doubted: string[]) =>
         readAftermath(readCode, repository, from, doubted),
+    ),
+    // `server/lessons-rules.ts` says when, so nothing is kept.
+    readStarts: watched("merged", (repository: string, numbers: number[]) =>
+      readStarts(readCode, repository, numbers),
     ),
     // Only after a click, so nothing is kept.
     readEnded: (repository: string) => readEnded(readCode, repository),

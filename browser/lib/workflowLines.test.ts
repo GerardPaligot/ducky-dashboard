@@ -339,6 +339,36 @@ test("the rules from the reviews say how far they are", () => {
   assert.deepEqual(says(applied, [{ ...run, pull }]), ["off", "When you ask"]);
 });
 
+test("the line of the rules says how many Ducky follows and how many come back", () => {
+  const says = (
+    states: { back?: number; early?: number; less?: number; gone?: number },
+    more: object = {},
+  ) => {
+    const none = { back: 0, early: 0, less: 0, never: 0, gone: 0 };
+    const followed = [
+      { projectId: project.id, states: { ...none, ...states } },
+    ];
+    return linesOf(full, {
+      bots: [...bots, bot("Helper", "assistant")],
+      more: { lessons: { list: [], weekly: [], followed, ...more } },
+    }).state("lessons");
+  };
+  const weekly = { weekly: [project.id] };
+  assert.deepEqual(says({ back: 2, early: 5, less: 7, gone: 3 }), [
+    ...["off", "14 rules · 2 come back"],
+  ]);
+  assert.deepEqual(says({ back: 1 }, weekly), ["on", "1 rule · 1 comes back"]);
+  assert.deepEqual(says({ less: 14 }, weekly), ["on", "14 rules"]);
+  // The project has none of them any more.
+  assert.deepEqual(says({ gone: 3 }), ["off", "When you ask"]);
+  // What waits or works comes first.
+  const state = { kind: "proposed", at: "2026-07-01T10:00:00Z" };
+  const lesson = { projectId: project.id, rules: [{}, {}], state };
+  assert.deepEqual(says({ back: 2 }, { list: [lesson] }), [
+    ...["you", "2 proposals for you"],
+  ]);
+});
+
 test("a reviewer that got another kind takes no other review with it", () => {
   const id = "00000000-0000-4000-8000-000000000001";
   const usesOf = (kind: KindId) =>
