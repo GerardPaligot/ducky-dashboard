@@ -439,11 +439,12 @@ function trackElsewhere(
 export function trackProblems(
   projects: Projects,
   catalog: Catalog,
-  // The tools that the workflows of a project use.
-  toolsOf: (projectId: string) => Set<OrchestratorId>,
+  // The tools that the workflows use, asked once for all projects.
+  toolsOf: () => (projectId: string) => ReadonlySet<OrchestratorId>,
   failures?: Pick<FailureLog, "note">,
 ) {
   const enabled = projects.enabled();
+  const usedIn = toolsOf();
   const worksAgain = (since: number) =>
     `Project · works again after ${Math.round((Date.now() - since) / 1000)} s`;
   for (const project of projects.all()) {
@@ -464,7 +465,7 @@ export function trackProblems(
         );
       continue;
     }
-    const used = toolsOf(id);
+    const used = usedIn(id);
     for (const tool of orchestratorId.options) {
       if ([catalog.errors, catalog.older, catalog.absent].flat().includes(tool))
         continue;

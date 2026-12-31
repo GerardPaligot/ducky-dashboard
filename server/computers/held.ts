@@ -11,15 +11,15 @@ import { type Computers } from "./index.ts";
 export function workThere(
   stores: Pick<Stores, "designs" | "plans" | "projects" | "workflows">,
   computers: Pick<Computers, "lastOf">,
-  // The tools of what is not finished in a project.
-  toolsOf: (projectId: string) => ReadonlySet<OrchestratorId>,
+  // The tools of what is not finished, asked once for all projects.
+  toolsOf: () => (projectId: string) => ReadonlySet<OrchestratorId>,
   computer: ComputerId,
   tool: OrchestratorId,
 ): string | undefined {
   const { plans, projects, workflows } = stores;
+  const used = toolsOf();
   const isThere = ({ id, projectId }: { id: string; projectId: string }) =>
-    whereOfWork(stores, id)?.computer === computer &&
-    toolsOf(projectId).has(tool);
+    whereOfWork(stores, id)?.computer === computer && used(projectId).has(tool);
   const run = workflows
     .runs()
     .find((r) => !r.dismissed && r.state.kind !== "stopped" && isThere(r));
