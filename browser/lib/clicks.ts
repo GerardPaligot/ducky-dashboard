@@ -9,7 +9,7 @@ import {
 import { type ClickKind, type Kind, type Requests } from "./click-kinds.ts";
 import { checkingWords, lateFirst, wordsFor } from "./click-words.ts";
 import { type LineId, type Overlay } from "./navigation.ts";
-import { type Entry } from "./work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 // "checking" when only the real state can tell what happened, and "unsure" when that state
 // came and does not prove it.

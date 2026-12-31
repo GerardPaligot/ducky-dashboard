@@ -1,6 +1,6 @@
-import { agentIdOf } from "../../shared/launches.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { agentIdOf } from "../launches.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun } from "../schema/workflows.ts";
 
 // How the corrections of a review in Ducky go, for the card of the task and for the list of
 // its steps. No component decides any of this.

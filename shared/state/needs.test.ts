@@ -1,22 +1,19 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heldBy } from "../../shared/held.ts";
-import { type Activity } from "../../shared/schema/activity.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
+import { heldBy } from "../held.ts";
+import { type Activity } from "../schema/activity.ts";
+import { type Agent } from "../schema/agents.ts";
 import { folderRepository } from "../../services/none/index.ts";
-import { type Health } from "../../shared/schema/health.ts";
-import {
-  type LinkedProject,
-  type SourceProject,
-} from "../../shared/schema/projects.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
-import { type ServiceStatus } from "../../shared/schema/services.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { withServices } from "../../shared/services.ts";
-import { toolItem } from "../../shared/tool-names.ts";
+import { type Health } from "../schema/health.ts";
+import { type LinkedProject, type SourceProject } from "../schema/projects.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type ShownRoadmap } from "../schema/roadmaps.ts";
+import { type ServiceStatus } from "../schema/services.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun } from "../schema/workflows.ts";
+import { withServices } from "../services.ts";
+import { toolItem } from "../tool-names.ts";
 import { toolEntries } from "./missingTools.ts";
 import { needs, waitsSince, type Needs } from "./needs.ts";
 import { needsOf } from "./stage-now.ts";

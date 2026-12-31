@@ -14,7 +14,7 @@ import {
 } from "../../../shared/schema/lessons.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { tasksOf } from "../../../services/index.ts";
-import { unwritten, withLesson } from "../../lib/lessons.ts";
+import { unwritten, withLesson } from "../../../shared/state/lessons.ts";
 import { ago, commitId } from "../data/basics.ts";
 import { corrections } from "../data/garden.ts";
 import { mergedSince } from "../data/lessons.ts";

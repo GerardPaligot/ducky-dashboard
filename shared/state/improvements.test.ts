@@ -1,13 +1,10 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  type ShownRun,
-  type WorkflowRequest,
-} from "../../shared/schema/workflows.ts";
-import { runLabel, uncorrected } from "../../shared/workflows-words.ts";
-import { runs as songs } from "../demo/data/reviews.ts";
-import { workflows } from "../demo/data/workflows.ts";
+import { type ShownRun, type WorkflowRequest } from "../schema/workflows.ts";
+import { runLabel, uncorrected } from "../workflows-words.ts";
+import { runs as songs } from "../../browser/demo/data/reviews.ts";
+import { workflows } from "../../browser/demo/data/workflows.ts";
 import { commentsLine } from "./stage-line-comments.ts";
 import { type Subject } from "./stage-subject.ts";
 import { withWorkflow } from "./work.ts";

@@ -1,9 +1,9 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { splits, tasks } from "../demo/data/splits.ts";
-import { type ShownSplit } from "../../shared/schema/splits.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { splits, tasks } from "../../browser/demo/data/splits.ts";
+import { type ShownSplit } from "../schema/splits.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
 import { upNext } from "./next.ts";
 import {
   asPlan,
@@ -14,7 +14,7 @@ import {
   queueOfSplits,
   splitNote,
 } from "./splits.ts";
-import { neighbourOf } from "../../shared/splits.ts";
+import { neighbourOf } from "../splits.ts";
 
 const [toApprove, atWork] = splits;
 

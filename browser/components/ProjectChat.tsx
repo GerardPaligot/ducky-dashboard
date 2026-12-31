@@ -12,7 +12,7 @@ import {
   type CurrentChat,
 } from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { appLink } from "../lib/work.ts";
+import { appLink } from "../../shared/state/work.ts";
 import { type ChatStep } from "../panels/Chat.tsx";
 import { useOpening } from "./AgentLink.tsx";
 import { BotPicture } from "./BotTag.tsx";

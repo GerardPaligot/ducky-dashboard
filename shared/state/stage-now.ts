@@ -1,17 +1,17 @@
-import { askingBlock } from "../../shared/blocked.ts";
-import { isOver as hasEnded } from "../../shared/completions.ts";
-import { designLabel, isOpen } from "../../shared/designs.ts";
-import { lastCheck } from "../../shared/final.ts";
-import { progressOf } from "../../shared/progress.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type ShownCompletion } from "../../shared/schema/completions.ts";
-import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { agentsOf } from "../../shared/workflows-runs.ts";
-import { runLabel } from "../../shared/workflows-words.ts";
+import { askingBlock } from "../blocked.ts";
+import { isOver as hasEnded } from "../completions.ts";
+import { designLabel, isOpen } from "../designs.ts";
+import { lastCheck } from "../final.ts";
+import { progressOf } from "../progress.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type ShownCompletion } from "../schema/completions.ts";
+import { type ShownDesign } from "../schema/designs.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type ShownRun } from "../schema/workflows.ts";
+import { agentsOf } from "../workflows-runs.ts";
+import { runLabel } from "../workflows-words.ts";
 import { askedByDesigner } from "./blocked.ts";
-import { type Asker } from "./drafts.ts";
+import { type Asker } from "../../browser/lib/drafts.ts";
 import { isStep, type Planned } from "./planned.ts";
 import {
   isLanded,

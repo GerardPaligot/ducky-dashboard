@@ -7,7 +7,7 @@ import {
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { linkOf } from "../../shared/follow-sync.ts";
 import { teamNameOf } from "../../shared/team.ts";
-import { answererIn, answererNames } from "../lib/blocked.ts";
+import { answererIn, answererNames } from "../../shared/state/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isTeam } from "../lib/team.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";

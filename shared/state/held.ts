@@ -1,6 +1,6 @@
-import { healthOf } from "../../shared/health.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
+import { healthOf } from "../health.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Task } from "../schema/tasks.ts";
 
 // What only the overview knows about a project, or about everything without one. A workflow,
 // a design or a result is also in the other projects that have its task.

@@ -3,10 +3,10 @@ import {
   type CompassHead,
   type CompassLine,
   type CompassRequest,
-} from "../../shared/schema/compass.ts";
-import { type Lesson } from "../../shared/schema/lessons.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type WorkflowLine } from "./workflowLines.ts";
+} from "../schema/compass.ts";
+import { type Lesson } from "../schema/lessons.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type WorkflowLine } from "../../browser/lib/workflowLines.ts";
 import { writerOf } from "./lessons.ts";
 import { type Entry, type QueueItem } from "./work.ts";
 

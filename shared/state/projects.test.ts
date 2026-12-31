@@ -5,7 +5,7 @@ import {
   type LinkedProject,
   type SourceProject,
   type UnavailableProject,
-} from "../../shared/schema/projects.ts";
+} from "../schema/projects.ts";
 import {
   fullName,
   hueOf,
@@ -14,7 +14,7 @@ import {
   starredProjects,
 } from "./projects.ts";
 import { folderRepository } from "../../services/none/index.ts";
-import { withServices } from "../../shared/services.ts";
+import { withServices } from "../services.ts";
 
 const source = (
   name: string,

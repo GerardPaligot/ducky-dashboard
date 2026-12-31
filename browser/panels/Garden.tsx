@@ -11,7 +11,7 @@ import {
 } from "../components/useGarden.ts";
 import { useKeptFocus } from "../components/useKeptFocus.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { gardenTitle } from "../lib/garden.ts";
+import { gardenTitle } from "../../shared/state/garden.ts";
 import { type Popup } from "../lib/popup.ts";
 import { counted } from "../lib/results.ts";
 

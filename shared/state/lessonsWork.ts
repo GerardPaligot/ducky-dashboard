@@ -1,6 +1,6 @@
-import { acceptedIn, needsDecision } from "../../shared/lessons.ts";
-import { type Lesson } from "../../shared/schema/lessons.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { acceptedIn, needsDecision } from "../lessons.ts";
+import { type Lesson } from "../schema/lessons.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
 import { type Entry, type QueueItem } from "./work.ts";
 
 // What an agent learned from the reviews of a project. Its key is the item of its

@@ -7,7 +7,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { showRun } from "../../shared/workflows-runs.ts";
 import { pullMerged } from "../../shared/workflows-words.ts";
-import { withWorkflow } from "../lib/work.ts";
+import { withWorkflow } from "../../shared/state/work.ts";
 import { ago } from "./data/basics.ts";
 import { shortcuts } from "./data/tasks.ts";
 

@@ -1,15 +1,12 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import {
-  type ShownRun,
-  type WorkflowRequest,
-} from "../../shared/schema/workflows.ts";
-import { agentsOff, withServices } from "../../shared/services.ts";
-import { stepState } from "../../shared/workflows-words.ts";
-import { project, run, task, workflow } from "../demo/data/alone.ts";
-import { usesCode } from "./services.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun, type WorkflowRequest } from "../schema/workflows.ts";
+import { agentsOff, withServices } from "../services.ts";
+import { stepState } from "../workflows-words.ts";
+import { project, run, task, workflow } from "../../browser/demo/data/alone.ts";
+import { usesCode } from "../../browser/lib/services.ts";
 import { subjectOf } from "./stage-subject.ts";
 import { stageOf } from "./stage.ts";
 import { busyTasks, projectFor, projectProblem, withWorkflow } from "./work.ts";

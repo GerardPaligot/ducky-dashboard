@@ -15,16 +15,19 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type Drafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
+import { reviewLabel, unresolvedLabel } from "../../shared/state/labels.ts";
 import { type LineId } from "../lib/navigation.ts";
-import { kindsOf, lastCommitOf } from "../lib/stage-line-comments.ts";
-import { historyOf } from "../lib/stage-line-history.ts";
-import { workOf } from "../lib/stage-line-overlaps.ts";
-import { screensOf } from "../lib/stage-line-screens.ts";
-import { familyOf } from "../lib/stage-line-tasks.ts";
-import { type Line as TaskLineState } from "../lib/stage-line.ts";
-import { askersOf } from "../lib/stage-now.ts";
-import { runWords } from "../lib/stage-words.ts";
+import {
+  kindsOf,
+  lastCommitOf,
+} from "../../shared/state/stage-line-comments.ts";
+import { historyOf } from "../../shared/state/stage-line-history.ts";
+import { workOf } from "../../shared/state/stage-line-overlaps.ts";
+import { screensOf } from "../../shared/state/stage-line-screens.ts";
+import { familyOf } from "../../shared/state/stage-line-tasks.ts";
+import { type Line as TaskLineState } from "../../shared/state/stage-line.ts";
+import { askersOf } from "../../shared/state/stage-now.ts";
+import { runWords } from "../../shared/state/stage-words.ts";
 import {
   age,
   agentEntry,
@@ -33,7 +36,7 @@ import {
   prEntry,
   pullLabel,
   taskEntry,
-} from "../lib/work.ts";
+} from "../../shared/state/work.ts";
 import { AgentPlace } from "./Agents.tsx";
 import { AgentLink } from "./AgentLink.tsx";
 import { BlockedAgents } from "./BlockedAgents.tsx";

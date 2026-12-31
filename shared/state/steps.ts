@@ -1,5 +1,5 @@
-import { botsOf } from "../../shared/bots.ts";
-import { leadJob, talkOf } from "../../shared/chat.ts";
+import { botsOf } from "../bots.ts";
+import { leadJob, talkOf } from "../chat.ts";
 import {
   circle,
   hasStarted,
@@ -7,18 +7,18 @@ import {
   isOver,
   stepLabel,
   type StepLabel,
-} from "../../shared/roadmaps.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
+} from "../roadmaps.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type PR } from "../schema/pulls.ts";
 import {
   type After,
   type ShownRoadmap,
   type ShownStep,
   until,
   type Until,
-} from "../../shared/schema/roadmaps.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { agentsOf } from "../../shared/workflows-runs.ts";
+} from "../schema/roadmaps.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { agentsOf } from "../workflows-runs.ts";
 import { designerOf } from "./designs.ts";
 
 // What the page says about the steps of a plan.

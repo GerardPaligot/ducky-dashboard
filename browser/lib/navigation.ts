@@ -6,7 +6,7 @@ import { isTeamId, teamId } from "../../shared/schema/team.ts";
 import { type pages } from "../pages/index.ts";
 import type * as dialogs from "../panels/index.ts";
 import { type Popup } from "./popup.ts";
-import { type Entry } from "./work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 export type Page = (typeof pages)[number]["name"];
 

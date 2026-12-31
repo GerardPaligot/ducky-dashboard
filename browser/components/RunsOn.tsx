@@ -1,6 +1,6 @@
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useClick } from "../lib/clicking.ts";
-import { onClone, placesOf, runsOnOf } from "../lib/computers.ts";
+import { onClone, placesOf, runsOnOf } from "../../shared/state/computers.ts";
 import { remote } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { ClickNote } from "./ClickNotes.tsx";

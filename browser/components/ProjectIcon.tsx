@@ -1,5 +1,5 @@
 import { type CSSProperties } from "react";
-import { hueOf, letterOf } from "../lib/projects.ts";
+import { hueOf, letterOf } from "../../shared/state/projects.ts";
 
 // The color says nothing by itself. The name is always beside it.
 export const ProjectIcon = ({ id, name }: { id: string; name: string }) => (

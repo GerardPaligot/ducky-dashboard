@@ -6,7 +6,7 @@ import { nameOfChat, useChatChange, type Conversation } from "../lib/chats.ts";
 import { onChat } from "../lib/clicking.ts";
 import { clickOn } from "../lib/clicks.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type Entry } from "../lib/work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 import { ActButton, Reason } from "./ui.tsx";
 
 export const takeName = "Use the name of the teammate";

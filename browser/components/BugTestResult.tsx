@@ -13,7 +13,7 @@ import { toolName } from "../../shared/tool-names.ts";
 import { useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { amountText, timeText } from "../lib/results.ts";
-import { ago } from "../lib/work.ts";
+import { ago } from "../../shared/state/work.ts";
 import { followedBy } from "./BotForm.tsx";
 import { PullLink } from "./Results.tsx";
 import { Reason, Status } from "./ui.tsx";

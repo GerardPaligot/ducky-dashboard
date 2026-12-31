@@ -1,22 +1,20 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Agent } from "../../shared/schema/agents.ts";
-import {
-  type ShownClick,
-  type Snapshot,
-} from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { withServices } from "../../shared/services.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type ShownClick, type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun } from "../schema/workflows.ts";
+import { withServices } from "../services.ts";
 import { subjectOf } from "./stage-subject.ts";
 import { stageOf } from "./stage.ts";
 import { busyTasks, key, prEntry, splitQueue, taskNote } from "./work.ts";
 
 Object.assign(globalThis, { location: { hostname: "127.0.0.1", search: "" } });
-const { onLaunch, pullOf } = await import("./clicking.ts");
-const { kinds } = await import("./click-kinds.ts");
-const { wordsFor } = await import("./click-words.ts");
-const { launchedOf, launchNotice, runNotice } = await import("./launch.ts");
+const { onLaunch, pullOf } = await import("../../browser/lib/clicking.ts");
+const { kinds } = await import("../../browser/lib/click-kinds.ts");
+const { wordsFor } = await import("../../browser/lib/click-words.ts");
+const { launchedOf, launchNotice, runNotice } =
+  await import("../../browser/lib/launch.ts");
 
 const id = "00000000-0000-4000-8000-000000000001";
 const at = "2026-01-02T12:00:00.000Z";

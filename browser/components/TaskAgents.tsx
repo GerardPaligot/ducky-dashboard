@@ -7,7 +7,7 @@ import { type Picture } from "../../shared/schema/pictures.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
-import { placeText } from "../lib/computers.ts";
+import { placeText } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
 import {
@@ -18,10 +18,14 @@ import {
   teammatesOf,
   toolOfPlan,
   type Planned,
-} from "../lib/planned.ts";
-import { type NextMate } from "../lib/step-row.ts";
-import { type ChiefAtWork, chiefAtWork, chiefName } from "../lib/talks.ts";
-import { agentEntry, planStatus } from "../lib/work.ts";
+} from "../../shared/state/planned.ts";
+import { type NextMate } from "../../shared/state/step-row.ts";
+import {
+  type ChiefAtWork,
+  chiefAtWork,
+  chiefName,
+} from "../../shared/state/talks.ts";
+import { agentEntry, planStatus } from "../../shared/state/work.ts";
 import { Round } from "./BotTag.tsx";
 import { startsIn } from "./ClickNotes.tsx";
 import { ToolLogo } from "./ToolLogo.tsx";

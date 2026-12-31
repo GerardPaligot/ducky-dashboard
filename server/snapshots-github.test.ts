@@ -2,9 +2,9 @@ import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { folder } from "../testing/folder.ts";
-import { overviewOf } from "../browser/lib/held.ts";
-import { needs } from "../browser/lib/needs.ts";
-import { key, queue } from "../browser/lib/work.ts";
+import { overviewOf } from "../shared/state/held.ts";
+import { needs } from "../shared/state/needs.ts";
+import { key, queue } from "../shared/state/work.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import {
   type ApprovedLaunch,

@@ -1,31 +1,23 @@
-import { askingBlock } from "../../shared/blocked.ts";
-import { completionOf, completionState } from "../../shared/completions.ts";
-import {
-  asksOwner,
-  designLabel,
-  isOpen,
-  needsReview,
-} from "../../shared/designs.ts";
-import { justLaunched } from "../../shared/launch.ts";
-import { taskPRs } from "../../shared/links.ts";
-import { progressOf } from "../../shared/progress.ts";
+import { askingBlock } from "../blocked.ts";
+import { completionOf, completionState } from "../completions.ts";
+import { asksOwner, designLabel, isOpen, needsReview } from "../designs.ts";
+import { justLaunched } from "../launch.ts";
+import { taskPRs } from "../links.ts";
+import { progressOf } from "../progress.ts";
 import {
   hasStarted,
   isOver,
   mergeOf,
   needsOwner,
   stepLabel,
-} from "../../shared/roadmaps.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import {
-  type ShownRoadmap,
-  type ShownStep,
-} from "../../shared/schema/roadmaps.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { finalAnswer } from "../../shared/workflows-runs.ts";
-import { runLabel } from "../../shared/workflows-words.ts";
+} from "../roadmaps.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type Bot } from "../schema/bots.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type ShownRoadmap, type ShownStep } from "../schema/roadmaps.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { finalAnswer } from "../workflows-runs.ts";
+import { runLabel } from "../workflows-words.ts";
 import { agentOfStep, afterSteps, type Names } from "./steps.ts";
 import {
   agentEntry,

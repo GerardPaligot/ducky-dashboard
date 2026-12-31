@@ -1,8 +1,4 @@
-import {
-  needsOwner,
-  progressLabel,
-  progressOf,
-} from "../../shared/progress.ts";
+import { needsOwner, progressLabel, progressOf } from "../progress.ts";
 import { planSummary } from "./planned.ts";
 import { type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";

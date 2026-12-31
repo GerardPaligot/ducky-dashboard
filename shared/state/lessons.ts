@@ -1,13 +1,10 @@
-import { isLaunchBranch } from "../../shared/launch.ts";
-import { agentOf, endOf } from "../../shared/launches.ts";
-import { applyProblem, stillWritten } from "../../shared/lessons.ts";
-import { pullsProblem, repositoryOf } from "../../shared/links.ts";
-import {
-  type Lesson,
-  type LessonRequest,
-} from "../../shared/schema/lessons.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { pullMerged } from "../../shared/workflows-words.ts";
+import { isLaunchBranch } from "../launch.ts";
+import { agentOf, endOf } from "../launches.ts";
+import { applyProblem, stillWritten } from "../lessons.ts";
+import { pullsProblem, repositoryOf } from "../links.ts";
+import { type Lesson, type LessonRequest } from "../schema/lessons.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { pullMerged } from "../workflows-words.ts";
 
 // Why the rules cannot be applied now. `asked` are those of the form, and `requestId` the
 // launch of this form, which it can send again.

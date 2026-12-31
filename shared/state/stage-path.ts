@@ -1,19 +1,15 @@
-import { hasCode } from "../../shared/tasks.ts";
-import { askingBlock, placeOf } from "../../shared/blocked.ts";
-import {
-  completionState,
-  evaluationOf,
-  isDue,
-} from "../../shared/completions.ts";
-import { mergeRefusal } from "../../shared/merge.ts";
-import { progressOf } from "../../shared/progress.ts";
-import { type ShownCompletion } from "../../shared/schema/completions.ts";
-import { type ShownRun, type StepId } from "../../shared/schema/workflows.ts";
-import { below } from "../../shared/stacks.ts";
-import { botsAt, workflowOf } from "../../shared/workflows-bots.ts";
-import { mergerOf } from "../../shared/workflows-deciders.ts";
-import { finalAnswer } from "../../shared/workflows-runs.ts";
-import { stepState } from "../../shared/workflows-words.ts";
+import { hasCode } from "../tasks.ts";
+import { askingBlock, placeOf } from "../blocked.ts";
+import { completionState, evaluationOf, isDue } from "../completions.ts";
+import { mergeRefusal } from "../merge.ts";
+import { progressOf } from "../progress.ts";
+import { type ShownCompletion } from "../schema/completions.ts";
+import { type ShownRun, type StepId } from "../schema/workflows.ts";
+import { below } from "../stacks.ts";
+import { botsAt, workflowOf } from "../workflows-bots.ts";
+import { mergerOf } from "../workflows-deciders.ts";
+import { finalAnswer } from "../workflows-runs.ts";
+import { stepState } from "../workflows-words.ts";
 import { isStep } from "./planned.ts";
 import { afterMerge, type Need, type Now } from "./stage-now.ts";
 import {

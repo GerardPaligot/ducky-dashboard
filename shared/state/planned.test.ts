@@ -1,17 +1,14 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { type Progress } from "../../shared/schema/progress.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import {
-  type ShownRoadmap,
-  type ShownStep,
-} from "../../shared/schema/roadmaps.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type Plan, type PlanState } from "../schema/plans.ts";
+import { type DuckyProject } from "../schema/projects.ts";
+import { type Progress } from "../schema/progress.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type ShownRoadmap, type ShownStep } from "../schema/roadmaps.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Task } from "../schema/tasks.ts";
 import {
   awaitedOf,
   plansAfter,
@@ -22,7 +19,7 @@ import {
   teammatesOf,
 } from "./planned.ts";
 import { agentEntry, prEntry, taskEntry } from "./work.ts";
-import { withServices } from "../../shared/services.ts";
+import { withServices } from "../services.ts";
 
 const task = (id: string): Task => ({ id, title: "Task " + id, url: "" });
 

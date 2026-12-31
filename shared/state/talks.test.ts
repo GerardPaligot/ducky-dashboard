@@ -1,11 +1,11 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withServices } from "../../shared/services.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
-import { type Assignment } from "../../shared/schema/launch.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { withServices } from "../services.ts";
+import { type Bot } from "../schema/bots.ts";
+import { type Assignment } from "../schema/launch.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun } from "../schema/workflows.ts";
 import { workToTalkAbout } from "./talks.ts";
 
 const sourceId = "/projects/one";

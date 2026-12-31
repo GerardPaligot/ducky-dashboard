@@ -1,5 +1,5 @@
-import { proofLabel } from "../../shared/proofs.ts";
-import { type ProofCounts } from "../../shared/schema/proofs.ts";
+import { proofLabel } from "../proofs.ts";
+import { type ProofCounts } from "../schema/proofs.ts";
 import { type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";
 

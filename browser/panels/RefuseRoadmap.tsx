@@ -7,7 +7,7 @@ import { instructionLimit } from "../../shared/schema/launch.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
-import { leadName, revisedBy } from "../lib/steps.ts";
+import { leadName, revisedBy } from "../../shared/state/steps.ts";
 
 type Props = { id: string };
 

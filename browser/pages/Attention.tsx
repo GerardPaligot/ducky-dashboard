@@ -28,9 +28,9 @@ import { Busy } from "../components/TaskState.tsx";
 import { RunActions } from "../components/TaskWorkflow.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { clickOn } from "../lib/clicks.ts";
-import { reviewLabel } from "../lib/labels.ts";
-import { type SilentComputer } from "../lib/missingTools.ts";
-import { splitNeed } from "../lib/splits.ts";
+import { reviewLabel } from "../../shared/state/labels.ts";
+import { type SilentComputer } from "../../shared/state/missingTools.ts";
+import { splitNeed } from "../../shared/state/splits.ts";
 import { type Open } from "../lib/navigation.ts";
 import { assignedTaskIds } from "../../shared/links.ts";
 import {
@@ -49,9 +49,9 @@ import {
   taskNote,
   type Entry,
   type QueueItem,
-} from "../lib/work.ts";
-import { compassNeed } from "../lib/compass.ts";
-import { lessonNeed } from "../lib/lessonsWork.ts";
+} from "../../shared/state/work.ts";
+import { compassNeed } from "../../shared/state/compass.ts";
+import { lessonNeed } from "../../shared/state/lessonsWork.ts";
 import { activityLabels } from "../../shared/attention.ts";
 import { describeCompletion, isOver } from "../../shared/completions.ts";
 import { designLabel, isOpen } from "../../shared/designs.ts";

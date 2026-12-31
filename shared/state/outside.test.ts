@@ -1,10 +1,10 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type ShownOutside } from "../../shared/schema/outside.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { type ShownOutside } from "../schema/outside.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Task } from "../schema/tasks.ts";
+import { type ShownRun } from "../schema/workflows.ts";
 import { changesOf, outsideNeeds, outsideOf } from "./outside.ts";
 import { overviewOf } from "./held.ts";
 import { upNext } from "./next.ts";

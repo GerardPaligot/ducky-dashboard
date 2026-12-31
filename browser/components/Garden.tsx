@@ -4,9 +4,13 @@ import { agentIdOf } from "../../shared/launches.ts";
 import { startsAfter, type GardenLook } from "../../shared/schema/garden.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { gardenEntry, gardenHead, gardenHolds } from "../lib/garden.ts";
+import {
+  gardenEntry,
+  gardenHead,
+  gardenHolds,
+} from "../../shared/state/garden.ts";
 import { counted } from "../lib/results.ts";
-import { agentEntry, ago, projectProblem } from "../lib/work.ts";
+import { agentEntry, ago, projectProblem } from "../../shared/state/work.ts";
 import { BotTag } from "./BotTag.tsx";
 import { Choose } from "./Choose.tsx";
 import { Explain } from "./Explain.tsx";

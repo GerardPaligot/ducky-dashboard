@@ -1,4 +1,4 @@
-import { needsOwner } from "../../shared/roadmaps.ts";
+import { needsOwner } from "../roadmaps.ts";
 import { joined, type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";
 import { nowOfStep } from "./step-row.ts";

@@ -1,12 +1,16 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type CompletionEvent } from "../../shared/schema/completions.ts";
-import { type Decision } from "../../shared/schema/ideas.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { ideaJob } from "../../shared/evaluations.ts";
-import { completions, agents, assignments } from "../demo/data/completions.ts";
-import { project, roadmaps, tasks } from "../demo/data/roadmaps.ts";
+import { type CompletionEvent } from "../schema/completions.ts";
+import { type Decision } from "../schema/ideas.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { ideaJob } from "../evaluations.ts";
+import {
+  completions,
+  agents,
+  assignments,
+} from "../../browser/demo/data/completions.ts";
+import { project, roadmaps, tasks } from "../../browser/demo/data/roadmaps.ts";
 import { subjectOf } from "./stage-subject.ts";
 import { stageOf } from "./stage.ts";
 import { actionOfStep } from "./step-row.ts";

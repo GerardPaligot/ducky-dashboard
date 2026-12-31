@@ -1,22 +1,15 @@
-import { botOf } from "../../shared/bots.ts";
-import {
-  assignedTaskIds,
-  linksTask,
-  repositoryOf,
-} from "../../shared/links.ts";
-import { nobodyThere } from "../../shared/plans.ts";
-import { needsOwner, progressOf } from "../../shared/progress.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
-import { profileOf } from "../../shared/schema/profiles.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import {
-  type ShownRoadmap,
-  type ShownStep,
-} from "../../shared/schema/roadmaps.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
-import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { botOf } from "../bots.ts";
+import { assignedTaskIds, linksTask, repositoryOf } from "../links.ts";
+import { nobodyThere } from "../plans.ts";
+import { needsOwner, progressOf } from "../progress.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type Plan, type PlanState } from "../schema/plans.ts";
+import { profileOf } from "../schema/profiles.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type ShownRoadmap, type ShownStep } from "../schema/roadmaps.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Task } from "../schema/tasks.ts";
+import { orchestratorNames } from "../schema/tools.ts";
 import { type NextMate } from "./step-row.ts";
 import { namesOf, startsWhen } from "./steps.ts";
 import { type ChiefAtWork } from "./talks.ts";

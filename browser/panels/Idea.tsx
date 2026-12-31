@@ -27,7 +27,7 @@ import { stored } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
 import { type Popup } from "../lib/popup.ts";
-import { projectProblem } from "../lib/work.ts";
+import { projectProblem } from "../../shared/state/work.ts";
 import {
   Failure,
   IdeaField,

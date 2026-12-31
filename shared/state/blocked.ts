@@ -6,18 +6,18 @@ import {
   choiceOf,
   isOfOwner,
   withChoice,
-} from "../../shared/blocked.ts";
-import { asksOwner, isOpen } from "../../shared/designs.ts";
+} from "../blocked.ts";
+import { asksOwner, isOpen } from "../designs.ts";
 import {
   lookingNote,
   type Answering,
   type Block,
   type BlockEvent,
-} from "../../shared/schema/blocks.ts";
-import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { workflowOf } from "../../shared/workflows-bots.ts";
+} from "../schema/blocks.ts";
+import { type ShownDesign } from "../schema/designs.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun } from "../schema/workflows.ts";
+import { workflowOf } from "../workflows-bots.ts";
 import { folderName } from "./follow.ts";
 
 // What the page says about a blocked agent, and about who answers it.

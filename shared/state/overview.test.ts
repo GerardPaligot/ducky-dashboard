@@ -1,16 +1,16 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { speaksFor } from "../../shared/designs.ts";
-import { toTryOf } from "../../shared/final.ts";
-import { forOverview, withPaths } from "../../shared/history.ts";
-import { progressOf } from "../../shared/progress.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { type Assignment } from "../../shared/schema/launch.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { followedAs, reviewedTogether } from "../../shared/workflows-runs.ts";
+import { speaksFor } from "../designs.ts";
+import { toTryOf } from "../final.ts";
+import { forOverview, withPaths } from "../history.ts";
+import { progressOf } from "../progress.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type ShownDesign } from "../schema/designs.ts";
+import { type Assignment } from "../schema/launch.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun } from "../schema/workflows.ts";
+import { followedAs, reviewedTogether } from "../workflows-runs.ts";
 import { queue } from "./work.ts";
 
 const uuid = (n: number) =>

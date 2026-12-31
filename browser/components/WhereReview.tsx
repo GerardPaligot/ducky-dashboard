@@ -7,7 +7,7 @@ import { hasCode } from "../../shared/tasks.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { Choose } from "./Choose.tsx";
-import { nameOf, runsOnOf } from "../lib/computers.ts";
+import { nameOf, runsOnOf } from "../../shared/state/computers.ts";
 import { Explain } from "./Explain.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 

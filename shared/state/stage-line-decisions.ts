@@ -1,5 +1,5 @@
-import { lastCheck } from "../../shared/final.ts";
-import { type CompletionEvent } from "../../shared/schema/completions.ts";
+import { lastCheck } from "../final.ts";
+import { type CompletionEvent } from "../schema/completions.ts";
 import { answersOf, blocksOf } from "./blocked.ts";
 import { counted, joined, type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";

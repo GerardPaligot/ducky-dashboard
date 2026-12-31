@@ -32,10 +32,10 @@ import {
   workflowOf,
 } from "../../shared/workflows-bots.ts";
 import { authorName } from "../../shared/workflows-words.ts";
-import { answererIn, answererNames } from "./blocked.ts";
-import { compassLineOf, compassTitle } from "./compass.ts";
-import { gardenLineOf, gardenTitle } from "./garden.ts";
-import { writerOf } from "./lessons.ts";
+import { answererIn, answererNames } from "../../shared/state/blocked.ts";
+import { compassLineOf, compassTitle } from "../../shared/state/compass.ts";
+import { gardenLineOf, gardenTitle } from "../../shared/state/garden.ts";
+import { writerOf } from "../../shared/state/lessons.ts";
 import { counted } from "./results.ts";
 
 // The lines of the workflow of a project, and what each one says while it is closed.

@@ -1,22 +1,18 @@
 import { agentProblem, toolProblem } from "./computers.ts";
-import { askingBlock } from "../../shared/blocked.ts";
-import { describeCompletion } from "../../shared/completions.ts";
-import { designLabel } from "../../shared/designs.ts";
-import { checkState, lastCheck } from "../../shared/final.ts";
-import { mergeRefusal } from "../../shared/merge.ts";
-import { pausedNote } from "../../shared/plans.ts";
-import {
-  progressLabel,
-  progressOf,
-  progressTone,
-} from "../../shared/progress.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { below } from "../../shared/stacks.ts";
-import { mergerOf } from "../../shared/workflows-deciders.ts";
-import { runLabel } from "../../shared/workflows-words.ts";
+import { askingBlock } from "../blocked.ts";
+import { describeCompletion } from "../completions.ts";
+import { designLabel } from "../designs.ts";
+import { checkState, lastCheck } from "../final.ts";
+import { mergeRefusal } from "../merge.ts";
+import { pausedNote } from "../plans.ts";
+import { progressLabel, progressOf, progressTone } from "../progress.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun } from "../schema/workflows.ts";
+import { below } from "../stacks.ts";
+import { mergerOf } from "../workflows-deciders.ts";
+import { runLabel } from "../workflows-words.ts";
 import { askedByDesigner, askedText } from "./blocked.ts";
 import { outsideOf, waitsBecause } from "./outside.ts";
 import { planSummary } from "./planned.ts";

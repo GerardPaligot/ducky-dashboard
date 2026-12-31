@@ -1,8 +1,8 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Task } from "../schema/tasks.ts";
 import { upNext } from "./next.ts";
 
 // Its clocks change in the night of 29 March 2026.

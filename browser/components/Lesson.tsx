@@ -13,7 +13,7 @@ import { ruleTextLimit, type RuleHow } from "../../shared/schema/rule-parts.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { counted } from "../lib/results.ts";
-import { ago, projectProblem } from "../lib/work.ts";
+import { ago, projectProblem } from "../../shared/state/work.ts";
 import { PullLink } from "./Results.tsx";
 import { Reasons } from "./RuleParts.tsx";
 import { Reason, Status } from "./ui.tsx";

@@ -1,19 +1,19 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type Block } from "../../shared/schema/blocks.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
-import { type ShownCompletion } from "../../shared/schema/completions.ts";
-import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type Block } from "../schema/blocks.ts";
+import { type Bot } from "../schema/bots.ts";
+import { type ShownCompletion } from "../schema/completions.ts";
+import { type ShownDesign } from "../schema/designs.ts";
+import { type PR } from "../schema/pulls.ts";
 import {
   type ShownRoadmap,
   type ShownStep,
   type StepState,
-} from "../../shared/schema/roadmaps.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
+} from "../schema/roadmaps.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun } from "../schema/workflows.ts";
 import { teammatesOf } from "./planned.ts";
 import { planLine } from "./stage-line-plan.ts";
 import { type Subject } from "./stage-subject.ts";

@@ -1,33 +1,30 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type Block } from "../../shared/schema/blocks.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
-import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
-import {
-  type DesignState,
-  type ShownDesign,
-} from "../../shared/schema/designs.ts";
-import { type Assignment } from "../../shared/schema/launch.ts";
-import { type Plan } from "../../shared/schema/plans.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { type ShownReport } from "../../shared/schema/reports.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type Block } from "../schema/blocks.ts";
+import { type Bot } from "../schema/bots.ts";
+import { type Check, type CheckEvent } from "../schema/checks.ts";
+import { type DesignState, type ShownDesign } from "../schema/designs.ts";
+import { type Assignment } from "../schema/launch.ts";
+import { type Plan } from "../schema/plans.ts";
+import { type DuckyProject } from "../schema/projects.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type ShownReport } from "../schema/reports.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Task } from "../schema/tasks.ts";
 import {
   type CompletionEvent,
   type ShownCompletion,
-} from "../../shared/schema/completions.ts";
-import { type ShownTalk } from "../../shared/schema/talks.ts";
-import { type RunState, type ShownRun } from "../../shared/schema/workflows.ts";
-import { countFindings } from "../../shared/local.ts";
-import { withServices } from "../../shared/services.ts";
-import { pictures } from "../../shared/schema/pictures.ts";
-import { read } from "../demo/state.ts";
+} from "../schema/completions.ts";
+import { type ShownTalk } from "../schema/talks.ts";
+import { type RunState, type ShownRun } from "../schema/workflows.ts";
+import { countFindings } from "../local.ts";
+import { withServices } from "../services.ts";
+import { pictures } from "../schema/pictures.ts";
+import { read } from "../../browser/demo/state.ts";
 import { overviewOf } from "./held.ts";
-import { type LineId } from "./navigation.ts";
+import { type LineId } from "../../browser/lib/navigation.ts";
 import { onSplitCard } from "./splits.fixture.ts";
 import { lastCommitOf } from "./stage-line-comments.ts";
 import { settle } from "./stage-lines.ts";

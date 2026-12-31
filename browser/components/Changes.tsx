@@ -10,7 +10,7 @@ import {
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { read } from "../lib/connection.ts";
 import { type Open } from "../lib/navigation.ts";
-import { prEntry } from "../lib/work.ts";
+import { prEntry } from "../../shared/state/work.ts";
 import { Checks } from "./ui.tsx";
 
 const address = (query: { id: string; file?: string }) =>

@@ -1,21 +1,18 @@
-import { botsOf } from "../../shared/bots.ts";
-import { askingBlock, chiefOf } from "../../shared/blocked.ts";
-import { completionOf, completionState } from "../../shared/completions.ts";
-import { isOpen, needsReview, whyYou } from "../../shared/designs.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
-import { type Assignment } from "../../shared/schema/launch.ts";
-import { profileOf } from "../../shared/schema/profiles.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownTalk, type TalkStart } from "../../shared/schema/talks.ts";
-import {
-  orchestratorNames,
-  type OrchestratorId,
-} from "../../shared/schema/tools.ts";
-import { requestsTo, talkOfTask, talkOfWork } from "../../shared/talks.ts";
-import { taskName } from "../../shared/tasks.ts";
-import { workflowOf } from "../../shared/workflows-bots.ts";
-import { finalAnswer } from "../../shared/workflows-runs.ts";
+import { botsOf } from "../bots.ts";
+import { askingBlock, chiefOf } from "../blocked.ts";
+import { completionOf, completionState } from "../completions.ts";
+import { isOpen, needsReview, whyYou } from "../designs.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type Bot } from "../schema/bots.ts";
+import { type Assignment } from "../schema/launch.ts";
+import { profileOf } from "../schema/profiles.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownTalk, type TalkStart } from "../schema/talks.ts";
+import { orchestratorNames, type OrchestratorId } from "../schema/tools.ts";
+import { requestsTo, talkOfTask, talkOfWork } from "../talks.ts";
+import { taskName } from "../tasks.ts";
+import { workflowOf } from "../workflows-bots.ts";
+import { finalAnswer } from "../workflows-runs.ts";
 import { askedByDesigner, type Asking } from "./blocked.ts";
 import { counted, joined } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";

@@ -1,10 +1,10 @@
 // What the page shows once Ducky took what the owner answered to a blocked agent or to the final
 // check.
-import { askingBlock, inOneMessage, isOfOwner } from "../../shared/blocked.ts";
-import { type Block, type BlockEvent } from "../../shared/schema/blocks.ts";
-import { type CheckEvent } from "../../shared/schema/checks.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { resumedState } from "../../shared/workflows-runs.ts";
+import { askingBlock, inOneMessage, isOfOwner } from "../blocked.ts";
+import { type Block, type BlockEvent } from "../schema/blocks.ts";
+import { type CheckEvent } from "../schema/checks.ts";
+import { type ShownRun } from "../schema/workflows.ts";
+import { resumedState } from "../workflows-runs.ts";
 
 // The last block, once the owner answered it.
 export function withAnswers(blocks: Block[], answers: string[]): Block[] {

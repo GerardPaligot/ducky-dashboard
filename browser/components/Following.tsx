@@ -7,7 +7,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type TeamRef } from "../../shared/schema/team.ts";
 import { teamNameOf, teamsWithBots } from "../../shared/team.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { factsOf } from "../lib/follow.ts";
+import { factsOf } from "../../shared/state/follow.ts";
 import { teamHash } from "../lib/navigation.ts";
 import { counted } from "../lib/results.ts";
 import { useAsk } from "../lib/team.ts";

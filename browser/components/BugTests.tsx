@@ -19,7 +19,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { moneyText } from "../lib/costs.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { counted } from "../lib/results.ts";
-import { projectProblem, toolsOf } from "../lib/work.ts";
+import { projectProblem, toolsOf } from "../../shared/state/work.ts";
 import { placeOf } from "./Accounts.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
 import { setupKey } from "./BotState.tsx";

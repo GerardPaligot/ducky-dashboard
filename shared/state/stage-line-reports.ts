@@ -1,4 +1,4 @@
-import { type ShownReport } from "../../shared/schema/reports.ts";
+import { type ShownReport } from "../schema/reports.ts";
 import { counted, joined, type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";
 

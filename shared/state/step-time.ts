@@ -1,17 +1,14 @@
-import { askingBlock } from "../../shared/blocked.ts";
-import { completionOf, describeCompletion } from "../../shared/completions.ts";
-import { asksOwner, isOpen, needsReview } from "../../shared/designs.ts";
-import { type ProfileId } from "../../shared/schema/profiles.ts";
-import {
-  type ShownRoadmap,
-  type ShownStep,
-} from "../../shared/schema/roadmaps.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type UsualTime } from "../../shared/schema/step-times.ts";
-import { isLate } from "../../shared/step-times.ts";
+import { askingBlock } from "../blocked.ts";
+import { completionOf, describeCompletion } from "../completions.ts";
+import { asksOwner, isOpen, needsReview } from "../designs.ts";
+import { type ProfileId } from "../schema/profiles.ts";
+import { type ShownRoadmap, type ShownStep } from "../schema/roadmaps.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type UsualTime } from "../schema/step-times.ts";
+import { isLate } from "../step-times.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { waitsSince } from "./needs.ts";
-import { timeText } from "./results.ts";
+import { timeText } from "../../browser/lib/results.ts";
 import { isLanded } from "./stage-subject.ts";
 import {
   designEntry,

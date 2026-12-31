@@ -1,8 +1,8 @@
 import { homeOf } from "../../services/none/index.ts";
-import { hasAgents } from "../../shared/services.ts";
-import { type SourceProject } from "../../shared/schema/projects.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Tracker } from "../../shared/tasks.ts";
+import { hasAgents } from "../services.ts";
+import { type SourceProject } from "../schema/projects.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Tracker } from "../tasks.ts";
 
 // A card of the page Projects.
 export interface ProjectCard {

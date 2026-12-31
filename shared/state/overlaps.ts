@@ -4,10 +4,10 @@ import {
   prAgents,
   pullTaskIds,
   repositoryOf,
-} from "../../shared/links.ts";
-import { type Overlap, type Side } from "../../shared/schema/overlaps.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
+} from "../links.ts";
+import { type Overlap, type Side } from "../schema/overlaps.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
 import { agentEntry, prEntry, taskEntry, type Entry } from "./work.ts";
 
 // An overlap seen from one of its two sides.

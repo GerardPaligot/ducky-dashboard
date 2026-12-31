@@ -4,7 +4,7 @@ import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { workflowOf } from "../../shared/workflows-bots.ts";
 import { stepNames } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { designEntry, projectFor } from "../lib/work.ts";
+import { designEntry, projectFor } from "../../shared/state/work.ts";
 import { needsYou, StepBot, StepRow, states } from "./Steps.tsx";
 
 function looksOf(design: ShownDesign) {

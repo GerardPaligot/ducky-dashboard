@@ -11,7 +11,7 @@ import {
 import { type LocalReport } from "../../shared/schema/reports.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { counted } from "../lib/results.ts";
-import { proofResult } from "../lib/stage-line-proof.ts";
+import { proofResult } from "../../shared/state/stage-line-proof.ts";
 import { ways } from "./Proof.tsx";
 import { ReadingReports, useReports } from "./Reports.tsx";
 import { ProofImages } from "./Screenshots.tsx";

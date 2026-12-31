@@ -11,10 +11,10 @@ import {
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { ruleTextLimit, whatLimit } from "../../shared/schema/rule-parts.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { cleanerOf, workOn } from "../lib/garden.ts";
+import { cleanerOf, workOn } from "../../shared/state/garden.ts";
 import { useGone } from "../lib/gone.ts";
 import { counted } from "../lib/results.ts";
-import { projectProblem } from "../lib/work.ts";
+import { projectProblem } from "../../shared/state/work.ts";
 import { Applied } from "./Learning.tsx";
 import { PullLink } from "./Results.tsx";
 import { Reasons } from "./RuleParts.tsx";

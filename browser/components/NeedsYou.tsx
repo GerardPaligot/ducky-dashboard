@@ -6,8 +6,13 @@ import {
   waitsSince,
   type Needs,
   type NeedsGroup,
-} from "../lib/needs.ts";
-import { age, key, type Entry, type QueueItem } from "../lib/work.ts";
+} from "../../shared/state/needs.ts";
+import {
+  age,
+  key,
+  type Entry,
+  type QueueItem,
+} from "../../shared/state/work.ts";
 import { ProjectIcon } from "./ProjectIcon.tsx";
 import { Empty, Status } from "./ui.tsx";
 

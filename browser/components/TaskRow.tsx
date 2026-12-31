@@ -2,7 +2,7 @@ import { ExternalLink, GitPullRequest } from "lucide-react";
 import { type ReactNode } from "react";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { prEntry } from "../lib/work.ts";
+import { prEntry } from "../../shared/state/work.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Explain } from "./Explain.tsx";
 

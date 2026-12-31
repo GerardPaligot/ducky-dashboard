@@ -1,38 +1,35 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Agent } from "../../shared/schema/agents.ts";
+import { type Agent } from "../schema/agents.ts";
 import {
   type DesignState,
   type OpinionState,
   type ShownDesign,
-} from "../../shared/schema/designs.ts";
-import { type Check } from "../../shared/schema/checks.ts";
+} from "../schema/designs.ts";
+import { type Check } from "../schema/checks.ts";
 import {
   type CompletionEvent,
   type ShownCompletion,
-} from "../../shared/schema/completions.ts";
-import { type Lesson } from "../../shared/schema/lessons.ts";
-import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import {
-  type ShownRoadmap,
-  type StepState,
-} from "../../shared/schema/roadmaps.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { endedAgents, resultItem } from "../../shared/completions.ts";
-import { healthItem } from "../../shared/health.ts";
-import { lessonItem } from "../../shared/lessons.ts";
-import { roadmapItem } from "../../shared/roadmaps.ts";
-import { type Health } from "../../shared/schema/health.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
+} from "../schema/completions.ts";
+import { type Lesson } from "../schema/lessons.ts";
+import { type Plan, type PlanState } from "../schema/plans.ts";
+import { type DuckyProject } from "../schema/projects.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type ShownRoadmap, type StepState } from "../schema/roadmaps.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { endedAgents, resultItem } from "../completions.ts";
+import { healthItem } from "../health.ts";
+import { lessonItem } from "../lessons.ts";
+import { roadmapItem } from "../roadmaps.ts";
+import { type Health } from "../schema/health.ts";
+import { type Task } from "../schema/tasks.ts";
 import {
   type RunState,
   type ShownRun,
   type WorkflowRequest,
-} from "../../shared/schema/workflows.ts";
-import { assignedTaskIds, prAgents, taskIds } from "../../shared/links.ts";
+} from "../schema/workflows.ts";
+import { assignedTaskIds, prAgents, taskIds } from "../links.ts";
 import {
   agentEntry,
   busyTasks,
@@ -57,10 +54,10 @@ import {
 import { events } from "./stage-line-history.ts";
 import { pullUrls } from "./stage-line-screens.ts";
 import { lessonNeed } from "./lessonsWork.ts";
-import { type Assignment } from "../../shared/schema/launch.ts";
-import { countFindings } from "../../shared/local.ts";
-import { withProgress } from "../../shared/progress.ts";
-import { withServices } from "../../shared/services.ts";
+import { type Assignment } from "../schema/launch.ts";
+import { countFindings } from "../local.ts";
+import { withProgress } from "../progress.ts";
+import { withServices } from "../services.ts";
 
 const pr = (repository: string, taskId: string): PR => ({
   number: 7,

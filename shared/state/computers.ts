@@ -1,14 +1,14 @@
-import { computerOf, hereOn, type ComputerId } from "../../shared/places.ts";
-import { type ShownComputer } from "../../shared/schema/computers.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { computerOf, hereOn, type ComputerId } from "../places.ts";
+import { type ShownComputer } from "../schema/computers.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type DuckyProject } from "../schema/projects.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
 import {
   orchestratorId,
   orchestratorNames,
   type OrchestratorId,
-} from "../../shared/schema/tools.ts";
-import { usesTool } from "../../shared/services.ts";
+} from "../schema/tools.ts";
+import { usesTool } from "../services.ts";
 import { ago, projectProblem, toolsOf } from "./work.ts";
 
 type Known = Pick<Snapshot, "checkouts" | "computers">;

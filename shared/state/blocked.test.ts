@@ -1,19 +1,16 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Block, type BlockEvent } from "../../shared/schema/blocks.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
-import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import {
-  type ShownRun,
-  type WorkflowRequest,
-} from "../../shared/schema/workflows.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { teamId } from "../../shared/schema/team.ts";
-import { askingBlock } from "../../shared/blocked.ts";
-import { withServices } from "../../shared/services.ts";
-import { runLabel } from "../../shared/workflows-words.ts";
+import { type Block, type BlockEvent } from "../schema/blocks.ts";
+import { type Bot } from "../schema/bots.ts";
+import { type ShownDesign } from "../schema/designs.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun, type WorkflowRequest } from "../schema/workflows.ts";
+import { type DuckyProject } from "../schema/projects.ts";
+import { teamId } from "../schema/team.ts";
+import { askingBlock } from "../blocked.ts";
+import { withServices } from "../services.ts";
+import { runLabel } from "../workflows-words.ts";
 import {
   answererIn,
   answeredIn,

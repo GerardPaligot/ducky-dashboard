@@ -1,8 +1,8 @@
-import { imagesKey, screenshotsOf } from "../../shared/screenshots.ts";
+import { imagesKey, screenshotsOf } from "../screenshots.ts";
 import { counted, joined, type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { taskPRs } from "../../shared/links.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { taskPRs } from "../links.ts";
 import { runOf } from "./work.ts";
 
 // The open pull requests of a task, and the one of its workflow, which stays after its merge.

@@ -5,7 +5,7 @@ import { repositoryOf } from "../../shared/links.ts";
 import { below } from "../../shared/stacks.ts";
 import { clickOn } from "../lib/clicks.ts";
 import { useClicks, useOff } from "../lib/clicking.ts";
-import { key, label, prEntry, type Entry } from "../lib/work.ts";
+import { key, label, prEntry, type Entry } from "../../shared/state/work.ts";
 import { mergeRefusal } from "../../shared/merge.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { ActButton } from "./ui.tsx";

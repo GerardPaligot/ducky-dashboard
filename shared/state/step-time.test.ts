@@ -1,18 +1,18 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type ShownCompletion } from "../../shared/schema/completions.ts";
-import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { type Plan } from "../../shared/schema/plans.ts";
+import { type ShownCompletion } from "../schema/completions.ts";
+import { type ShownDesign } from "../schema/designs.ts";
+import { type Plan } from "../schema/plans.ts";
 import {
   type ShownRoadmap,
   type ShownStep,
   type StepState,
-} from "../../shared/schema/roadmaps.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Working } from "../../shared/schema/step-times.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { pullMerged } from "../../shared/workflows-words.ts";
+} from "../schema/roadmaps.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Working } from "../schema/step-times.ts";
+import { type ShownRun } from "../schema/workflows.ts";
+import { pullMerged } from "../workflows-words.ts";
 import { waitsSince } from "./needs.ts";
 import { runEntry } from "./work.ts";
 import {

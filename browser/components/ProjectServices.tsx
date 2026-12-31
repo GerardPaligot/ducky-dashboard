@@ -16,9 +16,9 @@ import {
 } from "../../shared/services.ts";
 import { hasCode, hasList } from "../../shared/tasks.ts";
 import { useClick } from "../lib/clicking.ts";
-import { placeName } from "../lib/computers.ts";
+import { placeName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { since } from "../lib/work.ts";
+import { since } from "../../shared/state/work.ts";
 import { Status } from "./ui.tsx";
 
 const stateOf = ({ pausedAt, problem, readAt }: ServiceStatus) =>

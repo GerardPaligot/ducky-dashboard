@@ -31,8 +31,8 @@ import {
   canStop,
   finalAnswer,
 } from "../../../shared/workflows-runs.ts";
-import { reachOfTeam } from "../../lib/blocked.ts";
-import { withWorkflow } from "../../lib/work.ts";
+import { reachOfTeam } from "../../../shared/state/blocked.ts";
+import { withWorkflow } from "../../../shared/state/work.ts";
 import { ago, commitId, repository } from "../data/basics.ts";
 import { keepList, lists, reports } from "../data/reports.ts";
 import { link, pullFor, reviews } from "../data/reviews.ts";

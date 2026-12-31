@@ -1,7 +1,7 @@
 import { codeServices, taskServices } from "../../services/index.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { orchestratorNames } from "../schema/tools.ts";
 
 // The name of each notice, by its place in the errors.
 export const sources: Record<string, string> = {

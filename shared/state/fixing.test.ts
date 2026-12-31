@@ -1,9 +1,9 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type Assignment } from "../../shared/schema/launch.ts";
-import { type RunState, type ShownRun } from "../../shared/schema/workflows.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type Assignment } from "../schema/launch.ts";
+import { type RunState, type ShownRun } from "../schema/workflows.ts";
 import { fixingOf, fixingText, queuedText } from "./fixing.ts";
 
 const review: RunState = { kind: "waiting", step: "review" };

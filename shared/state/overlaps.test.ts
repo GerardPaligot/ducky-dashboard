@@ -1,15 +1,15 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type Overlap, type Side } from "../../shared/schema/overlaps.ts";
-import { type LinkedProject } from "../../shared/schema/projects.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type Overlap, type Side } from "../schema/overlaps.ts";
+import { type LinkedProject } from "../schema/projects.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Task } from "../schema/tasks.ts";
 import { itemsOf, leftOutOf, overlapLabel, overlapsOf } from "./overlaps.ts";
 import { agentEntry, key, prEntry, queue, taskEntry } from "./work.ts";
-import { withServices } from "../../shared/services.ts";
+import { withServices } from "../services.ts";
 
 const task = (id: string): Task => ({ id, title: "Task " + id, url: "" });
 const pr = (number: number, taskIds: string[]): PR => ({

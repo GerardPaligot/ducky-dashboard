@@ -1,10 +1,10 @@
-import { orchestratorId } from "../../shared/schema/tools.ts";
+import { orchestratorId } from "../schema/tools.ts";
 import { codePlaces } from "./labels.ts";
 import { taskServices } from "../../services/index.ts";
-import { taskPRs } from "../../shared/links.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
-import { clickOn } from "./clicks.ts";
+import { taskPRs } from "../links.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Task } from "../schema/tasks.ts";
+import { clickOn } from "../../browser/lib/clicks.ts";
 import { isPart } from "./splits.ts";
 import { blockers, taskState } from "./work.ts";
 

@@ -1,4 +1,4 @@
-import { designLabel } from "../../shared/designs.ts";
+import { designLabel } from "../designs.ts";
 import { type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";
 

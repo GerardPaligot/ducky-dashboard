@@ -1,7 +1,7 @@
-import { stateOf } from "../../shared/outside.ts";
-import { type OutsideText } from "../../shared/schema/outside.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
+import { stateOf } from "../outside.ts";
+import { type OutsideText } from "../schema/outside.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Task } from "../schema/tasks.ts";
 import { taskEntry, urgentRuns, type QueueItem } from "./work.ts";
 
 export const outsideStates = {

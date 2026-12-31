@@ -8,7 +8,7 @@ import {
   type CompassRequest,
   type CompassView,
 } from "../../shared/schema/compass.ts";
-import { fieldsToSend } from "../lib/compass.ts";
+import { fieldsToSend } from "../../shared/state/compass.ts";
 import { counted } from "../lib/results.ts";
 import { PullLink } from "./Results.tsx";
 import { Status } from "./ui.tsx";

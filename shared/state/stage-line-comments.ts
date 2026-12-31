@@ -1,6 +1,6 @@
-import { kindsLine } from "../../shared/finding-kinds.ts";
-import { toReadOf } from "../../shared/improvements.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { kindsLine } from "../finding-kinds.ts";
+import { toReadOf } from "../improvements.ts";
+import { type ShownRun } from "../schema/workflows.ts";
 import { unresolvedLabel } from "./labels.ts";
 import { counted, joined, type Said } from "./stage-line.ts";
 import { isOver } from "./stage-path.ts";

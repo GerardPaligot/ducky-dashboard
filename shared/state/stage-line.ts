@@ -1,4 +1,4 @@
-import { type LineId } from "./navigation.ts";
+import { type LineId } from "../../browser/lib/navigation.ts";
 
 export type Line = { id: LineId; result: string; tone?: string };
 

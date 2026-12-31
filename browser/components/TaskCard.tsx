@@ -16,15 +16,15 @@ import {
   isWritten,
   startsInProject,
 } from "../../shared/tasks.ts";
-import { askedByDesigner } from "../lib/blocked.ts";
+import { askedByDesigner } from "../../shared/state/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { isStep } from "../lib/planned.ts";
-import { isPart } from "../lib/splits.ts";
-import { type Need, type Now } from "../lib/stage-now.ts";
+import { isStep } from "../../shared/state/planned.ts";
+import { isPart } from "../../shared/state/splits.ts";
+import { type Need, type Now } from "../../shared/state/stage-now.ts";
 import { placesProblem } from "../lib/run-places.ts";
-import { isLanded } from "../lib/stage-subject.ts";
-import { actionOfStep } from "../lib/step-row.ts";
-import { stepOfWork } from "../lib/steps.ts";
+import { isLanded } from "../../shared/state/stage-subject.ts";
+import { actionOfStep } from "../../shared/state/step-row.ts";
+import { stepOfWork } from "../../shared/state/steps.ts";
 import {
   agentEntry,
   ago,
@@ -34,8 +34,8 @@ import {
   sourceProblem,
   taskCheckout,
   taskEntry,
-} from "../lib/work.ts";
-import { formProblem } from "../lib/computers.ts";
+} from "../../shared/state/work.ts";
+import { formProblem } from "../../shared/state/computers.ts";
 import { reuseProblem, ReviewButtons } from "./AgentActions.tsx";
 import { AgentLink } from "./AgentLink.tsx";
 import { AgentAnswer } from "./BlockedAgents.tsx";

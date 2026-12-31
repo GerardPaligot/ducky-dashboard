@@ -1,4 +1,4 @@
-import { type LineId } from "./navigation.ts";
+import { type LineId } from "../../browser/lib/navigation.ts";
 import { agentsLine } from "./stage-line-agents.ts";
 import { commentsLine } from "./stage-line-comments.ts";
 import { costsLine } from "./stage-line-costs.ts";

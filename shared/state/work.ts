@@ -1,28 +1,18 @@
 import { withFindings } from "./asked.ts";
 import { toolOf } from "../../services/index.ts";
-import { withEdit } from "../../shared/edits.ts";
-import { prReasons, readyLabel } from "../../shared/attention.ts";
-import {
-  designLabel,
-  isOpen,
-  needsReview,
-  speaksFor,
-} from "../../shared/designs.ts";
-import { askingBlock, placeOf, withChoice } from "../../shared/blocked.ts";
+import { withEdit } from "../edits.ts";
+import { prReasons, readyLabel } from "../attention.ts";
+import { designLabel, isOpen, needsReview, speaksFor } from "../designs.ts";
+import { askingBlock, placeOf, withChoice } from "../blocked.ts";
 import {
   completionOf,
   describeCompletion,
   isOver as hasEnded,
-} from "../../shared/completions.ts";
-import { mergingOf, toTryOf } from "../../shared/final.ts";
-import {
-  healthItem,
-  healthLabel,
-  redOf,
-  repairOf,
-} from "../../shared/health.ts";
-import { eligibleAgents, isLaunchBranch } from "../../shared/launch.ts";
-import { lessonItem } from "../../shared/lessons.ts";
+} from "../completions.ts";
+import { mergingOf, toTryOf } from "../final.ts";
+import { healthItem, healthLabel, redOf, repairOf } from "../health.ts";
+import { eligibleAgents, isLaunchBranch } from "../launch.ts";
+import { lessonItem } from "../lessons.ts";
 import {
   agentPR,
   assignedTaskIds,
@@ -33,24 +23,24 @@ import {
   repositoryOf,
   taskIds,
   taskPRs,
-} from "../../shared/links.ts";
+} from "../links.ts";
 import {
   needsOwner,
   progressLabel,
   progressOf,
   progressTone,
-} from "../../shared/progress.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type ShownCompletion } from "../../shared/schema/completions.ts";
-import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { type Health } from "../../shared/schema/health.ts";
-import { type Assignment } from "../../shared/schema/launch.ts";
-import { type CompassHead } from "../../shared/schema/compass.ts";
-import { type Lesson } from "../../shared/schema/lessons.ts";
-import { compassItem } from "../../shared/compass.ts";
-import { gardenItem } from "../../shared/garden.ts";
+} from "../progress.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type ShownCompletion } from "../schema/completions.ts";
+import { type ShownDesign } from "../schema/designs.ts";
+import { type Health } from "../schema/health.ts";
+import { type Assignment } from "../schema/launch.ts";
+import { type CompassHead } from "../schema/compass.ts";
+import { type Lesson } from "../schema/lessons.ts";
+import { compassItem } from "../compass.ts";
+import { gardenItem } from "../garden.ts";
 import { answered, withAnswers, withNothingLeft } from "./blocked-answers.ts";
-import { clickOn } from "./clicks.ts";
+import { clickOn } from "../../browser/lib/clicks.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
 import { lessonQueue } from "./lessonsWork.ts";
@@ -60,39 +50,20 @@ import {
   type SilentComputer,
 } from "./missingTools.ts";
 import { confirmLabel, outsideNeeds, waitsForText } from "./outside.ts";
-import { type Plan } from "../../shared/schema/plans.ts";
-import {
-  type DuckyProject,
-  type SourceProject,
-} from "../../shared/schema/projects.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownSplit } from "../../shared/schema/splits.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
-import { isTeamId } from "../../shared/schema/team.ts";
-import {
-  orchestratorId,
-  type OrchestratorId,
-} from "../../shared/schema/tools.ts";
-import {
-  type ShownRun,
-  type WorkflowRequest,
-} from "../../shared/schema/workflows.ts";
-import { isOver, needsOwner as stepNeedsOwner } from "../../shared/roadmaps.ts";
-import {
-  toolOff,
-  usesTool,
-  agentsOff,
-  hasAgents,
-} from "../../shared/services.ts";
-import {
-  inProject,
-  shortName,
-  hasEveryPull,
-  isWritten,
-} from "../../shared/tasks.ts";
-import { handlesConflicts } from "../../shared/workflows-conflicts.ts";
+import { type Plan } from "../schema/plans.ts";
+import { type DuckyProject, type SourceProject } from "../schema/projects.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type ShownRoadmap } from "../schema/roadmaps.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownSplit } from "../schema/splits.ts";
+import { type Task } from "../schema/tasks.ts";
+import { isTeamId } from "../schema/team.ts";
+import { orchestratorId, type OrchestratorId } from "../schema/tools.ts";
+import { type ShownRun, type WorkflowRequest } from "../schema/workflows.ts";
+import { isOver, needsOwner as stepNeedsOwner } from "../roadmaps.ts";
+import { toolOff, usesTool, agentsOff, hasAgents } from "../services.ts";
+import { inProject, shortName, hasEveryPull, isWritten } from "../tasks.ts";
+import { handlesConflicts } from "../workflows-conflicts.ts";
 import {
   agentsOf,
   endedQuietly,
@@ -100,10 +71,10 @@ import {
   lacksProject,
   needsLook,
   resumedState,
-} from "../../shared/workflows-runs.ts";
-import { runLabel, endedAs } from "../../shared/workflows-words.ts";
-import { below } from "../../shared/stacks.ts";
-import { splitSpeaksFor, takingSplits } from "../../shared/splits.ts";
+} from "../workflows-runs.ts";
+import { runLabel, endedAs } from "../workflows-words.ts";
+import { below } from "../stacks.ts";
+import { splitSpeaksFor, takingSplits } from "../splits.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { projectView } from "./held.ts";
 import { queueOfSplits, splitNote } from "./splits.ts";

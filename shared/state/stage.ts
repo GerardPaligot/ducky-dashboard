@@ -1,4 +1,4 @@
-import { clickOn } from "./clicks.ts";
+import { clickOn } from "../../browser/lib/clicks.ts";
 import { type Line } from "./stage-line.ts";
 import { linesOf } from "./stage-lines.ts";
 import {

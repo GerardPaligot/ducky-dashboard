@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
 import { type ExplanationId } from "../lib/explanations.ts";
-import { nameOf, runsOnOf } from "../lib/computers.ts";
+import { nameOf, runsOnOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
   cannotWork,

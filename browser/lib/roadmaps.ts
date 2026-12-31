@@ -3,7 +3,7 @@ import { onRoadmap, useClick, useOff } from "./clicking.ts";
 import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
-import { roadmapEntry, roadmapTitle } from "./work.ts";
+import { roadmapEntry, roadmapTitle } from "../../shared/state/work.ts";
 
 function noticeOf({ type }: RoadmapRequest, paused?: boolean) {
   switch (type) {

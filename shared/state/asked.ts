@@ -1,8 +1,5 @@
-import {
-  type ShownRun,
-  type WorkflowRequest,
-} from "../../shared/schema/workflows.ts";
-import { resumedState } from "../../shared/workflows-runs.ts";
+import { type ShownRun, type WorkflowRequest } from "../schema/workflows.ts";
+import { resumedState } from "../workflows-runs.ts";
 
 // What a click on the findings of a task changes, before Ducky answers with the next snapshot.
 export function withFindings(

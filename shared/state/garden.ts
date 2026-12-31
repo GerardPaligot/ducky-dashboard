@@ -3,20 +3,20 @@ import {
   gardenerOf,
   noGardener,
   stillCleaned,
-} from "../../shared/garden.ts";
+} from "../garden.ts";
 import {
   type GardenCleanup,
   type GardenLook,
   type GardenRequest,
   type OpenWork,
-} from "../../shared/schema/garden.ts";
-import { type Lesson } from "../../shared/schema/lessons.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
+} from "../schema/garden.ts";
+import { type Lesson } from "../schema/lessons.ts";
+import { type DuckyProject } from "../schema/projects.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
 import { unwritten, writerOf } from "./lessons.ts";
-import { counted } from "./results.ts";
+import { counted } from "../../browser/lib/results.ts";
 import { type Entry, type QueueItem } from "./work.ts";
-import { type WorkflowLine } from "./workflowLines.ts";
+import { type WorkflowLine } from "../../browser/lib/workflowLines.ts";
 
 export const gardenTitle = "Cleanups";
 

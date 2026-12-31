@@ -1,9 +1,9 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gardenItem } from "../../shared/garden.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { gardenItem } from "../garden.ts";
+import { type DuckyProject } from "../schema/projects.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
 import {
   gardenHolds,
   gardenLineOf,

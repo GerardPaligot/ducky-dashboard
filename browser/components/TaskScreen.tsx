@@ -17,13 +17,17 @@ import { useDrafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { focusIn, placeIn, type Linked } from "../lib/screen.ts";
-import { lastSplit } from "../lib/splits.ts";
-import { settle } from "../lib/stage-lines.ts";
-import { askerOf, askersOf, versionOf } from "../lib/stage-now.ts";
-import { type Part, type PartId, type PartState } from "../lib/stage-path.ts";
-import { type Subject } from "../lib/stage-subject.ts";
-import { stageOf, type Stage } from "../lib/stage.ts";
-import { type Entry } from "../lib/work.ts";
+import { lastSplit } from "../../shared/state/splits.ts";
+import { settle } from "../../shared/state/stage-lines.ts";
+import { askerOf, askersOf, versionOf } from "../../shared/state/stage-now.ts";
+import {
+  type Part,
+  type PartId,
+  type PartState,
+} from "../../shared/state/stage-path.ts";
+import { type Subject } from "../../shared/state/stage-subject.ts";
+import { stageOf, type Stage } from "../../shared/state/stage.ts";
+import { type Entry } from "../../shared/state/work.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { Goal } from "./Goal.tsx";
 import { SplitCard, SplitPast } from "./SplitCard.tsx";

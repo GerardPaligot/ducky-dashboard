@@ -32,9 +32,9 @@ import {
 } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
-import { fixingOf, fixingText, queuedText } from "../lib/fixing.ts";
-import { stepOf } from "../lib/stage-path.ts";
-import { type Entry, offIn } from "../lib/work.ts";
+import { fixingOf, fixingText, queuedText } from "../../shared/state/fixing.ts";
+import { stepOf } from "../../shared/state/stage-path.ts";
+import { type Entry, offIn } from "../../shared/state/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { DesignSteps } from "./DesignSteps.tsx";
 import { LimitLink } from "./Limits.tsx";

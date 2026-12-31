@@ -1,7 +1,7 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
 import { emptyLabel } from "./labels.ts";
 
 test("An empty list names the sources that may miss something", () => {

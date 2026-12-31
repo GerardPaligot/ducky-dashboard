@@ -1,17 +1,17 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launchBranch } from "../../shared/launch.ts";
-import { type Agent } from "../../shared/schema/agents.ts";
-import { type Assignment } from "../../shared/schema/launch.ts";
-import { type Lesson, type LessonState } from "../../shared/schema/lessons.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { pullMerged } from "../../shared/workflows-words.ts";
+import { launchBranch } from "../launch.ts";
+import { type Agent } from "../schema/agents.ts";
+import { type Assignment } from "../schema/launch.ts";
+import { type Lesson, type LessonState } from "../schema/lessons.ts";
+import { type DuckyProject } from "../schema/projects.ts";
+import { type PR } from "../schema/pulls.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun } from "../schema/workflows.ts";
+import { pullMerged } from "../workflows-words.ts";
 import { lessonProblem, unwritten, withLesson, writerOf } from "./lessons.ts";
-import { withServices } from "../../shared/services.ts";
+import { withServices } from "../services.ts";
 
 const at = "2026-07-01T10:00:00Z";
 const launch = "0b8e4f6c-2f0e-4d0a-8a55-1f1d5a3c7e01";

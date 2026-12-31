@@ -1,18 +1,15 @@
-import {
-  type ShownRoadmap,
-  type ShownStep,
-} from "../../shared/schema/roadmaps.ts";
-import { type ShownPart, type ShownSplit } from "../../shared/schema/splits.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
+import { type ShownRoadmap, type ShownStep } from "../schema/roadmaps.ts";
+import { type ShownPart, type ShownSplit } from "../schema/splits.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Task } from "../schema/tasks.ts";
 import {
   isOpenSplit,
   kept,
   progressOf,
   splitNeeds,
   splitOf,
-} from "../../shared/splits.ts";
-import { isWritten } from "../../shared/tasks.ts";
+} from "../splits.ts";
+import { isWritten } from "../tasks.ts";
 import { type Entry, type QueueItem } from "./work.ts";
 
 // What the page says about a big task that becomes a few sub tasks.

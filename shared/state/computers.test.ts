@@ -1,8 +1,8 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { withServices } from "../../shared/services.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { withServices } from "../services.ts";
 import {
   agentProblem,
   folderQuery,

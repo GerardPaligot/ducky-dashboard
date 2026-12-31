@@ -1,11 +1,11 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type ProofCounts } from "../../shared/schema/proofs.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { imagesKey } from "../../shared/screenshots.ts";
-import { project, run, task, workflow } from "../demo/data/alone.ts";
+import { type ProofCounts } from "../schema/proofs.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ShownRun } from "../schema/workflows.ts";
+import { imagesKey } from "../screenshots.ts";
+import { project, run, task, workflow } from "../../browser/demo/data/alone.ts";
 import { subjectOf } from "./stage-subject.ts";
 import { stageOf } from "./stage.ts";
 import { busyTasks } from "./work.ts";

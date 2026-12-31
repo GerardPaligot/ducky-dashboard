@@ -15,12 +15,12 @@ import {
 } from "../../shared/workflows-runs.ts";
 import { type useResultChange } from "../lib/completions.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { fixingOf, fixingText, queuedText } from "../lib/fixing.ts";
+import { fixingOf, fixingText, queuedText } from "../../shared/state/fixing.ts";
 import { type LineId } from "../lib/navigation.ts";
-import { isOver } from "../lib/stage-path.ts";
-import { isLanded, type Subject } from "../lib/stage-subject.ts";
-import { type Stage } from "../lib/stage.ts";
-import { prEntry, type Entry, offIn } from "../lib/work.ts";
+import { isOver } from "../../shared/state/stage-path.ts";
+import { isLanded, type Subject } from "../../shared/state/stage-subject.ts";
+import { type Stage } from "../../shared/state/stage.ts";
+import { prEntry, type Entry, offIn } from "../../shared/state/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { AgentAnswer } from "./BlockedAgents.tsx";

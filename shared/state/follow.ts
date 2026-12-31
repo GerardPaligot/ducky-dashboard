@@ -1,10 +1,7 @@
-import { type Facts } from "../../shared/follow-sync.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import {
-  orchestratorNames,
-  type OrchestratorId,
-} from "../../shared/schema/tools.ts";
+import { type Facts } from "../follow-sync.ts";
+import { type Bot } from "../schema/bots.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { orchestratorNames, type OrchestratorId } from "../schema/tools.ts";
 import { toolsOf } from "./work.ts";
 
 // Why a bot waits, unless the project has its tool. The server says the same.

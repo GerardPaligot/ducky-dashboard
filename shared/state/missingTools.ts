@@ -1,8 +1,8 @@
-import { type ComputerId } from "../../shared/places.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ToolRef } from "../../shared/schema/tools.ts";
-import { toolItem, toolName } from "../../shared/tool-names.ts";
-import { waitingForTool, waitingForComputer } from "../../shared/waiting.ts";
+import { type ComputerId } from "../places.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type ToolRef } from "../schema/tools.ts";
+import { toolItem, toolName } from "../tool-names.ts";
+import { waitingForTool, waitingForComputer } from "../waiting.ts";
 import { nameOf } from "./computers.ts";
 import { type Entry, type QueueItem } from "./work.ts";
 

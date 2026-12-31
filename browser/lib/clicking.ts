@@ -25,7 +25,7 @@ import { demoMode, failureOf, sendChange, stored } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { dropForm } from "./forms.ts";
 import { worktreeHash } from "./navigation.ts";
-import { key, prEntry } from "./work.ts";
+import { key, prEntry } from "../../shared/state/work.ts";
 
 // Only in a page: in Node, an open channel keeps a test from ending.
 const channel =

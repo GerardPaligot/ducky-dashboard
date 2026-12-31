@@ -1,4 +1,4 @@
-import { splitEntry } from "./splits.ts";
+import { splitEntry } from "../../shared/state/splits.ts";
 import { codeOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -13,8 +13,8 @@ import { clicks, useClicks } from "./clicking.ts";
 import { clickOn } from "./clicks.ts";
 import { read, readSnapshot, Refused, setChecking } from "./connection.ts";
 import { Unreachable } from "./connection.ts";
-import { designerOf } from "./designs.ts";
-import { overviewOf, projectView } from "./held.ts";
+import { designerOf } from "../../shared/state/designs.ts";
+import { overviewOf, projectView } from "../../shared/state/held.ts";
 import { useHistory, withHistory } from "./history.ts";
 import { isGone, useTask } from "./task.ts";
 import {
@@ -30,11 +30,18 @@ import {
   runEntry,
   taskEntry,
   type Entry,
-} from "./work.ts";
-import { compassEntry, compassNeed } from "./compass.ts";
-import { gardenEntry, gardenHead, gardenHeads } from "./garden.ts";
-import { lessonEntry } from "./lessonsWork.ts";
-import { computerEntries, toolEntries } from "./missingTools.ts";
+} from "../../shared/state/work.ts";
+import { compassEntry, compassNeed } from "../../shared/state/compass.ts";
+import {
+  gardenEntry,
+  gardenHead,
+  gardenHeads,
+} from "../../shared/state/garden.ts";
+import { lessonEntry } from "../../shared/state/lessonsWork.ts";
+import {
+  computerEntries,
+  toolEntries,
+} from "../../shared/state/missingTools.ts";
 import { learn, receive, withLatest } from "./replace.ts";
 
 const empty: Snapshot = {

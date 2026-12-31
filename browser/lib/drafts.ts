@@ -5,10 +5,10 @@ import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { finalAnswer } from "../../shared/workflows-runs.ts";
-import { askedByDesigner } from "./blocked.ts";
+import { askedByDesigner } from "../../shared/state/blocked.ts";
 import { stored } from "./connection.ts";
-import { type Now } from "./stage-now.ts";
-import { type Subject } from "./stage-subject.ts";
+import { type Now } from "../../shared/state/stage-now.ts";
+import { type Subject } from "../../shared/state/stage-subject.ts";
 
 // What the owner wrote for one question, until it is sent. `check` is the final check or
 // the blocked agent that asks, or the result, and `events` how many it had then. `part` is the

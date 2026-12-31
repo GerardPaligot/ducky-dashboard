@@ -1,5 +1,5 @@
-import { type ShownDesign } from "../../shared/schema/designs.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type ShownDesign } from "../schema/designs.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
 
 // The agent that writes the design of this launch, which starts before it.
 export function designerOf(

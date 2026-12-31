@@ -1,6 +1,6 @@
-import { sameGoal } from "../../shared/goals.ts";
-import { progressLabel, progressTone } from "../../shared/progress.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { sameGoal } from "../goals.ts";
+import { progressLabel, progressTone } from "../progress.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
 import { designEvents } from "./designs.ts";
 import { type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";
