@@ -13,7 +13,9 @@
   },
   "include": [
     "browser",
+    "command",
     "deploy",
+    "relay",
     "scripts",
     "server",
     "services",

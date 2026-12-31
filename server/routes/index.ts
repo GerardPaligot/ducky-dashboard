@@ -37,6 +37,7 @@ export { projects } from "./projects.ts";
 export { publish } from "./publish.ts";
 export { pulls } from "./pulls.ts";
 export { quotas } from "./quotas.ts";
+export { relay } from "./relay.ts";
 export { results } from "./results.ts";
 export { review } from "./review.ts";
 export { reviewChoice } from "./review-choice.ts";
