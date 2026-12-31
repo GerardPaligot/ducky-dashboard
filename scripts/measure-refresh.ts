@@ -399,7 +399,8 @@ console.log(
 );
 
 // The first page after a restart.
-await oneHour();
+// A run that only compares times leaves it out.
+if (!process.argv.includes("--no-hour")) await oneHour();
 ducky.close();
 ducky = open();
 const restarted = await round(() => main().show());
