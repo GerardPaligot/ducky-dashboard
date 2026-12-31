@@ -16,12 +16,19 @@ const design = proveDemo(async (demo) => {
   const areas = areaViewsOf(demo);
   await page.goto("about:blank");
   await page.goto(base + "/?demo#projects/recipes");
+  // The sample already has one that waits.
+  await tabs.getByText("Tasks", { exact: false }).first().click();
+  await map.getByText("Plan the meals of a week").click();
+  await now.getByText(time).waitFor();
+  await page.keyboard.press("Escape");
   await tabs.getByText("Workflow").click();
   const line = workflowIn(page).line("Design");
   await line.open();
   const approver = line.choice("Who approves the design?");
+  await approver.is(both);
+  await approver.value("Chief of Staff").click();
   await approver.is("Chief of Staff");
-  await press(approver.value(both));
+  await press(approver.value(both), { go: "Shift+Tab" });
   await approver.is(both);
   await line.says(/^You approve each design\. After 4 hours without an answer/);
   await areas("choice", line.at);
@@ -41,6 +48,28 @@ const design = proveDemo(async (demo) => {
   await button("Approve and start Cook").click();
   await dialog.getByText(/^Design approved ·/).waitFor();
   assert.equal(await now.getByText(/The Chief of Staff decides/).count(), 0);
+});
+
+// The form says it below the steps, which stay short.
+const form = proveDemo(async (demo) => {
+  const { page, base, dialog, newAgent, openMore, pickBot } = demo;
+  const { narrow, shot, wide } = demo;
+  await page.goto("about:blank");
+  await page.goto(
+    base + "/?demo#projects/recipes/tasks/example%2Frecipes%2331",
+  );
+  await openMore();
+  await newAgent.click();
+  await pickBot("Cook");
+  const steps = dialog.getByRole("list", { name: "Design" });
+  await steps.getByText("edit and approve", { exact: true }).waitFor();
+  await dialog
+    .getByText("You approve first. After 4 hours, the Chief of Staff does.")
+    .waitFor();
+  await narrow();
+  await steps.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await shot("form-phone");
+  await wide();
 });
 
 // The value of a team, on its page and in the questions that end it.
@@ -150,5 +179,5 @@ const went = prove(async (tools) => {
     .waitFor();
 });
 
-await Promise.all([design, team, asks, went]);
+await Promise.all([design, form, team, asks, went]);
 console.log("the owner sees how long they have, and what happens without them");

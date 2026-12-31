@@ -10,6 +10,13 @@
 .select-project:hover {
   background: var(--hover);
 }
+.select-project:has(:disabled) {
+  background: none;
+  cursor: default;
+}
+.select-project:has(:disabled) b {
+  color: var(--dim);
+}
 .select-project code {
   margin-left: auto;
   flex-shrink: 0;

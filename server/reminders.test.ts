@@ -24,7 +24,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type ShownRun } from "../shared/schema/workflows.ts";
 import { type Message } from "./push.ts";
-import { remind } from "./reminders.ts";
+import { remind, reminderMessage } from "./reminders.ts";
 import { openReminders } from "./storage/reminders.ts";
 import { DatabaseSync } from "node:sqlite";
 
@@ -105,10 +105,53 @@ test("Several items that are due together are in one notification", async (t) =>
   assert.deepEqual(reminders(w), [
     {
       title: "3 items still wait for you",
-      body: "Planned agent · Agent that waits for you",
+      body: "Up to 15 minutes: Planned agent · Agent that waits for you",
       path: "/#overview",
     },
   ]);
+});
+
+test("One notification says how long the oldest waits, and each thing that happens next", () => {
+  const at = (hour: number, minute = 0) =>
+    new Date(2026, 2, 10, hour, minute).toISOString();
+  const design = (more: object) => ({
+    ...{ since: at(9), words: "design to review" },
+    item: {
+      entry: {
+        kind: "Design",
+        value: {
+          ...{ id: "d", decides: "you" },
+          ...{ state: { kind: "review", version: "a" }, ...more },
+        },
+      },
+    },
+  });
+  const decided = (hour: number) =>
+    design({ later: { version: "a", until: at(hour) } });
+  const sends = design({
+    checks: [
+      {
+        version: "a",
+        answer: {
+          ...{ kind: "ask", because: "scope" },
+          recommend: { do: "send", message: "Keep it." },
+        },
+        later: { until: at(14) },
+      },
+    ],
+  });
+  const body = (now: string, ...items: object[]) =>
+    reminderMessage(
+      items as Parameters<typeof reminderMessage>[0],
+      false,
+      Date.parse(now),
+    ).body;
+  assert.equal(
+    body(at(9, 20), { ...decided(13), since: at(9, 5) }, decided(15), sends),
+    "Up to 20 minutes: Design to review. The Chief of Staff decides at 13:00. Ducky sends the work back at 14:00.",
+  );
+  // A time that is long over says nothing.
+  assert.equal(body(at(15), decided(13)), "Design to review, 6 hours");
 });
 
 test("Nothing comes between 22:00 and 8:00, and one reminder then replaces both", async (t) => {

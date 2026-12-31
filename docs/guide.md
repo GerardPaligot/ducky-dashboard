@@ -1365,7 +1365,12 @@ It gives one answer, for one commit, with a reason and with [what it decided](#w
 
 #### When you do not answer the Chief of Staff
 
-If the Chief of Staff [answers the blocked agents](#let-the-chief-of-staff-answer-a-blocked-agent) of the project, at once or after you, a question about finished work or about a design can go on without you. After 4 hours, Ducky sends its recommendation to the author, word for word. The card of the task shows when, and the text.
+A question of the Chief of Staff can go on without you, where one of these is **Chief of Staff** or **You, then the Chief of Staff**:
+
+- for a question about finished work, [**Who answers a blocked agent?**](#let-the-chief-of-staff-answer-a-blocked-agent);
+- for a question about a design, [**Who approves the design?**](#choose-who-approves-a-design).
+
+After 4 hours, Ducky sends its recommendation to the author, word for word. The card of the task shows when, and the text.
 
 - This is only for a recommendation that sends the work back, and only when the question is about what the task has to do, about data that would be lost, or about an access. A question about money or an account waits for you, and so does a text that tries to choose the answer. So does each recommendation to merge or to approve.
 - It happens once for each task. After that, you merge the work yourself, also if Ducky merges in this project. The task shows the question that had no answer.
@@ -2386,7 +2391,7 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 
 - **When.** The first reminder comes after 15 minutes, and the last one 4 hours after the item began to wait. There is never a third one.
 - **At night.** None comes between 22:00 and 8:00, in the time of your Mac. If the item still waits, one comes at 8:00. After a night or a sleep of your Mac, one reminder takes the place of those that were missed. Two reminders of the same wait are at least an hour apart.
-- **What it says.** It names what waits and since when, such as **Still waits for you** with **Design to review, 4 hours**. Select it to open the item. Several items that are due together share one notification.
+- **What it says.** It names what waits and since when, such as **Still waits for you** with **Design to review, 4 hours**. Select it to open the item. Several items that are due together share one notification, which says how long the oldest one waits.
 - **What ends it.** An answer on any device, or anything else that ends the wait. If the same item needs you again, that is a new wait with new reminders.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.

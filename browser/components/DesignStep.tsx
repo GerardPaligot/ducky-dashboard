@@ -201,13 +201,12 @@ export function DesignStep({
               {lead ? (
                 <Step who={lead}>reads and approves it</Step>
               ) : (
-                <Step who={you}>
-                  edit and approve{later && `. ${afterHours}`}
-                </Step>
+                <Step who={you}>edit and approve</Step>
               )}
               <Step who={builder}>builds from it</Step>
             </ol>
           )}
+          {picked && later && <p>You approve first. {afterHours}</p>}
         </>
       )}
     </section>

@@ -298,6 +298,8 @@ test("Once the Chief of Staff answers, it looks at once", async (t) => {
   await setAnswerer(w, "lead", teamId);
   await l.look();
   assert.equal(looks(w).length, 1);
+  // The owner gave it away, so nobody missed an answer.
+  assert.equal((await l.block())!.later, undefined);
 });
 
 for (const [name, change] of [
@@ -322,17 +324,41 @@ for (const [name, change] of [
     assert.equal(looks(l.w).length, 0);
   });
 
-for (const found of [undefined, Error("private")])
-  test(`The agent of a task ${found ? "whose author nobody can read" : "from outside"} stays with the owner`, async (t) => {
-    const l = await waiting(t);
-    await goes(l.w, 230);
-    const texts = outsideIn(l.w);
-    if (found) texts.all = found;
-    await goes(l.w, 260);
-    assert.equal((await l.block())!.later, undefined);
-    assert.equal(looks(l.w).length, 0);
-    assert.equal(await at(l), "asks");
-  });
+test("The agent of a task from outside stays with the owner", async (t) => {
+  const l = await waiting(t);
+  await goes(l.w, 230);
+  outsideIn(l.w);
+  await goes(l.w, 260);
+  assert.equal((await l.block())!.later, undefined);
+  assert.equal(looks(l.w).length, 0);
+  assert.equal(await at(l), "asks");
+});
+
+test("When nobody can read who wrote the task, the Chief of Staff looks once somebody can", async (t) => {
+  const l = await waiting(t);
+  await goes(l.w, 230);
+  const texts = outsideIn(l.w);
+  texts.all = Error("private");
+  await goes(l.w, 20);
+  assert.equal(looks(l.w).length, 0);
+  assert.equal(await at(l), "asks");
+  texts.all = "inside";
+  await goes(l.w, 1);
+  await l.look();
+  assert.equal(looks(l.w).length, 1);
+});
+
+test("Ducky rarely asks again who wrote the task of a stopped agent", async (t) => {
+  const l = await planned(t, { by: "later" });
+  const texts = outsideIn(l.w);
+  l.stops();
+  await l.look();
+  await goes(l.w, 1);
+  const { reads } = texts;
+  for (let n = 0; n < 10; n++) await goes(l.w, 1);
+  assert.equal(texts.reads, reads);
+  assert.equal((await l.block())?.later, undefined);
+});
 
 for (const by of ["later", "lead"] as const)
   test(`After a restore with "${by}", the time of a question is over without anybody`, async (t) => {

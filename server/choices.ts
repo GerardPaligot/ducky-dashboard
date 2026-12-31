@@ -117,6 +117,8 @@ function correctionsIn(check: Check): (Omit<Found, "asked"> & {
   return check.events.flatMap((e) => {
     if ((e.kind !== "sent" && e.kind !== "again") || !e.text || e.talk)
       return [];
+    // The Chief of Staff recommended it, and the owner did not answer.
+    if (e.kind === "sent" && e.late) return [];
     const id = `check:${check.requestId}:${e.at}`;
     return [
       known.get(id) ?? {

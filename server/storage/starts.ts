@@ -478,8 +478,9 @@ function settleRight(
           .map((row) => row.record)
       : [];
   db.prepare(
-    // With `first`, a project would do as its team again.
-    `UPDATE ${table} SET record=json_remove(json_set(record, '$.by', 'you'), '$.since', '$.first')
+    // With `first`, a project would do as its team again. With `then`, the Chief of Staff would
+    // still decide after the owner.
+    `UPDATE ${table} SET record=json_remove(json_set(record, '$.by', 'you'), '$.since', '$.first', '$.then')
       WHERE record NOT IN (SELECT value FROM json_each(?))`,
   ).run(JSON.stringify(same));
 }

@@ -66,3 +66,19 @@ export function workflowIn(page) {
     reviewing: map.getByLabel("Reviewers for one task"),
   };
 }
+
+// Opens the project of the recipes again, chooses who approves its designs, and goes to its
+// tasks.
+export const approverOf =
+  ({ page, base, tabs }) =>
+  async (who) => {
+    await page.goto("about:blank");
+    await page.goto(base + "/?demo#projects/recipes");
+    await tabs.getByText("Workflow").click();
+    const design = workflowIn(page).line("Design");
+    await design.open();
+    const approver = design.choice("Who approves the design?");
+    await approver.value(who).click();
+    await approver.is(who);
+    await tabs.getByText("Tasks", { exact: false }).first().click();
+  };

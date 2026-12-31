@@ -113,6 +113,15 @@ test("What the owner wrote to a check counts, and so does a merge after its ques
   assert.match(own.asked, /\nRecommended: Keep one photo\.$/);
 });
 
+test("A recommendation that went out without the owner corrects no bot", () => {
+  const said = (event: Events[number]) =>
+    open({ runs: [run({ checks: [check([event])] })] })
+      .engine.corrections(projectId)
+      .map((c) => c.said);
+  assert.deepEqual(said(sent("Make it smaller.")), ["Make it smaller."]);
+  assert.deepEqual(said(sent("Its advice.", { late: true })), []);
+});
+
 test("What the Chief of Staff, Ducky or a colleague did is no decision of the owner", () => {
   const none = (events: Events, answer?: object, byYou = true) =>
     assert.deepEqual(

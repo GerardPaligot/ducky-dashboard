@@ -232,6 +232,8 @@ let data = team.withFollowers({
       alone.run,
     ],
     answering: [blocked.answering],
+    // Its design that waits says until when the owner has the time.
+    approving: [{ sourceId: recipes.source.id, by: "later" }],
     merging: [checked.merging],
     rules: [...(recipes.workflows.rules ?? []), ...team.rules],
   },

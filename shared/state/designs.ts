@@ -22,18 +22,19 @@ export type DesignEvent = {
 
 // Who approved a design, when and why, and what came before. The latest is first.
 export function designEvents(
-  { checks = [], returns = [], state, byLead, later }: ShownDesign,
+  { checks = [], returns = [], state, byLead }: ShownDesign,
   {
     designer = "the designer",
     started = () => true,
   }: { designer?: string; started?: (requestId: string) => boolean } = {},
 ): DesignEvent[] {
-  const passed = later?.passed;
+  // Each time that the owner did not answer, once.
+  const unanswered = new Set(
+    checks.flatMap((c) => (c.answer && c.unanswered) ?? []),
+  );
   const events = [
-    // The first answer after the time of the owner has the reason why it is there.
-    ...(passed && checks.some((c) => c.answer && c.answer.at >= passed)
-      ? [{ at: passed, label: lateDecision }]
-      : []),
+    // Why the Chief of Staff answered, and not the owner.
+    ...[...unanswered].map((at) => ({ at, label: lateDecision })),
     ...checks.flatMap((check): DesignEvent[] => {
       const text = designAdvice(check);
       return check.later?.passed && check.sent && text !== undefined

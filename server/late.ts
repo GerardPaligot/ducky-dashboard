@@ -15,19 +15,27 @@ import { type Stores } from "./storage/index.ts";
 import { type Here } from "./workflows-here.ts";
 import { changeBlock } from "./works.ts";
 
-// Whether something can happen to this task without the owner. Not when somebody else wrote
-// it, or when nobody can read who did.
-export const mayPass = async (
-  services: Pick<Services, "whyClick">,
-  taskId?: string,
-) => {
-  if (!taskId) return false;
-  try {
-    return (await askWhyClick(services, [taskId])) === undefined;
-  } catch {
-    return false;
-  }
-};
+// How long an answer "no" counts. Each question reads the code service, and Ducky looks at
+// what waits each minute.
+const refusedFor = 60 * 60_000;
+
+// Whether something can happen to a task without the owner. "no" when somebody else wrote it,
+// and "unread" when nobody can say who did.
+export function createMayPass(services: Pick<Services, "whyClick">) {
+  const refused = new Map<string, number>();
+  return async (taskId?: string): Promise<"yes" | "no" | "unread"> => {
+    if (!taskId) return "no";
+    if (Date.now() - (refused.get(taskId) ?? -Infinity) < refusedFor)
+      return "no";
+    try {
+      if ((await askWhyClick(services, [taskId])) === undefined) return "yes";
+    } catch {
+      return "unread";
+    }
+    refused.set(taskId, Date.now());
+    return "no";
+  };
+}
 
 const askedFirst = `You answer first. After ${ownerHours} hours, the Chief of Staff does.`;
 
@@ -37,10 +45,11 @@ export function createFirstAnswers(
   stores: Stores,
 ) {
   const clock = createOwnerTime();
+  const mayPass = createMayPass(services);
   return {
     // Whether a new block of this work asks the owner first.
     begins: async (run: Run) =>
-      waitsFirst(stores, run) && (await mayPass(services, run.taskId)),
+      waitsFirst(stores, run) && (await mayPass(run.taskId)) === "yes",
     // How such a block begins.
     first(id: string): { later: Later; events: BlockEvent[] } {
       const now = Date.now();
@@ -60,27 +69,27 @@ export function createFirstAnswers(
       const { later: known } = block;
       if (!known || known.passed) return false;
       const { later, over } = clock.look(block.id, known, Date.now());
+      const save = (more: Partial<Block>) =>
+        isDeepStrictEqual({ ...block, ...more }, block) ||
+        changeBlock(stores, run.id, block, { ...block, ...more });
       const isLead = !run.restored && !whyOwner(stores, run);
-      const isOver = isLead || (over && waitsFirst(stores, run));
-      const stays =
-        (isLead || waitsFirst(stores, run)) &&
-        (!isOver || (await mayPass(services, run.taskId)));
-      const next: Block = {
-        ...block,
-        later:
-          stays && isOver
-            ? { ...later, passed: new Date().toISOString() }
-            : stays
-              ? later
-              : undefined,
-        events: stays && isOver ? block.events.slice(0, -1) : block.events,
-      };
-      return (
-        !isDeepStrictEqual(next, block) &&
-        changeBlock(stores, run.id, block, next) &&
-        stays &&
-        isOver
-      );
+      if (!isLead && !waitsFirst(stores, run)) {
+        save({ later: undefined });
+        return false;
+      }
+      const may = isLead || over ? await mayPass(run.taskId) : "unread";
+      if (may !== "yes") {
+        // The time goes on, and once it is over, the next check asks again.
+        save({ later: may === "no" ? undefined : later });
+        return false;
+      }
+      return save({
+        // The owner can have given it away before the time was over.
+        later: isLead
+          ? undefined
+          : { ...later, passed: new Date().toISOString() },
+        events: block.events.slice(0, -1),
+      });
     },
   };
 }
@@ -92,6 +101,7 @@ export function createLate(
   stores: Stores,
 ) {
   const clock = createOwnerTime();
+  const mayPass = createMayPass(services);
   const { designs, projects, workflows } = stores;
   const started = (id: string) => !!projects.assignment(id);
 
@@ -148,12 +158,15 @@ export function createLate(
         if (known) workflows.setLater(id, requestId);
       };
       if (adviceFor(run) === undefined) return forget();
-      if (!known && !(await mayPass(services, run.taskId))) return;
+      if (!known && (await mayPass(run.taskId)) !== "yes") return;
       const { later, over } = clock.look(requestId, known, Date.now());
       if (!isDeepStrictEqual(later, known))
         workflows.setLater(id, requestId, later);
       if (!over) return;
-      if (!(await mayPass(services, run.taskId))) return forget();
+      const may = await mayPass(run.taskId);
+      if (may === "no") return forget();
+      // The next check asks again.
+      if (may === "unread") return;
       const found = await headNow(run, lookHere).catch(() => undefined);
       if (!found) return;
       if (found === "closed") return forget();

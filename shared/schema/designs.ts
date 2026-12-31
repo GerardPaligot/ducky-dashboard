@@ -100,6 +100,9 @@ const designCheck = z.object({
   askedAt: at.optional(),
   // How long its question waits for the owner. An older release drops it.
   later: later.optional(),
+  // When the time of the owner was over, if the Chief of Staff read it because of that. It
+  // stays when the next version waits for the owner again.
+  unanswered: at.optional(),
 });
 
 export type DesignCheck = z.infer<typeof designCheck>;

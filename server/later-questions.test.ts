@@ -99,6 +99,18 @@ test("The advice about a task from outside waits for the owner", async (t) => {
   assert.equal((await s.one()).checks![0].later, undefined);
 });
 
+test("The advice goes out once somebody can read who wrote the task", async (t) => {
+  const s = await asked(t);
+  await goes(s, 230);
+  const texts = outsideIn(s);
+  texts.all = Error("private");
+  await goes(s, 20);
+  assert.equal(s.said(0), undefined);
+  texts.all = "inside";
+  await goes(s, 1);
+  assert.ok(s.said(0)!.startsWith(lateLine));
+});
+
 test("With the owner first, a question of the Chief of Staff has a time of its own", async (t) => {
   const s = await waiting(t);
   await goes(s, 242);

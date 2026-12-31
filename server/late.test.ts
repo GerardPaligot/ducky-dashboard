@@ -194,6 +194,33 @@ test("The time does not begin for a task from outside", async (t) => {
   assert.equal((await last(w)).later, undefined);
 });
 
+test("Ducky rarely asks again who wrote the task of a question", async (t) => {
+  const w = await checking(t);
+  await setAnswerer(w, "later");
+  const texts = outsideIn(w);
+  await answer(w, question);
+  for (let n = 0; n < 3; n++) await goes(w, 1);
+  const { reads } = texts;
+  assert.ok(reads > 0);
+  for (let n = 0; n < 10; n++) await goes(w, 1);
+  assert.equal(texts.reads, reads);
+  // It can change, so an answer does not count forever.
+  await goes(w, 65);
+  assert.ok(texts.reads > reads);
+});
+
+test("One failed read as the time ends gives no new hours", async (t) => {
+  const w = await asked(t);
+  await goes(w, 230);
+  const texts = outsideIn(w);
+  texts.all = Error("private");
+  await goes(w, 20);
+  assert.deepEqual(prompts(w), []);
+  texts.all = "inside";
+  await goes(w, 1);
+  assert.equal(w.state.sent.length, 1);
+});
+
 test("A push just before the end sends nothing, and keeps the one time of the task", async (t) => {
   const w = await asked(t);
   const { readMergeFacts } = w.services;

@@ -12,7 +12,7 @@ import {
 } from "../shared/designs.ts";
 import { designAdvice, wentLate } from "../shared/later.ts";
 import { type Later } from "../shared/schema/later.ts";
-import { mayPass } from "./late.ts";
+import { createMayPass } from "./late.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import {
   type Design,
@@ -91,6 +91,7 @@ export function createApprovals(
   // again.
   const failing = new Map<string, number>();
   const clock = createOwnerTime();
+  const mayPass = createMayPass(services);
 
   // The latest text of a record, because an answer can come during each check.
   const changeCheck = (id: string, check: DesignCheck) =>
@@ -228,8 +229,13 @@ export function createApprovals(
     }
     const same = known?.version === version ? known : undefined;
     const { later, over } = clock.look(id, same, Date.now());
-    if ((!same || over) && !(await mayPass(services, taskId))) {
-      setLater(id);
+    const may = same && !over ? "yes" : await mayPass(taskId);
+    if (may !== "yes") {
+      // The next check asks again who wrote it, and the time that the owner knows stays.
+      setLater(
+        id,
+        may === "unread" && same ? { ...later, version } : undefined,
+      );
       return {};
     }
     setLater(id, { ...later, version, ...(over && { passed: now() }) });
@@ -262,8 +268,9 @@ export function createApprovals(
     )
       return void set();
     const { later, over } = clock.look(check.id, check.later, Date.now());
-    if ((!check.later || over) && !(await mayPass(services, taskId)))
-      return void set();
+    const may = check.later && !over ? "yes" : await mayPass(taskId);
+    if (may !== "yes")
+      return void set(may === "unread" && check.later ? later : undefined);
     set({ ...later, ...(over && { passed: now() }) });
     return over ? "again" : undefined;
   }
@@ -293,9 +300,11 @@ export function createApprovals(
     const last = known.at(-1);
     // One that never started can be about an older text.
     const kept = last && !last.answer && !last.asked && !started(last.id);
+    const passed = designs.get(design.id)?.later?.passed;
     const check: DesignCheck = {
       id: kept ? last.id : randomUUID(),
       ...{ version, at: now() },
+      ...(passed && { unanswered: passed }),
     };
     designs.change(design.id, {
       checks: [...(kept ? known.slice(0, -1) : known), check],

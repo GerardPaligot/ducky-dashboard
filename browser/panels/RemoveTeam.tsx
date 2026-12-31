@@ -67,8 +67,13 @@ function RemoveTeam({ team: { id, name } }: Props) {
           <p>
             With <b>Stop following</b>, a project keeps the bots and the
             workflow that it has now.
-            {answers &&
-              ` You then answer its blocked agents, unless you chose something else there. Only the team says ${answererNames[answers]}.`}
+            {answers && (
+              <>
+                {" "}
+                You then answer its blocked agents, unless you chose something
+                else there. Only the team says <b>{answererNames[answers]}</b>.
+              </>
+            )}
           </p>
         </>
       ) : (

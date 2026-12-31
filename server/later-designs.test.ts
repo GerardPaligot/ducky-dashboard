@@ -9,6 +9,8 @@ import {
   readers,
   refused,
 } from "./designs.fixture.ts";
+import { lateDecision } from "../shared/later.ts";
+import { designEvents } from "../shared/state/designs.ts";
 import { keyOf } from "./final.fixture.ts";
 import {
   bodies,
@@ -118,7 +120,11 @@ test("After the changes of the Chief of Staff it goes on, and after those of the
   await s.look();
   assert.equal((await s.one()).decides, "you");
   await ownChange(s, 90, "Use the list.");
-  assert.equal((await s.one()).later, undefined);
+  const design = await s.one();
+  assert.equal(design.later, undefined);
+  // What the Chief of Staff decided before keeps its reason, once.
+  const reasons = designEvents(design).filter((e) => e.label === lateDecision);
+  assert.equal(reasons.length, 1);
   await s.redraw(plan("Use the list."));
   assert.equal(readers(s).length, 2);
   assert.equal((await s.one()).decides, "you");
@@ -247,23 +253,31 @@ test("Each other choice ends the wait", async (t) => {
   assert.equal((await s.one()).later, undefined);
 });
 
-for (const [name, found] of [
-  ["from outside", undefined],
-  ["whose author nobody can read", Error("private")],
-] as const)
-  test(`A task ${name} stays with the owner`, async (t) => {
-    const s = await waiting(t);
-    await goes(s, 230);
-    // Somebody else changed it meanwhile.
-    const texts = outsideIn(s);
-    if (found) texts.all = found;
-    await goes(s, 30);
-    assert.equal((await s.one()).later, undefined);
-    assert.equal(readers(s).length, 0);
-    await goes(s, 250);
-    assert.equal(readers(s).length, 0);
-    assert.equal((await s.one()).decides, "you");
-  });
+test("A task from outside stays with the owner, and Ducky rarely asks again who wrote it", async (t) => {
+  const s = await waiting(t);
+  await goes(s, 230);
+  const texts = outsideIn(s);
+  await goes(s, 20);
+  const { reads } = texts;
+  for (let n = 0; n < 10; n++) await goes(s, 1);
+  assert.equal(texts.reads, reads);
+  await goes(s, 260);
+  assert.equal((await s.one()).later, undefined);
+  assert.equal(readers(s).length, 0);
+});
+
+test("One failed read of the author as the time ends gives no new hours", async (t) => {
+  const s = await waiting(t);
+  await goes(s, 230);
+  const texts = outsideIn(s);
+  texts.all = Error("private");
+  await goes(s, 20);
+  assert.equal(readers(s).length, 0);
+  texts.all = "inside";
+  await goes(s, 1);
+  await s.look();
+  assert.equal(readers(s).length, 1);
+});
 
 test("Nobody can still answer with the key once the time belongs to the owner again", async (t) => {
   const s = await waiting(t);

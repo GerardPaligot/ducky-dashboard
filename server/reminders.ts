@@ -64,12 +64,23 @@ const longest = 200;
 
 type Late = { item: QueueItem; words: string; since: string };
 
-// What happens first without an answer.
+// When something happens to an item without an answer. Not once that time is long over, such
+// as while nobody can say who wrote the task. The owner is then reminded as before.
+function decidesSoon(item: QueueItem, now: number) {
+  const decides = decidesAt(item);
+  return decides && Date.parse(decides.at) > now - hour ? decides : undefined;
+}
+
+// What happens first without an answer: what the Chief of Staff decides, and what Ducky sends
+// back.
 function nextOf(items: Late[], now: number) {
-  const [first] = items
-    .flatMap(({ item }) => decidesAt(item) ?? [])
+  const all = items
+    .flatMap(({ item }) => decidesSoon(item, now) ?? [])
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return first && decidesText(first, whenOf(first.at, now));
+  return all
+    .filter((one, i) => all.findIndex((d) => d.sends === one.sends) === i)
+    .map((one) => decidesText(one, whenOf(one.at, now)))
+    .join(" ");
 }
 
 export function reminderMessage(
@@ -84,14 +95,15 @@ export function reminderMessage(
     const cut = text.length > most ? text.slice(0, most - 1) + "…" : text;
     return next ? `${cut}. ${next}` : cut;
   };
-  if (items.length > 1)
+  if (items.length > 1) {
+    const kinds = new Set(items.map(({ words }) => capital(words)));
+    const waited = Math.max(...items.map((i) => now - Date.parse(i.since)));
     return {
       title: `${items.length} items still wait for you`,
-      body: withNext(
-        [...new Set(items.map(({ words }) => capital(words)))].join(" · "),
-      ),
+      body: withNext(`Up to ${lengthOf(waited)}: ${[...kinds].join(" · ")}`),
       path: "/#overview",
     };
+  }
   const [{ item, since, words }] = items;
   const { value } = item.entry;
   const title = titles && "title" in value ? " · " + value.title : "";
@@ -168,7 +180,7 @@ export async function remind(
     const row: Reminder = same ?? {
       ...{ item: id, wait: wait.id, since: wait.since ?? at, seenAt: at },
     };
-    const reminder = due(row, now, !!decidesAt(item));
+    const reminder = due(row, now, !!decidesSoon(item, now));
     // Before it is sent, so that a crash or a failure never sends it twice.
     if (reminder || !same || now - Date.parse(row.seenAt) > hour)
       reminders.save({

@@ -16,7 +16,7 @@ const approved = check({
 });
 
 const labels = (
-  given: Pick<ShownDesign, "checks" | "later">,
+  given: Pick<ShownDesign, "checks">,
   ...more: [Parameters<typeof designEvents>[1]?]
 ) =>
   designEvents(
@@ -28,13 +28,14 @@ const why =
   "The Chief of Staff decided, because you did not answer for 4 hours.";
 
 test("the history says why the Chief of Staff approved a design of the owner", () => {
-  const passed = { version, until: time(14), passed: time(14) };
-  assert.ok(labels({ checks: [approved], later: passed }).includes(why));
-  // It has not answered yet, or answered before that time.
-  assert.ok(!labels({ checks: [check()], later: passed }).includes(why));
-  const { passed: _, ...open } = passed;
-  assert.ok(!labels({ checks: [approved], later: open }).includes(why));
-  assert.ok(!labels({ checks: [approved] }).includes(why));
+  const unanswered = time(14);
+  const of = (...checks: DesignCheck[]) =>
+    labels({ checks }).filter((label) => label === why).length;
+  assert.equal(of({ ...approved, unanswered }), 1);
+  // Two answers after the same time have one reason.
+  assert.equal(of({ ...approved, unanswered }, { ...approved, unanswered }), 1);
+  assert.equal(of(check({ unanswered })), 0);
+  assert.equal(of(approved), 0);
 });
 
 test("the history has the advice that went to the designer without an answer", () => {
