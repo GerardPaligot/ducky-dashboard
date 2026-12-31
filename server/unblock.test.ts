@@ -944,7 +944,7 @@ test("The page does not say that a written answer was sent once the owner answer
   assert.deepEqual(await events(l), ["sent", "asked"]);
   const [event] = (await l.block())!.events;
   assert.ok(event.kind === "sent" && event.unsent);
-  const { plan } = (await l.ask("GET")).body;
+  const [plan] = (await l.ask("GET")).body.plans;
   assert.equal(plan.steps[0].blockedAgents[0].then[0].what, "not sent");
 });
 

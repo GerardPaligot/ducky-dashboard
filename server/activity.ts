@@ -567,13 +567,16 @@ export async function compare(
     (key) => !roadmaps.some((r) => r.steps.some((s) => s.launchId === key)),
   );
   next.roadmaps = { proposed: [...proposed], attention: [...hidden] };
-  for (const { id, projectId, state, steps } of roadmaps) {
+  for (const { id, name, projectId, state, steps } of roadmaps) {
+    const named = (title: string) => (name ? `${title} · ${name}` : title);
     if (state.kind === "proposed" && !proposed.includes(id)) {
       next.roadmaps.proposed.push(id);
       if (seen)
         found.push({
           ...{ kind: "roadmap-proposed", item: roadmapItem(id) },
-          title: data.projects?.find((p) => p.id === projectId)?.name ?? "",
+          title: named(
+            data.projects?.find((p) => p.id === projectId)?.name ?? "",
+          ),
         });
     }
     if (state.kind !== "running") continue;
@@ -584,7 +587,8 @@ export async function compare(
       const told = "told" in state && state.told;
       if (seen && !told && !attention.includes(launchId))
         found.push({
-          ...{ kind: "roadmap-attention", item: roadmapItem(id), title },
+          ...{ kind: "roadmap-attention", item: roadmapItem(id) },
+          title: named(title),
         });
     }
   }

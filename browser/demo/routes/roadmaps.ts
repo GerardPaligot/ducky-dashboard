@@ -4,8 +4,12 @@ import {
   stepUses,
   hasStarted,
   inOrder,
+  isMet as isMetOf,
   isOver,
+  nameOf,
   needsOwner,
+  sameName,
+  topicOf,
 } from "../../../shared/roadmaps.ts";
 import { type ApprovedLaunch } from "../../../shared/schema/launch.ts";
 import {
@@ -19,6 +23,7 @@ import {
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { talkJob } from "../../../shared/talks.ts";
 import { designerAt, workflowOf } from "../../../shared/workflows-bots.ts";
+import { openWaits, stepAt } from "../../../shared/state/steps.ts";
 import { ago } from "../data/basics.ts";
 import { pullOf } from "../data/roadmaps.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -75,12 +80,55 @@ const start = (data: Snapshot, roadmap: ShownRoadmap, step: ShownStep) =>
   );
 
 const isMet = ({ step, until }: After[number], steps: ShownStep[]) => {
-  const { state, finished } = steps.find((s) => s.key === step) ?? {};
-  if (!state || isOver(state)) return true;
-  return until === "code"
-    ? state.kind === "review" || state.kind === "ready"
-    : until === "finished" && finished === true;
+  const found = steps.find((s) => s.key === step);
+  return (
+    !found ||
+    isMetOf({ until }, found) ||
+    (until === "code" && ["review", "ready"].includes(found.state.kind))
+  );
 };
+
+// What a step still waits for in the other plans, as the server decides it.
+const waitsOf = (step: ShownStep, projectId: string, data: Snapshot) =>
+  openWaits(step, projectId, data).filter(
+    (w) =>
+      w.until !== "code" ||
+      !["review", "ready"].includes(
+        stepAt(w, projectId, data)?.step.state.kind ?? "",
+      ),
+  );
+
+function whyLost(step: ShownStep, projectId: string, data: Snapshot) {
+  for (const wait of waitsOf(step, projectId, data)) {
+    const found = stepAt(wait, projectId, data);
+    if (!found) return "The plan of a step that it waits for is gone.";
+    const { plan, step: other } = found;
+    if (other.state.kind === "left")
+      return `“${other.title}” in the plan “${nameOf(plan)}” was left out.`;
+    if (plan.state.kind !== "running")
+      return `The plan “${nameOf(plan)}” was stopped before “${other.title}” was over.`;
+  }
+}
+
+// Asks the owner about each step that would wait forever.
+function loseWaits(data: Snapshot): Snapshot {
+  let next = data;
+  for (const plan of data.roadmaps ?? [])
+    if (plan.state.kind === "running")
+      for (const step of plan.steps) {
+        const reason =
+          step.state.kind === "waiting" && whyLost(step, plan.projectId, next);
+        if (!reason) continue;
+        const now = next.roadmaps!.find((r) => r.id === plan.id)!;
+        next = withRoadmap(
+          next,
+          withStep(now, step.key, {
+            state: { kind: "stopped", lost: true, reason },
+          }),
+        );
+      }
+  return next;
+}
 
 // Its review ended, and it opens its pull request after the merge of the code under it.
 const canOpen = ({ after, pull, state }: ShownStep, steps: ShownStep[]) =>
@@ -100,7 +148,7 @@ function seen({ launchId, pull, state }: ShownStep, data: Snapshot): StepState {
 
 // Does what the server does every minute.
 export function follow(data: Snapshot): Snapshot {
-  let next = data;
+  let next = loseWaits(data);
   for (const { id } of data.roadmaps ?? []) {
     const current = () => next.roadmaps!.find((r) => r.id === id)!;
     if (current().state.kind !== "running") continue;
@@ -112,7 +160,8 @@ export function follow(data: Snapshot): Snapshot {
       for (const step of steps)
         if (
           step.state.kind === "waiting" &&
-          step.after.every((a) => isMet(a, steps))
+          step.after.every((a) => isMet(a, steps)) &&
+          !waitsOf(step, current().projectId, next).length
         )
           next = start(next, current(), step);
     if (steps.every((s) => isOver(s.state)))
@@ -300,6 +349,8 @@ function handle(data: Snapshot, request: RoadmapRequest): Snapshot {
           { ...data, roadmaps },
           {
             ...approved({ ...earlier, message }),
+            // As the server, which keeps the first ID as the topic.
+            topic: topicOf(earlier),
             steps: [...kept, ...steps],
           },
         ),
@@ -312,15 +363,58 @@ function handle(data: Snapshot, request: RoadmapRequest): Snapshot {
         state: { kind: "refused", at: ago(0), reason: request.reason },
       });
     case "stop":
-      return withRoadmap(data, {
-        ...roadmap,
-        state: { kind: "stopped", at: ago(0) },
+      return loseWaits(
+        withRoadmap(data, {
+          ...roadmap,
+          state: { kind: "stopped", at: ago(0) },
+        }),
+      );
+    case "retry": {
+      const step = stuck(roadmap, request.launchId);
+      if (step.state.kind === "stopped" && step.state.lost)
+        throw new Refusal(409, "Choose Go on without it, or leave it out.");
+      return start(data, roadmap, { ...step, launchId: crypto.randomUUID() });
+    }
+    case "without": {
+      const { afterPlans = [], key } = stuck(roadmap, request.launchId);
+      const left = afterPlans.filter((w) => {
+        const found = stepAt(w, roadmap.projectId, data);
+        return (
+          found?.plan.state.kind === "running" &&
+          found.step.state.kind !== "left"
+        );
       });
-    case "retry":
-      return start(data, roadmap, {
-        ...stuck(roadmap, request.launchId),
-        launchId: crypto.randomUUID(),
-      });
+      return follow(
+        withRoadmap(
+          data,
+          withStep(roadmap, key, {
+            afterPlans: left.length ? left : undefined,
+            state: { kind: "waiting" },
+          }),
+        ),
+      );
+    }
+    case "rename": {
+      const mine = data.roadmaps!.filter(
+        (r) => r.projectId === roadmap.projectId,
+      );
+      const same = mine.find(
+        (r) =>
+          topicOf(r) !== topicOf(roadmap) &&
+          ["running", "proposed"].includes(r.state.kind) &&
+          sameName(nameOf(r), request.name),
+      );
+      if (same)
+        throw new Refusal(409, `Another plan has the name “${nameOf(same)}”.`);
+      return {
+        ...data,
+        roadmaps: data.roadmaps!.map((r) =>
+          mine.includes(r) && topicOf(r) === topicOf(roadmap)
+            ? { ...r, name: request.name }
+            : r,
+        ),
+      };
+    }
     case "leave":
       return follow(
         withRoadmap(

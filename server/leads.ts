@@ -7,7 +7,14 @@ import { linksTask, repositoryOf, taskIds } from "../shared/links.ts";
 import { limitsOf } from "../shared/limits.ts";
 import { stateOf } from "../shared/outside.ts";
 import { conditionLabel } from "../shared/plans.ts";
-import { isOver, needsOwner, stepLabel, stepUses } from "../shared/roadmaps.ts";
+import {
+  isOver,
+  nameOf as planName,
+  needsOwner,
+  stepLabel,
+  stepUses,
+  topicOf,
+} from "../shared/roadmaps.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Chat } from "../shared/schema/chats.ts";
 import { kindOf } from "../shared/schema/kinds.ts";
@@ -17,6 +24,7 @@ import { type Condition } from "../shared/schema/plans.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import {
+  planLimit,
   reasonLimit,
   stepLimit,
   type Proposal,
@@ -73,7 +81,10 @@ export const howToPropose = (
   // Why no step can wait for code that is not merged yet.
   notEarly?: string,
 ) => ({
-  send: 'JSON: {"steps":[…],"message":{…}}. The message is optional.',
+  send: 'JSON: {"name":"…","steps":[…],"message":{…}} for a new plan, or {"changes":"<ID of a plan>","steps":[…]} for a new version of one. The message is optional.',
+  name: 'Your short name for the topic of a new plan, such as "Speed". At most 40 characters. Only the owner changes it later.',
+  changes:
+    "The ID of a plan in plans or proposals. Without changes and name, it is a new version of the only plan that runs.",
   step: {
     key: "Your short name for the step, such as api. Lowercase letters, numbers and dashes.",
     taskId: "The ID of an open task of this project.",
@@ -94,6 +105,9 @@ export const howToPropose = (
       'or "merged" for the merge of ' +
       (alone ? "its branch by the owner" : "its pull request") +
       ", which can come later. It starts once all of them are done. Without it, the step starts at once.",
+    afterPlans: `Optional. The same for steps of other plans that run: [{"plan":"<ID of that plan>","step":"<key>","until":"merged"}]. If that can no longer happen, the owner decides how the step goes on.`,
+    files:
+      'Optional. Your guess of the files or folders that it changes: ["server/routes","README.md"]. The owner then reads which other work may change the same ones. It never holds a step back.',
   },
   message: {
     agentId:
@@ -102,8 +116,9 @@ export const howToPropose = (
     reason: "Why, in one sentence.",
   },
   rules: [
-    `One plan at a time, with at most ${stepLimit} steps that are not over. A step is over when it is done or left out. One that waits, works, is in review, is ready to merge or needs the owner is not over.`,
-    "While a plan runs, a new one changes only the steps that did not start. Send every step that must still start, without those that started. The new steps can wait for those. As steps end, you can add others: stepsThatYouCanAdd in places says how many.",
+    `Up to ${planLimit} plans at the same time, one for each topic, each with at most ${stepLimit} steps that are not over. A step is over when it is done or left out. One that waits, works, is in review, is ready to merge or needs the owner is not over.`,
+    "Send a new plan for a separate topic, and a new version for more work on the same topic. A task is in only one plan. Two topics that change the same code must wait for each other, or be one plan.",
+    "While a plan runs, a new version changes only the steps that did not start. Send every step that must still start, without those that started. The new steps can wait for those. As steps end, you can add others: stepsThatYouCanAdd of the plan says how many.",
     `A step that writes code continues with the workflow of the project: the review, the fixes${alone ? " and the final check" : ", the final check and the conflicts"}. So give it no step of its own.`,
     alone
       ? "This project has no pull requests. The work of a step ends on its branch on this Mac, and only the owner merges it. Say which steps wait for that."
@@ -161,8 +176,8 @@ export function describe(
     limits,
     free,
     readAt,
-    approved,
-    proposed,
+    approved = [],
+    answers = [],
     said = {},
     notEarly,
   }: {
@@ -170,8 +185,9 @@ export function describe(
     // Absent when a tool did not answer.
     free?: number | "no limit";
     readAt: string;
-    approved?: ShownRoadmap;
-    proposed?: ShownRoadmap;
+    approved?: ShownRoadmap[];
+    // Those that wait for the owner, or that the owner refused.
+    answers?: ShownRoadmap[];
     // The last answer of the agent of each step that needs the owner.
     said?: Record<string, string>;
     // Why no step can wait for code that is not merged yet.
@@ -232,13 +248,18 @@ export function describe(
     workflowOf(data.workflows?.saved, project.sourceId),
     data.bots,
   );
-  const planOf = ({ createdAt, message, state, steps }: ShownRoadmap) => ({
+  const planOf = (plan: ShownRoadmap) => ({
+    ...{ id: topicOf(plan), name: planName(plan) },
+    ...answerOf(plan),
+  });
+  const answerOf = ({ createdAt, message, state, steps }: ShownRoadmap) => ({
     createdAt,
     state: state.kind,
     ...("reason" in state && { reasonOfTheOwner: state.reason }),
     steps: steps.map((s) => ({
       ...{ key: s.key, taskId: s.taskId, title: s.title },
       ...{ teammate: nameOf(s.botId), ...workOf(s.use), after: s.after },
+      ...{ afterPlans: s.afterPlans, files: s.files },
       ...{ designedBy: nameOf(s.designerId), withoutADesign: s.without },
       state:
         state.kind === "proposed" || state.kind === "refused"
@@ -290,10 +311,15 @@ export function describe(
       result: result && [result.label, result.reason].filter(Boolean),
     };
   };
-  const open =
-    approved?.state.kind === "running"
-      ? approved.steps.filter((s) => !isOver(s.state))
-      : [];
+  const running = approved.filter((r) => r.state.kind === "running");
+  const versionOf = (plan: ShownRoadmap) =>
+    running.find((r) => topicOf(r) === topicOf(plan));
+  const open = ({ steps }: ShownRoadmap) =>
+    steps.filter((s) => !isOver(s.state)).length;
+  // As a new proposal counts them.
+  const taken =
+    running.length +
+    answers.filter((r) => r.state.kind === "proposed" && !versionOf(r)).length;
   const notRead = [
     ...Object.entries(sources()).flatMap(([key, text]) =>
       data.errors[key as keyof Snapshot["errors"]] ? [text] : [],
@@ -383,10 +409,18 @@ export function describe(
         inThisProject: limitsOf(limits, project.sourceId).running ?? "the same",
       },
       free: free ?? "unknown",
-      stepsThatYouCanAdd: Math.max(0, stepLimit - open.length),
+      plansThatYouCanAdd: Math.max(0, planLimit - taken),
     },
-    plan: approved ? planOf(approved) : "There is no approved plan.",
-    proposal: proposed ? planOf(proposed) : "No proposal waits for the owner.",
+    plans: approved.map((r) => ({
+      ...planOf(r),
+      ...(running.includes(r) && {
+        stepsThatYouCanAdd: Math.max(0, stepLimit - open(r)),
+      }),
+    })),
+    proposals: answers.map((r) => ({
+      ...planOf(r),
+      changes: versionOf(r) && topicOf(r),
+    })),
     how: howToPropose(
       ...([automatic, !!designer, !hasCode(project)] as const),
       notEarly,
@@ -426,7 +460,7 @@ const longestAnswer = 4000;
 // What the agents of the steps that need the owner last wrote, as far as their tools tell.
 async function readAnswers(
   { projects, services, workflows }: Context,
-  { steps }: ShownRoadmap,
+  steps: ShownRoadmap["steps"],
   { agents }: Catalog,
 ) {
   const said: Record<string, string> = {};
@@ -464,11 +498,15 @@ async function readProject(ducky: Context, lead: Lead): Promise<Answer> {
   const project = value.projects?.find((p) => p.id === projectId);
   if (!project) return refuse(404, "This project is not available now.");
   const catalog = await directory().catch(() => undefined);
-  const { approved, proposed } = roadmapEngine.of(projectId);
+  const { answers, approved } = roadmapEngine.of(projectId);
+  const running = approved.filter((r) => r.state.kind === "running");
   const said =
-    catalog && approved?.state.kind === "running"
-      ? await readAnswers(ducky, approved, catalog)
-      : undefined;
+    catalog &&
+    (await readAnswers(
+      ducky,
+      running.flatMap((r) => r.steps),
+      catalog,
+    ));
   return ok(
     // With the launches of other projects, which say whose an agent is.
     describe(
@@ -481,7 +519,7 @@ async function readProject(ducky: Context, lead: Lead): Promise<Answer> {
             ? undefined
             : slots.free(catalog, project.sourceId),
         readAt: new Date(Date.now() - age).toISOString(),
-        ...{ approved, proposed, said },
+        ...{ approved, answers, said },
         notEarly: notEarlyIn(project, ducky),
       },
     ),

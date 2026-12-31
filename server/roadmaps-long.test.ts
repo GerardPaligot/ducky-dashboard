@@ -32,7 +32,9 @@ const kindsOf = async (l: LeadWorld) => {
 };
 
 const canAdd = async (l: LeadWorld): Promise<number> =>
-  (await l.ask("GET")).body.places.stepsThatYouCanAdd;
+  (await l.ask("GET")).body.plans.find(
+    (p: { state: string }) => p.state === "running",
+  )?.stepsThatYouCanAdd ?? 30;
 
 const solve = async (l: LeadWorld, type: "retry" | "leave", n: number) => {
   const { id } = (await l.approved())!;

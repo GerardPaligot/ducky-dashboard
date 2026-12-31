@@ -31,7 +31,7 @@ function mergedText(cost: Cost) {
   return ["Cost: " + main, more].filter(Boolean).join(" · ");
 }
 
-// The tasks of a project. Those that a plan still has to do are in its card, above.
+// The tasks of a project. Those that the plans still have to do are in their cards, above.
 export function ProjectTasks({
   data,
   project,
@@ -71,7 +71,7 @@ export function ProjectTasks({
     <section>
       <h2 className="flex-wrap">
         {planned.size
-          ? "Not in the plan"
+          ? "Not in a plan"
           : subtasks
             ? "Subtasks"
             : "Tasks and subtasks"}
@@ -179,7 +179,7 @@ export function ProjectTasks({
             {!data.tasks.length && data.errors[tasksIn(source).errors]
               ? `Could not load ${tasksIn(source).name} tasks.`
               : !listed.length && data.tasks.length
-                ? "Every task is in the plan."
+                ? "Every task is in a plan."
                 : listed.length
                   ? "No " + filter.toLowerCase() + " items."
                   : subtasks

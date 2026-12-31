@@ -29,7 +29,7 @@ import {
   type Planned,
   type PlannedStep,
 } from "../../shared/state/planned.ts";
-import { waitsUntil } from "../../shared/state/steps.ts";
+import { waitsBetween, waitsUntil } from "../../shared/state/steps.ts";
 import {
   agentEntry,
   ago,
@@ -301,16 +301,25 @@ function PlanCard({
 
 // A step is changed in its plan. It is tried again or left out there, or in the line Plan.
 function StepCard({ plan, said }: { plan: PlannedStep; said?: boolean }) {
-  const { open } = useDucky();
+  const { data, open } = useDucky();
   const { roadmap, step } = plan;
+  const waits = [
+    step.after.length > 0 && waitsUntil(step.after, namesFor(plan)),
+    waitsBetween(step, roadmap.projectId, data),
+  ].filter((text) => typeof text === "string");
   return (
     <Card
       plan={plan}
       said={said}
-      until={step.after.length > 0 && waitsUntil(step.after, namesFor(plan))}
+      until={waits.length > 0 && names.format(waits)}
     >
       <Held plan={plan} projectId={roadmap.projectId} />
-      <p>It is a step of a plan that you approved.</p>
+      <p>
+        It is a step of{" "}
+        {roadmap.name
+          ? `the plan “${roadmap.name}”, which you approved.`
+          : "a plan that you approved."}
+      </p>
       <div className="flex flex-wrap gap-2">
         <button className="primary" onClick={() => open(roadmapEntry(roadmap))}>
           <ListChecks />
