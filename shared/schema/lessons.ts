@@ -7,7 +7,10 @@ import {
   line,
   ruleHow,
   ruleReasons,
+  ruleState,
   ruleText,
+  ruleToday,
+  subject,
   whyProblem,
 } from "./rule-parts.ts";
 
@@ -67,15 +70,45 @@ const proofs = {
   corrections: corrected.optional(),
 };
 
+// Ducky knows itself how often a rule comes back, so a change can have none.
 const hasProof = ({
+  changes,
   comments,
   corrections,
 }: {
+  changes?: string;
   comments?: unknown[];
   corrections?: unknown[];
-}) => !!comments || !!corrections;
+}) => !!changes || !!comments || !!corrections;
 
 const noProof = "Name the comments or the corrections that show it.";
+
+// The followed rule that a proposal takes the place of, or removes.
+const changes = z.uuid().optional();
+
+// What its check or its test does not see.
+const misses = line(160).optional();
+
+// What the agent says about one rule that Ducky follows.
+const followedRule = z
+  .strictObject({
+    rule: z.uuid(),
+    // Some words of the rule, or of its check, as they are in the project now.
+    place: z.strictObject({ file, text: ruleText(200) }).optional(),
+    gone: z.literal(true).optional(),
+    // Only when Ducky says that it is missing.
+    subject: subject.optional(),
+    // The new comments that the rule should have avoided, and those that nobody is sure
+    // about.
+    comments: z.array(commentId).max(500).optional(),
+    unsure: z.array(commentId).max(500).optional(),
+  })
+  .refine(
+    ({ gone, place }) => !gone !== !place,
+    "Give either `place` or `gone`.",
+  );
+
+export type FollowedRule = z.infer<typeof followedRule>;
 
 // What the agent sends. Ducky counts the comments, the corrections and the pull requests
 // itself.
@@ -88,6 +121,7 @@ export const lessonAnswer = z.strictObject({
             ...added,
             ...proofs,
             replaces: ruleReasons.replaces.unwrap().strict().optional(),
+            ...{ changes, misses },
           })
           .superRefine((rule, context) => {
             const why = whyProblem(rule);
@@ -95,7 +129,7 @@ export const lessonAnswer = z.strictObject({
               context.addIssue({ code: "custom", path: ["why"], message: why });
           })
           .refine(hasProof, noProof),
-        z.strictObject(removed),
+        z.strictObject({ ...removed, changes }),
       ]),
     )
     .max(mostRules),
@@ -106,6 +140,8 @@ export const lessonAnswer = z.strictObject({
     )
     .max(100)
     .optional(),
+  // One for each rule that Ducky follows.
+  followed: z.array(followedRule).max(200).optional(),
 });
 
 export type LessonAnswer = z.infer<typeof lessonAnswer>;
@@ -132,16 +168,23 @@ const decided = {
   answer: z.enum(["accepted", "refused"]).optional(),
 };
 
+// Only for a proposal about a rule that Ducky follows.
+const changed = { changes, today: ruleToday.optional() };
+
+// The owner refused it before, and twice as much is about it now.
+const again = z.literal(true).optional();
+
 export const lessonRule = z.discriminatedUnion("type", [
   z.object({
-    ...added,
-    ...decided,
+    ...{ ...added, ...decided, ...changed, again, misses },
     comments: z.array(lessonComment),
     corrections: z.array(lessonCorrection).optional(),
-    // The owner refused it before, and twice as much is about it now.
-    again: z.literal(true).optional(),
   }),
-  z.object({ ...removed, ...decided }),
+  z.object({
+    ...{ ...removed, ...decided, ...changed, again },
+    // Those that came back. Only for a rule that Ducky follows.
+    comments: z.array(lessonComment).optional(),
+  }),
 ]);
 
 export type LessonRule = z.infer<typeof lessonRule>;
@@ -188,6 +231,15 @@ export const shownLessons = z.object({
   list: z.array(lesson),
   // The projects that learn every week.
   weekly: z.array(z.uuid()),
+  // How many rules are in each state. Only the projects with a merged rule.
+  followed: z
+    .array(
+      z.object({
+        projectId: z.uuid(),
+        states: z.record(ruleState, z.int().min(0)),
+      }),
+    )
+    .optional(),
 });
 
 export const lessonRequest = z.discriminatedUnion("type", [

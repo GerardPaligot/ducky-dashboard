@@ -38,6 +38,7 @@ export const commandName = (command: string, args: string[]) =>
   ].join(" ");
 
 const corrections = "/api/lessons/corrections";
+const followed = "/api/lessons/rules";
 
 // An agent learns from the reviews.
 export async function inLesson(t: TestContext): Promise<Scene> {
@@ -65,6 +66,7 @@ export async function inLesson(t: TestContext): Promise<Scene> {
     asked: [
       ["/api/lesson", "/api/lesson", bearer(key)],
       [corrections, `${corrections}?project=${w.project.id}`],
+      [followed, `${followed}?project=${w.project.id}`],
       everything,
     ],
   };

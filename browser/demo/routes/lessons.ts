@@ -17,7 +17,9 @@ import { tasksOf } from "../../../services/index.ts";
 import { unwritten, withLesson } from "../../../shared/state/lessons.ts";
 import { ago, commitId } from "../data/basics.ts";
 import { corrections } from "../data/garden.ts";
+import { learnedRules } from "../data/learned-rules.ts";
 import { mergedSince } from "../data/lessons.ts";
+import { project } from "../data/roadmaps.ts";
 import { openPull } from "../opened.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { withRun } from "../runs.ts";
@@ -123,8 +125,11 @@ function learn(projectId: string) {
       ...{ ...settings, bot: { id: botId, instructions } },
       ...{ instructions: "", prompt: "" },
     });
-    const { list, weekly } = next.lessons!;
-    return { ...next, lessons: { weekly, list: [value, ...list] } };
+    const lessons = next.lessons!;
+    return {
+      ...next,
+      lessons: { ...lessons, list: [value, ...lessons.list] },
+    };
   });
   setTimeout(answer, 4000, id);
 }
@@ -215,6 +220,12 @@ export const lessons: Route[] = [
     method: "GET",
     path: "/api/lessons/corrections",
     answer: ({ query }) => corrections[query.get("project")!] ?? [],
+  },
+  {
+    method: "GET",
+    path: "/api/lessons/rules",
+    answer: ({ query }) =>
+      query.get("project") === project.id ? learnedRules : [],
   },
   {
     method: "POST",

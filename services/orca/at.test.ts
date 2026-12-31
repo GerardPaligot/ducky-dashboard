@@ -1,4 +1,5 @@
 import "../../testing/setup.ts";
+import { folder } from "../../testing/folder.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -16,10 +17,16 @@ function world(answer: (args: string[]) => unknown = () => ({})) {
   const there = pretend();
   const asked: { args: string[]; environment?: string }[] = [];
   const raw = (name: string) =>
-    orcaOn(there.link, "pairing", name, async (args, environment) => {
-      asked.push({ args, environment });
-      return answer(args);
-    });
+    orcaOn(
+      there.link,
+      "pairing",
+      name,
+      { folder: folder("no-orca") },
+      async (args, environment) => {
+        asked.push({ args, environment });
+        return answer(args);
+      },
+    );
   const place = there.computer + ":/srv/app";
   const agent = {
     ...{ id: there.computer + "_one", cwd: place, orchestrator: "orca" },
@@ -129,29 +136,12 @@ test("An account that Orca did not select there starts nothing, and one that cha
   assert.deepEqual([account, used], [undefined, ["one"]]);
 });
 
-test("The Orca of this Mac opens an agent of another computer, or says where it is", async () => {
-  let works = true;
-  const { agent, asked, there, tool } = world(() => {
-    if (!works) throw Error("private");
-  });
-  await tool.open!(agent);
-  assert.deepEqual(asked, [
-    {
-      args: [
-        ...["open", "--new-window", "path:/srv/app"],
-        ...["--host", "runtime:pairing"],
-      ],
-      environment: undefined,
-    },
-  ]);
-  works = false;
-  await assert.rejects(tool.open!(agent), {
-    message: "Orca cannot show this agent from here. Open it in Orca on Linux.",
-  });
+test("A file of another computer is not opened here, and Ducky says where it is", async () => {
+  const { asked, there, tool } = world();
   await assert.rejects(tool.openFile!(there.computer + ":/srv/app", "a.md"), {
     message: "Orca cannot show this file from here. Open it in Orca on Linux.",
   });
-  assert.equal(asked.length, 2);
+  assert.deepEqual(asked, []);
 });
 
 test("What an agent did there is unknown without its record, never nothing", async () => {

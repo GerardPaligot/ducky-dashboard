@@ -43,7 +43,8 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   tryAgain(click: Click): void;
   // Closes the dialog, and returns to the one it was opened from.
   close(): void;
-  notify(text: string, failed?: boolean): void;
+  // With `stays`, only the owner closes it.
+  notify(text: string, failed?: boolean, stays?: boolean): void;
   // Says that something was done. In the demo, it says that too.
   report(text: string): void;
   filter: ReturnType<typeof useFilter>;

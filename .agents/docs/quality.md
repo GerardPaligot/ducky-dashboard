@@ -71,6 +71,8 @@ After a change of `commentRule` or `confirmedPrompt` in `shared/outside.ts`, run
 
 After a change of a file of `shared/methods/`, or of `shared/performance.ts`, run `node evals/harness.mjs`, and give its four results in the pull request. A real agent gets Ducky's instructions for each use: a bug to fix with a test, a design with a hidden caller, a change with a planted mistake to challenge, and a slow function. A case fails if the agent changes a file that it must not change, or misses what was planted. It takes a few minutes and uses a subscription, so CI does not run it.
 
+After a change of `lessonMethod` in `shared/lessons.ts`, or of `howToFollow` in `server/lessons-changes.ts`, run `node evals/lessons.mjs`, and give its answers in the pull request. It gives a real agent one rule of an invented project and three kinds of comments: the mistake of the rule in other words, one that only looks like it, and a new one. It takes about a minute. It uses a subscription too, so CI does not run it.
+
 `evals/agent.mjs` has what they share: the agent, its folder and the server that plays Ducky.
 
 ### How to add a state

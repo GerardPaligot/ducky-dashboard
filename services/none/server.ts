@@ -109,6 +109,7 @@ function create({ written }: Tools): { tasks: TasksReads; code: CodeReads } {
       ...{ merges: [], reverts: [], breaks: [], passed: [], from },
       to: new Date().toISOString(),
     }),
+    readStarts: async () => [],
     readEnded: async () => [],
     readPersonComments: async () => [],
     readMerge: async () => noCode(),
