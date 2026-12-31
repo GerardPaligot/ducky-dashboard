@@ -67,20 +67,13 @@ const ofRoadmaps = ({ stores }: Given): Item[] =>
         .map(({ launch: { projectId, taskId } }) => ({ projectId, taskId })),
     );
 
-// A split is at work until it is over, and each of its parts that is not.
+// A split is at work until it is over. Its parts are sub tasks that no list has, so the page
+// only has one with the agent that works on it.
 const ofSplits = ({ stores }: Given): Item[] =>
   stores.splits
     .list()
     .filter((split) => split.state.kind !== "over")
-    .flatMap(({ projectId, taskId, parts }) => [
-      { projectId, taskId },
-      ...parts
-        .filter((part) => !isStepOver(part.state))
-        .map(({ launch }) => ({
-          projectId: launch.projectId,
-          taskId: launch.taskId,
-        })),
-    ]);
+    .map(({ projectId, taskId }) => ({ projectId, taskId }));
 
 const ofCompletions = ({ stores }: Given): Item[] =>
   stores.completions

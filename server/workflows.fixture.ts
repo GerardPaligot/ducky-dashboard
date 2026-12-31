@@ -24,12 +24,7 @@ import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type TaskSource } from "../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
-import {
-  historyOf,
-  pageOf,
-  withProjects,
-  wholeRun,
-} from "./workflows-reads.fixture.ts";
+import { historyOf, readWith, wholeRun } from "./workflows-reads.fixture.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { isOfDucky } from "../shared/talks.ts";
 import { firstWorkflow } from "../shared/workflows-bots.ts";
@@ -554,8 +549,7 @@ export async function world(
     const address = local.address();
     assert.ok(address && typeof address === "object");
     const origin = "http://127.0.0.1:" + address.port;
-    const read = async (): Promise<Snapshot> =>
-      withProjects(await pageOf(origin), added);
+    const read = (): Promise<Snapshot> => readWith(origin, added);
     const { csrf } = await read();
     return {
       origin,

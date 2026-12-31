@@ -1,6 +1,4 @@
-import { type ProjectPulls } from "../shared/schema/known.ts";
 import { randomBytes, randomUUID } from "node:crypto";
-import { dirname } from "node:path";
 import { type Git } from "./git.ts";
 import { noteOfIdea } from "./ideas.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
@@ -68,7 +66,7 @@ import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
 import { createQuotas } from "./quotas.ts";
 import { createChanges, share } from "./refresh.ts";
-import { checkRead, watchReads, why } from "./refreshes.ts";
+import { checkRead, watchReads } from "./refreshes.ts";
 import { showRuns } from "./shown-runs.ts";
 import { timed, timedCalls } from "./refresh-log.ts";
 import { historyFor } from "../shared/history.ts";
@@ -84,13 +82,14 @@ import { createReviewRequests } from "./review-requests.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { createKnown } from "./known.ts";
 import { createViews } from "./views.ts";
+import { createCatalogs, foldersOf } from "./context-catalogs.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
 import { setHarnesses } from "../shared/harness.ts";
 import { createToolReader } from "./tools.ts";
 import { toolsByProject } from "./tools-of.ts";
-import { touchNames, touchOf, type Records, type Touch } from "./touched.ts";
+import { touchNames, touchOf, type Records } from "./touched.ts";
 import { createLeaving, isGoingOn } from "./leaving.ts";
 import { createUnclear } from "./unclear.ts";
 import { createChecks } from "./computers/check.ts";
@@ -102,7 +101,6 @@ import { usedTools } from "./used-tools.ts";
 import { createWorkflows } from "./workflows.ts";
 import { homeOf, rootAt, rootsOf } from "./located.ts";
 import { createProjectRead } from "./project-read.ts";
-import { tasksAtWork } from "./at-work.ts";
 import { saveHealth } from "./lists.ts";
 
 // What the routes share.
@@ -301,19 +299,7 @@ export function createContext(
   const memory = createMemory();
   const toolsOf = () => toolsByProject(stores);
   const { lastSeen, settleLeaving } = createLeaving(projects, toolsOf);
-  // The folders of these projects, or what the agents of the tools say is at work.
-  const rootsFor = (ids: Iterable<string>) => {
-    const wanted = new Set(ids);
-    return new Set(
-      projects
-        .all()
-        .filter((p) => wanted.has(p.id))
-        .flatMap((p) => rootsOf(projects, p)),
-    );
-  };
-  // A folder and those that hold it.
-  const above = (folder: string): string[] =>
-    dirname(folder) === folder ? [folder] : [folder, ...above(dirname(folder))];
+  const { rootsFor, above } = foldersOf(projects);
   const read = async (
     orchestrators: ToolReads[],
     saved?: (root: string) => string | undefined,
@@ -536,82 +522,19 @@ export function createContext(
     projectSnapshot: (project, catalog) =>
       snapshots.projectSnapshot(project, catalog),
   });
-  // What the last catalog of the pages said.
-  let lastView: Awaited<ReturnType<typeof view>> | undefined;
-  const keptView = async (again?: (root: string) => boolean, scope?: Scoped) =>
-    (lastView = await view(again, scope));
-  // Git is asked only about the projects at work.
-  const workScope: Scoped = (found) => {
-    const { projectIds, agentIds } = tasksAtWork(stores, found);
-    // An agent can work in a checkout that no linked project has.
-    const folders = found.flatMap((a) =>
-      agentIds.has(a.id) ? [...rootsOf(projects, a), ...above(a.cwd)] : [],
-    );
-    return new Set([...rootsFor(projectIds), ...folders]);
-  };
-  // The folders of one project, and those where its agents work.
-  const projectScope =
-    (id: string): Scoped =>
-    (found) => {
-      const sourceId = projects.list().find((p) => p.id === id)?.sourceId;
-      const folders = found.flatMap((a) =>
-        a.sourceId === sourceId ? above(a.cwd) : [],
-      );
-      return new Set([...rootsFor([id]), ...folders]);
-    };
-  // One catalog for the answers about the tasks at work that are built at the same time.
-  // A full refresh starts a new one.
-  const catalogs = share(() => keptView(undefined, workScope), changes, {
-    kept: services.shared,
+  const {
+    keptView,
+    lastView,
+    workScope,
+    projectScope,
+    catalogs,
+    catalogAfter,
+    viewProject,
+    projectPullsOf,
+  } = createCatalogs({
+    ...{ services, stores, changes, view, rootsFor, above },
+    lastKnown: snapshots.lastKnown,
   });
-  // The builds after one change share a catalog too.
-  let after: { count: number; catalog: ReturnType<typeof view> } | undefined;
-  // The agent tools and Git are asked again for the touched projects only.
-  function catalogAfter(touch: Touch) {
-    if (!lastView || touch.kind === "everything") return catalogs.next();
-    // Nothing outside Ducky changed.
-    if (touch.kind === "ducky") return Promise.resolve(lastView);
-    const count = changes.count();
-    if (after?.count !== count) {
-      const roots = new Set(
-        projects
-          .all()
-          .filter((p) => touch.ids.includes(p.id))
-          .flatMap((p) => rootsOf(projects, p)),
-      );
-      after = {
-        count,
-        catalog: keptView((root) => roots.has(root), workScope),
-      };
-    }
-    return after.catalog;
-  }
-  // A linked project to read only, so an outage does not hide it.
-  async function viewProject(id: string, listed?: ReturnType<typeof view>) {
-    // Anyone can ask for an address that has no project, which reads nothing new.
-    const known = projects.list().some((p) => p.id === id);
-    const catalog = await (listed ??
-      (known ? keptView(undefined, projectScope(id)) : catalogs.recent()));
-    const project = findLinked(projects, catalog, id, "read");
-    return "status" in project ? project : { catalog, project };
-  }
-  // The list of one project, for a page that lists pull requests.
-  async function projectPullsOf(id: string): Promise<ProjectPulls | undefined> {
-    const project = projects.list().find((p) => p.id === id);
-    if (!project) return;
-    if (!hasCode(project)) return { prs: [] };
-    services.pace.opened(project.repository);
-    let problem: string | undefined;
-    const found = await why.run({ kind: "click", projectId: id }, () =>
-      services.readProjectPulls(project.repository, (text) => (problem = text)),
-    );
-    const readAt = services.pullsReadAt(project.repository);
-    return {
-      prs: snapshots.lastKnown(found),
-      readAt: readAt === undefined ? undefined : new Date(readAt).toISOString(),
-      problem,
-    };
-  }
   const run = randomUUID();
   const {
     work,
@@ -621,7 +544,7 @@ export function createContext(
   } = createViews({
     ...{ services, stores, changes, snapshots, aftermathEngine, costEngine },
     ...{ catalogs, catalogAfter, workScope, viewProject, projectScope },
-    ...{ keptView, lastView: () => lastView },
+    ...{ keptView, lastView },
   });
   const fillReview = (requestId: string, prompt: string, runId: string) =>
     giveKey(stores, address(), requestId, prompt, runId);

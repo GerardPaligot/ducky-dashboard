@@ -56,7 +56,7 @@ import { runChanges } from "./storage/workflows-changes.ts";
 import { createTalks } from "./talks.ts";
 import { type Outside } from "./workflows-starts.ts";
 import { createWorkflows } from "./workflows.ts";
-import { openPages } from "./storage/pages.ts";
+import { openPages, readOf } from "./workflows-reads.fixture.ts";
 
 // An agent as its tool knows it. `completed` is how its last turn ended, or null when nobody
 // can tell.
@@ -680,9 +680,6 @@ export const linkedAgents = async () => {
   return {} as never;
 };
 
-const readProject: Engine[6] = async () =>
-  ({ data: await overview() }) as Awaited<ReturnType<Engine[6]>>;
-
 // Another one after each check, as after a restart. So nothing can count on its memory.
 type Engine = Parameters<typeof createWorkflows>;
 export const createEngine = (
@@ -697,7 +694,7 @@ export const createEngine = (
   createWorkflows(
     ...([own.services ?? services, own.stores ?? stores] as const),
     ...([slots, linkedAgents, async () => catalog()] as const),
-    ...([overview, readProject, () => "http://127.0.0.1:1"] as const),
+    ...([overview, readOf(overview), () => "http://127.0.0.1:1"] as const),
     ...([() => {}, talks, own.lastSeen ?? (() => undefined)] as const),
     own.designers ?? {
       follow: async () => undefined,

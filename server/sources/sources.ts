@@ -175,6 +175,8 @@ export function createSources(
     gate,
     lastListed,
     readProjectPulls,
+    // Who the owner is in the service of this repository.
+    readAccount: (repository: string) => codeFor(repository).me(),
     readAtWork,
     limits,
     pace,

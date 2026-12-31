@@ -1,4 +1,5 @@
 // What a test of the workflows reads from a running Ducky.
+import { type createWorkflows } from "./workflows.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { withPaths } from "../shared/history.ts";
 import { type History } from "../shared/schema/history.ts";
@@ -15,10 +16,7 @@ export const pageOf = async (origin: string): Promise<Snapshot> =>
 
 // What the page knows of the projects: the snapshot has only those with something at
 // work, or with a record that names them.
-export const withProjects = (
-  data: Snapshot,
-  added: DuckyProject[],
-): Snapshot => {
+const withProjects = (data: Snapshot, added: DuckyProject[]): Snapshot => {
   const away = new Set(data.unavailable?.map((p) => p.id));
   const shown = data.projects ?? [];
   return {
@@ -31,6 +29,17 @@ export const withProjects = (
     ],
   };
 };
+
+export const readWith = async (origin: string, added: DuckyProject[]) =>
+  withProjects(await pageOf(origin), added);
+
+export { openPages } from "./storage/pages.ts";
+
+// What a check reads of one project, when a test has one view for all.
+export const readOf = <T>(data: () => Promise<T>) =>
+  (async () => ({ data: await data() })) as unknown as Parameters<
+    typeof createWorkflows
+  >[6];
 
 export const historyOf = async (ducky: Ducky, of: string): Promise<History> =>
   (await ducky.get("history?of=" + of)).body as History;

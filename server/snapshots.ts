@@ -384,6 +384,20 @@ export function createSnapshots(
             .catch((error: unknown) => void couldNot(p.repository, error)),
         ),
     );
+    // One read alone cannot say that the account failed, and then nothing shows it as the
+    // owner's. A list of a project says this for itself.
+    for (const found of atWork ? fetched : []) {
+      if (!found || found.mine !== undefined) continue;
+      const { account, name } = codeOf(repositoryOf(found.url)!);
+      await services
+        .readAccount(repositoryOf(found.url)!)
+        .catch((error: unknown) => {
+          if (error instanceof Paused) return;
+          data.errors[account] ??=
+            "Ducky cannot tell which pull requests are yours. " +
+            explain(name, error);
+        });
+    }
     const current = latest.pulls([
       ...fetched.filter((p): p is PR => !!p),
       ...data.prs,

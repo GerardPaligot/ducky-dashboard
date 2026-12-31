@@ -67,7 +67,13 @@ export function checkRead(name: string, where?: string) {
       `A read for an unknown refresh: ${name}. This is a bug.`,
     );
   const own = reason.projectId;
-  const about = own && where ? watch.projectsOf(where) : undefined;
+  let about: string[] | undefined;
+  try {
+    about = own && where ? watch.projectsOf(where) : undefined;
+  } catch {
+    // The list of the projects cannot be read. The read that runs must go on.
+    return;
+  }
   if (own && about && !about.includes(own))
     watch.report(`A read about another project: ${name}. This is a bug.`);
 }
