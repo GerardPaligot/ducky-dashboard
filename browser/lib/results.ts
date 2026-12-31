@@ -13,13 +13,15 @@ import {
   type ResultDays,
 } from "../../shared/results.ts";
 import { type Cost, type ProjectCosts } from "../../shared/schema/costs.ts";
+import { type CausedItem } from "../../shared/schema/merge-days.ts";
 import {
-  type CausedItem,
   type ResultFinding,
   type Results,
   type ResultsRequest,
   type ResultStep,
 } from "../../shared/schema/results.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { taskName } from "../../shared/tasks.ts";
 import { costText, moneyText } from "./costs.ts";
 
 export const counted = (count: number, name: string) =>
@@ -128,6 +130,15 @@ const isSame = (a: CausedItem, b: CausedItem) =>
 // What the owner said about any of these, which are the same work.
 export const causeOf = ({ causes }: Results, items: CausedItem[]) =>
   causes.find((c) => items.some((item) => isSame(item, c.item)));
+
+// The name of a task on the page, also of one that no list has any more.
+export const titleOf = (
+  { tasks, workflows }: Pick<Snapshot, "tasks" | "workflows">,
+  taskId: string,
+) =>
+  tasks.find((t) => t.id === taskId)?.title ??
+  workflows?.runs.find((r) => r.taskId === taskId)?.title ??
+  taskName(taskId);
 
 export const pullLink = ({ repository }: Results, number: number) =>
   pullAt(repository, number);
@@ -245,6 +256,17 @@ export function withVerdict(old: Results, request: ResultsRequest): Results {
               },
             ]
           : []),
+      ],
+    };
+  }
+  if (request.type === "cause-work") {
+    const { cause, item, projectId } = request;
+    const at = new Date().toISOString();
+    return {
+      ...old,
+      workCauses: [
+        ...old.workCauses.filter((c) => c.item.taskId !== item.taskId),
+        ...(cause ? [{ projectId, item, cause, at }] : []),
       ],
     };
   }

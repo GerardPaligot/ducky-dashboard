@@ -12,6 +12,7 @@ import * as going from "./data/in-review.ts";
 import * as long from "./data/long-steps.ts";
 import { health } from "./data/health.ts";
 import { assignments } from "./data/launches.ts";
+import * as merged from "./data/merges.ts";
 import * as largest from "./data/largest.ts";
 import * as planned from "./data/planned.ts";
 import { plans } from "./data/plans.ts";
@@ -164,6 +165,7 @@ let data = team.withFollowers({
     ...stacked.tasks,
     ...parted.tasks,
     ...alone.tasks,
+    ...merged.tasks,
   ],
   toolNames: added.toolNames,
   workflows: {

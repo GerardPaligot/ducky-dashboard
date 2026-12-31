@@ -103,6 +103,10 @@ function create({ written }: Tools): { tasks: TasksReads; code: CodeReads } {
     rerunChecks: async () => noCode(),
     readMergedFiles: async () => ({ pulls: [] }),
     readMergedTimes: async () => [],
+    readAftermath: async (_, from) => ({
+      ...{ merges: [], reverts: [], breaks: [], passed: [], from },
+      to: new Date().toISOString(),
+    }),
     readEnded: async () => [],
     readPersonComments: async () => [],
     readMerge: async () => noCode(),

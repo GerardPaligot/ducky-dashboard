@@ -1,4 +1,5 @@
 import { openActivity } from "./activity.ts";
+import { openAftermath } from "./aftermath.ts";
 import { openAnswers } from "./answers.ts";
 import { openBackups } from "./backups.ts";
 import { openBots } from "./bots.ts";
@@ -45,6 +46,7 @@ export function openStores(dbPath?: string) {
   // One line for each, in alphabetical order.
   const stores = {
     activity: openActivity(path),
+    aftermath: openAftermath(path),
     answers: openAnswers(path),
     backups: openBackups(dbPath),
     bots: openBots(path),

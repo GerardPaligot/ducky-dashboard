@@ -12,7 +12,8 @@ import { projectOf } from "./projects.ts";
 
 let all = recorded;
 
-const resultsOf = (projectId: string): Results =>
+// With what the owner said since.
+export const resultsOf = (projectId: string): Results =>
   all[projectId] ?? empty(projectOf(projectId).repository);
 
 // As the server, which reads only what the page asks for.

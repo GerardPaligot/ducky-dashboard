@@ -3,6 +3,7 @@ import { accountId } from "./accounts.ts";
 import { text } from "./basics.ts";
 import { cost } from "./costs.ts";
 import { findingKind } from "./finding-kinds.ts";
+import { causedItem } from "./merge-days.ts";
 import { part } from "./parts.ts";
 import { profiles } from "./profiles.ts";
 import { taskId } from "./tasks.ts";
@@ -190,14 +191,6 @@ export const resultCheck = z.object({
 
 export type ResultCheck = z.infer<typeof resultCheck>;
 
-// What the owner said about a problem: the task or the pull request that repairs it.
-export const causedItem = z.union([
-  z.strictObject({ taskId }),
-  z.strictObject({ pull: pullNumber }),
-]);
-
-export type CausedItem = z.infer<typeof causedItem>;
-
 export const resultCause = z.object({
   // Where the owner said it.
   projectId: z.uuid(),
@@ -208,6 +201,16 @@ export const resultCause = z.object({
 });
 
 export type ResultCause = z.infer<typeof resultCause>;
+
+// The same in a project without a code service: which finished work caused it.
+export const workCause = z.object({
+  projectId: z.uuid(),
+  item: z.strictObject({ taskId }),
+  cause: taskId,
+  at,
+});
+
+export type WorkCause = z.infer<typeof workCause>;
 
 export const results = z.object({
   // Only the final checks can be from before this moment.
@@ -221,6 +224,7 @@ export const results = z.object({
   // Only for a whole project.
   checks: z.array(resultCheck),
   causes: z.array(resultCause),
+  workCauses: z.array(workCause),
 });
 
 export type Results = z.infer<typeof results>;
@@ -244,6 +248,13 @@ export const resultsRequest = z.discriminatedUnion("type", [
     projectId: z.uuid(),
     item: causedItem,
     cause: pullNumber.optional(),
+  }),
+  // The same without a code service, with the task of a finished work.
+  z.strictObject({
+    type: z.literal("cause-work"),
+    projectId: z.uuid(),
+    item: z.strictObject({ taskId }),
+    cause: taskId.optional(),
   }),
 ]);
 

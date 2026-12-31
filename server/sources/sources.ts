@@ -15,6 +15,7 @@ import { createTaskReads } from "./sources-tasks.ts";
 const repositoryReads = [
   "mergePull",
   "pullsReadAt",
+  "readAftermath",
   "readAssignedPR",
   "readBranch",
   "readBranchPRs",

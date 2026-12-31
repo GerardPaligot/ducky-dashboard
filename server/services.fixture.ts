@@ -31,6 +31,10 @@ export const fakeServices: Services = {
   readBranch: async () => ({ pushed: true }),
   readFindings: async () => ({ head: "", threads: [] }),
   readMergedTimes: async () => [],
+  readAftermath: async (_, from) => ({
+    ...{ merges: [], reverts: [], breaks: [], passed: [], from },
+    to: new Date().toISOString(),
+  }),
   readEnded: async () => [],
   readPersonComments: async () => [],
   readCommenter: async () => ({

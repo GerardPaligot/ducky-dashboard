@@ -12,9 +12,11 @@ import {
   type ResultStep,
   type ResultWork,
 } from "../../../shared/schema/results.ts";
+import { project as clock } from "./alone.ts";
 import { ago, commitId, days } from "./basics.ts";
 import { reviewer, runs } from "./checks.ts";
 import { modelOf, used, type Work as Costly } from "./costs.ts";
+import { workCauses } from "./merges.ts";
 import { bots as named, chief, gardener, project } from "./roadmaps.ts";
 
 // What each bot brought to the plants, over some months. Nothing here is random, so that a
@@ -409,9 +411,8 @@ const recorded: Results = {
   causes: [
     { projectId: project.id, item: { pull: 56 }, cause: 41, at: days(2) },
   ],
+  workCauses: [],
 };
-
-export const results: Record<string, Results> = { [project.id]: recorded };
 
 // What these steps used, for the costs. Those of the tasks on the page have no task here,
 // because the page has the agents of these tasks.
@@ -435,7 +436,13 @@ export const works: Costly[] = [
 export const empty = (repository: string): Results => ({
   ...{ since: days(6), repository },
   ...{ steps: [], findings: [], pulls: [], works: [], checks: [], causes: [] },
+  workCauses: [],
 });
+
+export const results: Record<string, Results> = {
+  [project.id]: recorded,
+  [clock.id]: { ...empty(clock.repository), workCauses },
+};
 
 // The pull requests that last changed the same lines, for any pull request of the demo.
 export const suspected = [

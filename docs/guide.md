@@ -2355,6 +2355,20 @@ The tab **Results** of a project shows the last 30 days. **Last 7 days** changes
 
 Each number says how much it changed since the period before, with the same number of days. Both periods need 20 merged pull requests with a workflow. Otherwise, the page says why it compares nothing.
 
+Under the numbers, a chart has a bar for each day, with the merged tasks of that day. Its title says how many were merged, and how many of these merges had a problem. A task that was merged twice counts once, on the day of its last merge, as in **Merged tasks**. A red diamond above a bar is a merge with a problem. More than three have a **+**. A merge gets a mark for one of these reasons:
+
+- **Taken back by**: another pull request or a commit on the default branch took it back, with the words that GitHub or Git writes for a revert.
+- **The main branch was broken since this merge**: CI passed on the default branch before the merge, and failed on it. Ducky looks at the checks again later, so a check that passes on a second try removes this mark.
+- **You said that it caused the problem in** another pull request or task, in [**Caused by**](#say-which-pull-request-caused-a-problem).
+
+Select a day to see its tasks and these reasons. The arrow keys, **Home** and **End** move through the days, and **Enter** opens one. The same day again closes it. **Merged again later** is an earlier merge of a task that had a problem and does not count in its bar. A mark stays after the repair, because the problem was there.
+
+**At least** means that Ducky could not check all of these merges yet, or that GitHub did not answer. The diagonal lines mean **Not recorded**: Ducky did not count yet on that day, or only in part. After the update, Ducky reads what became of the merges since it counts the results, for 31 days at most.
+
+A project without GitHub has only the chart, with its finished tasks. Only you can say there that one caused a problem.
+
+The chart does not prove that the work is good. Many merges can be many small tasks. A merge without a mark can have a problem that nobody found, or that somebody repaired without a revert. When several merges came between two results of CI, only the one of the commit that failed gets the mark, and it can be the wrong one.
+
 **The workflow** has a line for each step that ran: how often, its median time of work and of waiting, its cost, and how often it failed. A step that Ducky or its tool could not start failed, and did not run. **Sent back** counts the work that came back after a final check. The review and the final check change no code, so they have none. When Ducky counts for less than these days, the page says since when, because the older steps and their cost are missing there.
 
 **The Chief of Staff** says how many final checks ended with **Merge**, **Send back**, **Ask a reviewer** or **Ask you**. **Decided without you** uses the same rule as the last answers below. A check without an answer decided nothing. An answer that you had changed in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task) counts as one more, and not as decided without you. **Tasks merged without you** counts the tasks that Ducky merged after a final check, once each. So it is another number: a check that sends the work back is decided without you too, and merges nothing. Of the questions, the page says how many you answered with a merge and no change. Many of these can mean that the Chief of Staff asks too often. It can also mean that it asks well: a merge that was right does not make the question useless. These numbers also have the checks from before Ducky recorded the results.
@@ -2407,6 +2421,8 @@ Your choice stays, also after another final check.
 In the panel of a pull request, or at the end of the line **Cost and results** of a task, go to **Caused by**. It is open when the title says that something is repaired. Otherwise, choose **Did a pull request cause this problem?**
 
 Ducky suggests the pull requests that last changed the same lines, from the commits that this Mac has. It looks for them only when you open the choice. That does not prove that they caused the problem, so Ducky records nothing until you choose one. You can also give another number. **Change** and **Remove** correct it later.
+
+A project without GitHub has no pull request to choose. There, choose **Did another task cause this problem?** The list has the tasks of the project that were finished in the last 30 days. The [chart of the project](#see-how-the-work-of-a-project-goes) then marks the task that you chose.
 
 ### What is recorded
 

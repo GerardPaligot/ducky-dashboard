@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { repairsSomething } from "../../shared/results.ts";
-import { type CausedItem, type Results } from "../../shared/schema/results.ts";
+import { type CausedItem } from "../../shared/schema/merge-days.ts";
+import { type Results } from "../../shared/schema/results.ts";
 import { causeOf, counted, pullLink } from "../lib/results.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { PullLink, ResultState } from "./Results.tsx";

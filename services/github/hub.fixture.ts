@@ -21,6 +21,8 @@ type Pull = {
 // What GitHub says of an issue without links to others.
 const none = { nodes: [], totalCount: 0 };
 
+const lastPage = { hasNextPage: false, endCursor: null };
+
 type Repository = Omit<Rows, "pulls"> & { pulls: Pull[]; issues: object[] };
 
 const at = "2026-01-01T00:00:00Z";
@@ -66,6 +68,27 @@ export function hub() {
         const checks = [{ context: "CI", state: "SUCCESS" }];
         return branch([{ id: "1", at: 0, checks }], "owner").read("gh", args);
       }
+      // Nothing was merged there.
+      case "Aftermath":
+        return {
+          data: {
+            repository: {
+              defaultBranchRef: { name: "main" },
+              pullRequests: { nodes: [], pageInfo: lastPage },
+            },
+          },
+        };
+      case "Mainline":
+        return {
+          data: {
+            repository: {
+              defaultBranchRef: {
+                name: "main",
+                target: { history: { nodes: [], pageInfo: lastPage } },
+              },
+            },
+          },
+        };
       case "Outcomes": {
         const parts = query.matchAll(
           /(p\d+): pullRequests?\((?:number|headRefName): ("[^"]*"|\d+)/g,

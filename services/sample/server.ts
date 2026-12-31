@@ -315,6 +315,13 @@ function create({ gate, read, watched }: Tools) {
     },
     readMergedFiles: async () => ({ pulls: [] }),
     readMergedTimes: async () => [],
+    async readAftermath(repository, from) {
+      await readChanges(repository);
+      return {
+        ...{ merges: [], reverts: [], breaks: [], passed: [], from },
+        to: new Date().toISOString(),
+      };
+    },
     readEnded: async () => [],
     readPersonComments: async () => [],
     async readMerge(repository, number) {

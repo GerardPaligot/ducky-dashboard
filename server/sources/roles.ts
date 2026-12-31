@@ -222,6 +222,22 @@ export type Ended = {
   byYou: boolean;
 };
 
+// What became of the merged pull requests. The times are when each one landed.
+export type Aftermath = {
+  // Every merged pull request that was read.
+  merges: { number: number; at: string }[];
+  // Those that were taken back, by a pull request or by a commit without one.
+  reverts: { number: number; at: string; pull?: number; commit?: string }[];
+  // Those whose commit broke the default branch.
+  breaks: { number: number; at: string; commit: string }[];
+  // The doubted commits that pass now.
+  passed: string[];
+  // Nothing is missing since then.
+  from: string;
+  // Everything until then was decided.
+  to: string;
+};
+
 // A review comment, without its text.
 export type PersonComment = { id: number; login: string };
 
@@ -329,6 +345,13 @@ export interface CodeReads {
   rerunChecks(repository: string, commit: string): Promise<void>;
   readMergedFiles(repository: string): Promise<MergedChanges>;
   readMergedTimes(repository: string): Promise<Merged[]>;
+  // The merges since a time that had a problem. `doubted` are commits that broke the default
+  // branch at the last read. No text comes out of it.
+  readAftermath(
+    repository: string,
+    from: string,
+    doubted: string[],
+  ): Promise<Aftermath>;
   // The latest 100 that ended, the latest first, without a text.
   readEnded(repository: string): Promise<Ended[]>;
   // The review comments of a pull request that a person of the project wrote.

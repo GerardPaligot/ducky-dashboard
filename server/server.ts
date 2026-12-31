@@ -204,7 +204,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
   }
   return {
     ...{ local, remote, observe: () => observe(ducky), watch, routes },
-    // Until what the last check notes about the bots is saved.
-    noted: () => ducky.resultEngine.noted(),
+    // Until what the last check notes about the bots and the merges is saved.
+    noted: () =>
+      Promise.all([ducky.resultEngine.noted(), ducky.aftermathEngine.noted()]),
   };
 }

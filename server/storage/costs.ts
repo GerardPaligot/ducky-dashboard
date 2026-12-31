@@ -218,6 +218,12 @@ export function openCosts(path: string) {
         .prepare("SELECT taskId FROM costPulls WHERE url=? ORDER BY taskId")
         .all(url.toLowerCase())
         .map((row) => z.string().parse(row.taskId)),
+    // Their addresses, in small letters.
+    pullsOfTask: (taskId: string): string[] =>
+      db
+        .prepare("SELECT url FROM costPulls WHERE taskId=? ORDER BY url")
+        .all(taskId)
+        .map((row) => z.string().parse(row.url)),
     // An empty list changes nothing: the link can come from an agent that is gone.
     linkPull(url: string, taskIds: string[]) {
       const ids = [...new Set(taskIds)].sort();

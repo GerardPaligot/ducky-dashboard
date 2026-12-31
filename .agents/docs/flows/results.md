@@ -70,6 +70,20 @@ The rows of the tasks and their cards show the time of each step at work, beside
 
 A list of the final check that does not fit is ignored as a whole: another shape, an ID that is unknown or that comes twice. The answer of the check counts all the same.
 
+## What became of a merge
+
+The chart of the merges in **How the work goes** has the rows of `mergeDaysOf` in `shared/merge-days.ts`. It counts a task by the same rule as `periodOf`, so its title and **Merged tasks** agree. `server/merge-days.ts` puts together the merged tasks, their pull requests and the reasons for `/api/costs/project`.
+
+`server/aftermath.ts` reads the code service in the background, and `server/storage/aftermath.ts` keeps the answers in three tables:
+
+- `landedPulls` has when each pull request was merged.
+- `mergeProblems` has why a merge had a problem: `reverted` or `broke`, with the number or the commit that shows it. A row stays when the problem is repaired. Only a `broke` goes away, when the same commit passes later.
+- `aftermathReads` has, for each repository, since when nothing is missing, until when everything was decided, and how the last read ended. A merge outside these two times, or a failure, makes the chart say **at least**.
+
+`revertsIn` in `services/github/aftermath.ts` knows only the exact lines that GitHub and Git write. A title or a quote is not enough. A merge broke the branch only when the commit decided before it passed. The rules of the checks are those of the health, `judge` in `services/github/health.ts`.
+
+What the owner says is not there. It is in `resultCauses`, and in `resultWorkCauses` for a project without a code service, where the cause must be a finished work of the project.
+
 ## How GitHub is spared
 
 - `stampOf` in `server/findings.ts` has what changes with the comments. `follow` reads a pull request only when its stamp is another one than in `resultPulls`. The page reads with the same stamp, so both share one answer.
@@ -89,4 +103,4 @@ A list of the final check that does not fit is ignored as a whole: another shape
 
 ## Privacy
 
-The tables `result*` and `runMoves` hold numbers, categories, times and IDs. Never add the text of a finding, of a question or of a prompt, and never log one.
+The tables `result*` and `runMoves` hold numbers, categories, times and IDs. Never add the text of a finding, of a question or of a prompt, and never log one. The same is true for the three tables of the merges: the body of a pull request and the message of a commit never leave `services/github/aftermath.ts`.

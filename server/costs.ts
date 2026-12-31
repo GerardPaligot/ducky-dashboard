@@ -26,6 +26,7 @@ import {
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
 import { type Found } from "./activity.ts";
+import { mergesOf } from "./merge-days.ts";
 import { type ToolReads } from "./orchestrators/guarded.ts";
 import { type ReadState, type RecordFile } from "./records.ts";
 import { type Services } from "./services.ts";
@@ -71,7 +72,8 @@ interface Spent {
 // How much of the records of an agent was read.
 type Reading = "whole" | "partial" | "nothing";
 
-const pullKey = (projectId: string, number: number) => projectId + "#" + number;
+const pullKey = (projectId: string, number: number | "" = "") =>
+  projectId + "#" + number;
 
 // What one agent used in an hour with one model. Nothing that Ducky sent is between its
 // messages.
@@ -94,16 +96,15 @@ export function createCosts(
     orchestrators,
     records,
   }: Pick<Services, "failures" | "orchestrators" | "records">,
-  {
-    chats,
-    costs,
-    designs,
-    projects,
-    workflows,
-  }: Pick<Stores, "chats" | "costs" | "designs" | "projects" | "workflows">,
+  stores: Pick<
+    Stores,
+    | ("aftermath" | "chats" | "costs" | "designs" | "projects")
+    | ("results" | "workflows" | "written")
+  >,
   // Whether an agent of Ducky can be in this tool.
   wasUsed: (tool: OrchestratorId) => boolean,
 ) {
+  const { chats, costs, designs, projects, workflows } = stores;
   let closed = false;
   let reading: Promise<void> | undefined;
   // The tools that did not answer the last time.
@@ -560,7 +561,7 @@ export function createCosts(
           )
           .map((d) => d.taskId),
       );
-      const merged = [...Map.groupBy(spent, (s) => s.turn.taskId)].flatMap(
+      const noticed = [...Map.groupBy(spent, (s) => s.turn.taskId)].flatMap(
         ([taskId, spent]) => {
           const at = taskId && times.get(taskId);
           return at
@@ -571,8 +572,25 @@ export function createCosts(
             : [];
         },
       );
+      const tasksOf = new Map(
+        [...history.tasksOf].flatMap(([key, ids]) =>
+          key.startsWith(pullKey(projectId))
+            ? [[Number(key.slice(pullKey(projectId).length)), ids]]
+            : [],
+        ),
+      );
+      const project = history.projects.find((p) => p.id === projectId)!;
+      const merges = mergesOf(stores, project, noticed, tasksOf);
+      const merged = noticed.map((m) => ({ ...m, at: merges.timeOf(m) }));
+      const now = Date.now();
       return {
-        periods: costDays.map((days) => periodOf(days, spent, merged)),
+        periods: costDays.map((days) => ({
+          ...periodOf(days, spent, merged, now),
+          // More days than these do not fit in a chart.
+          ...((days === 7 || days === 30) && {
+            mergeDays: merges.days(days, now),
+          }),
+        })),
         merged: merged.flatMap(({ taskId, cost }) =>
           isUsed(cost) ? { taskId, cost } : [],
         ),
