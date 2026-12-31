@@ -43,7 +43,7 @@ Open <http://localhost:4173/?demo#projects/plants/tasks>, then **Sort the plants
 
 You need:
 
-- macOS 13.5 or later. Ducky works only on macOS for now.
+- macOS 13.5 or later, or Ubuntu 24.04 or later. The [access from other devices](docs/guide.md#use-ducky-from-other-devices) works only on macOS for now.
 - Node.js with npm, in the version of [.nvmrc](.nvmrc) or later.
 - Git 2.41 or later, and `gh`, signed in to your GitHub account.
 - [Orca](https://onorca.dev) or [Paseo](https://paseo.sh).
