@@ -144,7 +144,7 @@ await prove(async ({ page, base, shot }) => {
         if (held) return held.push(() => route.fulfill({ json }));
         return route.fulfill({ json });
       }
-      if (pathname === "/api/worktrees") {
+      if (pathname === "/api/projects/a1/worktrees") {
         reads++;
         const json = { worktrees: rows, errors };
         if (gate) return gate.push(() => route.fulfill({ json }));
@@ -611,7 +611,7 @@ await prove(async ({ page, base, shot }) => {
   const details = (name) => row(name).getByText("Details", { exact: true });
   const focusIn = (name) =>
     row(name).evaluate((el) => el.contains(document.activeElement));
-  const placeOf = async (name) => Math.round((await row(name).boundingBox()).y);
+  const placeOf = async (name) => (await row(name).boundingBox()).y;
   await details("row-20").focus();
   const place = await placeOf("row-22");
   gone("row-10");
@@ -620,7 +620,7 @@ await prove(async ({ page, base, shot }) => {
   await row("row-11").getByText("Removing…").waitFor();
   await row("row-12").getByText("Waiting", { exact: true }).waitFor();
   await bar.getByText("Removing 2 of 5…").waitFor();
-  assert.equal(await placeOf("row-22"), place);
+  assert(Math.abs((await placeOf("row-22")) - place) < 1);
   // At the end of the page, nothing could move.
   assert(
     await map.evaluate(

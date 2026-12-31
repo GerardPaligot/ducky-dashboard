@@ -1439,7 +1439,7 @@ test("A broken default branch needs the owner until something repairs it, in eve
   const since = { commit, at: "2026-07-01T10:00:00Z", title: "Sample", url };
   const broken: Health = {
     ...{ repository: "Example/tools", branch: "main", commit, url },
-    readAt: "2026-07-01T11:00:00Z",
+    readAt: new Date().toISOString(),
     state: { kind: "broken", since, checks: [{ name: "Unit tests" }] },
   };
   const project = (id: string): DuckyProject =>

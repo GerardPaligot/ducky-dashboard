@@ -35,6 +35,7 @@ import { gardenEntry, gardenHead, gardenHeads } from "./garden.ts";
 import { lessonEntry } from "./lessonsWork.ts";
 import { computerEntries, toolEntries } from "./missingTools.ts";
 import { learn, receive, withLatest } from "./replace.ts";
+import { useKnown, useProjectPulls, withKnown, withPulls } from "./known.ts";
 
 const empty: Snapshot = {
   agents: [],
@@ -101,6 +102,16 @@ const oldestTime = (read: Read) =>
 // The owner asked for a new refresh.
 let now = false;
 
+// What the answer of a project has of what `overviewOf` takes from the overview.
+function ownParts(listed: Snapshot, projectId: string): Partial<Snapshot> {
+  return Object.fromEntries(
+    Object.entries(overviewOf(listed, listed.tasks, projectId)).filter(
+      ([name, value]) =>
+        value !== undefined && name !== "clicks" && name !== "health",
+    ),
+  );
+}
+
 const findEntry = (data: Snapshot, item: string) =>
   entriesOf(data).find((entry) => key(entry) === item);
 
@@ -149,10 +160,15 @@ export function useSnapshots(
   });
   const clicked = useClicks();
   const older = useHistory(opened, live.data?.refresh?.startedAt);
-  const data = withHistory(
-    withLatest(live.data ? clicks.lay(live.data) : empty),
-    older.data,
+  const found = useKnown(live.data?.known);
+  const overview = withKnown(
+    withHistory(
+      withLatest(live.data ? clicks.lay(live.data) : empty),
+      older.data,
+    ),
+    found,
   );
+  const data = withPulls(overview, useProjectPulls(overview.projects, false));
   // A finished workflow is short until its history is here.
   const reading = !!opened && older.isPending;
   const project = data.projects?.find((p) => p.id === projectId);
@@ -220,7 +236,9 @@ export function useSnapshots(
       ? undefined
       : info.data && withLatest({ ...empty, tasks: [info.data.task] }).tasks[0];
   const task = own ?? alone;
-  const health = healthOf(project?.repository, data);
+  const health =
+    healthOf(project?.repository, listed) ??
+    healthOf(project?.repository, data);
   // Only the overview knows every agent of a worktree or a pull request.
   const known: Snapshot = {
     ...listed,
@@ -237,6 +255,8 @@ export function useSnapshots(
         ]
       : listed.tasks,
     ...overviewOf(data, listed.tasks, projectId),
+    // The answer of the project is read for its page, so it wins.
+    ...(projectId && ownParts(listed, projectId)),
     // Each of the two answers can be the older one.
     clicks: [
       ...(data.clicks ?? []),
@@ -419,7 +439,7 @@ export function useSnapshots(
     // Reads what is on screen now, also when the page changed during a request.
     refresh: async (again = false) => {
       now = again;
-      const reads = ["snapshot", "project"].map((name) =>
+      const reads = ["snapshot", "project", "pulls"].map((name) =>
         client.refetchQueries({ queryKey: [name], type: "active" }),
       );
       now = false;

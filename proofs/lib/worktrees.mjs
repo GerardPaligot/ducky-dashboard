@@ -18,7 +18,17 @@ export const worktree = (name, digit, more = {}) => ({
   ...more,
 });
 export const stays = { reason: undefined, removable: false };
+const project = {
+  ...{ id: "a1", name: "App", repository: "example/app" },
+  ...{ sourceId: "/work/app", workspaceId: "/work/app", workspaceName: "app" },
+  tasks: { tracker: "github" },
+  services: {
+    agents: {},
+    tasks: { source: { tracker: "github" } },
+    code: { repository: "example/app" },
+  },
+};
 export const snapshot = {
-  ...{ agents: [], prs: [], tasks: [], projects: [] },
+  ...{ agents: [], prs: [], tasks: [], projects: [project] },
   ...{ sources: [], errors: {}, csrf: "proof" },
 };

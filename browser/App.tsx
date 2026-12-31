@@ -1,8 +1,10 @@
+import { Unanswered } from "./components/Unanswered.tsx";
 import { readHistory } from "./lib/history.ts";
 import { type History } from "../shared/schema/history.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Check, SquareKanban, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useIsFetching } from "@tanstack/react-query";
 import { healthItem, redOf } from "../shared/health.ts";
 import { needsDecision } from "../shared/lessons.ts";
 import { type WorktreePlace } from "../shared/schema/worktrees.ts";
@@ -401,6 +403,8 @@ export function App() {
     return () => window.removeEventListener("keydown", shortcut);
   });
 
+  // The lists that a page asks for project by project.
+  const listing = useIsFetching({ queryKey: ["pulls"] });
   if (live.error instanceof Refused && live.error.status === 401)
     return (
       <PairDevice
@@ -471,7 +475,10 @@ export function App() {
             failed={failed}
             loading={loading}
             refreshing={
-              live.isFetching || detail.isFetching || worktrees.checking
+              live.isFetching ||
+              detail.isFetching ||
+              listing > 0 ||
+              worktrees.checking
             }
             refresh={() => {
               // The server also asks this service for nothing before.
@@ -533,6 +540,7 @@ export function App() {
             {live.data && (
               <Age readAt={snapshots.oldest} checking={snapshots.checking} />
             )}
+            <Unanswered answers={[live.data, detail.data]} />
             {errors.length > 0 && (
               <details className="warning">
                 <summary>

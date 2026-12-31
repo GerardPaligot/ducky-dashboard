@@ -1,3 +1,4 @@
+import { branchNeed } from "./branch-need.ts";
 import { withFindings } from "./asked.ts";
 import { toolOf } from "../../services/index.ts";
 import { withEdit } from "../../shared/edits.ts";
@@ -925,12 +926,7 @@ const redBranches = (
   health.flatMap((h) => {
     const red = redOf(h);
     if (!red || repairOf(h, overview)) return [];
-    return {
-      entry: branchEntry(h),
-      ...(red.kind === "broken"
-        ? { tone: "failed", reason: "Broken" }
-        : { tone: "waiting", reason: "Not tested" }),
-    };
+    return { entry: branchEntry(h), ...branchNeed(h, red) };
   });
 
 // What needs the owner, the most urgent kind first. For the page of a project, it comes from

@@ -1,3 +1,5 @@
+import { branchNeed } from "./branch-need.ts";
+import { type Red } from "../../shared/health.ts";
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -542,4 +544,20 @@ test("a task of somebody else that waits for the confirmation is in its project"
     groups.flatMap((g) => g.items.map((i) => i.reason)),
     ["Confirm its text"],
   );
+});
+
+test("A red branch that was read some time ago is said with its age", () => {
+  const red = { kind: "broken" } as Red;
+  const read = (minutes: number, late?: boolean) =>
+    branchNeed(
+      {
+        ...({ late } as Health),
+        readAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+      },
+      red,
+    ).reason;
+  assert.equal(read(59), "Broken");
+  assert.equal(read(180), "Broken. Read 3h ago");
+  // A late answer says itself that it is old.
+  assert.equal(read(180, true), "Broken");
 });

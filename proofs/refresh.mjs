@@ -54,3 +54,27 @@ await prove(async ({ page, base, map, dialog, shot }) => {
   assert.equal(await map.getByText(task.title).count(), 0);
   await shot("closed");
 });
+
+// A click that got no answer in time says so, on Overview and on a project.
+await prove(async ({ page, base, button, shot }) => {
+  const { synthetic, scoped, projectId } = await answerProject(page);
+  const late = (name) => ({ age: 0, running: false, unanswered: [name] });
+  synthetic.refresh = late("GitHub");
+  await page.goto(base);
+  const said = (name) =>
+    page.getByText(`No answer in time from ${name}. Ducky shows what it had.`);
+  await said("GitHub").waitFor();
+  synthetic.refresh = { age: 0, running: false };
+  const asked = page.waitForRequest("**/api/snapshot?now");
+  await button("Refresh").click();
+  await asked;
+  await said("GitHub").waitFor({ state: "detached" });
+  // The project that is open is read too.
+  scoped.refresh = late("Asana");
+  await page.goto(base + "/#projects/" + projectId + "/tasks");
+  const project = page.waitForRequest(`**/api/projects/${projectId}?now`);
+  await button("Refresh").click();
+  await project;
+  await said("Asana").waitFor();
+  await shot("unanswered");
+});

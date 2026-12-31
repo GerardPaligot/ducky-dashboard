@@ -3,8 +3,8 @@ import {
   keepPreviousData,
   useIsFetching,
   useMutation,
+  useQueries,
   useQuery,
-  type UseQueryResult,
 } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
@@ -28,6 +28,8 @@ import {
 } from "../../shared/schema/worktrees.ts";
 import { client } from "./client.ts";
 import { clicks, onRemoval, useClick, useClicks } from "./clicking.ts";
+import { type ReadTime } from "../components/ReadTimes.tsx";
+import { inTurn } from "./each-project.ts";
 import { read, Refused, send } from "./connection.ts";
 import { worktreeHash, type Page } from "./navigation.ts";
 import { type useNotice } from "./notice.ts";
@@ -252,56 +254,77 @@ function follow(run: WorktreeRun | null) {
 }
 
 // It goes on when the owner opens another page, and the last result stays.
-const check = (
-  path: string,
-  key: string[],
-  enabled: boolean,
-  staleTime = 0,
-) => ({
-  queryKey: key,
+const check = ({ id, sourceId }: Project, enabled: boolean, staleTime = 0) => ({
+  queryKey: [...queryKey, sourceId],
   enabled,
   staleTime,
   gcTime: Infinity,
   retry: false,
   networkMode: "always" as const,
-  refetchInterval: 5 * 60000,
   refetchOnWindowFocus: false,
-  queryFn: async (): Promise<Read> => {
-    const askedAt = Date.now();
-    const list = await read(path, worktreeList);
-    // Ducky measures the folders of each new list.
-    void client.invalidateQueries({ queryKey: sizesKey });
-    return { ...without(list, askedAt), askedAt };
-  },
+  queryFn: (): Promise<Read> =>
+    inTurn(async () => {
+      const askedAt = Date.now();
+      const path = `/api/projects/${encodeURIComponent(id)}/worktrees`;
+      const list = await read(path, worktreeList);
+      // Ducky measures the folders of each new list.
+      void client.invalidateQueries({ queryKey: sizesKey });
+      return { ...without(list, askedAt), askedAt };
+    }),
 });
 
-export type Checked = Pick<
-  UseQueryResult<WorktreeList>,
-  "data" | "error" | "isFetching" | "refetch"
->;
+export type Checked = {
+  data?: WorktreeList;
+  error: Error | null;
+  isFetching: boolean;
+  refetch: () => unknown;
+  times?: ReadTime[];
+};
 
-// The list takes a while, so a panel accepts one that was just read.
-export const useWorktreeList = (enabled: boolean, staleTime = 0) =>
-  useQuery(check("/api/worktrees", queryKey, enabled, staleTime));
-
-// The worktrees of one project, without a check of the others.
-export function useProjectWorktrees({ id, sourceId }: Project): Checked {
-  const path = `/api/projects/${encodeURIComponent(id)}/worktrees`;
-  const own = useQuery(check(path, [...queryKey, sourceId], true));
-  const { data: all } = useWorktreeList(false);
-  // The last check of every project can be a later one.
-  const later = all && all.askedAt > (own.data?.askedAt ?? 0) ? all : undefined;
-  const isOwn = isFrom({ sourceId });
-  const rows = later?.worktrees.filter(isOwn) ?? [];
-  const { data, error, isFetching, refetch } = own;
+// The list takes a while, so a panel accepts one that was just read. It grows as each
+// project answers.
+export function useWorktreeList(
+  // Undefined while the page does not know them yet.
+  projects: (Project & { name?: string })[] | undefined,
+  enabled: boolean,
+  staleTime = 0,
+): Checked {
+  // Two projects can have the same checkout.
+  const asked = [...new Map(projects?.map((p) => [p.sourceId, p])).values()];
+  const answers = useQueries({
+    queries: asked.map((project) => check(project, enabled, staleTime)),
+  });
+  const lists = answers.flatMap((a) => a.data ?? []);
+  const rows = new Map(
+    lists.flatMap((list) => list.worktrees).map((w) => [w.id, w]),
+  );
+  const errors = new Map(
+    lists
+      .flatMap((list) => list.errors)
+      .map((e) => [e.project + e.reason, e] as const),
+  );
   return {
-    // Without a row, that check could not list this project.
-    data: rows.length
-      ? { worktrees: rows, errors: later!.errors.filter(isOwn) }
-      : data,
-    ...{ error, isFetching, refetch },
+    times: asked.map(({ id, name = "" }, i) => {
+      const { data, isError, isFetching } = answers[i];
+      return {
+        ...{ id, name, failed: isError, waiting: isFetching },
+        readAt: data && new Date(data.askedAt).toISOString(),
+      };
+    }),
+    // Without a project, there is nothing to ask and the list is empty.
+    data:
+      lists.length || (projects && !asked.length)
+        ? { worktrees: [...rows.values()], errors: [...errors.values()] }
+        : undefined,
+    error: answers.find((a) => a.error)?.error ?? null,
+    isFetching: answers.some((a) => a.isFetching),
+    refetch: () => Promise.all(answers.map((a) => a.refetch())),
   };
 }
+
+// The worktrees of one project, without a check of the others.
+export const useProjectWorktrees = (project: Project): Checked =>
+  useQuery(check(project, true));
 
 // Ducky measures them in the background, so the list does not wait. With `all`, it also
 // measures the ones that are not safe.
@@ -333,7 +356,7 @@ const useCheck = (enabled: boolean) =>
     retry: false,
     networkMode: "always",
     refetchInterval: ({ state: { data } }) =>
-      data?.checking || data?.sizes.measuring ? 2500 : 60000,
+      data?.checking || data?.sizes.measuring ? 2500 : false,
     queryFn: async ({ signal }) => {
       const asked = Date.now();
       const check = await read("/api/worktrees/check", worktreeCheck, {

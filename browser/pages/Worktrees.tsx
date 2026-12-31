@@ -1,3 +1,4 @@
+import { ReadTimes } from "../components/ReadTimes.tsx";
 import { ChevronRight, GitBranch } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CleanupBar } from "../components/CleanupBar.tsx";
@@ -32,14 +33,18 @@ import {
 import { taskName } from "../../shared/tasks.ts";
 
 function Worktrees() {
-  const { filter, worktreePlace: place } = useDucky();
+  const { data, filter, worktreePlace: place } = useDucky();
+  const check = useWorktreeList(data.projects, true);
   return (
-    <WorktreeBoard
-      key={worktreeHash(place)}
-      check={useWorktreeList(true)}
-      matches={filter.matches}
-      {...place}
-    />
+    <>
+      <ReadTimes times={check.times ?? []} />
+      <WorktreeBoard
+        key={worktreeHash(place)}
+        check={check}
+        matches={filter.matches}
+        {...place}
+      />
+    </>
   );
 }
 

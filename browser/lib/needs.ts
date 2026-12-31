@@ -1,7 +1,7 @@
 import { askingBlock } from "../../shared/blocked.ts";
 import { activityLabels, prNeeds, quietDays } from "../../shared/attention.ts";
 import { healthOf, redOf } from "../../shared/health.ts";
-import { pullsProblem, taskPRs } from "../../shared/links.ts";
+import { pullsProblem, repositoryOf, taskPRs } from "../../shared/links.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -36,8 +36,9 @@ export function isUnsure(project: LinkedProject, data: Snapshot) {
   const held = data.held?.find((h) => h.projectId === project.id);
   const health = healthOf(repository, data);
   return (
-    !held ||
-    !!held.unread ||
+    !data.held ||
+    // Without an entry there, nothing of it is at work, which is no doubt.
+    !!held?.unread ||
     !!outage ||
     // A list with its limit is all that Ducky ever reads.
     uses.some((s) => s.problem && !s.limited && !s.pausedAt) ||
@@ -98,8 +99,16 @@ export function needs(data: Snapshot) {
 
   // The page of a project decides about each pull request that it has, also when it needs
   // nothing there.
+  const holds = new Set(data.held?.map((h) => h.projectId));
   const isHeld = (pr: PR) =>
-    !!data.held?.some(({ prs }) => prs.includes(pr.url));
+    !!data.held?.some(({ prs }) => prs.includes(pr.url)) ||
+    // Reviews says what asks for a review, and a project that has nothing at work says
+    // its pull requests on its page.
+    !!data.projects?.some(
+      (p) =>
+        p.repository.toLowerCase() === repositoryOf(pr.url) &&
+        (!holds.has(p.id) || (!!pr.reviewRequestedFromMe && !pr.mine)),
+    );
   const known = new Set([
     ...projects.flatMap(({ items }) => items.map((i) => key(i.entry))),
     ...data.prs.filter(isHeld).map((pr) => key(prEntry(pr))),

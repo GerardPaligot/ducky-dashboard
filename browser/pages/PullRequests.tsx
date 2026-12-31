@@ -9,6 +9,8 @@ import { Checks, Empty, Status } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { below, stacks } from "../../shared/stacks.ts";
 import { type View } from "../lib/view.ts";
+import { ReadTimes } from "../components/ReadTimes.tsx";
+import { extraOf, useProjectPulls } from "../lib/known.ts";
 import {
   approvedFilter,
   isApproved,
@@ -130,6 +132,22 @@ export function StackedPulls(props: List) {
   });
 }
 
+// Pull requests of a repository that nothing at work has are only counted here, until
+// a page asks for them.
+function pullCount(data: Snapshot) {
+  const here = Map.groupBy(data.prs, (pr) => repositoryOf(pr.url));
+  const total = new Map<string | undefined, number>(
+    [...here].map(([repository, prs]) => [repository, prs.length]),
+  );
+  for (const { projectId, pulls } of extraOf(data).counts ?? []) {
+    const project = data.projects?.find((p) => p.id === projectId);
+    if (!project || !pulls) continue;
+    const repository = project.repository.toLowerCase();
+    total.set(repository, Math.max(total.get(repository) ?? 0, pulls.count));
+  }
+  return [...total.values()].reduce((sum, count) => sum + count, 0);
+}
+
 const reviewing = ({ prs }: Snapshot) =>
   prs.filter(
     (p) =>
@@ -141,6 +159,8 @@ const reviewing = ({ prs }: Snapshot) =>
 function PullRequests({ list }: { list: PR[] }) {
   const { data, filter, open } = useDucky();
   const { query, matches } = filter;
+  const answers = useProjectPulls(data.projects, true);
+  const problems = new Set(answers.flatMap((a) => a.data?.problem ?? []));
   // A pull request that is merged leaves the list with its button.
   const focus = useKeptFocus<HTMLDivElement>(".panel");
   return (
@@ -148,6 +168,17 @@ function PullRequests({ list }: { list: PR[] }) {
       <p className="muted">
         Up to 50 authored and 50 review requests for each repository · Open PRs
       </p>
+      <ReadTimes
+        times={answers.map(({ project, data, failed }) => ({
+          ...{ id: project.id, name: project.name, failed },
+          ...{ readAt: data?.readAt, waiting: !data },
+        }))}
+      />
+      {[...problems].map((problem) => (
+        <p className="warning" key={problem}>
+          {problem}
+        </p>
+      ))}
       <div className="panel" tabIndex={-1}>
         <StackedPulls
           data={data}
@@ -176,7 +207,7 @@ export const pullRequests: View<"Pull requests"> = {
   hidden: (data) => !usesCode(data),
   icon: GitPullRequest,
   group: "Delivery",
-  count: (data) => data.prs.length,
+  count: pullCount,
   filter: true,
   Content: () => <PullRequests list={useDucky().data.prs} />,
 };
@@ -185,7 +216,7 @@ export const reviews: View<"Reviews"> = {
   name: "Reviews",
   hidden: (data) => !usesCode(data),
   icon: CircleCheck,
-  count: (data) => reviewing(data).length,
+  count: (data) => data.prs.filter((p) => p.reviewRequestedFromMe).length,
   filter: true,
   Content: () => <PullRequests list={reviewing(useDucky().data)} />,
 };
