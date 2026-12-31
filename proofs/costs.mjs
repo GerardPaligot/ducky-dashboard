@@ -47,6 +47,10 @@ await proveDemo(async (demo) => {
   const unpriced = await line("Beetle").innerText();
   assert.match(unpriced, /[\d.]+M tokens\s+No known price/);
   assert.doesNotMatch(unpriced, /\$/);
+  // It says which model, and how much of it, also under the total.
+  const missing = "No price for demo-fast: 6,140,000 tokens";
+  assert.ok(unpriced.includes(missing));
+  assert.equal(await cost.getByText(missing, { exact: true }).count(), 2);
   // An old record that is gone, so nobody counted its compactions.
   assert.match(unpriced, /Largest context 140K · Compactions: Unknown/);
   const unread = await line("No bot").innerText();
@@ -61,6 +65,21 @@ await proveDemo(async (demo) => {
   await cost.getByText("This total is not complete").waitFor();
   await cost.getByText("A subscription does not bill it.").waitFor();
   await views("task", dialog, cost);
+
+  // Antigravity has its cost as the others, and its compactions are unknown.
+  await goTo(costsAt("plants", 92));
+  await cost.getByText("No agent to count yet.").waitFor();
+  await goTo("projects/browser/tasks/1004/costs");
+  const other = line("gemini-4-neon");
+  await other.waitFor();
+  assert.match(await other.innerText(), /\$\d+\.\d\d\s+[\d.]+M tokens/);
+  assert.match(
+    await other.innerText(),
+    /Largest context 118K · Compactions: Unknown/,
+  );
+  await views("task-antigravity", dialog, other);
+  await goTo(costsAt("plants", 87));
+  await line("Beetle").waitFor();
 
   // The four kinds of tokens open with the keyboard.
   const kinds = cost.getByText("See the four kinds of tokens");
@@ -114,6 +133,7 @@ await proveDemo(async (demo) => {
   assert.match(await average.innerText(), /task\s+\$[\d.]+$/);
   const week = await total.innerText();
   assert.match(week, /\$\d+\.\d\d/);
+  await costs.getByText(missing, { exact: true }).waitFor();
   await costs.getByText("Conversations of the project").waitFor();
   assert.equal(await top.getByRole("listitem").count(), 5);
   await shares("By bot").getByText("Gardener").waitFor();
@@ -192,6 +212,16 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert.doesNotMatch(await cost.innerText(), /\$|tokens/);
   await views("task-unknown", dialog, cost);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+
+  // The numbers of a bot say it too.
+  await goTo("projects/plants/team");
+  await map.locator(".row.bot").filter({ hasText: "Beetle" }).click();
+  await dialog
+    .getByRole("region", { name: "Last 30 days" })
+    .getByText(missing, { exact: true })
+    .waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
 

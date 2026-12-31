@@ -4,7 +4,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { setWays } from "../services/ways.ts";
 import { runNothing } from "./final.ts";
+import { earlier } from "../server/storage/harnesses.ts";
+import { setHarnesses, skillIn } from "./harness.ts";
+import { buildSteps } from "./methods/build.ts";
+import { promptLimit } from "./schema/launch.ts";
+import { teamId } from "./schema/team.ts";
 import { folderRepository } from "../services/none/index.ts";
+import { defaultFormat } from "./designs.ts";
 import { answerPrompt } from "./blocked.ts";
 import { bothNames } from "./branches.ts";
 import { fillEarly } from "./early.ts";
@@ -13,6 +19,9 @@ import { lists, messages, rareMessages } from "./prompts.fixture.ts";
 
 // What every installation used before the launcher was a setting.
 setWays({ asana: { kind: "launcher", skill: "asana-cli" } });
+
+// What every installation used before the harness was a setting.
+setHarnesses(() => ({ harnesses: [{ place: teamId, harness: earlier }] }));
 
 // The messages of each use, in every place where it can start, as they were before a bot
 // had a kind. To change a prompt on purpose, put the new value that the failure shows.
@@ -25,7 +34,7 @@ const before: Record<string, string> = {
   "conflict-fixer": "2661f2cf1f34764f",
   custom: "ece999da9807b661",
   "final-checker": "86b76d00427c13e0",
-  "final-fixer": "9d8484cf1f782cfc",
+  "final-fixer": "9ba1c1375b321cc9",
   "findings-fixer": "0f23c738a6873be7",
   investigator: "43c5a74ef22df23a",
   opinion: "405c845dba278927",
@@ -50,7 +59,7 @@ const added = {
 
 // The uses that unblock an agent of a plan.
 const unblocking = {
-  "block-checker": "e23aafd6efe81ced",
+  "block-checker": "9b6f04299caa87b7",
   "block-fixer": "95f3c9f9b3dfc2c3",
 };
 
@@ -93,6 +102,12 @@ const choosing = {
   "compass-writer": "9cf8eeb6ff924db4",
 };
 
+// The uses that read a big task and split it.
+const splitting = {
+  "task-researcher": "113da4b07ff16dd7",
+  "task-splitter": "bf7aa72703313981",
+};
+
 test("The prompt of each use stays as the owner knows it", () => {
   const uses: Record<string, unknown[]> = {};
   for (const message of messages())
@@ -109,7 +124,7 @@ test("The prompt of each use stays as the owner knows it", () => {
   assert.deepEqual(digests, {
     ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
     ...{ ...guarding, ...approving, ...looking, ...breaking, ...choosing },
-    ...{ ...evaluating, ...cleaning },
+    ...{ ...evaluating, ...cleaning, ...splitting },
   });
 });
 
@@ -117,11 +132,11 @@ const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
 // Everything that an agent reads, by the list of the project, as it was before each
-// service had its own folder, with the uses that came since, without `choosing`.
+// service had its own folder, with the uses that came since, without `choosing` and `splitting`.
 const everything = {
-  "GitHub Issues": "59ba4171adfa0451",
-  "Asana project": "e1c6fea04d0293cf",
-  "Asana parent task": "2d073bfd056bb347",
+  "GitHub Issues": "8c6d4049aec4799d",
+  "Asana project": "64135e3d6fc2dd13",
+  "Asana parent task": "a4013af7d063979e",
 };
 
 test("Every message stays the same for each kind of task list", () => {
@@ -131,7 +146,7 @@ test("Every message stays the same for each kind of task list", () => {
         list.name,
         digest(
           [...messages(list), ...rareMessages(list)].filter(
-            ([name]) => !(name.split(",")[0] in choosing),
+            ([name]) => !(name.split(",")[0] in { ...choosing, ...splitting }),
           ),
         ),
       ]),
@@ -141,8 +156,43 @@ test("Every message stays the same for each kind of task list", () => {
 });
 
 // The same messages for Claude, whose skills start with another mark.
-test("Every message stays the same for Claude", () => {
-  assert.equal(digest([...messages(lists[0], "claude")]), "70a0013b75af151a");
+test("Every message stays the same for Claude and for Codex", () => {
+  const known = [...messages(lists[0], "claude")].filter(
+    ([name]) => !(name.split(",")[0] in splitting),
+  );
+  assert.equal(digest(known), "3d0475582d3bac91");
+  assert.equal(digest([...messages(lists[0], "codex")]), "c0d54c199ba6fe35");
+});
+
+// The same for each use that starts with a skill, for both tools that have skills, with and
+// without a code service.
+test("The uses with a skill keep their messages for both tools", () => {
+  const digests: Record<string, string> = {};
+  for (const provider of ["claude", "codex"] as const)
+    for (const repository of ["example/app", folderRepository("/app")]) {
+      const all = [
+        ...messages(lists[0], provider, undefined, { repository }),
+      ].filter(([name]) =>
+        /^(auto|architect|challenger|perf-improver), /.test(name),
+      );
+      const where = `${provider}, ${repository === "example/app" ? "code" : "no code"}`;
+      digests[where] = digest(all);
+      const designs = all.filter(([name]) =>
+        /^(auto|perf-improver), (follow|without)$/.test(name),
+      );
+      assert.equal(designs.length, 4);
+      digests[where + ", designs"] = digest(designs);
+    }
+  assert.deepEqual(digests, {
+    "claude, code": "25439e0ce987d57e",
+    "claude, code, designs": "2a371dba5aa5f5c3",
+    "claude, no code": "3e9b87a1836fa413",
+    "claude, no code, designs": "4b1e9e4d2c4b018d",
+    "codex, code": "d390678b653cdf1f",
+    "codex, code, designs": "af4b86a2dcaf8cc7",
+    "codex, no code": "fbd58b15e01f07f7",
+    "codex, no code, designs": "40eea3a352dd07be",
+  });
 });
 
 // The uses that only read what others did.
@@ -202,4 +252,56 @@ test("An agent on another computer reads the same prompt, about its own computer
   });
   assert.match(near, /starts at the code of another task/);
   assert.match(far, /starts at the code of another task/);
+});
+
+// The four uses that can start with a skill.
+const skilled = /^(auto|architect|challenger|perf-improver), /;
+
+// The same uses without a plugin, as every new installation has them.
+test("The uses without a skill keep the instructions of Ducky", (t) => {
+  const old = messages();
+  t.after(() =>
+    setHarnesses(() => ({ harnesses: [{ place: teamId, harness: earlier }] })),
+  );
+  setHarnesses(() => ({}));
+  const all = messages();
+  const digests: Record<string, string> = {};
+  for (const use of ["architect", "auto", "challenger", "perf-improver"])
+    digests[use] = digest([...all].filter(([n]) => n.startsWith(use + ",")));
+  assert.deepEqual(digests, {
+    architect: "3fd5046e70e7ba05",
+    auto: "15e2efd1836daa3b",
+    challenger: "d4910afab542221c",
+    "perf-improver": "799f193bf5134df7",
+  });
+  for (const [name, text] of all) {
+    if (!skilled.test(name)) {
+      assert.equal(text, old.get(name), name);
+      continue;
+    }
+    // Every tool reads the same, because none starts a skill.
+    assert.equal(messages(lists[0], "claude").get(name), text, name);
+    assert.equal(skillIn(text), undefined, name);
+    assert.doesNotMatch(text, /\bskill\b/, name);
+    const [use, place] = name.split(", ");
+    assert.equal(
+      text.includes(buildSteps()),
+      use === "auto" && place !== "follow",
+      name,
+    );
+  }
+  const follow = all.get("auto, follow")!;
+  assert.ok(follow.includes(buildSteps(true)));
+  // An own method says how to work on a repair and on the rules of the reviews.
+  const how = "Work in this order:";
+  assert.ok(!rareMessages().get("repair")!.includes(how));
+  // Each one is short enough for a start, with the usual format and no instructions.
+  for (const [name, text] of all) {
+    const limit = name.endsWith("global")
+      ? promptLimit.global
+      : promptLimit.project;
+    // The usual format is longer than the one of these messages.
+    const more = name.endsWith("write") ? defaultFormat.length : 0;
+    assert.ok(text.length + more <= limit, `${name}: ${text.length}`);
+  }
 });

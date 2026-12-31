@@ -1,5 +1,6 @@
 import { toolOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
+import { type ReactNode } from "react";
 import { accountFor } from "../../shared/launch.ts";
 import { accountChoices } from "../../shared/schema/accounts.ts";
 import { type AccountRef } from "../../shared/schema/quotas.ts";
@@ -30,8 +31,8 @@ export type Place = (
 
 export const placeOf = (
   sourceId: string,
-  // A project without a folder on this Mac has nothing to choose there.
-  computer = computerOf(sourceId),
+  // Where the work goes. A bot always has an account of this Mac.
+  computer?: ComputerId,
 ): Place => ({
   ...(!isTeamId(sourceId) && { project: sourceId }),
   ...(computer && { computer }),
@@ -41,7 +42,8 @@ const readAccounts = (
   orchestrator: OrchestratorId,
   provider: Provider,
   signal: AbortSignal,
-  place?: Place,
+  // With an account of this Mac, the answer says what a start finds there for it.
+  place?: Place & { account?: string; bot?: string },
 ) =>
   read(
     "/api/accounts?" +
@@ -64,6 +66,7 @@ export function useAccount({
   enabled,
   picked: chosen,
   usual,
+  bot,
   pick,
 }: {
   orchestrator: OrchestratorId;
@@ -72,21 +75,31 @@ export function useAccount({
   enabled: boolean;
   // The account that the form was filled with, or that the user chose.
   picked?: string;
-  // The one of its bot, which another computer can have too.
+  // The one of this Mac that its bot has.
   usual?: string;
+  // The ID of this bot, for its name in a reason.
+  bot?: string;
   pick: (id: string) => void;
 }) {
   const scope = accountScope(orchestrator, provider);
   const choices = useChoices("account");
+  const wanted: AccountRef | undefined =
+    place.computer && usual
+      ? { orchestrator, provider, account: usual }
+      : undefined;
+  const asked = wanted ? [wanted.account, bot] : [];
   // Read once for each form and after a refusal, so the choice cannot change under the user.
   const query = useQuery({
     enabled,
-    queryKey: ["accounts", orchestrator, provider, place],
+    queryKey: ["accounts", orchestrator, provider, place, ...asked],
     gcTime: 0,
     staleTime: Infinity,
     retry: false,
     queryFn: ({ signal }) =>
-      readAccounts(orchestrator, provider, signal, place),
+      readAccounts(orchestrator, provider, signal, {
+        ...place,
+        ...(wanted && { account: wanted.account, bot }),
+      }),
     // The default that the owner just chose.
     select: (data) =>
       choices
@@ -100,17 +113,20 @@ export function useAccount({
           data,
         ),
   });
-  const { accounts, preferred } = query.data ?? { accounts: [] };
-  const isThere = accounts.some((a) => a.id === usual && a.usable);
-  const picked = chosen ?? (place.computer && isThere ? usual : undefined);
+  const { accounts, preferred, there } = query.data ?? { accounts: [] };
   // Ducky takes no account of another computer by itself, also when it is the only one.
-  const asks = place.computer && !picked && !preferred;
+  const asks = place.computer && !chosen && !preferred;
   return {
-    ...{ scope, orchestrator, provider, query, picked },
-    // Who chose it, if somebody did.
-    chosen,
+    ...{ scope, orchestrator, provider, query, wanted },
+    // The one that the form was filled with, or that the user chose.
+    picked: chosen,
     account:
-      query.isSuccess && !asks ? accountFor(query.data, picked) : undefined,
+      wanted && !chosen
+        ? // Never another one that is there.
+          accounts.find((a) => a.id === there?.account)
+        : query.isSuccess && !asks
+          ? accountFor(query.data, chosen)
+          : undefined,
     pick,
   };
 }
@@ -144,7 +160,8 @@ export function accountProblem({
   if (query.isPending || account) return;
   if (query.isError) return query.error.message;
   const tool = orchestratorNames[orchestrator];
-  const { accounts, preferred } = query.data;
+  const { accounts, preferred, there } = query.data;
+  if (there?.problem) return there.problem;
   const wanted = picked ?? preferred;
   const known = accounts.find((a) => a.id === wanted);
   if (!accounts.length)
@@ -171,6 +188,7 @@ export function AccountField({
   choice: ReturnType<typeof useAccount>;
 }) {
   const { orchestrator, provider, query, account, picked, pick } = choice;
+  const { wanted } = choice;
   const tool = orchestratorNames[orchestrator];
   const act = useClick();
   const scope = `account ${query.data?.sourceId} ${choice.scope}`;
@@ -188,16 +206,16 @@ export function AccountField({
   if (query.isError)
     return (
       <small role="alert">
-        {query.error.message}{" "}
+        <AccountReason wanted={wanted}>{query.error.message}</AccountReason>{" "}
         <button onClick={() => query.refetch()}>Retry</button>
       </small>
     );
-  const { accounts, preferred } = query.data;
+  const { accounts, preferred, there } = query.data;
   const saved = accounts.find((a) => a.id === preferred);
   const lost = !!preferred && !saved?.usable;
   // What to say about the account that the form cannot use.
-  const wanted = picked ?? preferred;
-  const missing = !account && wanted;
+  const isUnusable = !account && !!there?.problem;
+  const missing = !account && (isUnusable || picked || preferred);
   const gone = !!picked && !account && accounts.length > 0;
   const isDefault = !!account && account.id === preferred;
   // The one that is left still needs a choice.
@@ -205,6 +223,7 @@ export function AccountField({
     accounts.length < 2 &&
     !lost &&
     !gone &&
+    !isUnusable &&
     (account || !accounts[0]?.usable)
   )
     return account?.unlisted ? (
@@ -242,8 +261,10 @@ export function AccountField({
       </label>
       {missing && (
         <small role="alert">
-          {accountProblem(choice)}
-          {!accounts.some((a) => a.usable) && (
+          <AccountReason wanted={isUnusable ? wanted : undefined}>
+            {accountProblem(choice)}
+          </AccountReason>{" "}
+          {(isUnusable || !accounts.some((a) => a.usable)) && (
             <button onClick={() => query.refetch()}>Retry</button>
           )}
         </small>
@@ -300,9 +321,41 @@ export function useAccountName({
   if (query.isPending) return { problem: "Loading account…" };
   if (query.isError) return { problem: "Account name unavailable" };
   const name = query.data.accounts.find((a) => a.id === account)?.name;
+  // An agent there can have an account that nobody could name.
+  if (!name && computer && account === "active")
+    return { problem: "Account unknown" };
   return name
     ? { name }
     : { problem: "Account removed from " + orchestratorNames[orchestrator] };
+}
+
+// A reason with the name of the account of this Mac that it is about. The reason itself never
+// has it, because it can reach a prompt or the log.
+export const AccountReason = ({
+  wanted,
+  children,
+}: {
+  wanted?: AccountRef;
+  children: ReactNode;
+}) =>
+  wanted ? (
+    <>
+      <WantedAccount wanted={wanted} />
+      {children}
+    </>
+  ) : (
+    children
+  );
+
+function WantedAccount({ wanted }: { wanted: AccountRef }) {
+  const { account, orchestrator, provider } = wanted;
+  // Without a computer, which what waits also has.
+  const { name } = useAccountName({ orchestrator, provider, account });
+  return (
+    name && (
+      <span className="block wrap-anywhere">Account of this Mac · {name}</span>
+    )
+  );
 }
 
 export function AgentAccount({ agent }: { agent: Agent }) {

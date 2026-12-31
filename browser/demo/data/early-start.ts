@@ -46,7 +46,13 @@ export const run: ShownRun = {
   ...{ id, projectId: project.id, taskId, title, botId: gardener.id },
   createdAt: ago(70),
   state: { kind: "waiting", step: "update", note: earlyNote },
-  local: { ...countFindings(findings), commit: fixed, sends: [fix] },
+  local: {
+    ...countFindings(findings),
+    correcting: 0,
+    queued: 0,
+    commit: fixed,
+    sends: [fix],
+  },
   updates: { ids: [] },
   steps: [
     { id: "code", by: gardener.id, requestId: id },

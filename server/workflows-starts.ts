@@ -26,14 +26,8 @@ import {
 import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { type Services } from "./services.ts";
-import {
-  heardBy,
-  silent,
-  toTalk,
-  type Held,
-  type Slots,
-  withOwner,
-} from "./slots.ts";
+import { silent, type Held, type Slots } from "./slots.ts";
+import { heardBy, toTalk, withOwner } from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
 import { git, still, stop, wait, withoutProject } from "./turns.ts";
 import { type Listener } from "./talking.ts";
@@ -240,7 +234,10 @@ export function createStarts(
       // Only the owner ends it. It is tried again each minute.
       if ("confirm" in body && body.confirm) return wait(step, error, true);
       if (isLimited()) return hold(unchecked());
-      return status === 502 ? hold(error) : stop(step, error);
+      if (status !== 502) return stop(step, error);
+      // What the start learned about its tool or its account, so that it keeps its card.
+      const lacks = slots.held(catalog, place);
+      return lacks?.tool ? queue(lacks) : hold(error);
     } catch (error) {
       if (wasStarted()) return wait(step);
       if (isLimited()) return hold(unchecked());
@@ -399,9 +396,15 @@ export function createStarts(
   function startLocal(
     run: Run,
     {
+      at,
       commit,
       step,
-    }: { step: "review" | "fix" | "update" | "final"; commit: string },
+    }: {
+      step: "review" | "fix" | "update" | "final";
+      commit: string;
+      // The step that the task shows, when that is another one.
+      at?: "review";
+    },
     approved: ApprovedLaunch,
     branch: string,
     catalog: Catalog,
@@ -412,12 +415,13 @@ export function createStarts(
     const code = projects.assignment(run.id)!;
     const message = !approved.bot;
     const { requestId, orchestrator, prompt } = approved;
+    const shown = at ?? step;
     const starting: Starting = {
-      ...{ step, requestId, orchestrator },
+      ...{ step: shown, requestId, orchestrator },
       agentId: message ? (code.agentId ?? "") : undefined,
       launcher: approved.bot && withOwner(run, requestId, approved),
       hold: (note) =>
-        step === "final" ? wait(step, note) : still(run, step, note),
+        step === "final" ? wait(step, note) : still(run, shown, note),
       off: (sourceId) => whyOff(sourceId, step),
       wasStarted: () => !!wasStarted(step, requestId),
       begin: (gate) =>

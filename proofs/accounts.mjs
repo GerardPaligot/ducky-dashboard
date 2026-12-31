@@ -6,7 +6,9 @@ import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
+import { prove } from "./lib/demo.mjs";
 import { toolList } from "./lib/tools.mjs";
+import { viewsOf } from "./lib/views.mjs";
 
 // A form must never start work on an account that the user did not choose.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -393,3 +395,237 @@ try {
   await browser.close();
   await close();
 }
+
+// On another computer, the account of the bot is missing. Nothing takes its place.
+await prove(async (demo) => {
+  const { page, base, dialog, button, field, map } = demo;
+  const views = viewsOf(demo);
+  const computer = "computer-0a1b2c3d";
+  const [coder] = bots;
+  const mine = "Account of this Mac · codex@example.com";
+  const problem =
+    "The Codex account of Coder is not on Studio. Sign in to it there, or allow another one in Settings, under Computers.";
+  const ref = { orchestrator: "paseo", provider: "codex", account: "codex" };
+  const usual = { id: "far", name: "far@example.com", usable: true };
+  const one = {
+    accounts: [{ ...usual, usual: true }],
+    preferred: "far",
+    there: { state: "missing", problem },
+  };
+  const many = {
+    ...one,
+    accounts: [...one.accounts, { ...usual, id: "far-2", name: "Second one" }],
+  };
+  const server = { there: many, posts: [], models: [], plans: [] };
+  const request = {
+    requestId: "22222222-2222-4222-8222-222222222222",
+    ...{ projectId: id, taskId: "42", profile: "custom", ...ref },
+    ...{ instructions: "", includeRelated: false, computer, prompt: "Go." },
+    bot: { id: coder.id, instructions: "" },
+  };
+  await page.route("**/api/**", async (route) => {
+    const asked = route.request();
+    const url = new URL(asked.url());
+    const query = Object.fromEntries(url.searchParams);
+    if (asked.method() === "POST") {
+      server.posts.push([url.pathname, asked.postDataJSON()]);
+      if (server.refused)
+        return route.fulfill({ status: 409, json: server.refused });
+      if (url.pathname === "/api/tools")
+        return route.fulfill({
+          json: { tools: [{ id: "codex", name: "Codex", problem }] },
+        });
+      return route.fulfill({
+        json: { assignment: { ...server.posts.at(-1)[1], status: "started" } },
+      });
+    }
+    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
+    if (url.pathname === "/api/models") {
+      server.models.push(query);
+      return route.fulfill({ json: [] });
+    }
+    if (url.pathname === "/api/accounts") {
+      if (query.computer && query.account) {
+        assert.equal(query.account, "codex");
+        assert.equal(query.bot, coder.id);
+      }
+      return route.fulfill({
+        json: query.computer
+          ? server.there
+          : {
+              accounts: [
+                { id: "codex", name: "codex@example.com", usable: true },
+              ],
+            },
+      });
+    }
+    if (url.pathname === "/api/setups" && server.silent)
+      return route.fulfill({ status: 502, json: { error: "No answer." } });
+    if (url.pathname === "/api/setups")
+      return route.fulfill({ json: { state: "missing", problem } });
+    if (url.pathname === "/api/changes")
+      return route.fulfill({ json: { base: "main", files: [], hidden: 0 } });
+    if (url.pathname.includes("/tasks/"))
+      return route.fulfill({ json: { task, prs: [] } });
+    if (
+      url.pathname !== "/api/snapshot" &&
+      !/^.api.projects/.test(url.pathname)
+    )
+      return route.fulfill({ status: 404, json: { error: "Not here." } });
+    return route.fulfill({
+      json: {
+        ...{ agents: [], prs: [], errors: {}, csrf: "proof" },
+        ...{ bots: [coder], tasks: [task], projects: [project] },
+        sources: [source],
+        plans: { paused: false, list: server.plans },
+        computers: [
+          { id: computer, name: "Studio", state: "ready", tools: ["paseo"] },
+        ],
+        checkouts: [
+          {
+            ...{ home: source.id, computer, name: "Studio", runs: true },
+            root: computer + ":/work/app",
+          },
+        ],
+      },
+    });
+  });
+  const open = async (details = false) => {
+    await page.goto("about:blank");
+    await page.goto(base + "/#projects/" + id + "/tasks/42");
+    await button("Start").click();
+    await mate(dialog, "Coder").check();
+    // They open by themselves for a missing account.
+    if (details) await openDetails(dialog);
+  };
+  const account = field("Account");
+  // The usual account there is signed in, and also when it is the only one.
+  for (const [there, name] of [
+    [many, "several"],
+    [one, "one"],
+  ]) {
+    server.there = there;
+    await open();
+    await dialog.getByText(problem).first().waitFor();
+    await dialog.getByText(mine).first().waitFor();
+    assert.equal(await account.inputValue(), "");
+    assert.equal(
+      await account.locator("option:checked").textContent(),
+      "Choose an account",
+    );
+    assert(await button("Start Coder").isDisabled());
+    await views("missing-there-" + name);
+    assert.equal(server.models.at(-1).account, undefined);
+  }
+
+  // A choice there wins, and is an account of that computer. The models get its own ID.
+  server.there = many;
+  await open();
+  await account.selectOption("far-2");
+  await dialog.getByText(problem).waitFor({ state: "detached" });
+  await button("Start Coder").click();
+  await page.locator(".toast").getByText("Agent launched").waitFor();
+  assert.equal(server.posts.at(-1)[1].account, computer + "_far-2");
+  assert.equal(server.models.at(-1).account, "far-2");
+
+  // The same account there has another ID. The start still names the one of the bot.
+  server.there = { ...many, there: { state: "same", account: "far-2" } };
+  await open(true);
+  assert.equal(await account.inputValue(), "far-2");
+  assert.equal(await dialog.getByText("(changed)").count(), 0);
+  await button("Start Coder").click();
+  await page.locator(".toast").getByText("Agent launched").waitFor();
+  assert.equal(server.posts.at(-1)[1].account, "codex");
+  server.there = { ...many, there: { state: "allowed", account: "far" } };
+  await open(true);
+  await dialog
+    .getByText("Allowed in place of the account of this bot.")
+    .waitFor();
+  assert.equal(await account.inputValue(), "far");
+
+  // A click without a form can still be refused. Its note has the name.
+  const plan = (state) => ({
+    ...{ id: request.requestId, title: "Sample plan", request, state },
+    ...{ createdAt: "2026-01-01T00:00:00Z", awaited: "A pull request" },
+    condition: { type: "pr", number: 3 },
+  });
+  server.plans = [plan({ kind: "waiting" })];
+  server.refused = { error: problem, account: ref };
+  await page.goto("about:blank");
+  await page.goto(base + "/#overview");
+  await page.goto(base + "/#open/Plan%3A" + request.requestId);
+  await button("Start now").click();
+  const note = page.locator(".click-note, .click-notice").first();
+  await note.getByText(problem).waitFor();
+  await note.getByText(mine).waitFor();
+  await demo.shot("refused-start-now");
+  server.refused = undefined;
+
+  // What waits for this account has its own card.
+  server.plans = [
+    plan({
+      ...{ kind: "waiting", note: problem },
+      queue: {
+        since: "2026-01-01T00:00:00Z",
+        tool: { ...ref, computer, bot: coder.id },
+      },
+    }),
+  ];
+  await page.goto("about:blank");
+  await page.goto(base + "/");
+  await page.getByText("Account missing").first().click();
+  await dialog
+    .getByRole("heading", { name: "Codex account on Studio" })
+    .waitFor();
+  await dialog.getByText(mine).waitFor();
+  await dialog.getByRole("link", { name: "Open Settings" }).waitFor();
+  assert.equal(await dialog.getByText(/another account/).count(), 0);
+  await views("card");
+  await button("Check again").click();
+  await button("Check again").waitFor();
+  await dialog.getByText(problem).waitFor();
+  assert.deepEqual(server.posts.at(-1), [
+    "/api/tools",
+    { ...ref, computer, bot: coder.id },
+  ]);
+  // So does the plan that waits, for its task, in the list and in its own panel.
+  const goesOn = "It goes on by itself once the account can be used there.";
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects/" + id + "/tasks/42");
+  await dialog.getByText(goesOn).waitFor();
+  await dialog.getByText(mine).waitFor();
+  await demo.shot("waiting-plan");
+  await page.goto("about:blank");
+  await page.goto(base + "/#overview");
+  await map.getByText(goesOn).waitFor();
+  await map.getByText(mine).waitFor();
+  await demo.shot("waiting-plans");
+  await page.goto(base + "/#open/Plan%3A" + request.requestId);
+  await dialog.getByText(goesOn).waitFor();
+  await dialog.getByText(mine).waitFor();
+  await views("waiting-plan-open");
+
+  // The bot says it too.
+  server.there = many;
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects/" + id + "/team");
+  const row = map.locator(".row.bot").filter({ hasText: "Coder" });
+  await row.getByText(problem).waitFor();
+  await row.getByText(mine).waitFor();
+  // A check that failed can be done again.
+  server.silent = true;
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects/" + id + "/team");
+  await row.click();
+  await button("Change").click();
+  const again = dialog.getByRole("button", { name: "Retry Studio" });
+  await again.waitFor();
+  await demo.shot("retry-there");
+  server.silent = false;
+  await again.click();
+  await dialog.getByText("Studio: " + problem).waitFor();
+  assert.equal(await again.count(), 0);
+});
+console.log(
+  "no account of another computer takes the place of the one of a bot",
+);

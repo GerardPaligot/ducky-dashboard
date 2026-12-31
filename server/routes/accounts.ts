@@ -1,13 +1,14 @@
-import { accountDefault } from "../../shared/schema/accounts.ts";
+import { accountDefault, accountId } from "../../shared/schema/accounts.ts";
 import { computerId, computerOf } from "../../shared/places.ts";
 import { provider } from "../../shared/schema/tools.ts";
+import { anyThere, readsOf, shown } from "../accounts-there.ts";
 import { readAccounts, usualThere } from "../launch-accounts.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { placeRun } from "../runs.ts";
 
 export const accounts: Routes = (ducky) => {
-  const { projects, services } = ducky;
+  const { bots, projects, services } = ducky;
   return [
     {
       method: "GET",
@@ -38,14 +39,37 @@ export const accounts: Routes = (ducky) => {
           ...([orchestrator, choice.data, computer] as const),
         );
         if (!Array.isArray(accounts)) return accounts;
+        // The account of a bot, for which a start there needs its own.
+        const { data: account } = accountId.safeParse(params.account);
+        const there =
+          computer && account
+            ? await anyThere(
+                services,
+                { orchestrator: orchestrator.id, provider: choice.data },
+                ...([account, computer] as const),
+                {
+                  bot: bots.list().find((b) => b.id === params.bot)?.name,
+                  reads: {
+                    ...readsOf(services),
+                    there: async () => accounts,
+                  },
+                },
+              )
+            : undefined;
         // The default of a project is an account of this Mac.
         if (computer)
           return ok({
-            accounts,
+            accounts: shown(accounts),
             preferred: usualThere(accounts, choice.data),
+            there: there && {
+              state: there.state,
+              ...("account" in there
+                ? { account: there.account.id }
+                : { problem: there.problem }),
+            },
           });
         return ok({
-          accounts,
+          accounts: shown(accounts),
           sourceId,
           preferred:
             sourceId &&

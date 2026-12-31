@@ -41,12 +41,13 @@ import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { setupFor } from "../lib/setup.ts";
 import { isTeam, useAsk } from "../lib/team.ts";
-import { toolsOf } from "../lib/work.ts";
+import { toolsOf } from "../../shared/state/work.ts";
 import { placeOf } from "./Accounts.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
 import { BotPicture } from "./BotTag.tsx";
 import { CommenterNote, CommentsOption, useCommenter } from "./Commenter.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
+import { SetupsThere } from "./SetupsThere.tsx";
 
 export const concurrency =
   "One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others.";
@@ -184,7 +185,10 @@ export function BotForm({
   const whole = joined(instructions, more);
   const tooLong = whole.length - instructionLimit.project;
   const excess = formatExcess(
-    { format: drawn, instructions: whole, kind, settings: choice.value },
+    {
+      ...{ format: drawn, instructions: whole, kind, sourceId },
+      settings: choice.value,
+    },
     project.repository,
   );
   const wrongFormat =
@@ -279,7 +283,18 @@ export function BotForm({
           </select>
         </label>
         <Uses kind={kind} stays={!inTeam && !hasCode(project)} />
-        <AgentFields choice={choice} />
+        <AgentFields
+          choice={choice}
+          use={
+            settings &&
+            !!data.computers?.length && (
+              <SetupsThere
+                {...{ settings, bot: bot?.id }}
+                computers={data.computers.map((c) => c.id)}
+              />
+            )
+          }
+        />
         {posts && (
           <>
             <CommentsOption checked={posting} onChange={setPosting} />

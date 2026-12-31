@@ -473,7 +473,8 @@ export function createReviews(
       (!late &&
         !!next.fix &&
         (next.local
-          ? !!run.local?.sends?.length
+          ? !!run.local?.sends?.length &&
+            reviewersOfRun(run).every((r) => run.reviews?.[r.requestId]?.end)
           : !!wasStarted("fix", next.fix.requestId)));
     const waiting = late?.filter((r) => !over || !wasStarted("review", r));
     const more: Partial<Run> = {
@@ -496,7 +497,7 @@ export function createReviews(
       !wasStarted("final", check.requestId);
     if (last && !unsent && !["again", "outdated"].includes(check!.kind)) {
       const at = new Date().toISOString();
-      workflows.note(id, last, { kind: "again", at }, more);
+      workflows.note(id, last, { kind: "again", at, newer: true }, more);
     } else workflows.change(id, more);
   }
 

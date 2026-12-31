@@ -2,7 +2,7 @@ import { lastCheck } from "../shared/final.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { handlesConflicts } from "../shared/workflows-conflicts.ts";
 import { isSpent, mergeOf } from "./final.ts";
-import { unsentIn } from "./local.ts";
+import { unsentIn } from "../shared/local.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 import { type Conflicts } from "./workflows-conflicts.ts";
@@ -76,7 +76,7 @@ export function createWatch(
       (run) =>
         run.next.local &&
         run.state.kind === "ready" &&
-        unsentIn(run, stores.local.findings(run.id)).length,
+        unsentIn(run.local, stores.local.findings(run.id)).length,
     );
     const awake = new Set(more.map(({ id }) => id));
     // The default branch has the work, or somebody committed since.

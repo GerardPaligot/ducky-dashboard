@@ -15,7 +15,7 @@ import { type Access, type Hidden } from "./linked.ts";
 import { type ComputerId } from "../shared/places.ts";
 import { type LocalFacts, type Work } from "./local.ts";
 import { type Asking, type Catalog } from "./orchestrators/index.ts";
-import { type Launcher } from "./slots.ts";
+import { type Launcher } from "./slots-launchers.ts";
 
 // What became of the agent of a step.
 export type Turn =
@@ -61,6 +61,8 @@ export type Review = {
   turn: Turn;
   // Only in Ducky: how it ended without a review.
   silent?: "done" | "unsure";
+  // Only in Ducky: it works in the folder of the author, or will once it starts.
+  inFolder?: boolean;
 };
 
 export type Pull = {
@@ -199,7 +201,14 @@ export type Decision =
   | { kind: "committed"; work: Work }
   // The reviewers, or the message about these findings, before the pull request.
   | { kind: "local"; step: "review" }
-  | { kind: "local"; step: "fix"; findings: string[]; commit: string }
+  // `during`: a reviewer still works or did not start, so the task stays at its review.
+  | {
+      kind: "local";
+      step: "fix";
+      findings: string[];
+      commit: string;
+      during?: true;
+    }
   // The message that brings the merged code into the branch of a task that started early.
   | {
       kind: "local";

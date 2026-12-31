@@ -13,13 +13,14 @@ import { ProjectServices } from "../components/ProjectServices.tsx";
 import { ProjectTabs } from "../components/ProjectTabs.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
 import { Roadmaps } from "../components/Roadmap.tsx";
+import { isPart } from "../../shared/state/splits.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { AgentRow, Agents } from "../components/Agents.tsx";
 import { FinishedAgents } from "../components/Progress.tsx";
 import { Empty, Reason } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
 import { type Open, type ProjectTab } from "../lib/navigation.ts";
-import { byProgress, splitQueue } from "../lib/work.ts";
+import { byProgress, splitQueue } from "../../shared/state/work.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
@@ -53,7 +54,8 @@ export function ProjectDetail({
     if (tab !== "results") setToAnswers(false);
   }, [tab]);
   const link = sourceLink(project);
-  const tasks = data.tasks.filter((t) => !t.linkedOnly);
+  // A sub task that only Ducky has is on the screen of its whole task.
+  const tasks = data.tasks.filter((t) => !t.linkedOnly && !isPart(t));
   const bots = botsOf(overview.bots, project.sourceId);
   const tabs: { id: ProjectTab; name: string; count?: number }[] = [
     { id: "overview", name: "Overview" },

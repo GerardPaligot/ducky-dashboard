@@ -2,7 +2,7 @@ import { FormNote } from "../components/ClickNotes.tsx";
 import { ActButton, Reason } from "../components/ui.tsx";
 import { onAgent, useClick, useOff } from "../lib/clicking.ts";
 import { useForm, useKept } from "../lib/forms.ts";
-import { toolOf } from "../../services/index.ts";
+import { tasksOf, toolOf } from "../../services/index.ts";
 import { mayUseActive } from "../components/Accounts.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 import { publishLabel, publishPrompt } from "../../shared/publish.ts";
@@ -11,7 +11,7 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { warningIn } from "../lib/launch.ts";
 import { withAgent, type Popup } from "../lib/popup.ts";
-import { type Entry } from "../lib/work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 // The agent when the form opened, and the panel to return to.
 type Props = { agent: Agent; source?: Entry };
@@ -30,7 +30,7 @@ function ConfirmPublish({ agent: asked, source }: Props) {
   });
   const [choice, setChoice] = useKept<boolean | undefined>("choice", undefined);
   const unsent = agent?.unsent ?? asked.unsent!;
-  const { branch, files, prNumber, taskId } = unsent;
+  const { branch, files, partOf, prNumber, taskId } = unsent;
   const draft = choice ?? unsent.draft;
   const prompt = publishPrompt(unsent, draft);
   const ready =
@@ -78,6 +78,14 @@ function ConfirmPublish({ agent: asked, source }: Props) {
           not link one.
         </p>
       )}
+      {!prNumber &&
+        partOf &&
+        !tasksOf(partOf).prompts.partOf(partOf, unsent.repository) && (
+          <p>
+            This is a part of a bigger task, so the pull request does not link
+            that task.
+          </p>
+        )}
       <p>The agent receives this message. Ducky itself changes nothing.</p>
       {toolOf(asked.orchestrator).activeAccount && !asked.account && (
         <p>{mayUseActive(asked.orchestrator)}</p>

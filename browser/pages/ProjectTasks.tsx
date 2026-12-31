@@ -14,10 +14,11 @@ import { useProjectCosts } from "../components/useCosts.ts";
 import { costText } from "../lib/costs.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Open } from "../lib/navigation.ts";
-import { workersOf } from "../lib/planned.ts";
-import { scaleOf } from "../lib/step-time.ts";
-import { plannedTasks, roadmapsOf } from "../lib/steps.ts";
-import { taskEntry } from "../lib/work.ts";
+import { workersOf } from "../../shared/state/planned.ts";
+import { scaleOf } from "../../shared/state/step-time.ts";
+import { plannedTasks, roadmapsOf } from "../../shared/state/steps.ts";
+import { isPart } from "../../shared/state/splits.ts";
+import { taskEntry } from "../../shared/state/work.ts";
 import { taskPRs } from "../../shared/links.ts";
 import { type Cost } from "../../shared/schema/costs.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -44,7 +45,7 @@ export function ProjectTasks({
   const subtasks = isParentTask(source);
   const { data: overview, show } = useDucky();
   const planned = plannedTasks(roadmapsOf(project.id, overview));
-  const listed = data.tasks.filter((t) => !planned.has(t.id));
+  const listed = data.tasks.filter((t) => !planned.has(t.id) && !isPart(t));
   // Without an answer, a row has no cost. The tab Results says why.
   const merged = useProjectCosts(project.id).data?.merged;
   const [filter, setFilter] = useState<"All" | "Open" | "Completed">("All");

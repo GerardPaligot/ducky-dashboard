@@ -19,10 +19,8 @@ import {
   usesIn,
 } from "../../shared/workflows-bots.ts";
 import { useDucky } from "../lib/ducky.ts";
-import {
-  type WorkflowLine as LineState,
-  type WorkflowSetup,
-} from "../lib/workflowLines.ts";
+import { type WorkflowSetup } from "../lib/workflowLines.ts";
+import { type WorkflowLine as LineState } from "../../shared/state/setup-line.ts";
 import { MissingBot } from "./BotChoice.tsx";
 import { BotList } from "./BotList.tsx";
 import { Choose, InEach } from "./Choose.tsx";
@@ -31,6 +29,7 @@ import { Explain } from "./Explain.tsx";
 import { CompassEntry } from "./Compass.tsx";
 import { Garden } from "./Garden.tsx";
 import { Learning } from "./Learning.tsx";
+import { RefineBig } from "./RefineFirst.tsx";
 import { ReviewerLimit } from "./Limits.tsx";
 import { ReviewRule } from "./ReviewRules.tsx";
 import { SameModel } from "./SameModel.tsx";
@@ -73,7 +72,12 @@ export function WorkflowLine({
         </>
       );
     case "code":
-      return <p>You choose this bot when you start a task.</p>;
+      return (
+        <>
+          <p>You choose this bot when you start a task.</p>
+          <RefineBig project={project} inTeam={inTeam} />
+        </>
+      );
     case "pull":
       return (
         <>

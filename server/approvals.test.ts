@@ -453,7 +453,7 @@ test("The key of a design opens nothing else, and no other key opens it", async 
       },
     );
     const own =
-      /^\/api\/(blocked|branch|check|comparison|compass\/agent|end|fixes|garden\/agent|judge|lead|lesson|review|review-choice|talk)(\/|$)/.test(
+      /^\/api\/(blocked|branch|check|comparison|compass\/agent|end|fixes|garden\/agent|judge|lead|lesson|review|review-choice|split|talk)(\/|$)/.test(
         path,
       );
     assert.equal(response.status, own ? 401 : 403, method + " " + path);
@@ -569,9 +569,9 @@ test("A design that cannot work goes back, and the same builder gets the new ver
   await s.look();
   const builder = s.agent(s.ids.build);
   assert.match(s.said(0, builder)!, /has a new version/);
-  assert.doesNotMatch(s.said(0, builder)!, /dstack/);
+  assert.doesNotMatch(s.said(0, builder)!, /Work in this order/);
   assert.equal(s.builds().length, 1);
-  assert.match(s.builds()[0].prompt, /^\$dstack:auto Build the approved/);
+  assert.match(s.builds()[0].prompt, /^Build the approved/);
   assert.equal((await s.one()).state.kind, "approved");
   assert.equal(
     (await s.detail()).approved!.text,

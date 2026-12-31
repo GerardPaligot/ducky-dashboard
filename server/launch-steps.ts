@@ -8,7 +8,6 @@ import {
 } from "../shared/schema/launch.ts";
 import { type ReviewPlace } from "../shared/schema/local.ts";
 import { type Task } from "../shared/schema/tasks.ts";
-import { stepLacksSkill } from "../shared/skills.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { codeName } from "../services/index.ts";
 import {
@@ -71,6 +70,7 @@ async function checkSteps(
   const workflow = followedBy(project, workflows.list());
   const expected = stepsAfter(request, {
     ...{ workflow, tasks, bots: bots.list(), project, comments },
+    partOf: tasks.find((t) => t.id === request.taskId)?.parentId,
     base: branchOf(base),
     // A repair, and the rules of the project, have their pull request first.
     local:
@@ -112,8 +112,6 @@ export async function refuseSteps(launching: Launching) {
         400,
         "Only a new agent that writes code from a task can follow the workflow.",
       );
-    const lacking = stepLacksSkill(request);
-    if (lacking) return error(400, lacking);
     const { conflicts } = request.workflow;
     if (conflicts && conflicts.requestIds.length !== conflictLimit)
       return error(400, "Check the launch options and instructions.");

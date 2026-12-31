@@ -45,7 +45,7 @@ import { listOf } from "./proofs.ts";
 import { problemsIn, toReport, workOf } from "./reports.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
-import { readTitles, titlesOfRuns } from "./titles.ts";
+import { readTitles, titlesHere } from "./titles.ts";
 import { isAtWork } from "./turns.ts";
 import { rooted, rootOfWork, type Rooted } from "./located.ts";
 
@@ -319,6 +319,7 @@ export const howToFix = {
     "The commit is on the branch of the work, and came after the review.",
     `A reason has one line and at most ${findingLimit} characters.`,
     'Add "secret": true if the finding is about a secret in a commit.',
+    "Each finding names the commit that its reviewer read. Check it on the last commit. If it is already corrected, answer fixed with the commit that corrected it.",
   ],
 };
 
@@ -392,7 +393,7 @@ export const titlesFor = async (ducky: Context, project: DuckyProject) => {
   if (!hasCode(project)) return [];
   return tasksIn(project.tasks).private
     ? readTitles(ducky.services, ducky, project)
-    : titlesOfRuns(ducky);
+    : titlesHere(ducky);
 };
 
 export const uncheckedTitles = () =>

@@ -20,11 +20,15 @@ import { TrackerLogo } from "../components/TrackerLogo.tsx";
 import { ActButton, Empty, Reason, Section } from "../components/ui.tsx";
 import { onProject, useOff } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { sources } from "../lib/labels.ts";
-import { fullName, projectCards, type ProjectCard } from "../lib/projects.ts";
+import { sources } from "../../shared/state/labels.ts";
+import {
+  fullName,
+  projectCards,
+  type ProjectCard,
+} from "../../shared/state/projects.ts";
 import { noticeOf } from "../lib/services.ts";
 import { type View } from "../lib/view.ts";
-import { age, queue } from "../lib/work.ts";
+import { age, queue } from "../../shared/state/work.ts";
 import { Attention } from "./Attention.tsx";
 import { ProjectDetail } from "./ProjectDetail.tsx";
 

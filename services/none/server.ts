@@ -1,3 +1,4 @@
+import { criteriaOf } from "../../shared/criteria.ts";
 import { toTask } from "../../shared/written.ts";
 import { Refusal } from "../../server/refusal.ts";
 import {
@@ -30,7 +31,7 @@ function create({ written }: Tools): { tasks: TasksReads; code: CodeReads } {
   const find = (id: string) => written().find((w) => w.id === id);
   const inList = ({ tasks }: Home) =>
     written()
-      .filter((w) => w.sourceId === tasks.id && !w.doneAt)
+      .filter((w) => w.sourceId === tasks.id && !w.doneAt && !w.parent)
       .map(toTask);
   const listed = (home: Home) => inList(home).map((task) => ({ task }));
   const peek = (id: string) => {
@@ -62,6 +63,7 @@ function create({ written }: Tools): { tasks: TasksReads; code: CodeReads } {
       return {
         ...toTask(work),
         digest: JSON.stringify([work.title, work.text]),
+        criteria: criteriaOf(work.text),
       };
     },
     async state(id) {
@@ -107,6 +109,7 @@ function create({ written }: Tools): { tasks: TasksReads; code: CodeReads } {
       ...{ merges: [], reverts: [], breaks: [], passed: [], from },
       to: new Date().toISOString(),
     }),
+    readStarts: async () => [],
     readEnded: async () => [],
     readPersonComments: async () => [],
     readMerge: async () => noCode(),

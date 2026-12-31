@@ -4,21 +4,38 @@ Keep the local port private. The live dashboard shows work data and can control 
 
 ## Install Ducky
 
-Ducky works only on macOS for now. The [README](../README.md#run-it) lists what it needs.
+Ducky works on macOS, and on Ubuntu 24.04 or later. The [README](../README.md#install-it) lists what it needs. The steps are the same. [On Ubuntu](#on-ubuntu) says what differs there.
 
 1. Download the project, and open a terminal in its folder.
-2. Run `npm run setup`. It checks your Mac first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
+2. Run `npm run setup`. It checks your computer first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
 3. Open the address that it prints, which is <http://127.0.0.1:4179/> without another setting. Allow access if macOS asks whether `node` can read your folders.
 4. On **Overview**, choose **Add a project**, then [the folder](#choose-projects) of one of your repositories.
 5. Open a task of the project. Choose **Start** or **New agent**, then **Create a bot**. The form is already filled in. Choose **Create bot**, then **Start Executor**, which has the name of the bot.
 
-Ducky starts with your Mac, and [updates itself](#update-ducky) when you ask. Keep the folder, because the next commands work there.
+Ducky starts with your computer, and [updates itself](#update-ducky) when you ask. Keep the folder, because the next commands work there.
+
+### On Ubuntu
+
+Ducky is a service of your account there. It starts with the computer, also when nobody has signed in, and starts again if it stops by itself. Its agents go on while it restarts.
+
+- **Let it start before you sign in.** This is a setting of your account, and Ubuntu has it off. If setup asks for it, run `loginctl enable-linger`. It lets the services of your account start with the computer. If Ubuntu refuses it, run `sudo loginctl enable-linger <your account>`. Setup never runs either of them. Then run `npm run setup` again.
+- **Sign in with the account of Ducky**, also through SSH, before you run setup. With `su` or `sudo`, the services of the account do not answer.
+- **Orca** has the command `orca-ide`, because `orca` is often the screen reader of Ubuntu. Setup finds it by itself and never takes the screen reader. If yours is in another place, set `ORCA_CLI_COMMAND` in `.env`.
+- **The variables of your shell**, such as `ASANA_ACCESS_TOKEN`, go in the profile of your login shell: `~/.bashrc` with bash, which Ubuntu gives you, or `~/.zshrc` with zsh.
+- **The page** says "this computer" and "your Ducky computer" where this guide says "this Mac" and "your Mac".
+
+Some things need a Mac or a window, so the page does not offer them:
+
+- **Copy the path** takes the place of **Open the folder**.
+- When Orca runs without a window, the buttons that open an agent in Orca are hidden. A design file has **Copy the path** instead of **Open the file in Orca**.
+
+**Devices** is still in the menu, but the [access from other devices](#use-ducky-from-other-devices) cannot be set up on Ubuntu yet. `npm run remote:setup` says so and changes nothing.
 
 ### Repair or remove it
 
 - **Repair**. Run `npm run setup` again. It writes the service again and restarts the same version. It keeps the variables that the service has, and names them. A new value in `.env` replaces the old one. If the restart fails, the old service returns. If a launch or a message is still being sent after 10 minutes, Ducky does not restart and keeps its old service.
 - **Try a failed installation again**. When the first installation fails, nothing stays running. Run `npm run setup` again. It takes the latest version that passed its tests.
-- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data.
+- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data. On Ubuntu, the services of your account still start with the computer. To change this too, run `loginctl disable-linger`, if no other service of yours needs it.
 
 ## Settings in `.env`
 
@@ -40,11 +57,13 @@ Put these in `.env`, then run `npm run setup`. Variables set in the shell win. A
 
 Without this file, Ducky uses its defaults. For Asana, that is the public command. A Ducky that you installed before `npm run setup` existed returns to the launcher of that time. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
 
+Beside the database, `projects-relay.json` holds the address of your [relay](#reach-your-computers-through-a-relay), the key of this Ducky, and the paired computers with their keys. Only your account can read it. If Ducky cannot read this file, the relay is off, everything else works, and nothing overwrites it. Correct it, or move it away and restart Ducky. You then need the new line for the relay, and pair each computer again.
+
 ## Connect your tools
 
 - **Paseo**. Install the `paseo` CLI and start the local daemon.
 - **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky reads and drives the Orca of your Mac, and those of the pairings that you choose in [Computers](#run-agents-on-another-computer). It uses no other pairing and no SSH host of Orca.
-- **Both**. Configure at least one [tool](#choose-a-tool), such as Claude or Codex, on your approved account. Some uses of a bot start with a dstack skill, which only Claude and Codex can have, so install these skills there.
+- **Both**. Configure at least one [tool](#choose-a-tool), such as Claude or Codex, on your approved account. The bots need no plugin. To give them the skills of one that you use, see [Choose how the bots work](#choose-how-the-bots-work).
 - **Asana**, only if your tasks are there. See [Connect Asana](#connect-asana).
 - **GitHub**. Check `gh auth status`, and `git remote get-url origin` in the folder of the project. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
 
@@ -83,13 +102,13 @@ Both tools show up in the same projects and workspaces, which Ducky identifies b
 
 Orca agents lack some features.
 
-| Feature                     | With Orca                                                          |
-| --------------------------- | ------------------------------------------------------------------ |
-| Stop                        | Not available. Stop the agent in Orca.                             |
-| Link from the first request | Not available. Ducky reads only Paseo's local database.            |
-| Reuse                       | Chat agents only. Terminal agents cannot receive a message.        |
-| Account of an agent         | Not reported. Ducky shows the one it last confirmed.               |
-| Open                        | **Open in Orca** opens the agent's workspace, not the exact agent. |
+| Feature                     | With Orca                                                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stop                        | Not available. Stop the agent in Orca.                                                                                                                                       |
+| Link from the first request | Not available. Ducky reads only Paseo's local database.                                                                                                                      |
+| Reuse                       | Chat agents only. Terminal agents cannot receive a message.                                                                                                                  |
+| Account of an agent         | Not reported. Ducky shows the one it last confirmed.                                                                                                                         |
+| Open                        | **Open in Orca** opens the agent's workspace, not the exact agent. For an agent of [another computer](#open-an-agent-of-another-computer), it shows the conversation itself. |
 
 Orca has no agent labels. Ducky recognizes its own Orca launches by their `ducky/` branch.
 
@@ -109,9 +128,9 @@ The rest can stay unknown:
 - **The accounts.** If Orca does not list the accounts of a tool, Ducky uses the active one and says so.
 - **The models.** Without a list of models, the agent starts with the default model of the tool.
 - **The use of the account.** **Settings** then says **Unknown**, and [nothing waits for this account](#wait-for-an-account-that-is-almost-used).
-- **The cost.** Ducky can only read the records of Claude and Codex. The cost of another tool is [**Unknown**](#when-something-is-missing), and a total with it is not complete.
+- **The cost.** Ducky can only read the records of Claude, Codex and Antigravity. The cost of another tool is [**Unknown**](#when-something-is-missing), and a total with it is not complete.
 
-Some uses start with a dstack skill, such as **Write the code**. A tool that does not have these skills cannot do them. The form says it and does not start. You can still save the bot, and give it a use without a skill.
+Each tool can do every use of a bot. If you chose [a plugin for the bots](#choose-how-the-bots-work), only Claude and Codex start with it. The others get Ducky's instructions.
 
 A tool that cannot start is off in the field, with the reason below it. For example, Orca can only open some tools in a terminal, and Ducky cannot read an answer there. Ducky learns this when Orca refuses a start or opens a terminal. In the second case, the task says that Orca opened a terminal. Look at the agent there. Ducky never starts a second one for it. After you changed something there, such as an update of the tool, select **Check again** below the reason.
 
@@ -121,11 +140,13 @@ You can remove a tool from Orca or Paseo while a bot still uses it. A start by a
 
 [**Needs you**](#see-what-needs-you) then has one card for each tool, with the reason **Tool missing**. Open it to see what waits. Install the tool or turn it on, then select **Check again**. The work goes on by itself. Ducky never takes another tool by itself. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants), with **Sample Old**.
 
+On [another computer](#run-agents-on-another-computer), a card can also say **Account missing**, once for each account. It names the account that the bot has on your Mac. Sign in to this account there, then select **Check again**, or [allow another one](#which-account-an-agent-uses-there).
+
 If Paseo or Orca does not answer, Ducky does not know which tools it has, and does not say that one is missing.
 
 ## Choose an account
 
-When the chosen tool has several accounts for the chosen provider, the forms of **New agent** and **Run with dstack** show an **Account** field under **Details**. It lists the accounts of the provider, with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account.
+When the chosen tool has several accounts for the chosen provider, the forms of **New agent** and **Start an agent** show an **Account** field under **Details**. It lists the accounts of the provider, with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account. If you [allow another account](#which-account-an-agent-uses-there) for a computer, it also stores a hash of the email and the organization of both, to notice when one becomes another person.
 
 - **Set as project default** keeps the account for this checkout, tool and provider. It is stored on the Mac, so every device starts with it. Links to the same checkout share it.
 - Without a default, choose an account before you launch. If the default account was removed or signed out, **Details** opens by itself, says so and waits for your choice.
@@ -509,7 +530,7 @@ On the [board](#open-the-board) of a project, open a card. On a task without wor
 
 - Choose **New agent** to start an independent session in a visible worktree under the linked project. It is a new worktree, unless you share [the one of a pull request](#share-the-worktree-of-a-pull-request). Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
 - Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Each agent has a card with the picture of its bot, or the logo of its tool. From a task, only the agents of the task have a card, and the only one is already chosen. To use another agent, open its own panel, choose **Reuse agent** there and select the task. Then choose the bot whose instructions it gets, and what it does. If no bot of the project can do the work, choose only what it does. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
-- On a PR, **Review PR** starts one agent that reads the change. **Interrogate** runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. **Review performance** starts an agent that reports only [the slowdowns that it measured](#improve-and-review-performance). **Review architecture** starts an agent that reviews [the architecture, the simplicity and the documentation](#review-the-architecture). **Simplify PR** starts an agent that finds [the code to remove](#simplify-code). **Test PR** starts an agent that [uses the product](#test-a-pull-request) and tries each success criterion. **Check tests** starts an agent that [checks if the tests of the change notice a bug](#check-the-tests-of-a-pull-request). **Review interface** starts an agent that [looks at the changed screens](#review-the-interface). **Review documentation** starts an agent that [checks the documentation](#write-and-review-the-documentation). **Review security** starts an agent that looks for [the security problems that it adds](#review-and-fix-the-security). These eight buttons are there when the project has a bot that can do it. **Simplify PR**, **Test PR**, **Check tests** and **Review interface** are not there for a pull request from a fork, because the agent runs its code. Each button opens the form first, shows only the [bots](#create-the-bots-of-a-project) that can do it and leaves the code of the PR unchanged. **Choose a bot** shows every bot that can work on a pull request, then what it can do. On a pull request from a fork, it offers only reviews. The findings of **Interrogate** stay with the agent. A review bot can [post its findings on GitHub](#post-the-review-on-github). A task has the same buttons under **More**, for each open PR.
+- On a PR, **Review PR** starts one agent that reads the change. **Challenge PR** starts one agent that looks for what is wrong in the change. If you chose [a skill for this use](#choose-how-the-bots-work), the skill can start other reviewers, which uses more of your subscriptions. **Review performance** starts an agent that reports only [the slowdowns that it measured](#improve-and-review-performance). **Review architecture** starts an agent that reviews [the architecture, the simplicity and the documentation](#review-the-architecture). **Simplify PR** starts an agent that finds [the code to remove](#simplify-code). **Test PR** starts an agent that [uses the product](#test-a-pull-request) and tries each success criterion. **Check tests** starts an agent that [checks if the tests of the change notice a bug](#check-the-tests-of-a-pull-request). **Review interface** starts an agent that [looks at the changed screens](#review-the-interface). **Review documentation** starts an agent that [checks the documentation](#write-and-review-the-documentation). **Review security** starts an agent that looks for [the security problems that it adds](#review-and-fix-the-security). These eight buttons are there when the project has a bot that can do it. **Simplify PR**, **Test PR**, **Check tests** and **Review interface** are not there for a pull request from a fork, because the agent runs its code. Each button opens the form first, shows only the [bots](#create-the-bots-of-a-project) that can do it and leaves the code of the PR unchanged. **Choose a bot** shows every bot that can work on a pull request, then what it can do. On a pull request from a fork, it offers only reviews. The findings of **Challenge PR** stay with the agent. A review bot can [post its findings on GitHub](#post-the-review-on-github). A task has the same buttons under **More**, for each open PR.
 - On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. After a push, the agent answers and resolves the robot comments that it fixed, with your GitHub account. It gives the reason for each one that it does not fix, and leaves it open. It also leaves open a comment about [a secret that was pushed](#a-secret-that-was-pushed). It never answers a person, and lists those comments in its result. It does not follow a [comment from outside](#a-comment-from-outside). Ducky requires a branch in the same repository.
 - Choose **See the full prompts** before you start. The main button names who gets the work, such as **Start Cook** or **Send to agent**. It sends the work to the orchestrator.
 - Check **Working** for each running agent. The PR keeps its own card. Choose **Open in Paseo** on an agent card when a local session link is available, or **Open in Orca**.
@@ -721,6 +742,38 @@ Three problems stop the whole change, so Ducky saves nothing in any project and 
 
 An older version of Ducky knows only the first team. If you use one again, the projects of the other teams keep their bots, and you answer their blocked agents. A project that follows the first team can then miss a change of it. It says so, and **Update** shows the changes before it makes them. A project that you gave to the first team in the older version stays there.
 
+### Choose how the bots work
+
+Four uses of a bot have a method: **Write the code**, **Design**, **Challenge** and **Improve performance**. By default, this method is **Ducky's instructions**. They are in the prompt, so you install nothing, and **See the full prompts** shows them. If you have a plugin with skills for this work, the bots can start with these skills instead.
+
+**Harness** says which one they use. It is on the page of each [team](#set-up-your-team-once), and on the tab **Team** of each project.
+
+- **Same as My team**, or the name of the team that the project follows. Only a project has this choice.
+- **Ducky's instructions**.
+- **Custom**. Choose one plugin for Claude Code, one for Codex, or both. Then choose a skill for each use. You can add a sentence that goes with the skill.
+
+For example, with the plugin `workbench` and its skill `build`, a bot that writes the code starts with `workbench:build`. The rules of Ducky stay in the prompt. A use without a skill, a tool without a plugin, and the tools other than Claude Code and Codex keep Ducky's instructions. Both tools use the same names of skills.
+
+The list has the plugins of the usual account on your Mac. You can also write the name of another one. The name `ducky` is refused, because that plugin is for your own conversations.
+
+Before you save, Ducky names the projects that change. After it:
+
+- A [planned agent](#plan-an-agent-for-later) does not start with other instructions than those that you read. It stops, shows its new prompt and asks for your approval.
+- A workflow in progress and the builder of an approved design keep what you approved.
+- An agent that works now goes on as before.
+- A project that stops following its team keeps the harness that it had.
+
+**When the plugin is missing.** Before each start, Ducky reads the plugins of the account, on the computer where the agent starts. If the plugin is not installed, is turned off, does not have the skill, or cannot be read, no agent starts. Ducky never uses other instructions in its place.
+
+- In a form, the button is off. The reason is there, with **Check again**.
+- What starts without a click waits. It takes no place from the others, and this time does not count in its 14 days. [**Needs you**](#see-what-needs-you) has one card for each plugin and account, with the reason **Plugin missing**, **Plugin off** or **Plugin not checked**.
+
+Install the plugin, turn it on or update it. The work then goes on by itself within a few minutes, or at once after **Check again** on the card. You can also choose another harness for what follows it: a form and a planned agent. Work that keeps what you approved needs the plugin. If the files only take too long to read, Ducky tries again each minute and shows no card. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/letters).
+
+**After the update that brought this setting.** The bots of an installation that you already had keep their prompts, word for word. **Harness** then says **Custom**, with the plugin and the skills that they always had. A new installation starts with Ducky's instructions.
+
+If you go back to the previous version, it opens the same data. It does not know this setting, so its bots start with the plugin and the skills of that version. Your choices stay saved, and count again after the next update.
+
 ### Find an agent in Orca and Paseo
 
 Ducky gives a name to each agent that it starts, so that you find it in the list of its tool. In Orca, this is the name of its tab. The task comes first, then the bot:
@@ -774,7 +827,7 @@ To review, open the task and choose **Read the design**. This opens the line **D
 - If the run of the bot failed, the task says **Design failed**. Its design may not be complete.
 - If something prevents the start, the page says what. For example, the bot changed another file or made a commit. The page also names the other files that Git ignores in the worktree, except those that your main checkout has too.
 
-The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, except in a step that [starts from the code of another one](#what-a-step-can-wait-for), where it keeps the start of the designer. Then it reads the design. It follows the steps in their order, with its own model and its own instructions. A bot that writes the code, or that improves its performance, starts with `dstack:auto`, as without a design. The design comes before the skill: the bot does not compare approaches again and starts no other agent. The skill helps it to build and to check the work. It can make a small choice that the design does not cover, and names it in the pull request. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
+The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, except in a step that [starts from the code of another one](#what-a-step-can-wait-for), where it keeps the start of the designer. Then it reads the design. It follows the steps in their order, with its own model and its own instructions. The design comes before the usual [instructions or skill](#choose-how-the-bots-work) of the bot: it does not compare approaches again and starts no other agent. These instructions help it to build and to check the work. It can make a small choice that the design does not cover, and names it in the pull request. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
 
 After the approval, Ducky keeps a copy. Choose **Read the approved design** under **Design** in the task, also when its worktree is gone. If the file changes, the task says **Design changed**. **Approve this version** replaces the copy, once the Architect is done. The builder is not told about it. The lines **Design** and **History** say who approved, when and why. If you later stop a new design of the same task, you can still read the one that you approved.
 
@@ -787,6 +840,32 @@ To change the format of the designs of a project:
 3. Choose **Save bot**. The new format applies to the next designs. If it is too long for the prompt, the form says by how much and does not save it. **Use the default format** brings the first one back.
 
 In a run without a project, a bot does not write a file. **Write the design** then answers in its conversation.
+
+### Split a big task into sub tasks
+
+A task with many success criteria often gives one huge pull request that nobody can review. Ducky can first split it into 2 to 5 sub tasks. You approve the split once. Then each sub task gets its own agent, its own review and its own pull request, and the next one starts after the merge. The sub tasks exist only in Ducky: your task list gets no new task. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/letters/tasks), with **Send a letter by post** and **Keep the old letters in folders**.
+
+**When to split.** Split a task with many criteria, or one that touches several areas of the product. Do not split one change that only works as a whole. The Architect can also say that one task is enough.
+
+1. Open the task, choose **Start** and the bot that writes the code, as for any task.
+2. Turn on **Refine first**. It is already on if the task has 20 success criteria or more, and the form says how many. You can turn it off for this task. A task with open subtasks, an agent that already exists and a later start do not have it. If the project has no **Assistant** or no **Architect**, choose **Create a bot**.
+3. Choose **Start**. The **Assistant** reads the task and the code, and changes nothing. If something can only be answered by you, the task is in **Needs you** with **Questions about the task**: three at most, each with choices and a recommendation.
+4. The **Architect** writes the sub tasks. The task is then in **Needs you** with **Split to approve**. Open it to read the goal, the criteria and what is not included in each one. The numbers say which criteria of the whole task each one is about.
+5. Change what you want: **Move up**, **Move down**, **Change**, **Join with the next** and **Remove**. In **Change**, you can also ask for a design before the code of one sub task, if the project has a bot for it. If no sub task has a criterion any more, the page names it. **Ask for another split** sends your words to the Architect.
+6. Choose **Approve**. The first sub task starts. **Do not split** starts the whole task with one agent instead, which gets what the Assistant found. If the Architect says that one task is enough, nothing starts before you choose **Start as one task**.
+
+The task then shows how many are done, such as **2 of 4 done**, and a line for each sub task with its agent, its pull request and its time. Select one to see its own steps, or **What it does** for its text. The [workflow](#let-the-bots-continue-the-work-of-each-other) and the one who merges are the same as for the whole task. Two sub tasks run at the same time only if the Architect says why they change different code.
+
+- **A sub task that did not start** can still change, also while others work. The agents of the others that did not start get the new text too. One that started keeps its text.
+- **If one needs you**, choose **Try again** or **Leave out**. The next ones go on without the one that you leave out.
+- **If one needs no change**, choose **Done** on its result. The next one can then start.
+- **If the task changes in your list**, nothing new starts before you choose **Go on as planned**. The sub tasks keep their text.
+- **Stop** starts nothing new. An agent at work ends its turn, and nothing follows it. The pull requests that are open stay open.
+- **At the end**, Ducky compares the merged work with the criteria of the whole task, as for a [task that needs no pull request](#complete-a-task-that-needs-no-pull-request). If something is missing, it asks you, and no agent starts again by itself. The pull request of a sub task never closes your task.
+
+A sub task counts in [the agents at the same time](#choose-how-many-agents-run-at-the-same-time), and waits for an account like other work.
+
+**To stop the suggestion in a project**, open **Workflow**, then the line **Code**, and choose **Only when you turn it on**. **Refine first** is then off for each task until you turn it on.
 
 ### Start each task with a design
 
@@ -1117,7 +1196,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 - The default branch on GitHub is not the one in `origin/HEAD` on your Mac.
 - 14 days have passed. The time that a ready agent waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, and the 14 days start again after it. The time that it waits for [a place](#choose-how-many-agents-run-at-the-same-time) counts.
 
-**Start now** then sends the prompt that you approved, even if a new one would be different. If a start on your Mac is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**. On [another computer](#when-a-computer-does-not-answer), Ducky looks there first, and starts it again only when nothing of it is there.
+**Start now** then sends the prompt that you approved, even if a new one would be different. If a start on your Mac is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**. On [another computer](#when-a-computer-is-slow-or-does-not-answer), Ducky looks there first, and starts it again only when nothing of it is there.
 
 To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other), every [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan) and every [design](#choose-who-approves-a-design) that Ducky continues without a click. Ducky can also pause them itself, [after a restore](#workflows-and-planned-agents-after-a-return-or-a-restore). **Agents** then says why, until you change the switch.
 
@@ -1277,7 +1356,7 @@ The [card of the task](#read-the-card) shows the step it is at and what it waits
 - A step that already started does not start again. If the cause is still there, the workflow stops again and gives the reason.
 - After [a restore where Ducky cannot tell](#workflows-and-planned-agents-after-a-return-or-a-restore) if a step started, **Resume** asks first. It names the steps that may run twice, and says where to check. For a message, look at the conversation of the agent that wrote the code, and at the pull request. For a review, look for agents that already review the pull request, and for their comments.
 - If you did the step yourself since, for example with **Review PR**, Ducky uses the result: the pull request that you opened, the findings of your review, or your fix. If it cannot, for example because the pull request has newer commits than your review, it says so.
-- With several reviewers, those that finished or still work are kept, and the others start. If you started a review yourself since, it stands for the reviewers that failed, that did not start or that read an older commit. Ducky still waits for all of them before it sends the findings.
+- With several reviewers, those that finished or still work are kept, and the others start. If you started a review yourself since, it stands for the reviewers that failed, that did not start or that read an older commit. On GitHub, Ducky still waits for all of them before it sends the findings. In a [review in Ducky](#what-happens-to-a-task), the corrections can start before.
 - The limits stay the same: the switch of the project for conflicts, **Start planned agents**, [the agents at the same time](#choose-how-many-agents-run-at-the-same-time) and three fixes of conflicts.
 - The time starts again: 14 days for the first steps, and 4 or 24 hours for a final check or a fix of conflicts.
 - There is no **Resume** when the pull request is merged or closed, when you stopped or dismissed the workflow, or when a newer agent took the task.
@@ -1308,7 +1387,7 @@ Open a project, choose **Workflow**, open the line **Final check** and choose a 
 It gives one answer, for one commit, with a reason and with [what it decided](#what-the-chief-of-staff-decides-alone):
 
 - **Merge**: the work is finished. The task shows **Ready to merge** and the reason, and you choose [**Merge**](#merge-a-pull-request).
-- **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **Who fixes a failed CI?** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
+- **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **Who fixes a failed CI?** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. The answer says if a new commit is needed. If none is, such as for the description of the pull request or the answer to a comment, the bot pushes nothing, and the new check reads the same commit when its turn ends. The bot may then change the title and the description of the pull request, only as the check asks. Its prompt, which you approve with the start, has this permission. A bot whose prompt you approved before this update does not have it. No CI and no reviewer starts again for it. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
 - **Ask a reviewer**: nobody proved a point that can change the answer. Ducky starts one reviewer of the workflow on the last commit, for these points only. It can also be one that [its rule](#skip-a-reviewer-that-the-change-does-not-need) or [the Chief of Staff](#let-the-chief-of-staff-choose-the-reviewers) left out. Without a reviewer that fits, the bot that fixes the findings gets the points, else the one that wrote the code. A new final check follows when that agent ends, also without a commit and without a report. This can happen twice for the same work, and does not count as **Send back**. After that, the check decides, or asks you, and names what nobody checked.
 - **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. The whole reason is under **Its reason, and what each button does**. Nothing happens until you choose.
 
@@ -1333,7 +1412,7 @@ The line **Decisions** of the task has every check with its answer, its reason, 
 - After six final checks in a row without an answer of yours, Ducky asks you instead of starting another one.
 - If CI does not end in a day, the workflow stops and tells you. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. Choose **Resume** to continue.
 - If you talk in the conversation when Ducky needs it, the check waits for the end of that turn, and the task says so.
-- If you stop the agent of the check, Ducky asks you. If it fails or gives no answer, Ducky asks you too, or first [starts it again](#when-an-agent-fails) once. The same is true for the bot that got the work back and pushes nothing. The Chief of Staff can [answer that bot](#let-the-chief-of-staff-answer-a-blocked-agent) before you.
+- If you stop the agent of the check, Ducky asks you. If it fails or gives no answer, Ducky asks you too, or first [starts it again](#when-an-agent-fails) once. The same is true for the bot that got the work back and pushes nothing, if a new commit was needed. The Chief of Staff can [answer that bot](#let-the-chief-of-staff-answer-a-blocked-agent) before you.
 - **Stop the workflow**, the switch of the project and **Start planned agents** also stop the final check.
 
 ### See the proof of each success criterion
@@ -1399,12 +1478,12 @@ Open the task, then the line [**Agents**](#open-a-line). The conversation is its
 
 The closed line names the Chief of Staff while it works or waits for a permission, or when the task has no other agent, as in **Chief of Staff: waits for a message**. Else the line says nothing about it. A final check from before this update is still an agent of its own in the list.
 
-Select the row to open its panel, or choose **Talk to the Chief of Staff** on it. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings, the reports and the last answer of each agent. It runs a test or a build only if you ask for it there.
+Select the row to open its panel, or choose **Talk to the Chief of Staff** on it. This works at every stage of the work. Paseo opens the exact conversation, also from a paired device. Orca opens the folder of the task, only on your Mac, and Ducky says which title to look for. For a conversation on another computer, Orca [shows the conversation itself](#open-an-agent-of-another-computer). Ask what happened, or what is left. It reads the state of the task from Ducky before it answers: the steps, the agents, the pull request, the findings, the reports and the last answer of each agent. It runs a test or a build only if you ask for it there.
 
 You can also ask it to do something:
 
 - **Send a message** to the author when the final check waits for you, or to an agent that is blocked.
-- **Start a new final check**, with or without a text for it.
+- **Start a new final check**, with or without a text for it. You can also ask for it when the bot that got the work back is blocked and has nothing left to do.
 - **Change its last answer**, after you answered its question. This needs no new check while the commit is the same. If you say that the work can be merged, it answers **Merge**. Ducky refuses it while the [list of the success criteria](#see-the-proof-of-each-success-criterion) has one that does not work, or one not checked without a reason. Then choose **Merge** yourself. Only a list that nobody gave a proof for does not hold it back. Ducky then follows its own [rules](#let-ducky-merge) and **Who merges?**. This answer is not your click: if somebody else wrote something in the task or on the pull request, you still choose **Merge** on the page.
 - **Start again** a step that failed. Its agent gets a message to go on, also after it failed twice. **Resume** alone does not do that.
 - **Resume** the workflow, or **stop** it.
@@ -1685,7 +1764,7 @@ The rest is the same: the bots, the rules of each reviewer, the limits, the fina
 
 1. The bot that wrote the code runs the checks of the project and commits its work. It pushes nothing.
 2. The reviewers read this commit. The task says **In review on this Mac** until its pull request is open.
-3. The bot that fixes the findings gets them in one message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). It fixes each one and names the commit, or refuses it and gives the reason.
+3. The bot that fixes the findings gets them in a message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). It fixes each one and names the commit, or refuses it and gives the reason. It starts once [no reviewer needs the worktree of the task any more](#where-the-reviewers-of-a-workflow-work), also while a slower one still works in its own worktree. What that one finds later waits until the bot ends its turn, and then goes out together. Meanwhile the task shows both: who still reviews, and how many findings the bot corrects and how many wait.
 4. Only a task that [started from code that was not merged yet](#what-a-step-can-wait-for) then has the step **Get the merged code**.
 5. The pull request opens when every finding that it got has an answer. If the line **Pull request** says **You**, the task waits until you choose **Open PR**.
 
@@ -1766,7 +1845,7 @@ Open a project, choose **Workflow**, open the line **Review**, then choose **Rev
 - When this number of bots review, the other bots cannot be selected, and the line says why. Remove a bot, or choose a higher number.
 - You cannot choose a number below the bots that are there. The menu says how many to remove first.
 - A new number applies to the next tasks. A workflow that already runs, and a planned agent, keep the reviewers that you approved.
-- This number and **Agents at the same time** are two settings. Six reviewers with room for three agents start in two groups. Ducky still sends the findings of all of them once.
+- This number and **Agents at the same time** are two settings. Six reviewers with room for three agents start in two groups. On GitHub, Ducky still sends the findings of all of them once. In a [review in Ducky](#what-happens-to-a-task), the corrections can start before.
 
 Two projects with the same checkout share both settings, as they share their bots and their workflow.
 
@@ -1779,9 +1858,15 @@ In the line **Steps** of a task, each reviewer that started has **Worktree of th
 - Just before each start, Ducky checks [the same conditions as for an agent that you start](#share-the-worktree-of-a-pull-request). The other reviewers of the same workflow can work there, if they only read. Any other agent at work there prevents it.
 - If a condition is not met, the reviewer gets a new worktree and the task says why. The workflow does not stop for this.
 - Each reviewer has its own conversation, and its own state on the task. The prompt that you approve says what to do in a shared worktree and in a new one.
-- Ducky sends nothing to the agent that wrote the code before every reviewer has ended. It also starts no agent that can edit there before.
+- Ducky sends nothing to the agent that wrote the code while a reviewer works in its worktree, or will work there once it starts. It also starts no agent that can edit there before.
+- When the review is on GitHub, that agent waits until every reviewer has ended. In a [review in Ducky](#what-happens-to-a-task), it does not wait for a reviewer that has its own worktree.
 
-After the last review, Ducky checks the shared worktree. It must be on the same branch and at the same commit, without uncommitted or untracked files. Ducky does this before it sends the findings, or before the task is ready when there is nothing to send.
+Ducky checks the shared worktree before it sends the findings, or before the next step when there is nothing to send. It must be on the same branch and at the same commit, without uncommitted or untracked files.
+
+- On GitHub, Ducky does this after the last review.
+- In a [review in Ducky](#what-happens-to-a-task), Ducky does this before the first message, which can go out before the last review. Later commits there are those of who corrects the findings.
+
+What Ducky does then:
 
 - If the agent that wrote the code is at work there again and something changed, the workflow waits until that agent ends.
 - If something changed, the workflow stops and says what. Nothing is sent to the author, and Ducky does not undo the change. Look at the worktree and undo the change yourself, or move it to another place. Then choose **Resume**. Ducky checks again, and stops again if the change is still there.
@@ -1796,7 +1881,7 @@ A project can have several conversations, for ideas and questions that are not a
 
 **Conversations** is under the name of the project, on every tab. Choose a teammate to open its conversation. You read and write in Paseo or Orca, not in Ducky. Try it in the demo, with [two conversations](http://127.0.0.1:4179/?demo#projects/browser), [without one](http://127.0.0.1:4179/?demo#projects/notes) and with [one that was deleted](http://127.0.0.1:4179/?demo#projects/recipes).
 
-- Paseo opens the exact conversation, also from a paired device. Orca opens the main folder of the project, only on your Mac, and Ducky says which title to look for.
+- Paseo opens the exact conversation, also from a paired device. Orca opens the main folder of the project, only on your Mac, and Ducky says which title to look for. For a conversation on another computer, Orca [shows the conversation itself](#open-an-agent-of-another-computer).
 - A teammate without a conversation says **No conversation**. Choose it, then **Start a conversation** or **Link an existing one**.
 - If the project has no such teammate, **Project chat** offers the same two ways. **Project chat** is also the name of a conversation that you linked without a teammate.
 
@@ -1995,7 +2080,7 @@ A new project starts with **You**. If it follows a team, it does as this team fr
 
 **With this setting, nobody else reads an answer before the agent gets it.** The Chief of Staff can be wrong. It cannot give a permission: the agent keeps those of the step that you approved, so it still pushes or merges nothing that this step forbids.
 
-Ducky starts a look when an agent [failed again](#when-an-agent-fails), or when it ended its turn, its step cannot go on and Ducky can read its last answer: it left no work to send, it opened no pull request when Ducky asked, it left the conflicts unsolved, or it pushed nothing after the final check sent the work back. With a [review in Ducky](#review-in-ducky-before-the-pull-request), it can also look at an agent that did not commit its work, that sent no review or that left findings without an answer. It also looks at a bot that ended its turn without a design, also when you started that design by hand. The builder never starts from an answer: it still needs a design that you approved. The task shows **The Chief of Staff is looking**, and you get no notification.
+Ducky starts a look when an agent [failed again](#when-an-agent-fails), or when it ended its turn, its step cannot go on and Ducky can read its last answer: it left no work to send, it opened no pull request when Ducky asked, it left the conflicts unsolved, or it pushed nothing after the final check sent the work back, when a new commit was needed. With a [review in Ducky](#review-in-ducky-before-the-pull-request), it can also look at an agent that did not commit its work, that sent no review or that left findings without an answer. It also looks at a bot that ended its turn without a design, also when you started that design by hand. The builder never starts from an answer: it still needs a design that you approved. The task shows **The Chief of Staff is looking**, and you get no notification.
 
 - Each look is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task). If several teammates fit, it is the one of the final check. While it looks, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), and uses a part of your subscription.
 - It reads the task, the step of its plan with its direction if there is one, why the step is blocked, the last answer of the agent, the earlier answers and the worktree of the agent. Its prompt tells it to change nothing.
@@ -2005,7 +2090,9 @@ It gives an answer to each question of the agent, with a reason:
 - **Answer the agent**: it decides, and says why.
 - **Ask you**, only for one of the [five reasons](#what-the-chief-of-staff-decides-alone), which are the same as for a final check. It recommends an answer.
 
-If no question is yours, Ducky sends all the answers at once in one message, in the conversation of the agent, and the work goes on from the same step. If one is yours, the message waits. The task is in **Needs you** with only your questions, each with its reason and the recommendation in its field. Below them, you can read the answers of the Chief of Staff, and change them. The message says which answers are from the Chief of Staff and not from you. Then choose **Send to the agent**. With several questions, the button is **Send all the recommendations** until you change a text, so one click answers all of them. This also works from a phone.
+For a bot that got the work back from the [final check](#end-with-a-final-check), it can also say that nothing is left to do. Ducky then starts a new final check of the same commit, and the bot gets no message.
+
+If no question is yours, Ducky sends all the answers at once in one message, in the conversation of the agent, and the work goes on from the same step. If one is yours, the message waits. The task is in **Needs you** with only your questions, each with its reason and the recommendation in its field. Below them, you can read the answers of the Chief of Staff, and change them. The message says which answers are from the Chief of Staff and not from you. Then choose **Send to the agent**. With several questions, the button is **Send all the recommendations** until you change a text, so one click answers all of them. After a final check that sent the work back, **New final check** is beside it: choose it when nothing is left to do, and the agent gets nothing. This also works from a phone.
 
 #### When an agent asks
 
@@ -2019,7 +2106,7 @@ An agent can still wait inside its turn. Ducky never guesses what it waits for:
 
 The line **Decisions** of the task has each time that its agent was blocked: what the agent wrote, each question with its answer, who gave it and why, and what happened next. While the Chief of Staff looks at it, or asks you, it is among the **Agents** of the task, in the list and in the plan.
 
-- After two answers at the same step, the next one asks you. Your own answer starts a new count. The design is one step.
+- After two answers at the same step, the next one asks you. Your own answer starts a new count. The design is one step. After a final check, the same agent can stop again for the same reason and on the same commit. Ducky then asks you again, and the Chief of Staff does not look.
 - If the look fails or gives no answer, Ducky asks you.
 - Where you open the pull requests yourself, an agent that left work is not blocked, also if it wrote a question. The task says **Choose Open PR**, so read its answer first.
 - While Ducky asks you, you can also do the work yourself. The task then goes on without an answer.
@@ -2104,18 +2191,53 @@ To add a project that is only on the other computer, choose the computer in **Ad
 - **Work that started stays where it is.** Its reviews, its fixes and its messages go to the same computer. A conversation stays where it started too.
 - **Each computer has its own limit** of [agents at the same time](#choose-how-many-agents-run-at-the-same-time), which is 3 at first.
 - A task and an agent say **On** and the name of the computer, but only when it is not this Mac.
-- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** uses the pairing.
+- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** [shows the conversation](#open-an-agent-of-another-computer) in the Orca of your Mac.
 
 You manage the computers only on your Mac. A paired device shows them, and can change **Runs on**.
+
+### Open an agent of another computer
+
+**Open in Orca** shows the conversation in the Orca of your Mac, in the workspace of the other computer. It works for a chat and for an agent in a terminal, also when the conversation is at rest. It only shows it: nothing starts, and the agent gets no message. If this takes more than 2 seconds, the button says **Still trying…** until Orca answers.
+
+When Orca cannot show it, Ducky says why until you choose **Close**. It also gives the names of the conversation and of the workspace. Look for them in Orca on your Mac, below the name of the computer. You do not need to open Orca on the other computer.
+
+- **Orca is closed** on your Mac, or has no open window. Open it, then try again.
+- **The computer is not paired any more** with the Orca of your Mac. Pair it again there.
+- **The workspace is not in the list** of this computer in the Orca of your Mac, or its conversation did not load there in time.
+- **The conversation was closed** in Orca.
+- **This version of Orca cannot do it.** Ducky uses a request that Orca can change in an update. Only this button then stops working.
+
+It works only on your Mac, and not for a file: open a file in Orca on the other computer. For Paseo, use **Open in Paseo**.
 
 ### What does not move
 
 - **Conversations and worktrees** stay on the computer where they are.
-- **Accounts.** Agents use those that are signed in there. A bot whose account is not there uses the usual one of that computer. Ducky does not read how much of them is used there, so they never make a start wait.
+- **Accounts.** Sign in to them there. Ducky [finds the same account](#which-account-an-agent-uses-there), but it never moves one. It does not read how much of them is used there, so no start waits for a limit.
 - **`.env` files** and other files that Git ignores. Copy them yourself.
-- **Skills and settings** of the agent tools. Ducky does not start an agent whose skill is missing there. It says which one, and if you have to install it or only turn on its plugin. A [planned agent](#plan-an-agent-for-later) that waits for it goes on by itself within a few minutes, or at once after **Check again**. A plan of the Chief of Staff still needs your approval. Ducky checks it again every five minutes and when you open **Read the prompts**, and then you can approve it without a new proposal.
+- **Skills, plugins and settings** of the agent tools. If you chose [a plugin for the bots](#choose-how-the-bots-work), install it there too, for each account that they use. Ducky does not start an agent whose skill is missing there. It says which one, and if you have to install it or only turn on its plugin. A [planned agent](#plan-an-agent-for-later) that waits for it goes on by itself within a few minutes, or at once after **Check again**. A plan of the Chief of Staff still needs your approval. Ducky checks it again every five minutes and when you open **Read the prompts**, and then you can approve it without a new proposal.
 
-### When a computer does not answer
+### Which account an agent uses there
+
+A bot has an account of your Mac. On another computer, Ducky looks for the account with the same email and the same organization, also when it has another name there. If it is not there, or is signed out, **nothing starts**. The form of a start and the bot say why, and what Ducky starts by itself [waits](#when-a-tool-is-missing).
+
+- **To use the same account**, sign in to it on that computer.
+- **To allow another one**, open [Settings](http://127.0.0.1:4179/#settings) on your Mac and find the computer under **Computers**. Below **Accounts of your bots**, choose the account in **Allow in its place**. It counts for all the bots with this account, on this computer only. Choose **Nothing** to stop it. If the same account is there too, Ducky uses the same one. If one of the two accounts becomes another person, choose again.
+- **To use another one once**, choose it in **Account**, in the form of the start.
+
+Paseo does not say whose Codex account it has, so Ducky cannot find the same one, also when you sign in to it there. Allow one once for each computer. When Orca does not list the accounts of a tool, Ducky uses the usual one there and says so.
+
+The form of a bot has a line for each computer, and the page of a team shows the computers where its projects run. If a computer does not answer, the line says that nothing was checked, and you can still save. The start then checks. Try it in the [demo](http://127.0.0.1:4179/?demo#settings), on **Studio**.
+
+### When a computer is slow or does not answer
+
+A slow computer stays **Ready**:
+
+- The page keeps the last list of its agents. They say **slow**, and how old that list is, for example **On Studio · slow, list from 3m ago**. The mark goes away by itself with the next list.
+- Its workflows and planned agents go on at the next check. Nothing needs you.
+- If you start something and the computer is too slow, Ducky says **was too slow**, and if you can try again or have to look at the agent first.
+- After 2 minutes without an answer from Paseo or Orca there, the page names the tool that does not answer.
+
+When the computer or one of its tools does not answer:
 
 - The page keeps what Ducky read last, and says since when. The projects of your Mac go on. If the project also has a folder on your Mac, you can still start a task there: choose **This Mac** in the form.
 - Its workflows and planned agents wait, and go on by themselves once it is back. The time does not count for their limits.
@@ -2248,7 +2370,7 @@ npm run release -- restore                           # lists the copies
 npm run release -- restore daily-2026-01-31.sqlite   # uses that copy
 ```
 
-You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected, and [workflows and planned agents](#workflows-and-planned-agents-after-a-return-or-a-restore) continue when Ducky can tell where they were. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
+You lose what changed in Ducky since that copy, such as project links and paired devices. The computers that you paired through a [relay](#reach-your-computers-through-a-relay) are not in the copy, so one that you removed never comes back. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected, and [workflows and planned agents](#workflows-and-planned-agents-after-a-return-or-a-restore) continue when Ducky can tell where they were. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
 
 ### Workflows and planned agents after a return or a restore
 
@@ -2287,6 +2409,67 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 
+## Reach your computers through a relay
+
+A relay is a small program on a server that you control. Ducky calls it, and so does each of your other computers, wherever they are. So no port is open at home. The relay passes what they say and cannot read or change it. Ducky, the projects and the merges stay on your Mac.
+
+**For now, a link has no command that uses it.** The next versions add what a paired computer can do. You can already run the relay and see whether it answers. A phone does not use it, and stays with [the address for other devices](#use-ducky-from-other-devices).
+
+### Run a relay
+
+You need a server with a public name, a certificate for HTTPS, and a web server that forwards WebSocket.
+
+1. In [Settings](http://127.0.0.1:4179/#settings), find **Relay**, enter the address that it will have, such as `https://relay.example.com`, and choose **Use this relay**. The address has no path.
+2. Copy the folder `relay` of Ducky to the server. Copy its `example.env` to `.env`.
+3. Put the line `RELAY_ALLOW` of your Ducky in `.env`. **Settings** shows it once a relay answers that it does not know this Ducky. So you can start the relay with the invented line first, copy yours, and start it again. For several Duckys, separate their addresses with commas. This line is not a secret. Others are refused. It is another one for each address of a relay, so a former relay cannot take the place of your Ducky on the next one.
+4. Start it with `docker compose up -d --build`. It listens on `127.0.0.1:8080` of the server. Without Docker, use Node.js 24.22 or later: `npm ci --omit=dev`, then `node --env-file=.env index.ts`, with `RELAY_HOST=127.0.0.1`.
+5. Forward the address to `127.0.0.1:8080` over HTTPS, with WebSocket and with the header `Authorization`. The web server must not close a quiet connection in less than 20 seconds.
+
+**The container was not tried.** The tests start the same files alone, without Docker.
+
+`example.env` explains each setting: how many connections and computers, how much waits for a slow one, and how much one can send in a second. The relay keeps nothing else on the disk. Its log has numbers and the codes of errors.
+
+### What the relay can see
+
+- **It sees** the addresses of your computers on the network, when they connect, how much they send, and which pairing it is, by a number.
+- **It cannot see** a text, a name or a key of a pairing. It cannot pretend to be Ducky or one of your computers. If it changes, repeats or drops a message, the connection ends.
+- **It can always** delay or cut a connection. Ducky then says that it does not answer, or the computers connect again by themselves, in less than 30 seconds.
+
+### Pair a computer
+
+In the folder of Ducky on your Mac, because the command is not in your `PATH` yet:
+
+```sh
+npm run --silent ducky -- pair run   # for a computer that will run agents
+npm run --silent ducky -- pair use   # for a computer that will use Ducky
+```
+
+It prints a link that works once, for ten minutes. A new link or a restart of Ducky ends the one before. **Who has the link can pair in place of your computer**, so send it in a private way. Never open it in a browser.
+
+**Settings** then shows the computer with its name, what it does, and when it was last there. A new one says **New** for a day. If you do not know it, remove it. At most 32 computers are paired.
+
+**To remove a computer**, choose **Remove**. Its connection ends at once, and it cannot come back without a new link. If you change the address of the relay, put its new line in `.env` and pair the computers again: each one keeps the address of its link.
+
+**If somebody broke into the server of the relay**, they cannot read what passed, but they can have the key that your Ducky shows to this relay. To renew it, choose **Turn off**, move `projects-relay.json` away from beside the database and restart Ducky. Then choose the relay again, put the new line in `.env` in place of the old one, and pair each computer again.
+
+### When the relay does not answer
+
+**Settings** says since when, and what to check:
+
+- **It cannot be reached.** Check that the relay runs, that its address is right, and that your Mac is on the network. A network that lets only a proxy through does not work.
+- **The certificate is not valid.** Correct it on the web server.
+- **It does not know this Ducky.** Copy the line that Settings shows to `.env`, then start the relay again.
+- **Its web server answers, but not the relay.** Check that the relay runs, and that the web server forwards to it. A relay that is full refuses only computers, never your Ducky.
+- **Something else answers.** The web server does not forward WebSocket, or the address is of another program.
+
+### Do without a relay
+
+Choose **Turn off** in Settings. Every connection through it ends, and Ducky works as before. For agents on a computer that you reach with SSH, you need [no relay](#run-agents-on-another-computer).
+
+### What a relay does not protect
+
+[A program with your account](#what-an-agent-can-do-on-this-mac) on your Mac can create a link, or read the file of the pairings and pretend to be one of your computers. **New** shows a computer that was paired, and not a key that was copied. The key of an agent opens none of this.
+
 ## See what changed while you were away
 
 After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, tasks that Ducky completed, results that need you, final checks and blocked agents that need your answer, pull requests that Ducky merged, with the reason, projects whose workflows wait for you, work that waits for an account, and main branches that broke, were not tested or passed again after your merge. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
@@ -2311,11 +2494,11 @@ The context is everything that an agent sends to its model with one request: its
 - **An agent of a task** shows its largest context and how many times it was compacted, such as **Largest context 231K · Compacted 2 times**. A compaction that you ask for counts too.
 - **Context of each bot**, in the **Costs** of a project, compares the bots for the same days as the cost. **Usual largest context** is the median of its agents: half of them had a smaller one. **Compactions for each agent** is an average, so **0.5** means one compaction for two agents. **<0.1** means very few, but not none.
 - **An agent that another agent started** has its own context, so it does not change these numbers.
-- **Unknown** means that no record says it. It does not mean zero. Ducky counts the compactions since an update. It reads the old records once more for that, but a record that is gone cannot be counted. An unknown number of an agent has no part in the numbers of its bot.
+- **Unknown** means that no record says it. It does not mean zero. Antigravity does not say its compactions, so their number is always **Unknown**. Ducky counts the compactions since an update. It reads the old records once more for that, but a record that is gone cannot be counted. An unknown number of an agent has no part in the numbers of its bot.
 
 ### What is counted
 
-Ducky reads the records that Claude and Codex keep on your Mac. It cannot read those of another tool, so its cost is **Unknown**. It stores the numbers and never the text, so a cost stays after the agent and its worktree are gone.
+Ducky reads the records that Claude, Codex and Antigravity keep on your Mac. It changes nothing there. It cannot read those of another tool, so its cost is **Unknown**. It stores the numbers and never the text, so a cost stays after the agent and its worktree are gone.
 
 - It counts the agents that Ducky started or sent a message to, and the agents that they started themselves.
 - An agent that worked on several tasks counts once. What it used belongs to the task of the last message that Ducky sent to it.
@@ -2326,6 +2509,8 @@ Ducky reads the records that Claude and Codex keep on your Mac. It cannot read t
 
 - **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it, or because Ducky does not know the records of this [tool](#choose-a-tool). It does not mean that the agent was free. The cost for each result also says it when Ducky read the tokens, but does not know the price of the model.
 - **No known price** means that Ducky read the tokens, but does not know the price of the model. The amount appears when an update of Ducky adds the price.
+- **No price for sample-1: 120,000 tokens** names each model without a known price, with its tokens. It is under the agent, and under the total of a task, of a project and of a bot. **At its speed** means that Ducky knows the price of the model, but not at the speed that the agent used. **A model without a name** means that the record does not say which model it was.
+- **Another format.** An update of Antigravity can change its records. Ducky checks that their numbers agree before it uses them. If they do not, it counts nothing new and guesses nothing. What it read before stays, and the total is not complete. The log of Ducky then says once that it does not know the format, with the version of Antigravity.
 - **Not complete** means that one of these is missing in a total or in an average. A real total is higher. A real average can be higher or lower, because it leaves out the tasks without a known amount. A total also says it while Paseo or Orca does not answer. An agent without a known amount has no part in the bars. The cost of a bot, of a step, of a result or of one of the most expensive tasks says **At least** instead.
 
 The history from before this version can be incomplete. Ducky reads the records that are still there, but Orca forgets an agent when its worktree is removed. So all the agents of an old task can be **Unknown**, and then its total is too. From now on, Ducky reads the records every minute, and what it read once stays.
@@ -2568,7 +2753,7 @@ A text says why no check or test can do it. When a stronger way takes the place 
 
 ### Decide about each rule
 
-When you have to decide, **Needs you** has one line about the rules, such as **4 rules to decide**. Select it to open the panel **Rules from the reviews**. Each proposal says [how it prevents the mistake](#the-five-ways-to-prevent-a-mistake), and in which file it goes. It says how many of your corrections it comes from, and how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead.
+When you have to decide, **Needs you** has one line about the rules, such as **4 rules to decide**. Select it to open the panel **Rules from the reviews**. Each proposal says [how it prevents the mistake](#the-five-ways-to-prevent-a-mistake), and in which file it goes. It says how many of your corrections it comes from, and how many comments it would have avoided, in how many pull requests, with a link to each comment on GitHub. Ducky counts them, not the agent. A removal has its reason instead. When a proposal changes or removes a rule that Ducky [follows](#see-if-a-rule-worked), it also shows that rule and how often its mistake came back. If the file has other words, it shows those too. An agent chose them, so check that they are of the same rule.
 
 - Choose **Accept** or **Refuse** for each rule. You can change your answer until you apply them, and a second click takes it back.
 - Change the text if you want other words. **Accept** and **Refuse** save it. If you change it later, choose **Save the text**. Until then, this tab of the browser keeps your words, also after a reload or when you close the panel, and **Apply** waits.
@@ -2576,7 +2761,7 @@ When you have to decide, **Needs you** has one line about the rules, such as **4
 - The cross only closes the panel. The proposals and your answers stay, and **Needs you** opens the panel again.
 - The button **Close**, below the rules, drops the proposals and applies nothing. You cannot undo it, and the next agent does not read these pull requests again. The rules that you refused stay refused.
 
-**A refused rule can come back.** Ducky keeps it, with its comments and corrections. The next agents add the new ones about it. When there are twice as many as when you refused it, or a new correction with **Never again**, you see it once more, and the panel says so. A removal that you refused never comes back.
+**A refused rule can come back.** Ducky keeps it, with its comments and corrections. The next agents add the new ones about it. When there are twice as many as when you refused it, or a new correction with **Never again**, you see it once more, and the panel says so. A removal that you refused never comes back, except for a rule that Ducky [follows](#see-if-a-rule-worked).
 
 ### Apply them
 
@@ -2586,12 +2771,33 @@ The agent writes the rules, shows that each new structure, type, check or test f
 
 The line **Rules from the reviews** in the tab **Workflow** says how far it is. No other agent learns in this project until a pull request has the rules. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** to change them or to apply them again, or **Close**. If an open or merged pull request has the rules already, or if GitHub does not answer, Ducky says so and does not show them again.
 
+### See if a rule worked
+
+Once a pull request brought a rule into the project, Ducky follows it. Each time that an agent [learns](#ask-an-agent-to-learn), it also says which new comments the rule should have avoided. The line **Rules from the reviews** in the tab **Workflow** then says, for example, **14 rules · 2 come back**. Open it to see each rule, with a link to each comment where the mistake came back.
+
+| State                        | What it means                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------ |
+| **Comes back**               | It came back in at least three pull requests, and more than half as often as before. |
+| **Too early**                | Fewer than ten pull requests count since the rule.                                   |
+| **Seen less**                | It came back, but less than that.                                                    |
+| **Not seen again**           | It did not come back in ten pull requests or more.                                   |
+| **No longer in the project** | Somebody removed or changed the rule. The number of rules in the line leaves it out. |
+
+**1 of 24 pull requests, 9 of 50 before** means that 24 pull requests count since the rule, and that the mistake was in one of them. Before the rule, it was in 9 of 50. **No number from before** means that Ducky does not know how often it came then, so three returns are enough.
+
+- A pull request counts only if its work started after the rule was merged and has the rule, and if a review of the same subject, such as security, ended there. So the first numbers need some time, and work that began before the rule never counts.
+- For a rule that comes back, the agent proposes a stronger way, a clearer text, or a removal when the rule changed nothing. You decide, as for each rule. If you refuse, it comes back only when twice as many comments are about it.
+- **Its earlier version** shows the rule that it took the place of, with its numbers. The new one starts at zero.
+- A rule that somebody removed by hand is **No longer in the project** only after the next time that an agent learns.
+
+**These numbers do not prove that a rule worked.** The bots, the reviewers and the work also change, and a rule starts from a mistake that was frequent, so it often comes less by itself. An agent decides which comments are about the rule. It leaves out those that it is not sure about, so open the links before you remove a rule.
+
 ### What the agent can read and do
 
 - It reads the comments that your reviewers wrote with your GitHub account, and the findings of a [review in Ducky](#review-in-ducky-before-the-pull-request). Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project, and [what you wrote to correct a bot](#your-corrections-become-rules).
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
-- Ducky keeps the rules, the links and your answers on your Mac, and never the text of a comment.
+- Ducky keeps the rules, the links and your answers on your Mac. For each rule that it [follows](#see-if-a-rule-worked), it also keeps the numbers and a short quote of the rule from a file of the project. It never keeps the text of a comment.
 
 ## Let a Gardener find what to clean
 
@@ -2814,7 +3020,7 @@ When a finished or idle agent has uncommitted changes or commits that are not on
 2. For a new pull request, choose whether to **Open as a draft**. Ducky remembers the choice for this project.
 3. Choose **Send**. The agent runs the checks of the project, commits its own work, pushes its branch and opens or updates the pull request. If a check fails, it stops without pushing. Ducky itself makes no commit and writes nothing to GitHub. For a name from the rule of your project, it only sets in the Git settings of the repository where a push of this branch goes.
 
-The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
+The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. For a [sub task](#split-a-big-task-into-sub-tasks) of an issue, the line is `Part of #12`, which does not close it. A sub task of a task in Asana, or of one that you wrote in Ducky, gets no line. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
 
 If the instructions of your project, such as its `AGENTS.md`, say to wait for CI after a push, the agent waits for the result. If CI fails, the message allows the agent to push a fix to the same branch, as often as these instructions say. The same is true when an agent fixes conflicts, feedback or findings. In any other project, nothing changes.
 
@@ -2978,7 +3184,7 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - **Pull requests** groups a stack, which is a set of pull requests that build on each other's branches in one repository. [Merge](#merge-a-pull-request) from the top. A pull request that merges `main`, `master`, `develop` or the default branch starts no stack. The panel of a pull request opens the one it builds on and the next ones. Ducky only knows the pull requests it lists, so the one it builds on can be missing when someone else wrote it.
 - Check the agent and project before interrupting a run. **Open in Paseo** requires the desktop app and a local session link.
 - Start an agent from the work it is for. In a linked project, open a task and choose **Start**, or open the panel of a pull request or an agent and choose **New agent**. For a question or an idea without a task, use a [conversation of the project](#talk-about-a-project). In a project without a task list, choose [**New work**](#write-the-work-yourself). For other work without a task, start in Paseo or Orca, or create a task first. Ducky still shows the agent.
-- You can also start an agent on a task that you open outside its project, for example from the search. If the page of another project is on screen, the task asks you to open it in its own project first. A pull request that belongs to no linked project has **Run with dstack** for this. For work that belongs to no linked project, the form has the field **Project**. Choose where the agent starts. With only one project in Ducky, it is already chosen. A pull request starts in the project of its repository. The agent is independent and gets a fresh worktree from the default branch of that project. Without a project, the button is disabled and says so. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there, without this field. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Work that needs a linked PR is available in projects only. Agent instructions can change files.
+- You can also start an agent on a task that you open outside its project, for example from the search. If the page of another project is on screen, the task asks you to open it in its own project first. A pull request that belongs to no linked project has **Start an agent** for this. For work that belongs to no linked project, the form has the field **Project**. Choose where the agent starts. With only one project in Ducky, it is already chosen. A pull request starts in the project of its repository. The agent is independent and gets a fresh worktree from the default branch of that project. Without a project, the button is disabled and says so. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there, without this field. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Work that needs a linked PR is available in projects only. Agent instructions can change files.
 - Allow five minutes for changes to Asana tasks to appear, and one minute for issues while the page of their project is open. On the home page, a change that GitHub does not report with the issue, such as a link between two issues, can take five minutes, and so can any change of an issue [in a quiet project](#when-few-github-requests-are-left). Outside your linked projects, Ducky reads only the tasks that an agent or a pull request names, and those that block a task or wait for it. Ducky changes a task only to [complete a GitHub issue](#complete-a-task-that-needs-no-pull-request). Starting a run sends work to the orchestrator.
 - Allow one minute for changes of pull requests, also in a project where nothing happens. It can be longer when [few requests are left](#when-few-github-requests-are-left). Ducky lists up to 100 open PRs you authored and 100 that request your review, in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
 - All your tabs and devices share the refreshes: one of the [tasks at work](#what-ducky-reads-and-when), and one for each open project. A page shows the last result at once. If that is more than a minute old, the page says how old it is. **Refresh** reads again what is on screen, and names what did not answer in time.
@@ -2989,6 +3195,14 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - If a source fails once, Ducky keeps its last data and tries again. If it fails again, a notice gives the reason and the age of the data. The other sources stay up to date.
 - When GitHub's request limit is reached, Ducky stops asking until [the limit ends](#when-the-limit-is-reached).
 - `~/.ducky/server.log` has one line when a source starts to fail and one when it works again, with the reason and the duration. Every hour, it also has [one line about the points of GitHub](#if-the-limit-is-reached-often). It holds no titles, names or IDs.
+- When another computer takes too long, `~/.ducky/server.log` has a line, and a second one if the answer still comes:
+
+  ```
+  Another computer (1) · slow · agent tool · no answer after 2.5 s · SSH connected, answers in 0.1 s · Ducky 0.0 s behind · load 20.3
+  Another computer (1) · slow · agent tool · answered after 8.4 s
+  ```
+
+  The number is the place of the computer in **Settings**, **Computers**. After **slow** comes the part that was slow: the connection, Git, files, the agent tool or another command. The time of SSH is that of a very small question, so a short one means that the connection is good. **Behind** is how long Ducky itself was busy, and **load** is the load of this Mac. If one of these two is high, this Mac is the probable cause.
 
 ## Know what an agent still needs
 

@@ -61,6 +61,7 @@ const workflows: WordsOf<Requests["workflow"]> = {
   resume: resuming,
   done: finishing,
   recheck: asking,
+  nothingLeft: asking,
   review: asking,
   anyway: words("Continuing…", "Goes on", "The workflow does not go on"),
   save: choice,
@@ -70,6 +71,7 @@ const workflows: WordsOf<Requests["workflow"]> = {
   guard: choice,
   place: choice,
   rule: choice,
+  refining: choice,
   stacking: choice,
   tried: choice,
   replaced: choice,
@@ -99,6 +101,25 @@ const roadmaps: WordsOf<Requests["roadmap"]> = {
   leave: words("Leaving it out…", "Left out", "The step was not left out"),
 };
 
+const changing = words("Saving…", "Saved", "The split was not changed");
+
+const splits: WordsOf<Requests["split"]> = {
+  start: words("Starting…", "Starts soon", "The task was not started"),
+  answer: words("Sending…", "Sent", "Your answers were not sent"),
+  goal: changing,
+  edit: changing,
+  merge: changing,
+  move: changing,
+  remove: changing,
+  again: words("Asking…", "Asked", "The Architect was not asked"),
+  approve: words("Approving…", "Approved", "The split was not approved"),
+  whole: words("Starting…", "Starts soon", "The whole task does not start"),
+  stop: stopping,
+  goOn: words("Saving…", "Goes on", "The split does not go on"),
+  retry: words("Starting…", "Starts soon", "It did not start"),
+  leave: words("Leaving it out…", "Left out", "It was not left out"),
+};
+
 const chats: WordsOf<Requests["chat"]> = {
   start: talking,
   ask: words("Sending…", "Sent", "Your message was not sent"),
@@ -119,6 +140,7 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
   workflow: ({ type }) => workflows[type],
   result: ({ type }) => results[type],
   roadmap: ({ type }) => roadmaps[type],
+  split: ({ type }) => splits[type],
   publish: () => sending,
   finished: ({ finished }) =>
     finished
@@ -172,6 +194,7 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
   clone: () => words("Cloning…", "Cloned", "The project was not cloned"),
   runsOn: () => choice,
   account: () => choice,
+  standIn: () => choice,
   taskPlace: () => choice,
   verdict: () => choice,
 };

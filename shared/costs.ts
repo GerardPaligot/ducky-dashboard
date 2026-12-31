@@ -1,4 +1,4 @@
-import { amountOf, type Usage } from "./prices.ts";
+import { amountOf, hasPrice, nameOf, type Usage } from "./prices.ts";
 import {
   type AgentCost,
   type BotCost,
@@ -6,6 +6,7 @@ import {
   type CostPeriod,
   type CostStep,
   type Merged,
+  type Tokens,
 } from "./schema/costs.ts";
 
 export const noCost: Cost = {
@@ -13,19 +14,39 @@ export const noCost: Cost = {
   amount: 0,
 };
 
+export const sumOf = (tokens: Tokens) =>
+  Object.values(tokens).reduce((all, count) => all + count, 0);
+
 export const isUsed = ({ tokens }: Cost) =>
   Object.values(tokens).some((count) => count > 0);
 
 export function costOf(usage: Usage): Cost {
   const { input, output, cacheRead, cacheWrite, cacheWriteLong } = usage;
   const amount = amountOf(usage);
-  return {
-    tokens: {
-      ...{ input, output, cacheRead },
-      cacheWrite: cacheWrite + cacheWriteLong,
-    },
-    ...(amount === undefined ? { partial: true } : { amount }),
+  const tokens = {
+    ...{ input, output, cacheRead },
+    cacheWrite: cacheWrite + cacheWriteLong,
   };
+  if (amount !== undefined) return { tokens, amount };
+  const model = nameOf(usage.model);
+  const count = sumOf(tokens);
+  const speed = usage.fast && hasPrice(model) && { speed: true as const };
+  return {
+    ...{ tokens, partial: true },
+    ...(count && { unpriced: [{ model, tokens: count, ...speed }] }),
+  };
+}
+
+type Unpriced = NonNullable<Cost["unpriced"]>;
+
+function joined(all: Unpriced): Pick<Cost, "unpriced"> {
+  if (!all.length) return {};
+  const groups = Map.groupBy(all, (u) => JSON.stringify([u.model, u.speed]));
+  const unpriced = [...groups.values()].map((same) => ({
+    ...same[0],
+    tokens: same.reduce((sum, u) => sum + u.tokens, 0),
+  }));
+  return { unpriced: unpriced.sort((a, b) => b.tokens - a.tokens) };
 }
 
 // One that is undefined is unknown, so the total is not complete.
@@ -33,6 +54,7 @@ export function addCosts(costs: (Cost | undefined)[]): Cost {
   const tokens = { ...noCost.tokens };
   let amount: number | undefined;
   let partial = false;
+  const unpriced: Unpriced = [];
   for (const cost of costs) {
     if (!cost) partial = true;
     // What used nothing says nothing about the prices.
@@ -41,8 +63,9 @@ export function addCosts(costs: (Cost | undefined)[]): Cost {
       tokens[kind] += cost.tokens[kind];
     if (cost.amount !== undefined) amount = (amount ?? 0) + cost.amount;
     if (cost.partial) partial = true;
+    unpriced.push(...(cost.unpriced ?? []));
   }
-  if (partial) return { tokens, amount, partial: true };
+  if (partial) return { tokens, amount, partial: true, ...joined(unpriced) };
   return { tokens, amount: amount ?? 0 };
 }
 
@@ -74,8 +97,7 @@ export const totalOf = (spent: Pick<Spent, "cost">[]) =>
 
 // The most expensive first. Without a price, the number of tokens decides.
 export function byCost(a?: Cost, b?: Cost) {
-  const size = (cost?: Cost) =>
-    cost ? Object.values(cost.tokens).reduce((x, y) => x + y) : -1;
+  const size = (cost?: Cost) => (cost ? sumOf(cost.tokens) : -1);
   return (b?.amount ?? -1) - (a?.amount ?? -1) || size(b) - size(a);
 }
 

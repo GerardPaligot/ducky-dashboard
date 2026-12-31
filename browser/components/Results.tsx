@@ -16,7 +16,8 @@ import {
   type ResultFinding,
   type Results,
 } from "../../shared/schema/results.ts";
-import { counted, dayText, fixText } from "../lib/results.ts";
+import { dayText, fixText } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { CostBot, CostState } from "./TaskCosts.tsx";
 
 export const ResultState = (props: {

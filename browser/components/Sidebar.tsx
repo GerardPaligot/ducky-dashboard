@@ -3,13 +3,13 @@ import { ArrowRight, Boxes, FolderGit2 } from "lucide-react";
 import { Fragment } from "react";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { sources } from "../lib/labels.ts";
+import { sources } from "../../shared/state/labels.ts";
 import { type Page } from "../lib/navigation.ts";
 import {
   fullName,
   starredProjects,
   type ProjectCard,
-} from "../lib/projects.ts";
+} from "../../shared/state/projects.ts";
 import { usedServices } from "../lib/services.ts";
 import { type View } from "../lib/view.ts";
 import { pages } from "../pages/index.ts";

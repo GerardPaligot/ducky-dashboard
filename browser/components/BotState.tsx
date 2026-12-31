@@ -1,9 +1,9 @@
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { runsOnOf } from "../lib/computers.ts";
+import { runsOnOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { toolsOf } from "../lib/work.ts";
-import { placeOf } from "./Accounts.tsx";
+import { toolsOf } from "../../shared/state/work.ts";
+import { AccountReason, placeOf } from "./Accounts.tsx";
 import { SetupLine, useAgentChoice } from "./AgentFields.tsx";
 
 // The setup of a bot, and what is not available any more.
@@ -18,7 +18,7 @@ export function BotState({
   const choice = useAgentChoice({
     tools: toolsOf(data, project.sourceId),
     place: placeOf(project.sourceId, runsOnOf(data, project.sourceId)),
-    initial: bot.settings,
+    ...{ bot: bot.id, initial: bot.settings },
   });
   return (
     <>
@@ -27,7 +27,15 @@ export function BotState({
       </small>
       {choice.problem && (
         <small className="block waiting" role="status">
-          {choice.problem}
+          <AccountReason
+            wanted={
+              choice.problem === choice.accountReason
+                ? choice.accounts.wanted
+                : undefined
+            }
+          >
+            {choice.problem}
+          </AccountReason>
         </small>
       )}
     </>

@@ -4,7 +4,7 @@ import { Empty } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { entriesOf } from "../lib/snapshots.ts";
-import { key, label } from "../lib/work.ts";
+import { key, label } from "../../shared/state/work.ts";
 import { pages } from "../pages/index.ts";
 
 function SearchPanel() {
@@ -27,15 +27,17 @@ function SearchPanel() {
         label:
           e.kind === "PR"
             ? label(e, shown)
-            : e.kind === "Roadmap"
-              ? "Plan"
-              : e.kind === "Lesson"
-                ? "Rules"
-                : e.kind === "Compass"
-                  ? "Principles"
-                  : e.kind === "Garden"
-                    ? "Cleanups"
-                    : e.kind,
+            : e.kind === "Split"
+              ? "Sub tasks"
+              : e.kind === "Roadmap"
+                ? "Plan"
+                : e.kind === "Lesson"
+                  ? "Rules"
+                  : e.kind === "Compass"
+                    ? "Principles"
+                    : e.kind === "Garden"
+                      ? "Cleanups"
+                      : e.kind,
         title: e.value.title,
         choose: () => open(e),
       })),

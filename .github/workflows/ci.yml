@@ -12,14 +12,14 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
-# The jobs run on the owner's computer. The variable CI_RUNNER sends them elsewhere.
-# See "Where CI runs" in .agents/docs/quality.md.
+# The jobs run on the machines of GitHub, never on a computer of the owner: anybody can open
+# a pull request here. See "Where CI runs" in .agents/docs/quality.md.
 jobs:
   # A merge often gives main the exact files that its pull request already tested.
   # A step that fails here must not fail the commit: every check runs instead.
   earlier:
     if: github.event_name == 'push'
-    runs-on: ${{ vars.CI_RUNNER || 'ducky-ci' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: read
@@ -42,7 +42,7 @@ jobs:
   check:
     needs: earlier
     if: ${{ !cancelled() && !needs.earlier.outputs.run }}
-    runs-on: ${{ vars.CI_RUNNER || 'ducky-ci' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,8 +71,13 @@ jobs:
   test:
     needs: earlier
     if: ${{ !cancelled() && !needs.earlier.outputs.run }}
-    runs-on: ${{ vars.CI_RUNNER || 'ducky-ci' }}
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Each part has its own machine, and shows all of its failures.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,16 +86,38 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci
-      - run: npm test
+      - run: npm test -- --test-shard=${{ matrix.part }}/6
         env:
           # A test file or a proof that does not end is stopped and named.
-          DUCKY_FILE_SECONDS: 120
+          DUCKY_FILE_SECONDS: 360
+
+  # The only place with a real systemd: the machine is thrown away, and so is the account that
+  # the script makes. It has no secret.
+  linux-service:
+    needs: earlier
+    if: ${{ !cancelled() && !needs.earlier.outputs.run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: sudo env PATH="$PATH" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" bash deploy/linux-real.sh
 
   proof:
     needs: earlier
     if: ${{ !cancelled() && !needs.earlier.outputs.run }}
-    runs-on: ${{ vars.CI_RUNNER || 'ducky-ci' }}
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Each part has its own machine, and shows all of its failures.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,14 +127,16 @@ jobs:
           node-version-file: .nvmrc
       - run: npm ci
       - run: npm run build
-      - run: npm run proof
+      - run: |
+          names=$(basename -s .mjs proofs/*.mjs | awk "NR % 6 + 1 == ${{ matrix.part }}")
+          npm run proof -- $names
         env:
           # A test file or a proof that does not end is stopped and named.
-          DUCKY_FILE_SECONDS: 120
+          DUCKY_FILE_SECONDS: 360
       # A job that reaches its time limit is cancelled, not failed.
       - if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: proofs
+          name: proofs-${{ matrix.part }}
           path: proofs/output/
           retention-days: 7

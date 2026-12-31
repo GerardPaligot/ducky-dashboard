@@ -1,7 +1,12 @@
-// The prices of the API for one million tokens, in dollars, as the official pages gave them
-// on 27 December 2026:
+// The prices of the API for one million tokens, in dollars, as the official pages gave them.
+// On 27 December 2026:
 // https://platform.claude.com/docs/en/about-claude/pricing
 // https://developers.openai.com/api/docs/pricing
+// On 31 December 2026, for the standard tier:
+// https://ai.google.dev/gemini-api/docs/pricing
+//
+// Google bills the tokens of thinking as output. For the models before Gemini 4, it also bills
+// the hours that a cache is stored. No record has them, so they are not in an amount.
 //
 // When a price changes, add an entry with the day it began and keep the old one, so that a
 // past cost keeps the price of its day. The first entry of a model also covers the time
@@ -45,6 +50,35 @@ const long = (price: Rates) => ({ above: { tokens: 272_000, ...price } });
 
 const astra = only(rates(8, 40, 0.4, 10, 20), long(rates(16, 60, 0.8, 20, 40)));
 const sol = only(rates(2, 10, 0.1, 2.5, 5), long(rates(4, 15, 0.2, 5, 10)));
+
+// A price of Google, for each day on which it changes. Without its own price, a write to the
+// cache costs the same as the input.
+const google = (
+  first: [input: number, output: number, cacheRead: number],
+  later: Record<string, Rates> = {},
+  above?: Price["above"],
+): Price[] => {
+  const [input, output, cacheRead] = first;
+  return [
+    {
+      ...{ from: "2026-12-31", ...rates(input, output, cacheRead, input) },
+      ...(above && { above }),
+    },
+    ...Object.entries(later).map(([from, price]) => ({ from, ...price })),
+  ];
+};
+
+const flash = google([0.75, 3.75, 0.075], {
+  "2027-01-01": rates(1.5, 7.5, 0.15, 1.5),
+});
+const gemini3 = google([0.5, 3, 0.05]);
+const pro = google(
+  [2, 12, 0.2],
+  {},
+  { tokens: 200_000, ...rates(4, 18, 0.4, 4) },
+);
+// The day on which writing to the cache of Gemini 4 gets its own price.
+const written = "2027-01-12";
 
 const prices: Record<string, Price[]> = {
   "claude-fable-5-2": only(rates(8, 40, 0.2, 10, 16), { fast: 2 }),
@@ -99,6 +133,26 @@ const prices: Record<string, Price[]> = {
   "gpt-5.4": only(rates(2.5, 15, 0.25), long(rates(5, 22.5, 0.5))),
   "gpt-5.4-mini": only(rates(0.75, 4.5, 0.075)),
   "gpt-5.3-codex": only(rates(1.75, 14, 0.175)),
+  "gemini-4-carbon": google([4, 20, 0.2], {
+    [written]: rates(4, 20, 0.2, 5),
+  }),
+  "gemini-4-neon": google([3, 15, 0.15], {
+    [written]: rates(3, 15, 0.15, 3.75),
+  }),
+  "gemini-4-hydrogen": google([1.5, 7.5, 0.075], {
+    [written]: rates(1.5, 7.5, 0.075, 1.875),
+  }),
+  // The page does not say if it is a Gemini 4 model, so its writes keep their price.
+  "gemini-helium": google([1.5, 7.5, 0.075]),
+  "gemini-3.8-flash": flash,
+  "gemini-3.6-flash": flash,
+  "gemini-3.5-flash-lite": google([0.3, 2.5, 0.03]),
+  "gemini-3.1-flash-lite": google([0.25, 1.5, 0.025]),
+  "gemini-3.1-pro": pro,
+  "gemini-3.1-pro-preview": pro,
+  "gemini-3-flash": gemini3,
+  "gemini-3-flash-preview": gemini3,
+  "gemini-2.5-flash-lite": google([0.1, 0.4, 0.01]),
 };
 
 // The tokens of one request to a model.
@@ -119,6 +173,9 @@ export type Usage = {
 // Claude Code adds the day of a version, or the size of the context, to some names.
 export const nameOf = (model: string) =>
   model.replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
+
+// Whether the model has a price for the usual speed.
+export const hasPrice = (model: string) => Object.hasOwn(prices, nameOf(model));
 
 // In dollars. Undefined when a part of it has no known price.
 export function amountOf(

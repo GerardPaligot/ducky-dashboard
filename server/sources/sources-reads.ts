@@ -16,6 +16,7 @@ import {
 } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
+import { type Written } from "../../shared/schema/written.ts";
 import { isRepositoryList } from "../../shared/tasks.ts";
 import { adapters } from "../adapters.ts";
 import { type OpenSettings } from "../storage/settings.ts";
@@ -158,6 +159,7 @@ export function createReads(
   });
   // The stores open after this.
   let written: Tools["written"] = () => [];
+  let work: (id: string) => Written | undefined = () => undefined;
   const made = new Map(
     [...services, none].flatMap(({ folder, name }) => {
       const reads = adapters.get(folder)!.create?.({
@@ -223,11 +225,12 @@ export function createReads(
       news.forEach((by) => landed.delete(by));
       return news.length > 0;
     },
-    follow(read: Tools["written"]) {
-      written = read;
+    follow(works: { get: typeof work; list: Tools["written"] }) {
+      written = works.list;
+      work = works.get;
     },
     inFlight: () => inFlight,
-    written: () => written(),
+    work: (id: string) => work(id),
     codeAt,
     codeFor,
     failed,

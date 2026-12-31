@@ -9,8 +9,10 @@ import {
   checkBlanks,
   checkMethod,
   fillMissing,
+  isUnchanged,
   isTest,
   matchesPath,
+  missingOf,
   timesAsked,
   timesSent,
 } from "./final.ts";
@@ -99,6 +101,30 @@ test("An ask and work that goes back do not count each other", () => {
   assert.deepEqual([timesAsked({ checks }), timesSent({ checks })], [2, 1]);
   assert.equal(answerNameOf(ask.answer!), "Ask a reviewer");
   assert.equal(answerNameOf(sent.answer!), "Send back");
+});
+
+test("A check of a commit that was sent back reads the rest again, also after one that failed", () => {
+  const sent = checkWith(back, sentTo(), {
+    ...{ kind: "outdated", at, unchanged: true },
+  });
+  const failed = { ...sent, answer: undefined, events: [] };
+  const other = { ...failed, head: "b".repeat(40) };
+  assert.equal(isUnchanged({ checks: [sent, failed] }), true);
+  assert.equal(isUnchanged({ checks: [sent, failed, failed] }), true);
+  assert.equal(isUnchanged({ checks: [sent, other] }), false);
+  assert.equal(isUnchanged({ checks: [failed, failed] }), false);
+  assert.equal(isUnchanged({ checks: [sent] }), false);
+  // Who looked for a proof had nothing to change.
+  const ask = checkWith({ ...back, points: ["One."] }, sentTo());
+  assert.equal(isUnchanged({ checks: [ask, failed] }), false);
+});
+
+test("Work that stays on this Mac always expects a commit", () => {
+  const checks = [checkWith({ ...back, newCommit: false }, sentTo())];
+  const of = (next: object) =>
+    missingOf({ checks, next } as Parameters<typeof missingOf>[0], {});
+  assert.equal(of({}).newCommit, false);
+  assert.equal(of({ local: { stays: true } }).newCommit, true);
 });
 
 // The shape of an answer and of this event before the reports.

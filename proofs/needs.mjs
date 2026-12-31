@@ -36,6 +36,7 @@ await proveDemo(async (demo) => {
     "notes",
     "Browser",
     "clock",
+    "letters",
     "lighthouse",
     "plants",
     "recipes",

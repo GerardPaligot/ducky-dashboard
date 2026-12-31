@@ -55,11 +55,11 @@ await proveDemo(async (demo) => {
 
   // Details opened for the account of Swift, and stays open until the owner closes it.
   await line.click();
-  // Two rows of teammates, what Cook does, one step under the other and where the bots
-  // review still leave most of the dialog in view.
+  // Two rows of teammates, what Cook does, whether to refine first, one step under the other
+  // and where the bots review still leave most of the dialog in view.
   assert.equal(await details.evaluate((el) => el.open), false);
   const height = await dialog.evaluate((el) => el.scrollHeight);
-  assert(height <= 1150, height + " pixels");
+  assert(height <= 1185, height + " pixels");
   assert.match(
     await line.innerText(),
     /Paseo · Codex · Default model · Starts now/,

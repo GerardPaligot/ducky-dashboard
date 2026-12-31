@@ -39,6 +39,7 @@ export const fakeServices: Services = {
     ...{ merges: [], reverts: [], breaks: [], passed: [], from },
     to: new Date().toISOString(),
   }),
+  readStarts: async () => [],
   readEnded: async () => [],
   readPersonComments: async () => [],
   readCommenter: async () => ({

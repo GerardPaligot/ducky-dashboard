@@ -1,8 +1,7 @@
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { z } from "zod";
 import { type Row } from "../../server/computers/link.ts";
 import { type Disk } from "../../server/computers/disk.ts";
-import { type Account } from "../../shared/schema/accounts.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
 import {
@@ -16,6 +15,7 @@ import { NotStarted, Refusal } from "../../server/refusal.ts";
 import {
   notInstalled,
   real,
+  type KnownAccount,
   type LaunchInput,
   type Orchestrator,
   type SourceRef,
@@ -38,16 +38,18 @@ export interface Place {
   disk: Disk;
   // The rows of `recordsQuery`. Undefined without the file.
   records(sql: string, values: string[]): Promise<Row[] | undefined>;
+  // The home there, and the folder of the settings that Orca gives this tool for an account, when
+  // it is not the usual one. Without an account, the active one counts. Undefined when nobody
+  // can tell which one it is.
+  settings(
+    provider: Provider,
+    account?: string,
+  ): Promise<{ home: string; settings?: string } | undefined>;
+  // The folder where Orca keeps its data.
+  data(): string;
   // Only for another computer, whose Orca is asked through the one of this Mac.
   there?: {
-    // The account that a tool uses there, as its command names it.
-    account(provider: Provider): Promise<string>;
-    // The home there, and the folder of the settings that Orca gives this tool, when it is
-    // not the usual one. Undefined when nobody can tell which one it is.
-    settings(
-      provider: Provider,
-    ): Promise<{ home: string; settings?: string } | undefined>;
-    open(path: string): Promise<void>;
+    open(agent: Agent): Promise<void>;
     openFile(): Promise<void>;
   };
 }
@@ -201,8 +203,11 @@ const recordsQuery = `
   FROM agent_session_records
   WHERE session_id IN (SELECT value FROM json_each(?))`;
 
+// Where Orca keeps the conversations of Antigravity that it started, in its own data.
+const antigravityFolders = ["agy-sessions", "antigravity-chat"];
+
 async function readRecords(
-  { records }: Place,
+  { data: folder, records }: Place,
   agentIds: string[],
 ): Promise<FoundRecord[]> {
   const rows = await records(recordsQuery, [JSON.stringify(agentIds)]);
@@ -210,13 +215,31 @@ async function readRecords(
     const { data } = recordRow.safeParse(row);
     const sessions = [...new Set(data?.sessions.filter((id) => id !== null))];
     return data && (sessions.length || !hasFormat(data.provider))
-      ? { ...data, home: data.home ?? undefined, sessions }
+      ? {
+          ...{ ...data, home: data.home ?? undefined, sessions },
+          ...(data.provider === "antigravity" && {
+            also: antigravityFolders.map((name) => join(folder(), name)),
+          }),
+        }
       : { agentId: String(row.agentId), unread: true };
   });
 }
 
-export function createOrcaAt(place: Place): Orchestrator {
-  const { disk, run, there } = place;
+// Orca has one active account per provider and no option for a single launch.
+// Each launch has to finish before the next one may change it.
+export const createTurns = () => ({
+  turns: new Map<Provider, Promise<unknown>>(),
+  // Orca can go on with a launch after its command failed or timed out.
+  unsettled: new Map<Provider, number>(),
+});
+
+export type Turns = ReturnType<typeof createTurns>;
+
+export function createOrcaAt(
+  place: Place,
+  { turns, unsettled }: Turns = createTurns(),
+): Orchestrator {
+  const { disk, run, settings, there } = place;
   // A start that Orca refuses for sure can be sent again.
   const begin = (args: string[]) =>
     run(args).catch((error) => {
@@ -225,14 +248,10 @@ export function createOrcaAt(place: Place): Orchestrator {
 
   const readAccounts = async (provider: Provider) =>
     describeAccounts(
+      provider,
       accountState.parse(await run(["account", "list", "--agent", provider])),
     );
 
-  // Orca has one active account per provider and no option for a single launch.
-  // Each launch has to finish before the next one may change it.
-  const turns = new Map<Provider, Promise<unknown>>();
-  // Orca can go on with a launch after its command failed or timed out.
-  const unsettled = new Map<Provider, number>();
   async function withAccount<T extends object>(
     provider: Provider,
     account: string,
@@ -241,11 +260,6 @@ export function createOrcaAt(place: Place): Orchestrator {
     // Nobody can choose another one, so there is nothing to check.
     if (account === active.id) return { ...(await start()), account };
     const name = toolName({ orchestrator: "orca", provider });
-    // Orca reads and changes the accounts of its own computer only, which is this Mac.
-    if (there)
-      throw new NotStarted(
-        `Ducky cannot choose a ${name} account in Orca on another computer, so it started nothing.`,
-      );
     const turn = (turns.get(provider) ?? Promise.resolve()).then(async () => {
       const before = await readAccounts(provider).catch(() => {
         throw new NotStarted(
@@ -433,26 +447,24 @@ export function createOrcaAt(place: Place): Orchestrator {
         .filter(({ id }) => id !== teams)
         .map(({ id, name }) => ({ id, name }));
     },
-    ...(there && {
-      async skills({ names, provider, root }: SkillsAsked) {
-        const place = await there.settings(provider);
-        return place
-          ? skillsIn(disk, { provider, root, ...place }, names)
-          : names.map((): FoundSkill => "unknown");
-      },
-    }),
-    accounts: async (provider): Promise<Account[]> => {
-      // Its accounts are not those of this Mac, and only a click there may change them.
-      if (there) return [{ ...active, name: await there.account(provider) }];
-      return readAccounts(provider).then(
+    async skills({ account, names, provider, root }: SkillsAsked) {
+      const found = await settings(
+        provider,
+        account === active.id ? undefined : account,
+      );
+      return found
+        ? skillsIn(disk, { provider, root, ...found }, names)
+        : names.map((): FoundSkill => "unknown");
+    },
+    accounts: (provider): Promise<KnownAccount[]> =>
+      readAccounts(provider).then(
         ({ accounts }) => accounts,
         (error) => {
           // Orca lists the accounts of some tools only.
           if (refusalOf(error)?.code === "invalid_argument") return [active];
           throw error;
         },
-      );
-    },
+      ),
     async models(provider) {
       const answer = await run(["agent", "models", "--agent", provider]).catch(
         (error) => {
@@ -636,7 +648,7 @@ export function createOrcaAt(place: Place): Orchestrator {
       await run(["worktree", "rm", "--worktree", "path:" + path]);
     },
     async open(agent) {
-      if (there) return there.open(agent.workspace!.id);
+      if (there) return there.open(agent);
       await run([
         "worktree",
         "activate",

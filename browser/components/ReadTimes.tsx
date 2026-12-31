@@ -1,4 +1,4 @@
-import { since } from "../lib/work.ts";
+import { since } from "../../shared/state/work.ts";
 
 export type ReadTime = {
   id: string;

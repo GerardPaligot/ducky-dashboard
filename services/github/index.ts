@@ -36,6 +36,10 @@ const issuesOf = (repository: string) => site + repository + "/issues";
 const isIn = (id: string, repository: string) =>
   partsOf(id).repository === repository.toLowerCase();
 
+// Another repository needs the whole name.
+const shortIn = (id: string, repository: string) =>
+  isIn(id, repository) ? "#" + partsOf(id).number : id;
+
 const isPull = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/;
 
 const pulls = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*\b/gi;
@@ -189,8 +193,8 @@ export const github: Service = {
         `The tasks of this project are the GitHub issues at ${issuesOf(repository)}. Read them with gh`,
       create: (repository) =>
         `You may create or edit an issue in ${repository} with gh, but only after the owner said yes to it in this conversation. Show its title and its whole text first. A yes is for that issue and that text only. Follow the issue template of the project, if .github/ISSUE_TEMPLATE has one on the default branch.`,
-      link: (id, repository) =>
-        "Fixes " + (isIn(id, repository) ? "#" + partsOf(id).number : id),
+      link: (id, repository) => "Fixes " + shortIn(id, repository),
+      partOf: (id, repository) => "Part of " + shortIn(id, repository),
     },
   },
 };

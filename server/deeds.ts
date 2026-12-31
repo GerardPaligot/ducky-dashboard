@@ -6,6 +6,7 @@ import { codeName } from "../services/index.ts";
 import {
   askingBlock,
   blockState,
+  canCheckAgain,
   goOnText,
   tailOf,
   withUnsent,
@@ -140,7 +141,7 @@ export const howToAct = {
   check: {
     ...{ do: "check", once: "…", message: "…" },
     about:
-      "Another final check of the work. The message is optional, for who checks.",
+      "Another final check of the work, when the last one waits for the owner, or when the agent that got the work back is blocked and has nothing left to do. The message is optional, for who checks.",
   },
   answer: {
     ...{ do: "answer", once: "…", answer: "<merge or back, as in `answers`>" },
@@ -447,6 +448,11 @@ async function perform(
       );
     }
     case "check":
+      if (asking && canCheckAgain(asking.block, run.next.local))
+        return handle({
+          ...{ type: "nothingLeft", id, block: asking.block.id },
+          text: request.message,
+        });
       return waits
         ? handle({
             ...{ type: "recheck", id, check: last!.requestId },

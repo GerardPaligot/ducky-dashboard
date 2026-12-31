@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { written, type Written } from "../../shared/schema/written.ts";
-import { onThisMac, raiseFormat } from "./format.ts";
+import { onThisMac, raiseFormat, splits } from "./format.ts";
 
 const toWritten = (row: Record<string, unknown>) =>
   written.parse(JSON.parse(z.string().parse(row.record)));
@@ -28,7 +28,7 @@ export function openWritten(path: string) {
         .all()
         .map(toWritten),
     save(value: Written) {
-      raiseFormat(db, onThisMac);
+      raiseFormat(db, value.parent ? splits : onThisMac);
       db.prepare(
         "INSERT INTO writtenWorks VALUES (?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record",
       ).run(value.id, JSON.stringify(value));

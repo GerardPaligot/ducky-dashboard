@@ -14,18 +14,13 @@ import {
   unsureText,
   wordsFor,
 } from "./click-words.ts";
-import {
-  clickOn,
-  createClicks,
-  type Act,
-  type Click,
-  type Message,
-} from "./clicks.ts";
+import { createClicks, type Act, type Click, type Message } from "./clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 import { demoMode, failureOf, sendChange, stored } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { dropForm } from "./forms.ts";
 import { worktreeHash } from "./navigation.ts";
-import { key, prEntry } from "./work.ts";
+import { key, prEntry } from "../../shared/state/work.ts";
 
 // Only in a page: in Node, an open channel keeps a test from ending.
 const channel =
@@ -255,6 +250,11 @@ export function onLaunch(
 }
 
 export const onRoadmap = (id: string) => ["Roadmap:" + id];
+
+export const onSplit = ({ id, taskId }: Work) => [
+  "Split:" + id,
+  ...taskKey(taskId),
+];
 
 export const onProject = (sourceId: string) => ["Project:" + sourceId];
 

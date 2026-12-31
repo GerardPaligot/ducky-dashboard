@@ -114,6 +114,9 @@ export const onGitHub: Home = {
   reads: {},
 };
 
+// Each account is of somebody else, whom its ID names.
+const codex = { id: "codex", name: "Codex", owner: "codex" };
+
 // A project with its bots and a workflow. Its tools make worktrees, and record
 // what they are asked.
 export async function world(
@@ -322,10 +325,11 @@ export async function world(
     },
     tools: usualTools,
     accounts: async () => [
-      { id: "codex", name: "Codex", usable: state.accounts },
+      { ...codex, usable: state.accounts },
       // As in the real tools, a name can be an email address.
       ...state.otherAccounts.map((other) => ({
         ...{ id: other, name: other + "@example.com", usable: true },
+        owner: other,
       })),
     ],
     models: async () => structuredClone(state.models),

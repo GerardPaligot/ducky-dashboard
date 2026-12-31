@@ -17,6 +17,7 @@ import { text } from "node:stream/consumers";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { folder } from "../../testing/folder.ts";
+import { databases } from "./databases.fixture.ts";
 import { diskHere } from "./disk.ts";
 import { computer, linked, startHere, until } from "./helper.fixture.ts";
 import { createLink, type Link } from "./link.ts";
@@ -232,6 +233,11 @@ test("A database is only read", async (t) => {
   });
 });
 
+test("A database is read without a trace through the helper", async (t) => {
+  const { link } = await linked(t);
+  await databases(link.disk);
+});
+
 test("An agent reaches Ducky through a socket that only its account opens", async (t) => {
   let count = 0;
   const { home, link } = await linked(t, {
@@ -290,4 +296,21 @@ test("A command that runs still ends after the connection is lost", async (t) =>
   link.close();
   await assert.rejects(command, { name: "Error", computer });
   await until(() => existsSync(file), "the command ends");
+});
+
+test("A small question does not wait for slow files", async (t) => {
+  const { link } = await linked(t);
+  const path = join(realpathSync(folder("helper-busy")), "a.sqlite");
+  const db = new DatabaseSync(path);
+  t.after(() => db.close());
+  db.exec("CREATE TABLE a (b); BEGIN EXCLUSIVE");
+  let ended = 0;
+  // As many as the helper reads together. Each waits for the lock.
+  const all = Array.from({ length: 16 }, () =>
+    link.query(path, "SELECT b FROM a").finally(() => ended++),
+  );
+  assert.ok((await link.pulse())!.ms < 1000);
+  assert.equal(ended, 0);
+  db.exec("COMMIT");
+  await Promise.all(all);
 });

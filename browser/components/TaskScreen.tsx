@@ -9,38 +9,34 @@ import {
 } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
+import { takingSplits } from "../../shared/splits.ts";
 import { tasksOf } from "../../services/index.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useResultChange } from "../lib/completions.ts";
 import { useDrafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type LineId } from "../lib/navigation.ts";
+import { type LineId } from "../../shared/state/stage-line.ts";
 import { focusIn, placeIn, type Linked } from "../lib/screen.ts";
-import { settle } from "../lib/stage-lines.ts";
-import { askerOf, askersOf, versionOf } from "../lib/stage-now.ts";
-import { type Part, type PartId, type PartState } from "../lib/stage-path.ts";
-import { type Subject } from "../lib/stage-subject.ts";
-import { stageOf, type Stage } from "../lib/stage.ts";
-import { type Entry } from "../lib/work.ts";
+import { lastSplit } from "../../shared/state/splits.ts";
+import { settle } from "../../shared/state/stage-lines.ts";
+import { askerOf, askersOf, versionOf } from "../../shared/state/stage-now.ts";
+import {
+  type Part,
+  partTitles,
+  type PartState,
+} from "../../shared/state/stage-path.ts";
+import { type Subject } from "../../shared/state/stage-subject.ts";
+import { stageOf, type Stage } from "../../shared/state/stage.ts";
+import { type Entry } from "../../shared/state/work.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { Goal } from "./Goal.tsx";
+import { SplitCard, SplitPast } from "./SplitCard.tsx";
+import { PartOf } from "./SplitRows.tsx";
 import { TaskCard } from "./TaskCard.tsx";
 import { TaskLine } from "./TaskLines.tsx";
 import { OutsideLabel } from "./Outside.tsx";
 import { OwnCorrections } from "./OwnCorrections.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
-
-const partNames: Record<PartId, string> = {
-  code: "Code",
-  pull: "Pull request",
-  review: "Review",
-  final: "Final check",
-  merged: "Merged",
-  ended: "Done",
-  work: "Work",
-  evaluation: "Evaluation",
-  completed: "Completed",
-};
 
 const stateNames: Record<PartState, string> = {
   done: "done",
@@ -53,7 +49,7 @@ const Path = ({ path }: { path: Part[] }) => (
   <ol className="task-path" aria-label="Path of the task">
     {path.map(({ id, state }) => (
       <li key={id} className={state}>
-        <b>{partNames[id]}</b> <small>{stateNames[state]}</small>
+        <b>{partTitles[id]}</b> <small>{stateNames[state]}</small>
       </li>
     ))}
   </ol>
@@ -79,7 +75,7 @@ export function TaskScreen({
   // The line to go to. Each click has its own one.
   linked?: Linked;
 }) {
-  const { kept } = useDucky();
+  const { data: overview, kept } = useDucky();
   const id = about.taskId ?? about.run!.id;
   // Where the owner was before a dialog took the place of this screen.
   const [before] = useState(() =>
@@ -197,6 +193,9 @@ export function TaskScreen({
       ].flat(),
     ),
   ];
+  const last = lastSplit(about.taskId, overview);
+  // It says what to do about the task until all its sub tasks are over.
+  const split = last && takingSplits([last])[0];
   const parts = { project, source, drafts };
   const isField = ({ target }: FocusEvent) =>
     target instanceof HTMLTextAreaElement;
@@ -215,7 +214,8 @@ export function TaskScreen({
         if (!currentTarget.contains(relatedTarget)) setFocused(undefined);
       }}
     >
-      {live.path && <Path path={live.path} />}
+      {about.taskId && <PartOf taskId={about.taskId} />}
+      {live.path && !split && <Path path={live.path} />}
       <div
         ref={area.ref}
         onFocus={(e) => {
@@ -228,28 +228,33 @@ export function TaskScreen({
             hold(undefined);
         }}
       >
-        <TaskCard
-          {...parts}
-          stage={shown}
-          subject={shown.subject}
-          others={changed ? [] : live.others}
-          choose={(id) => {
-            hold(undefined);
-            choose(id);
-          }}
-          change={cardChange}
-          ending={ending}
-          written={asker ? drafts.of(asker) : []}
-          write={(text, part) => asker && drafts.write(asker, text, part)}
-          see={see}
-          more={more}
-          setMore={setMore}
-          changed={changed}
-          showNew={() => {
-            hold(undefined);
-            choose(undefined);
-          }}
-        />
+        {split ? (
+          <SplitCard split={split} source={source} />
+        ) : (
+          <TaskCard
+            {...parts}
+            stage={shown}
+            subject={shown.subject}
+            others={changed ? [] : live.others}
+            choose={(id) => {
+              hold(undefined);
+              choose(id);
+            }}
+            change={cardChange}
+            ending={ending}
+            written={asker ? drafts.of(asker) : []}
+            write={(text, part) => asker && drafts.write(asker, text, part)}
+            see={see}
+            more={more}
+            setMore={setMore}
+            changed={changed}
+            showNew={() => {
+              hold(undefined);
+              choose(undefined);
+            }}
+          />
+        )}
+        {last && !split && <SplitPast split={last} source={source} />}
       </div>
       {live.subject.goal && (
         <Goal

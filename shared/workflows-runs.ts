@@ -10,7 +10,7 @@ import { checkLaunches, checkState, lastCheck } from "./final.ts";
 import { fixOf } from "./improvements.ts";
 import { type Findings } from "./findings.ts";
 import { type Block } from "./schema/blocks.ts";
-import { countFindings } from "./local.ts";
+import { countFindings, countSent } from "./local.ts";
 import { leftOut, openChoice } from "./reviewer-choice.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Assignment, type NextSteps } from "./schema/launch.ts";
@@ -78,8 +78,9 @@ const showLocal = (
   { anyway, commit, done, end, sends = [] }: LocalWork = {},
   counts = countFindings([]),
   stays?: true,
+  sent = countSent(undefined, []),
 ): ShownLocal => ({
-  ...counts,
+  ...{ ...counts, ...sent },
   ...{ commit, stays, end, done },
   sends: sends.map((s) => s.requestId),
   ...(anyway && { anyway: true as const }),
@@ -112,20 +113,24 @@ const showStack = ({
   ...(approvalLost && { approvalLost: true as const }),
 });
 
-// The bots of approved steps, each one once.
-export function botsOfSteps({
+// The approved steps that can have a bot.
+export function agentSteps({
   conflicts,
   final,
   fix,
   review = [],
   update,
-}: NextSteps): string[] {
-  const steps = [
+}: NextSteps) {
+  return [
     ...[...review, fix, update?.fixer, conflicts],
     ...[final?.check, final?.findings, final?.ci],
-  ];
-  return [...new Set(steps.flatMap((step) => step?.bot?.id ?? []))];
+  ].flatMap((step) => step ?? []);
 }
+
+// Their bots, each one once.
+export const botsOfSteps = (next: NextSteps): string[] => [
+  ...new Set(agentSteps(next).flatMap(({ bot }) => bot?.id ?? [])),
+];
 
 export function showRun(
   {
@@ -157,6 +162,8 @@ export function showRun(
   reports: ShownReport[] = [],
   // How many success criteria are proven.
   proof?: ProofCounts,
+  // Only for a review in Ducky that got a message about its findings.
+  sent?: ReturnType<typeof countSent>,
 ): ShownRun {
   const { open, review, fix, final, conflicts } = next;
   const bots = botsOfSteps(next);
@@ -169,7 +176,7 @@ export function showRun(
   return {
     ...run,
     ...(next.local && {
-      local: showLocal(run.state, local, counts, next.local.stays),
+      local: showLocal(run.state, local, counts, next.local.stays, sent),
     }),
     ...(early && {
       updates: {

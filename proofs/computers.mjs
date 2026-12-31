@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { proveDemo } from "./lib/demo.mjs";
+import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
+import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf, viewsOf } from "./lib/views.mjs";
 
 const at = (page, address) =>
@@ -25,6 +26,31 @@ await proveDemo(async (demo) => {
   await laptop.getByText("Not reachable", { exact: true }).waitFor();
   await laptop.getByText(/cannot be reached/).waitFor();
   await views("settings", area);
+
+  // What each account of the bots finds there, and what the owner allows in its place.
+  const there = card("Studio").getByRole("region", {
+    name: "Accounts on Studio",
+  });
+  const row = (name) =>
+    there
+      .getByRole("listitem")
+      .filter({ hasText: new RegExp("in Paseo · " + name) });
+  const allow = (name) =>
+    there.getByLabel(`Allow in place of ${name} on Studio`, { exact: true });
+  await row("Claude(?! \\()").getByText("The same account is there").waitFor();
+  await row("Claude \\(Personal\\)")
+    .getByText("Another account is allowed")
+    .waitFor();
+  assert.equal(await allow("Claude (Personal)").inputValue(), "claude-shared");
+  const codex = row("Codex");
+  await codex.getByText("Not there").waitFor();
+  assert.equal(await allow("Codex").inputValue(), "");
+  await views("accounts", there);
+  await allow("Codex").selectOption("Codex (Studio)");
+  await codex.getByText("Another account is allowed").waitFor();
+  await allow("Codex").selectOption("Nothing");
+  await codex.getByText("Not there").waitFor();
+  assert.equal(await laptop.locator(".stand-ins").count(), 0);
 
   // One that does not answer says so after a check too.
   await button("Check again Old laptop").click();
@@ -101,12 +127,18 @@ await proveDemo(async (demo) => {
   await demo.adjust();
   const where = demo.field("Computer");
   assert.equal(await where.locator("option:checked").textContent(), "Studio");
-  const account = dialog.getByText("Account · Claude (Studio)");
-  await account.waitFor();
+  const account = demo.field("Account");
+  const chosen = account.locator("option:checked");
+  await account
+    .locator("option", { hasText: "Claude (Studio)" })
+    .waitFor({ state: "attached" });
+  assert.equal(await chosen.textContent(), "Claude (Studio)");
   await dialogViews("start");
   await where.selectOption("This Mac");
-  await account.waitFor({ state: "detached" });
-  const accounts = await demo.field("Account").innerText();
+  await account
+    .locator("option", { hasText: "Studio" })
+    .waitFor({ state: "detached" });
+  const accounts = await account.innerText();
   assert(accounts.includes("Personal") && !accounts.includes("Studio"));
   await page.keyboard.press("Escape");
 });
@@ -178,4 +210,45 @@ await proveDemo(async (demo) => {
     .waitFor({ state: "attached" });
   await runs.selectOption("Studio");
   await map.getByText("Same as Studio").waitFor({ state: "attached" });
+});
+
+// One that is only slow stays ready, with a mark that goes away without a click on it.
+await prove(async ({ page, base, map, button, shot }) => {
+  const { synthetic, scoped, projectId } = await answerProject(page);
+  const id = "computer-1a2b3c4d";
+  const readAt = new Date(Date.now() - 3 * 60_000).toISOString();
+  const studio = { id, name: "Studio", state: "ready", tools: ["paseo"] };
+  const agents = scoped.agents.map((a) => ({ ...a, id: `${id}_${a.id}` }));
+  const says = (computer) => {
+    for (const data of [synthetic, scoped])
+      Object.assign(data, { agents, computers: [computer] });
+  };
+  await page.route("**/api/computers", (route) =>
+    route.fulfill({
+      json: {
+        computers: synthetic.computers.map((c) => ({
+          ...{ ...c, ssh: "studio", on: true, paseo: true, items: [] },
+        })),
+        pairings: [],
+      },
+    }),
+  );
+  says({ ...studio, slow: { readAt } });
+  await page.goto(base + "/#projects/" + projectId);
+  const mark = map.getByText(/On Studio · slow, list from 3m ago/);
+  await mark.first().waitFor();
+  await shot("slow-agent");
+  await button("Settings").click();
+  const card = map.locator(".computer").filter({ hasText: "Studio" });
+  await card.getByText("Slow, list from 3m ago", { exact: true }).waitFor();
+  await card.getByText("Ready", { exact: true }).waitFor();
+  await card.scrollIntoViewIfNeeded();
+  await shot("slow-settings");
+  await page.goto(base + "/#projects/" + projectId);
+  await mark.first().waitFor();
+
+  says(studio);
+  await page.clock.runFor(16000);
+  await mark.first().waitFor({ state: "detached" });
+  await map.getByText("On Studio", { exact: true }).first().waitFor();
 });

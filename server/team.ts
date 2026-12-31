@@ -3,6 +3,7 @@ import { isRename } from "../shared/bot-names.ts";
 import { editProblem, placeOfEdit } from "../shared/edits.ts";
 import { outcomeOf, wayOf } from "../shared/follow.ts";
 import { linkOf, type Facts } from "../shared/follow-sync.ts";
+import { lacksAccount } from "../shared/schema/accounts.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type LaunchModel } from "../shared/schema/launch.ts";
 import {
@@ -15,14 +16,17 @@ import { orchestratorNames } from "../shared/schema/tools.ts";
 import { toolName } from "../shared/tool-names.ts";
 import { usesTool } from "../shared/services.ts";
 import { stable, teamNameOf, type Places } from "../shared/team.ts";
+import { keptReads, type Reads, setupThere } from "./accounts-there.ts";
 import { renameChats } from "./chats.ts";
 import { type Context } from "./context.ts";
+import { nameIn } from "./elsewhere.ts";
 import { readAccounts } from "./launch-accounts.ts";
 import { notInDucky } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Projects } from "./services.ts";
-import { checkoutAt } from "./located.ts";
+import { awayFrom } from "./linked.ts";
+import { checkoutAt, runsOn } from "./located.ts";
 
 // Whether bots and their workflow can be saved here: in a project, or in a team.
 export const takesBots = (
@@ -36,10 +40,18 @@ export const takesBots = (
     ? team.teams().some((t) => t.id === sourceId)
     : projects.enabled().has(sourceId);
 
-const placesOf = ({ bots, checks, limits, team, workflows }: Context) =>
+const placesOf = ({
+  bots,
+  checks,
+  harnesses,
+  limits,
+  team,
+  workflows,
+}: Context) =>
   ({
     bots: bots.list(),
     follows: team.follows(),
+    harnesses: harnesses.list(),
     limits: limits.get(),
     teams: team.teams(),
     workflows: {
@@ -73,11 +85,47 @@ function once<T>() {
   };
 }
 
+// For one request about several bots.
+export function readsOnce(services: Context["services"]): Reads {
+  const lists = once<unknown>();
+  return keptReads(
+    services,
+    <T>(key: string, read: () => Promise<T>) => lists(key, read) as Promise<T>,
+  );
+}
+
 type Problem = ReturnType<Facts["unusable"]>;
+
+// Why this bot could not start on the computer where the project runs. One that does not answer
+// says nothing, so the start checks.
+export async function problemThere(
+  { projects, services }: Pick<Context, "projects" | "services">,
+  sourceId: string,
+  { name: bot, settings }: Pick<Bot, "name" | "settings">,
+  reads?: Reads,
+) {
+  const { computer } = runsOn(projects, { sourceId });
+  if (!computer) return;
+  const how = { bot, reads };
+  const { problem, state } = await setupThere(
+    ...([services, settings, computer, how] as const),
+  );
+  if (!problem) return;
+  const account = lacksAccount(state);
+  return {
+    why: account
+      ? problem
+      : `${bot} on ${nameIn(services, computer)}: ${problem}`,
+    unsure: state === "unread" || undefined,
+    account,
+  };
+}
 
 // Whether the projects can use the setups of the bots, for one request. The rules of
 // the teams cannot wait for a tool, so they learn what is not known yet, and start again.
-function checkSetups({ directory, projects, services }: Context) {
+function checkSetups(ducky: Context) {
+  const { directory, projects, services } = ducky;
+  const reads = readsOnce(services);
   const known = new Map<string, Problem>();
   const asked = new Map<string, [string, Bot]>();
   const tools = once<Catalog>();
@@ -100,7 +148,10 @@ function checkSetups({ directory, projects, services }: Context) {
       return { why: `${name}: ${catalog.reasons[id]}`, unsure: true };
     const source = catalog.sources.find((s) => s.project.id === root);
     const orchestrator = services.orchestrators.find((o) => o.id === id);
-    if (!orchestrator || !source?.handles[id])
+    // A computer that does not answer says nothing about its projects.
+    const { computer } = runsOn(projects, { sourceId });
+    const isAway = !!awayFrom(catalog, computer, id);
+    if (!orchestrator || (!source?.handles[id] && !isAway))
       return {
         why: `${name} uses ${tool}, which does not have this project. Add the project to ${tool}, or choose another tool for ${name}.`,
       };
@@ -124,7 +175,12 @@ function checkSetups({ directory, projects, services }: Context) {
       return {
         why: `The ${what} is signed out or not in ${tool} any more. Sign in there, or choose another account for ${name}.`,
       };
-    if (!model) return;
+    const there = async (): Promise<Problem> => {
+      const bot = { name, settings };
+      const found = await problemThere(ducky, sourceId, bot, reads);
+      return found && { why: found.why, ...(found.unsure && { unsure: true }) };
+    };
+    if (!model) return there();
     const choices = await models(stable([id, provider, account.id]), () =>
       orchestrator.models(provider, account.id).catch(() => []),
     );
@@ -138,6 +194,7 @@ function checkSetups({ directory, projects, services }: Context) {
       return {
         why: `The model or the reasoning level of ${name} is not in ${tool} any more. Choose another one for ${name}.`,
       };
+    return there();
   }
   return {
     unusable(sourceId: string, bot: Bot, held?: string): Problem {

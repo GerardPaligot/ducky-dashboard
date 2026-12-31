@@ -5,21 +5,22 @@ import { acceptedIn, learnerOf, noLearner } from "../../shared/lessons.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { unwritten, writerOf } from "../lib/lessons.ts";
-import { counted } from "../lib/results.ts";
+import { unwritten, writerOf } from "../../shared/state/lessons.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import {
   agentEntry,
   ago,
   prEntry,
   projectProblem,
   runEntry,
-} from "../lib/work.ts";
-import { lessonEntry } from "../lib/lessonsWork.ts";
+} from "../../shared/state/work.ts";
+import { lessonEntry } from "../../shared/state/lessonsWork.ts";
 import { LimitLink } from "./Limits.tsx";
 import { GoesOn } from "./Quotas.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { Choose } from "./Choose.tsx";
 import { Explain } from "./Explain.tsx";
+import { LearnedRules } from "./LearnedRules.tsx";
 import { OwnCorrections } from "./OwnCorrections.tsx";
 import { Reason, Status } from "./ui.tsx";
 import { Failed } from "./Lesson.tsx";
@@ -79,6 +80,10 @@ export function Learning({ project }: { project: DuckyProject }) {
             failed?.request.type === "reopen") && <Failed {...{ failed }} />}
         </div>
       )}
+      <LearnedRules
+        project={project}
+        stamp={lesson && lesson.id + lesson.state.kind}
+      />
       <Choose
         name="When does it learn?"
         explain={<Explain of="weekly" />}

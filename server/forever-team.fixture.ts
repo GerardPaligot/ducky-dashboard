@@ -39,6 +39,8 @@ export type Kind = {
   early?: true;
   // The code service never confirms a merge that Ducky asks for.
   loses?: true;
+  // The last reviewer runs the product, so it always works in a folder of its own.
+  slow?: true;
   // It runs on another computer, which can stop answering.
   elsewhere?: true;
 };
@@ -68,10 +70,13 @@ const team = [
   ...[bot(1, "auto"), bot(2, "reviewer"), bot(3, "review-fixer")],
   ...[bot(4, "conflict-fixer"), bot(5, "reviewer"), bot(6, "ci-fixer")],
 ];
+const slowTeam = team.map((b) => (b.id === uuid(5) ? bot(5, "tester") : b));
 export const chief = bot(30, "project-lead");
 
-export const botsOf = ({ answers, chooses, final }: Kind) =>
-  final || answers || chooses ? [...team, chief] : team;
+export const botsOf = ({ answers, chooses, final, slow }: Kind) => [
+  ...(slow ? slowTeam : team),
+  ...(final || answers || chooses ? [chief] : []),
+];
 
 export const workflowOf = (kind: Kind): Workflow => ({
   ...{ ...firstWorkflow(root), on: true, openPR: !kind.opensByHand },

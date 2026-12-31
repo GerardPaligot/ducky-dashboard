@@ -1,8 +1,5 @@
-import {
-  launchPrompt,
-  unreadCommenter,
-  withoutSkill,
-} from "../shared/launch.ts";
+import { launchPrompt, unreadCommenter } from "../shared/launch.ts";
+import { withoutSkill } from "../shared/launch-methods.ts";
 import { reviewedHere } from "../shared/local.ts";
 import { canPost } from "../shared/schema/profiles.ts";
 import { codeName } from "../services/index.ts";
@@ -76,6 +73,7 @@ export async function checkPrompt(
       return error(502, changed);
   } else if (
     expected !== prompt &&
+    !planning.split &&
     !planning.asApproved &&
     // Approved before a builder with a design had its skill.
     !(planning.approvedSteps && withoutSkill(expected) === prompt)

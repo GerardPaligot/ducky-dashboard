@@ -4,7 +4,7 @@ import { activityLabels } from "../../shared/attention.ts";
 import { type ActivityKind } from "../../shared/schema/activity.ts";
 import { missed } from "../lib/away.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { age } from "../lib/work.ts";
+import { age } from "../../shared/state/work.ts";
 import { Status } from "./ui.tsx";
 
 const tones: Record<ActivityKind, string> = {
@@ -31,6 +31,8 @@ const tones: Record<ActivityKind, string> = {
   "result-ready": "waiting",
   "roadmap-attention": "waiting",
   "roadmap-proposed": "waiting",
+  "split-attention": "waiting",
+  "split-proposed": "waiting",
   "tool-missing": "waiting",
   "workflow-asks": "waiting",
   "workflow-merged": "passed",

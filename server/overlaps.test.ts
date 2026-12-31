@@ -2,7 +2,7 @@ import "../testing/setup.ts";
 import "./fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
   readdirSync,
@@ -167,7 +167,11 @@ test("A comparison changes nothing and runs no program of the repository", async
   // They do run when Git works as usual there.
   execFileSync("git", ["add", "untracked.txt"], { cwd: f.tree("b") });
   assert.ok(readdirSync(ran).includes("hook"));
-  assert.ok(readdirSync(ran).includes("setting"));
+  // An older Git, such as the one of Ubuntu 24.04, knows no hook in the settings, and refuses
+  // this question as a wrong use.
+  const asked = ["hook", "list", "post-index-change"];
+  const { status } = spawnSync("git", asked, { cwd: f.tree("b") });
+  assert.equal(readdirSync(ran).includes("setting"), status !== 129);
 });
 
 test("A file that a default driver merges is not compared", async (t) => {

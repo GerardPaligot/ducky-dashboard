@@ -235,7 +235,7 @@ describe("The guard of a run", { concurrency: 4 }, () => {
     assert.ok(time("last") - time("end") < 1900);
   });
 
-  test("A named proof has no limit and no place, and ends with its killed run", async () => {
+  test("A named proof has no limit, and ends with its killed run", async () => {
     const f = repository();
     f.write("proofs/ignores.mjs", f.text(ignores));
     const run = f.start("proof.mjs", ["ignores"], {
@@ -406,7 +406,7 @@ exit 0
   function direct(
     code: string,
     seconds = 0,
-    hold = "",
+    ready = "",
     prepare = (_: ReturnType<typeof repository>) => {},
   ) {
     const f = repository();
@@ -414,20 +414,16 @@ exit 0
     f.write("scripts/command.mjs", f.text(code));
     f.write(
       "scripts/direct.mjs",
-      `import { execFileSync } from "node:child_process";
-     import { appendFileSync } from "node:fs";
+      `import { appendFileSync } from "node:fs";
      import { guarded } from "./guarded.mjs";
-     let guard;
      const { end } = await guarded({
        command: process.execPath,
        args: ["scripts/command.mjs"],
        env: process.env,
        seconds: ${seconds},
-       hold: async (pid) => {
-         const again = guard !== undefined;
-         guard ??= pid;
-         if (!again) appendFileSync(${JSON.stringify(join(f.top, "pids"))}, "guard " + pid + "\\n");
-         ${hold}
+       ready: async (pid) => {
+         appendFileSync(${JSON.stringify(join(f.top, "pids"))}, "guard " + pid + "\\n");
+         ${ready}
        },
      });
      console.log("End: " + end);`,
@@ -525,20 +521,6 @@ exit 0
       await f.gone();
       assert.deepEqual(f.pids("file"), []);
     }
-  });
-
-  test("The guard stays until its run has the place in the queue again", async () => {
-    const f = direct(
-      "",
-      0,
-      `if (again) {
-         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
-         console.log("Guard: " + execFileSync("ps", ["-o", "stat=", "-p", String(guard)]));
-       }`,
-    );
-    assert.equal(await f.run.ended, 0);
-    // Not a zombie, which has already ended.
-    assert.match(f.run.output(), /^Guard: [^Z\s]/m);
   });
 
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)

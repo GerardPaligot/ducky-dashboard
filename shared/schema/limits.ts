@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { computerId } from "../places.ts";
+import { accountId } from "./accounts.ts";
 import { resourceId, text } from "./basics.ts";
+import { skillProblem } from "./harness.ts";
 import { mostReviewers } from "./launch.ts";
 import { toolRef } from "./tools.ts";
 import { accountRef, quotaLimit } from "./quotas.ts";
@@ -64,6 +66,15 @@ export const limitRequest = z.discriminatedUnion("type", [
 
 export type LimitRequest = z.infer<typeof limitRequest>;
 
+// A skill that a start needs, and why it cannot have it now.
+export const missingPlugin = z.object({
+  ...{ name: text, skill: text, why: skillProblem },
+  // The account of the start. Its tool has it, but not the plugin.
+  account: accountId.optional(),
+});
+
+export type MissingPlugin = z.infer<typeof missingPlugin>;
+
 // What a start waits for once it is ready.
 export const queue = z.object({
   // Since when. The one that has waited the longest goes first.
@@ -82,7 +93,18 @@ export const queue = z.object({
     .optional(),
   // The tool that is missing, when that held it back. `by` is then absent too, and an older
   // release drops this field.
-  tool: toolRef.extend({ computer: computerId.optional() }).optional(),
+  tool: toolRef
+    .extend({
+      computer: computerId.optional(),
+      // The account of this Mac that is missing there, when that is the reason.
+      account: accountId.optional(),
+      // The bot that it is of, for its name in the reason.
+      bot: z.uuid().optional(),
+      // The plugin of the harness that is missing, when that is the reason. An older release
+      // drops this field.
+      plugin: missingPlugin.optional(),
+    })
+    .optional(),
   // The computer that does not answer, when that held it back. `by` is then absent.
   computer: computerId.optional(),
   // The other computer whose limit is reached. `by` is then "mac".

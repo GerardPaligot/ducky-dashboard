@@ -15,7 +15,6 @@ import {
   fillEnd,
   fillJudge,
   goOnPrompt,
-  hasFinished,
   isCommentOf,
   isCorrecting,
   isOver,
@@ -58,20 +57,15 @@ import { workflowOf } from "../shared/workflows-bots.ts";
 import { type JudgeKey } from "./access.ts";
 import { earlierOf, howToEnd, howToJudge } from "./completions-answers.ts";
 import { type Context } from "./context.ts";
-import {
-  choseStart,
-  endEvent,
-  endOfIdea,
-  howToEvaluate,
-  wrongEnd,
-} from "./ideas.ts";
+import { choseStart, endEvent, howToEvaluate, wrongEnd } from "./ideas.ts";
 import { type Planning } from "./launch-planning.ts";
 import { hashOf, withoutAddresses, newKey } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { countHere, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
-import { heardBy, silent, toTalk } from "./slots.ts";
+import { silent } from "./slots.ts";
+import { heardBy, toTalk } from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createTalking } from "./talking.ts";
 import { readTitles } from "./titles.ts";
@@ -94,6 +88,7 @@ import {
   type Turn,
 } from "./workflows-types.ts";
 import { alone } from "./worktrees.ts";
+import { describeEnd, endedSplit } from "./splits-end.ts";
 import { rootAt } from "./located.ts";
 import { type ReadProject } from "./project-read.ts";
 import { lastLists } from "./lists.ts";
@@ -302,6 +297,7 @@ export async function describeJudge(
   const result = value && resultOf(value);
   if (!value || !result) return over();
   const record = ducky.projects.assignment(value.id);
+  const split = endedSplit(ducky, value.id);
   return ok(
     withoutAddresses({
       task: { id: value.taskId, title: value.title },
@@ -311,6 +307,7 @@ export async function describeJudge(
       earlier: earlierOf(
         value.events.slice(0, value.events.lastIndexOf(result)),
       ),
+      split: split && describeEnd(ducky, split),
       how: howToJudge,
     }),
   );
@@ -342,40 +339,6 @@ export async function receiveJudge(
   return found && completions.note(key.id, found, event)
     ? ok()
     : (known() ?? over());
-}
-
-// Whether the agent of this launch finished its task, for what waits for its end. Undefined
-// when Ducky never asked it, as in an older release, or when it wrote code.
-export function endOf(
-  { completions, projects }: Launches & Pick<Stores, "completions">,
-  id: string,
-):
-  | { kind: "finished" }
-  | { kind: "open" }
-  | { kind: "needsYou"; reason: string }
-  | undefined {
-  const record = projects.assignment(id);
-  const value = completions.get(id);
-  if (!record || !value) return;
-  const noCode = writesNoCode(requestOf(record));
-  // It left code after all, so its pull request says it.
-  if (value.events.at(-1)?.kind === "over" && !noCode) return;
-  const isIdea = evaluatesIdea(record.profile);
-  const idea = isIdea && endOfIdea(value);
-  if (idea) return idea;
-  const state = completionState(value);
-  // Ducky did not look yet if an agent that writes code left some.
-  if (state.kind === "finished" && !value.hold?.busy && !noCode)
-    return { kind: "open" };
-  if (!isIdea && hasFinished(value)) return { kind: "finished" };
-  if (state.kind === "question")
-    return { kind: "needsYou", reason: state.question };
-  if (state.kind === "silent")
-    return { kind: "needsYou", reason: state.reason };
-  if (!noCode) return value.events.length ? { kind: "open" } : undefined;
-  return state.kind === "over"
-    ? { kind: "needsYou", reason: "Its agent did not finish this task." }
-    : { kind: "open" };
 }
 
 export function createCompletions(
@@ -890,7 +853,8 @@ export function createCompletions(
   // with what it left.
   async function leftNothing(value: Completion, catalog: Catalog) {
     const record = projects.assignment(value.id)!;
-    if (writesNoCode(requestOf(record))) return true;
+    if (writesNoCode(requestOf(record)) || endedSplit(stores, value.id))
+      return true;
     if (isAtWork(await turnOf(record, catalog))) return false;
     const work = await hasWork(record);
     if (work === "gone") {
@@ -1036,6 +1000,8 @@ export function createCompletions(
     if (state.kind !== "closing" && (await wasCompleted(value)))
       return void complete(value, outside(value));
     if (state.kind === "back") {
+      // Its agent only proposed the sub tasks, so the owner decides what comes next.
+      if (endedSplit(stores, value.id)) return void ask(value, state.reason);
       const same = completions.list().filter((c) => c.taskId === value.taskId);
       const times = same.reduce((sum, c) => sum + timesBack(c), 0);
       return void (times >= backLimit
@@ -1151,7 +1117,10 @@ export function createCompletions(
         if (request.type === "complete" && last?.kind === "completed")
           return ok();
         if (request.at !== seenAt(value) || isOver(value)) return changed();
-        const can = choicesFor({ ...value, unread });
+        const can = choicesFor({
+          ...{ ...value, unread },
+          split: endedSplit(stores, value.id) && true,
+        });
         const more = { restored: undefined };
         if (!can[request.type]) return changed();
         if (request.type === "complete") {

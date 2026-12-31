@@ -26,7 +26,7 @@ const isChange = (r: Asked) => r.method === "POST";
 // `reviews.test.ts`, `reviewer-choices.test.ts`, `bug-tests-blind.test.ts` and
 // `branches.test.ts` test them.
 const needsKey = (r: Asked) =>
-  /^\/api\/(branch|lead|check|compass\/agent|design-check|garden\/agent|lesson|blocked|talk|review|review-choice|fixes|end|judge|comparison)(\/|$)/.test(
+  /^\/api\/(branch|lead|check|compass\/agent|design-check|garden\/agent|lesson|blocked|talk|review|review-choice|fixes|end|judge|comparison|split)(\/|$)/.test(
     r.path,
   );
 const managesDevices = (r: Asked) => /^\/api\/devices(\/|$)/.test(r.path);
@@ -275,6 +275,28 @@ test("Each start can hold ten reviewers with the longest prompts and instruction
     }
 });
 
+test("This Mac and a paired device get the answers about the work, and a key does not", async (t) => {
+  const { send, pair } = await start(t);
+  const cookie = await pair();
+  const key = { authorization: "Bearer " + "x".repeat(43) };
+  for (const path of ["/api/needs", "/api/work", "/api/work/:task"]) {
+    const asked = { method: "GET", path } as const;
+    // This Ducky keeps nothing that it read, and says so.
+    for (const { error, status } of [
+      await send("mac", asked),
+      await send("device", asked, cookie),
+    ]) {
+      assert.equal(status, 409, path);
+      assert.match(error!, /^Ducky has not read anything yet/);
+    }
+    for (const from of ["mac", "device"] as const) {
+      const refused = await send(from, asked, { ...cookie, ...key });
+      assert.equal(refused.status, 403, `${path} ${from}`);
+      assert.match(refused.error!, /^This key can only/);
+    }
+  }
+});
+
 test("A paired device can change a limit", async (t) => {
   const { send, token, pair } = await start(t);
   const { status } = await send(
@@ -312,6 +334,8 @@ test("Only these routes have rules of their own", async (t) => {
       "POST /api/fixes": "fix",
       "GET /api/comparison": "compare",
       "POST /api/comparison": "compare",
+      "GET /api/split": "split",
+      "POST /api/split": "split",
       "GET /api/judge": "judge",
       "POST /api/judge": "judge",
       "GET /api/lead": "lead",
@@ -322,12 +346,17 @@ test("Only these routes have rules of their own", async (t) => {
       "POST /api/garden/agent": "garden",
       "GET /api/lesson": "lesson",
       "POST /api/lesson": "lesson",
+      "GET /api/relay": "mac",
+      "POST /api/relay": "mac",
+      "POST /api/relay/link": "mac",
+      "POST /api/relay/remove": "mac",
       "GET /api/review": "review",
       "POST /api/review": "review",
       "POST /api/review-choice": "choice",
       "GET /api/talk": "talk",
       "GET /api/talk/answers/:agent": "talk",
       "POST /api/talk": "talk",
+      "POST /api/stand-ins": "mac",
       "POST /api/update/repository": "mac",
       "POST /api/workflows/folder": "mac",
       "POST /api/pair": "newcomer",
@@ -367,6 +396,7 @@ test("A route that says nothing about access gets the strict rules", async (t) =
         findEnd: () => undefined,
         findJudge: () => undefined,
         findComparison: () => undefined,
+        findSplit: () => undefined,
         findTalk: () => undefined,
         findReview: () => undefined,
         findFix: () => undefined,

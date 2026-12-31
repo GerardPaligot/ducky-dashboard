@@ -26,6 +26,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
 import { accountKey } from "../shared/quotas.ts";
+import { splitItem, splitNeeds, splitSpeaksFor } from "../shared/splits.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
 import { listKey, taskName, taskUrl } from "../shared/tasks.ts";
 import { toolItem, toolName } from "../shared/tool-names.ts";
@@ -94,6 +95,8 @@ export type Seen = {
   // The proposals and the steps that the owner was told about. Absent in what older
   // versions stored.
   roadmaps?: { proposed: string[]; attention: string[] };
+  // What each split needed the owner for, with its ID. Absent in what older versions stored.
+  splits?: string[];
   // The accounts that work waits for, once the owner was told, and the time in milliseconds
   // when the next wait is news again. Absent in what older versions stored.
   quotas?: Record<string, number>;
@@ -351,7 +354,8 @@ export async function compare(
     const talks =
       agent.talk === undefined ? agent.chat : need !== "agent-waiting";
     if (followed || agent.cleared || talks) continue;
-    if (speaksFor(agent, data.designs)) continue;
+    if (speaksFor(agent, data.designs) || splitSpeaksFor(agent, data.splits))
+      continue;
     const { id, title } = agent;
     const item: Found = { kind: need, item: "Agent:" + id, title };
     if (together) {
@@ -586,6 +590,26 @@ export async function compare(
   }
   next.roadmaps.proposed = next.roadmaps.proposed.slice(-startLimit);
   next.roadmaps.attention = next.roadmaps.attention.slice(-startLimit);
+  const splitNews = (data.splits ?? []).flatMap((split) =>
+    splitNeeds(split)
+      // Its workflow or its result already said it.
+      .filter((need) => !need.told)
+      .map(({ key }) => ({ split, key: `${split.id} ${key}` })),
+  );
+  next.splits = splitNews.map((n) => n.key);
+  if (seen)
+    for (const split of new Set(
+      splitNews
+        .filter((n) => !seen.splits?.includes(n.key))
+        .map((n) => n.split),
+    ))
+      found.push({
+        kind:
+          split.state.kind === "proposed"
+            ? "split-proposed"
+            : "split-attention",
+        ...{ item: splitItem(split.id), title: split.title },
+      });
   // With its last event, because the same task can need the owner again.
   const results = (data.completions ?? []).flatMap((c) => {
     const { needsYou, reason } = describeCompletion(c);
@@ -628,7 +652,10 @@ export async function compare(
   const tools = new Map(
     waitingForTool(data)
       .map(({ detail, tool }) => ({
-        ...{ detail, title: toolName(tool) },
+        ...{
+          detail,
+          title: tool.plugin ? `Plugin ${tool.plugin.name}` : toolName(tool),
+        },
         item: toolItem(tool),
       }))
       .reverse()

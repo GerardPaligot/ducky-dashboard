@@ -8,19 +8,20 @@ import { codeName } from "../../services/index.ts";
 import { useState } from "react";
 import { type Draft } from "./AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
-import { Failure } from "./BranchHealth.tsx";
 import { plannedBot, useBotChoice } from "./BotChoice.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { Cards, taskUses, workCards } from "./Cards.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
+import { RefineFirst, useRefineFirst } from "./RefineFirst.tsx";
 import { designJob, DesignStep, useDesignStep } from "./DesignStep.tsx";
 import { useExistingAgent } from "./ExistingAgent.tsx";
 import { ChosenAccount, LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
-import { LaunchNotes } from "./LaunchNotes.tsx";
+import { SkillNotes, useSkills } from "./HarnessNotes.tsx";
+import { LaunchNotes, RepairNotice } from "./LaunchNotes.tsx";
 import { LaunchTitle } from "./LaunchTitle.tsx";
 import { type Choices } from "../lib/launch.ts";
 import { designerOf, initialInstructions } from "../lib/new-agent.ts";
-import { waitsInForm } from "../lib/outside.ts";
+import { waitsInForm } from "../../shared/state/outside.ts";
 import { useNextSteps } from "./NextSteps.tsx";
 import { OutsideNotice, ReadInForm } from "./Outside.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
@@ -38,7 +39,7 @@ import { useWhichComputer } from "./WhichComputer.tsx";
 import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { repairProblem } from "../lib/health.ts";
-import { lessonProblem } from "../lib/lessons.ts";
+import { lessonProblem } from "../../shared/state/lessons.ts";
 import { type Awaited } from "../lib/plans.ts";
 import { useTask } from "../lib/task.ts";
 import { mostUseful, usesHere, withoutDesign } from "../lib/uses.ts";
@@ -47,8 +48,9 @@ import {
   linkedTasks,
   sourceProblem,
   type Entry,
-} from "../lib/work.ts";
-import { redOf, repairUses } from "../../shared/health.ts";
+} from "../../shared/state/work.ts";
+import { criteriaOf } from "../../shared/criteria.ts";
+import { repairUses } from "../../shared/health.ts";
 import {
   canFixFeedback,
   globalPrompt,
@@ -86,7 +88,6 @@ import { type Action } from "../../shared/schema/runs.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
-import { lacksSkill, stepLacksSkill } from "../../shared/skills.ts";
 import { refusesFork } from "../../shared/testing.ts";
 import { twoTools } from "../../shared/workflows-bots.ts";
 import { canFollow } from "../../shared/workflows-steps.ts";
@@ -112,7 +113,7 @@ type AgentProps = {
       unread: boolean;
       // The agents of every project.
       agents: Agent[];
-      submit: (value: Sent, awaited?: Awaited) => void;
+      submit: (value: Sent, more: { awaited?: Awaited; refine?: true }) => void;
       // The same launch, once the owner approved what `designer` writes.
       submitDesign: (designer: ApprovedLaunch, value: Sent) => void;
     }
@@ -304,10 +305,15 @@ export function NewAgent(props: AgentProps) {
     prs: data.prs.filter(ofProject),
     tasks: [...open, ...others],
   });
+  const refine = useRefineFirst({
+    ...{ project, profile, later: schedule.planning || !!plan },
+    offered: switched && plannable && !!task,
+    task: work ? { criteria: criteriaOf(work.text) } : detail.data?.task,
+  });
   const worktree = useWorktree({
     ...{ project, pr, orchestrator, computer },
     // A planned agent always gets a new worktree.
-    offered: !!project && !reuse && !schedule.planning,
+    offered: !!project && !reuse && !schedule.planning && !refine.on,
     ready: !existing.checking,
     separate: !!plan?.request.prNumber && !plan.request.worktreeId,
   });
@@ -367,7 +373,9 @@ export function NewAgent(props: AgentProps) {
           ...{ projects: [project], prs, workflows: overview.workflows },
         })
       : "";
-  const prompt = project ? promptOf(request) : globalPrompt(global, computer);
+  const prompt = project
+    ? promptOf(request)
+    : globalPrompt(global, computer, from.id);
   const designing = request ? design.requestFor(request) : undefined;
   const designPrompt = promptOf(designing);
   const prompts = promptsOf(
@@ -379,9 +387,14 @@ export function NewAgent(props: AgentProps) {
     overview.bots,
     design.on ? designPrompt : undefined,
   );
-  const lacking =
-    (profile && lacksSkill(profile, common)) ||
-    stepLacksSkill({ designer: designing, workflow: next.steps });
+  const { designer } = design;
+  const skills = useSkills({
+    ...{ ...at.where, sourceId: home?.sourceId ?? from.id },
+    designer: design.on && { ...designer, start: designing },
+    worker: !reuse &&
+      (picked || !home) && { ...chosen, choice, start: profile && common },
+    later: next.steps,
+  });
   const required =
     (!project && !global.taskId) ||
     (!design.on && lacksInstructions({ ...common, instructions: "" }));
@@ -451,7 +464,8 @@ export function NewAgent(props: AgentProps) {
     [fork, "This work cannot start for a fork."],
     [!reuse && choice.blocked, choice.blocked],
     ...design.reasons,
-    [lacking, "Its tool cannot do this work."],
+    [refine.reason, refine.reason],
+    [skills.problem, skills.problem],
     [clash, "They need the same tool."],
     [schedule.problem, schedule.problem],
     [required && !instructions.trim(), "Write what it must do."],
@@ -484,7 +498,7 @@ export function NewAgent(props: AgentProps) {
     (schedule.planning && !loading && schedule.problem) ||
     undefined;
   const { away, form, leaveTo, back } = useDetour<
-    "bot" | "designer" | "outside" | "prompts"
+    "bot" | "designer" | "outside" | "prompts" | "refine"
   >();
   const [tab, setTab] = useState("start");
   const reading = useReading(() => leaveTo("outside"));
@@ -500,11 +514,12 @@ export function NewAgent(props: AgentProps) {
       };
       const designer = designing && { ...designing, prompt: designPrompt };
       // A plan holds both starts. Now, the first one opens its design.
-      if (designer && !schedule.awaited) props.submitDesign(designer, launch);
+      if (designer && !schedule.awaited && !refine.on)
+        props.submitDesign(designer, launch);
       else
         props.submit(
           { ...launch, request: { ...launch.request, designer } },
-          schedule.awaited,
+          refine.on ? { refine: true } : { awaited: schedule.awaited },
         );
     } else
       props.submit({
@@ -536,16 +551,7 @@ export function NewAgent(props: AgentProps) {
         name={mate}
         use={!home || design.on ? undefined : profile}
       />
-      {broken && (
-        <div className="failure">
-          <Failure red={redOf(broken)!} />
-          <p>
-            The agent finds the cause first. Then it opens one pull request with
-            the smallest fix, or with a revert. It never pushes to{" "}
-            <code>{broken.branch}</code>.
-          </p>
-        </div>
-      )}
+      <RepairNotice broken={broken} />
       <AcceptedWork draft={draft} />
       {target && unconfirmed && (
         <OutsideNotice task={target} read={() => reading.read(target.id)} />
@@ -608,6 +614,7 @@ export function NewAgent(props: AgentProps) {
             })}
           />
         )}
+        <SkillNotes {...skills} />
         {design.offered && (
           <DesignStep
             step={design}
@@ -615,6 +622,7 @@ export function NewAgent(props: AgentProps) {
             create={() => leaveTo("designer")}
           />
         )}
+        <RefineFirst refine={refine} create={() => leaveTo("refine")} />
         {next.offered ? (
           <Team {...{ accepted, author, next }} on={at.name} />
         ) : (
@@ -631,7 +639,7 @@ export function NewAgent(props: AgentProps) {
           )
         )}
         <LaunchNotes
-          {...{ accounts, agent, lacking, profile }}
+          {...{ accounts, agent, profile }}
           request={request || undefined}
           unchecked={detail.isError ? () => void detail.refetch() : undefined}
           problem={(!unread && pullProblem) || undefined}
@@ -745,7 +753,7 @@ export function NewAgent(props: AgentProps) {
         />
         <LaunchButtons
           use={reuse ? "send" : home ? "start" : "run"}
-          name={mate}
+          name={refine.on ? refine.name : mate}
           later={!!(schedule.planning || plan)}
           reason={reason}
           off={off}
@@ -788,6 +796,16 @@ export function NewAgent(props: AgentProps) {
               design.designer.pick(bot);
               back(".design-step input:checked:enabled");
             }}
+            cancel={() => back()}
+          />
+        </>
+      )}
+      {away === "refine" && project && (
+        <>
+          <h2>New bot</h2>
+          <BotForm
+            {...{ project, kinds: refine.kinds }}
+            saved={() => back(".refine-first input:checked:enabled")}
             cancel={() => back()}
           />
         </>

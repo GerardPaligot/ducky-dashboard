@@ -17,11 +17,19 @@ export const patience = 3000;
 
 // How a refresh waits. `unhurried` waits for every source, because without a list it
 // would replace what was saved. `touched` follows an action, and only waits for what the
-// action did not make wrong.
+// action did not make wrong. `patient` is a check without a page, which can wait longer for
+// another computer.
 export const waits = new AsyncLocalStorage<{
   unhurried?: boolean;
   touched?: boolean;
+  patient?: boolean;
 }>();
+
+// Whether somebody looks at a page that waits.
+export function isPage() {
+  const store = waits.getStore();
+  return !!store && !store.unhurried && !store.patient;
+}
 
 // A source did not answer in the time that a page waits. Its read goes on.
 export class StillReading extends Error {

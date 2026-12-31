@@ -1,10 +1,10 @@
-import { nameOf } from "../lib/computers.ts";
+import { placeText } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Open } from "../lib/navigation.ts";
 import { taskIds } from "../../shared/links.ts";
-import { emptyLabel } from "../lib/labels.ts";
-import { subjectOf } from "../lib/talks.ts";
-import { agentEntry, key } from "../lib/work.ts";
+import { emptyLabel } from "../../shared/state/labels.ts";
+import { subjectOf } from "../../shared/state/talks.ts";
+import { agentEntry, key } from "../../shared/state/work.ts";
 import { computerOf } from "../../shared/places.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -56,8 +56,8 @@ function workOf({ id }: Agent, { assignments = [] }: Snapshot) {
 
 // Its computer, when it is not this Mac.
 export function AgentPlace({ agent }: { agent: Agent }) {
-  const name = nameOf(useDucky().data, computerOf(agent.id));
-  return name && <small className="agent-place">On {name}</small>;
+  const place = placeText(useDucky().data, computerOf(agent.id));
+  return place && <small className="agent-place">{place}</small>;
 }
 
 export function AgentRow({

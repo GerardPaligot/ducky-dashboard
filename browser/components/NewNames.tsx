@@ -5,7 +5,7 @@ import { isTeamId } from "../../shared/schema/team.ts";
 import { teamNameOf } from "../../shared/team.ts";
 import { useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { factsOf } from "../lib/follow.ts";
+import { factsOf } from "../../shared/state/follow.ts";
 import { isTeam, teamProject } from "../lib/team.ts";
 
 // Offers the new first names, as long as a bot has the earlier one of its kind and the

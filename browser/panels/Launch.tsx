@@ -24,10 +24,14 @@ import {
   projectFor,
   taskEntry,
   toolsOf,
-} from "../lib/work.ts";
-import { compassEntry, withAccepted } from "../lib/compass.ts";
-import { gardenEntry, gardenTitle, withCleanup } from "../lib/garden.ts";
-import { lessonEntry } from "../lib/lessonsWork.ts";
+} from "../../shared/state/work.ts";
+import { compassEntry, withAccepted } from "../../shared/state/compass.ts";
+import {
+  gardenEntry,
+  gardenTitle,
+  withCleanup,
+} from "../../shared/state/garden.ts";
+import { lessonEntry } from "../../shared/state/lessonsWork.ts";
 import { evaluatesIdea } from "../../shared/evaluations.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { inProject } from "../../shared/tasks.ts";
@@ -81,7 +85,11 @@ function Launch(draft: Draft) {
   // The end of a start of any kind. `build` is the launch whose design comes first.
   function send(
     { request, ...choices }: Sent,
-    { build, awaited }: { build?: Sent; awaited?: Awaited } = {},
+    {
+      build,
+      awaited,
+      refine,
+    }: { build?: Sent; awaited?: Awaited; refine?: true } = {},
   ) {
     const task = listed.find((t) => t.id === request.taskId);
     const about = onLaunch(request, project!.repository, view, other);
@@ -128,29 +136,35 @@ function Launch(draft: Draft) {
       ...{ type: "create", request, ...choices },
       ...{ condition: awaited.condition, replaces: plan?.id },
     };
-    const accepted = planned
+    const accepted = refine
       ? act({
-          ...{ ...shared, kind: "plan", request: planned },
-          said: (body) =>
-            planNotice(planned, body, data.plans?.paused, awaited!.title),
+          ...{ ...shared, kind: "split", start: undefined },
+          request: { type: "start", launch: request, ...choices },
+          said: () => "The Assistant reads the task first",
         })
-      : challenge
+      : planned
         ? act({
-            ...{ ...shared, kind: "design", said },
-            request: { type: "challenge", id: challenge.design.id, request },
+            ...{ ...shared, kind: "plan", request: planned },
+            said: (body) =>
+              planNotice(planned, body, data.plans?.paused, awaited!.title),
           })
-        : build
+        : challenge
           ? act({
               ...{ ...shared, kind: "design", said },
-              request: {
-                ...{ type: "start", request },
-                ...{ build: build.request, ...choices },
-              },
+              request: { type: "challenge", id: challenge.design.id, request },
             })
-          : act({
-              ...{ ...shared, kind: "launch", said },
-              request: { ...request, ...choices },
-            });
+          : build
+            ? act({
+                ...{ ...shared, kind: "design", said },
+                request: {
+                  ...{ type: "start", request },
+                  ...{ build: build.request, ...choices },
+                },
+              })
+            : act({
+                ...{ ...shared, kind: "launch", said },
+                request: { ...request, ...choices },
+              });
     if (!accepted) return want(on);
     if (challenge) finishOn(designEntry(challenge.design));
     // The overview of a project with a task list does not show it.
@@ -178,7 +192,7 @@ function Launch(draft: Draft) {
         unread={!!here && ducky.detail.isError}
         agents={data.agents}
         off={off}
-        submit={(sent, awaited) => send(sent, { awaited })}
+        submit={send}
         submitDesign={(request, build) => {
           const { request: _, ...choices } = build;
           send({ request, ...choices }, { build });

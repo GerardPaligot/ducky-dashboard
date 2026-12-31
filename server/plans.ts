@@ -11,6 +11,7 @@ import {
 } from "../shared/occupied.ts";
 import { canPlan, planDays } from "../shared/plans.ts";
 import { type Agent } from "../shared/schema/agents.ts";
+import { takingSplits } from "../shared/splits.ts";
 import {
   type ApprovedLaunch,
   type Assignment,
@@ -30,7 +31,7 @@ import {
   usesTool,
 } from "../shared/services.ts";
 import { codeName, codeOf, tasksIn, tasksOf } from "../services/index.ts";
-import { endOf } from "./completions.ts";
+import { lastAsked } from "./completions-end.ts";
 import { type Agents } from "./agents.ts";
 import { waitingDesigns } from "./decisions.ts";
 import { latestDefault } from "./default-branch.ts";
@@ -46,10 +47,17 @@ import {
 } from "./orchestrators/index.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
 import { heldOf, queue, ranked, unconfirmed, withHold } from "./plans-hold.ts";
-import { createStepCheck, stop, type Verdict, wait } from "./plans-steps.ts";
+import {
+  createStepCheck,
+  createWholeCheck,
+  stop,
+  type Verdict,
+  wait,
+} from "./plans-steps.ts";
 import { errorIn } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
 import { heldUntil, silent, type Held, type Slots } from "./slots.ts";
+import { comparedIn } from "./slots-launchers.ts";
 import { NotThere, Withheld } from "./sources/roles.ts";
 import { atMost } from "./sources/cache.ts";
 import { aloneAt, createStarts, howReviewed, type Start } from "./starts.ts";
@@ -58,7 +66,9 @@ import { type Completions } from "./storage/completions.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Plans } from "./storage/plans.ts";
 import { type Roadmaps } from "./storage/roadmaps.ts";
+import { type Splits } from "./storage/splits.ts";
 import { type Workflows } from "./storage/workflows.ts";
+import { createWalks } from "./walks.ts";
 import { alone } from "./worktrees.ts";
 import { type Located } from "./linked.ts";
 
@@ -86,6 +96,7 @@ export function createPlanner(
   bots: Bots,
   plans: Plans,
   roadmaps: Roadmaps,
+  splits: Splits,
   workflows: Workflows,
   designs: Designs,
   // Starts an agent, and first the design of its task if it has a designer.
@@ -95,10 +106,12 @@ export function createPlanner(
   directory: Directory,
   fillReview: (requestId: string, prompt: string, runId: string) => string,
   fillEnd: NonNullable<Planning["fillEnd"]>,
+  fillSplit: NonNullable<Planning["fillSplit"]>,
   completions: Completions,
 ) {
   const { git } = services;
-  const starts = createStarts({ plans, roadmaps });
+  const starts = createStarts({ plans, roadmaps, splits });
+  const walks = createWalks({ roadmaps, splits });
   const unchecked = (name: string) => wait(`Ducky cannot check ${name}.`);
   const unreadCode = ({ repository }: DuckyProject) =>
     wait(unanswered(services, codeOf(repository)));
@@ -136,7 +149,7 @@ export function createPlanner(
   }
 
   const start = (value: ApprovedLaunch, catalog: Catalog, how: Planning) =>
-    begin(value, catalog, { ...how, fillReview });
+    begin(value, catalog, { ...how, fillReview, fillSplit });
 
   // Two new worktrees at once can fail on the lock of the Git config. A designer waits for
   // its turn itself, once Ducky knows the file of its design.
@@ -268,17 +281,8 @@ export function createPlanner(
         );
       if (completed) {
         // It can have ended with a question, or without what its task asked for.
-        // Its last task counts, which can have come in a message.
-        const launch = projects
-          .allAssignments()
-          .filter(
-            (a) =>
-              agentIdOf(a) === agent.id && completions.wasAsked(a.requestId),
-          )
-          .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-          .at(-1);
-        const ending =
-          launch && endOf({ completions, projects }, launch.requestId);
+        const { launch, ending } =
+          lastAsked({ completions, projects, splits }, agent.id) ?? {};
         if (ending?.kind === "needsYou")
           return answer(
             wait("The agent it waits for did not finish. It needs you."),
@@ -362,11 +366,12 @@ export function createPlanner(
   }
 
   const checkBefore = createStepCheck(
-    { projects, roadmaps, workflows },
+    { projects, roadmaps, splits, workflows },
     checkCondition,
   );
+  const checkWhole = createWholeCheck({ splits }, readTask);
   const { joinStart } = createJoining(services, {
-    ...{ designs, plans, projects, roadmaps, workflows },
+    ...{ designs, plans, projects, roadmaps, splits, workflows },
   });
 
   // The worktree starts from this Mac's copy of the default branch.
@@ -444,9 +449,10 @@ export function createPlanner(
       projects: projects.list(),
       runs: workflows.runs(),
       designs: waitingDesigns({ designs, projects }),
+      splits: takingSplits(splits.list()),
     };
     const isStep = condition.type === "steps";
-    const steps = isStep ? roadmaps.get(condition.roadmap)?.steps : undefined;
+    const walk = isStep ? walks.get(condition.roadmap) : undefined;
     // Trying a step again is the answer of the owner to an older workflow, and to a start
     // that was not confirmed before.
     const answered = asApproved
@@ -460,12 +466,14 @@ export function createPlanner(
           runs: asApproved ? [] : work.runs,
           own: new Set(
             [
-              ...(steps ?? []).flatMap(({ launch }) => [
+              ...(walk?.steps ?? []).flatMap(({ launch }) => [
                 launch,
                 ...(launch.designer ? [launch.designer] : []),
               ]),
               ...answered,
-            ].map((l) => l.requestId),
+            ]
+              .map((l) => l.requestId)
+              .concat(walk?.id ?? []),
           ),
         }
       : factsFor({ ...plan, condition }, work);
@@ -538,6 +546,8 @@ export function createPlanner(
       if ("status" in project) return { verdict: wait(project.body.error) };
       const before = await checkBefore(condition, project, catalog);
       if (before.kind !== "ready") return { verdict: before };
+      const changed = await checkWhole(condition, project, catalog);
+      if (changed) return { verdict: changed };
       const work = await checkWork(plan.request, catalog);
       if (work.verdict.kind !== "ready") return { verdict: work.verdict };
       return { verdict: sure(before), project: work.project };
@@ -571,7 +581,7 @@ export function createPlanner(
     const { sourceId } = early.project;
     const starting = firstOf(plan.request);
     const place = {
-      ...{ id: starting.requestId, launcher: starting },
+      ...{ id: starting.requestId, launcher: comparedIn(plan) },
       ...{ owner: plan.id, sourceId, computer: plan.request.computer },
     };
     const held = slots.held(first, place);
@@ -625,18 +635,22 @@ export function createPlanner(
           ...{ asApproved: plan.asApproved, early: joined.early },
           readyAt:
             plan.state.kind === "waiting" ? plan.state.queue?.since : undefined,
-          ...{ approvedBot: true, approvedSteps: true },
+          ...{ approvedBot: true, approvedSteps: true, split: plan.split },
           gate: () => {
             full = slots.held(catalog, place);
+            const now = starts.get(plan.id);
             late =
               full?.note ??
               (Date.now() - checkedAt > fresh
                 ? "The start took too long, so Ducky checks again."
-                : undefined);
+                : // The owner can change a part until its agent starts.
+                  now && now.request.prompt !== plan.request.prompt
+                  ? "Its text changed, so Ducky checks again."
+                  : undefined);
             others = checkOthers(plan, seen);
             return (
               late ??
-              (starts.get(plan.id)
+              (now
                 ? others && "The task is taken."
                 : "This plan was cancelled.")
             );
@@ -650,7 +664,9 @@ export function createPlanner(
       if (services.limits.held(codeOf(project.repository)))
         return unreadCode(project);
       const error = errorIn(answer) ?? "The start was refused.";
-      return answer.status === 502 ? wait(error) : stop(error);
+      if (answer.status !== 502) return stop(error);
+      const lacks = slots.held(catalog, place);
+      return lacks?.tool ? queue(plan, lacks) : wait(error);
     } catch {
       if (settle(plan)) return;
       return services.limits.held(codeOf(project.repository))

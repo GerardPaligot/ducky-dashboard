@@ -5,7 +5,13 @@ import { newerPull, newerTask, remembered } from "../../shared/latest.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
+import { setHarnesses } from "../../shared/harness.ts";
+import { newestIn } from "../../shared/state/page.ts";
 import { client } from "./client.ts";
+
+// The prompts read the snapshot on screen, as the page does. A change of the owner is in it
+// before the next read.
+setHarnesses(() => client.getQueryData<Snapshot>(["snapshot"]) ?? {});
 
 // Changes the overview that the page has, until the next read.
 export function replaceSnapshot(change: (old: Snapshot) => Snapshot) {
@@ -60,15 +66,5 @@ const latestTasks = (list: Task[]) =>
   list.map((task) => newerTask(task, tasks.get(task.id)));
 
 // The snapshot with the newest states, also of what only `held` has.
-export const withLatest = (data: Snapshot): Snapshot => ({
-  ...data,
-  prs: latestPulls(data.prs),
-  tasks: latestTasks(data.tasks),
-  held: data.held?.map((h) => ({
-    ...h,
-    others: {
-      prs: latestPulls(h.others.prs),
-      tasks: latestTasks(h.others.tasks),
-    },
-  })),
-});
+export const withLatest = (data: Snapshot): Snapshot =>
+  newestIn(data, latestPulls, latestTasks);

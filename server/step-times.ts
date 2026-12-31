@@ -109,7 +109,7 @@ export function showTimes(
   return {
     working: workingIn({
       ...{ agents, chains, errors, askedOf, usualFor },
-      runIds: new Set(runs.map((run) => run.id)),
+      runs,
       // One that failed or was stopped can go on.
       isEnded: (id) => ends.get(id)?.outcome === "finished",
     }),

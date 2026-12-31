@@ -15,6 +15,7 @@ import { noDefaultBranch, startBranch } from "../orchestrators/index.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { explain } from "../sources/problems.ts";
 import { notPlain } from "../team.ts";
+import { notInDucky } from "../messages.ts";
 import { setStacking } from "./stacks.ts";
 
 export const workflows: Routes = (ducky) => [
@@ -75,12 +76,18 @@ export const workflows: Routes = (ducky) => [
     path: "/api/workflows/folder",
     access: { only: "mac", refusal: "Open this folder on your Mac." },
     async answer(call) {
+      const { openFolder } = ducky.services;
+      if (!openFolder)
+        return refuse(
+          409,
+          "This computer cannot show a folder. Copy its path instead.",
+        );
       const { data } = folderRequest.safeParse(call.value);
       const path = data && ducky.workflows.run(data.id)?.local?.end?.path;
       if (!path || !(await exists(ducky.services.disk, path)))
         return refuse(404, "This folder is not on this Mac any more.");
       call.failure = "This Mac did not open the folder.";
-      await ducky.services.openFolder(path);
+      await openFolder(path);
       return ok();
     },
   },
@@ -94,6 +101,13 @@ export const workflows: Routes = (ducky) => [
         return refuse(400, "Check the bots of this workflow, then save again.");
       const request = parsed.data;
       if (request.type === "stacking") return setStacking(ducky, request);
+      if (request.type === "refining") {
+        const { on, sourceId } = request;
+        if (!ducky.projects.enabled().has(sourceId))
+          return refuse(403, notInDucky);
+        workflows.setRefining(sourceId, on);
+        return ok();
+      }
       if (
         request.type !== "save" &&
         request.type !== "rule" &&

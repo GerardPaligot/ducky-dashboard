@@ -5,7 +5,8 @@ import { globSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { git, isWorktree, root } from "./git.mjs";
 
-const folders = "{browser,deploy,scripts,server,services,shared,testing}/**/";
+const folders =
+  "{browser,command,deploy,relay,scripts,server,services,shared,testing}/**/";
 export const testFiles = folders + "*.test.ts";
 
 const isTest = (file) => file.endsWith(".test.ts");
@@ -16,9 +17,23 @@ const neededByAll =
 // Every full run starts with one of these two.
 const runners = ["scripts/test.mjs", "scripts/check.mjs"];
 
+// The other side of a merge that is not committed yet.
+function merging() {
+  try {
+    git("rev-parse", "--verify", "--quiet", "MERGE_HEAD");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // What differs from the commit where the branch left the default one, committed or not.
+// During a merge, both sides count, or all that the default branch got would be a change.
 function changes() {
-  const [base] = git("merge-base", "HEAD", "origin/HEAD").split("\n");
+  const sides = merging()
+    ? ["origin/HEAD", "HEAD", "MERGE_HEAD"]
+    : ["HEAD", "origin/HEAD"];
+  const [base] = git("merge-base", ...sides).split("\n");
   const files = [
     git("diff", "--name-only", "-z", "--no-renames", base),
     git("ls-files", "-z", "--others", "--exclude-standard"),

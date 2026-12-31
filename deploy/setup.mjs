@@ -1,21 +1,20 @@
-// `npm run setup`: installs Ducky as a service of this Mac, repairs it or removes it. This file
-// runs before `npm ci` and on an old Node, so it imports only what Node has and `port.mjs`. It
-// checks what is needed, then `setup-run.mjs` does the work.
+// `npm run setup`: installs Ducky as a service of this account, repairs it or removes it. This file
+// runs before `npm ci` and on an old Node, so it imports only what Node has and files that do the
+// same. It checks what is needed, then `setup-run.mjs` does the work.
 import { spawnSync } from "node:child_process";
-import {
-  accessSync,
-  constants,
-  existsSync,
-  readFileSync,
-  statSync,
-} from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findOrca } from "../services/orca/find.mjs";
+import { find, isFrom } from "./basics.mjs";
 import { runningPort } from "./port.mjs";
+import { manager } from "./service.mjs";
+import { isSupported } from "./systemd.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const words = process.argv.slice(2);
+const isLinux = process.platform === "linux";
 
 const usage = `Usage: npm run setup [-- remove | -- launcher <service> <path> <skill> | -- launcher <service> public]`;
 
@@ -28,42 +27,15 @@ const run = (command, ...args) =>
   spawnSync(command, args, { encoding: "utf8", timeout: 30000 });
 const works = (...args) => run(...args).status === 0;
 
-// The full path of a program, or undefined.
-function find(name) {
-  const places = name.includes("/")
-    ? [name]
-    : (process.env.PATH || "")
-        .split(delimiter)
-        .filter((folder) => folder)
-        .map((folder) => join(folder, name));
-  return places.find((path) => {
-    try {
-      accessSync(path, constants.X_OK);
-      return statSync(path).isFile();
-    } catch (error) {
-      return false;
-    }
-  });
-}
-
-const numbers = (text) =>
-  (String(text).match(/\d+(\.\d+)*/) || ["0"])[0].split(".").map(Number);
-
-function isFrom(version, least) {
-  const [have, need] = [numbers(version), numbers(least)];
-  for (let i = 0; i < need.length; i++) {
-    const more = (have[i] || 0) - need[i];
-    if (more) return more > 0;
-  }
-  return true;
-}
+const orcaHere = () =>
+  isLinux ? findOrca() : find(process.env.ORCA_CLI_COMMAND || "orca");
 
 function gitProblem() {
-  const how =
-    "Git 2.41 or later is needed. Install it with: xcode-select --install";
+  const how = `Git 2.41 or later is needed. Install it with: ${isLinux ? "sudo apt install git" : "xcode-select --install"}`;
   const git = find("git");
+  if (!git) return how;
   // The one of Apple opens a window when its tools are not there.
-  if (!git || (git === "/usr/bin/git" && !works("xcode-select", "-p")))
+  if (!isLinux && git === "/usr/bin/git" && !works("xcode-select", "-p"))
     return how;
   return isFrom(run(git, "--version").stdout, "2.41") ? undefined : how;
 }
@@ -77,15 +49,20 @@ function githubProblem() {
 }
 
 async function portProblem() {
-  const label = `gui/${process.getuid()}/local.ducky.server`;
-  const { status, stdout } = run("launchctl", "print", label);
+  let state;
+  try {
+    state = await manager.state("local.ducky.server");
+  } catch (error) {
+    // `problems` of the manager already says it.
+    return;
+  }
   // Without a new port, a service that is there keeps its own.
-  if (status === 0 && !process.env.DUCKY_PORT) return;
+  if (state && !process.env.DUCKY_PORT) return;
   const port = process.env.DUCKY_PORT || "4179";
   if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535)
     return "DUCKY_PORT in .env is not a port. Give a number from 1 to 65535.";
   // Ducky itself holds this one.
-  if (status === 0 && [port, undefined].includes(runningPort(stdout))) return;
+  if (state && [port, undefined].includes(runningPort(state))) return;
   const isFree = await new Promise((resolve) => {
     const server = createServer();
     server.once("error", () => resolve(false));
@@ -101,15 +78,14 @@ async function portProblem() {
 async function problems() {
   const node = readFileSync(join(root, ".nvmrc"), "utf8").trim();
   return [
-    !isFrom(run("sw_vers", "-productVersion").stdout, "13.5") &&
-      "macOS 13.5 or later is needed. Update macOS.",
+    ...(await manager.problems()),
     !isFrom(process.versions.node, node) &&
       `Node.js ${node} or later is needed, and this is ${process.versions.node}. Get it from https://nodejs.org`,
     gitProblem(),
     githubProblem(),
     !find("paseo") &&
-      !find(process.env.ORCA_CLI_COMMAND || "orca") &&
-      "Paseo or Orca is needed, with its command paseo or orca. Get Paseo from https://paseo.sh or Orca from https://onorca.dev",
+      !orcaHere() &&
+      `Paseo or Orca is needed, with its command paseo or ${isLinux ? "orca-ide" : "orca"}. Get Paseo from https://paseo.sh or Orca from https://onorca.dev`,
     !find("claude") &&
       !find("codex") &&
       "Claude Code or Codex is needed, with its command claude or codex. Get Claude Code from https://claude.com/claude-code or Codex from https://developers.openai.com/codex",
@@ -117,10 +93,21 @@ async function problems() {
   ].filter((problem) => problem);
 }
 
+function isUbuntu() {
+  try {
+    return isSupported(readFileSync("/etc/os-release", "utf8"));
+  } catch (error) {
+    return false;
+  }
+}
+
 async function main() {
-  if (process.platform !== "darwin")
-    stop("Ducky works only on macOS for now. Nothing changed.");
   const [word, ...more] = words;
+  // What is installed can always go.
+  if (!manager || (word !== "remove" && isLinux && !isUbuntu()))
+    stop(
+      "Ducky works only on macOS and on Ubuntu 24.04 or later. Nothing changed.",
+    );
   const isKnown =
     word === undefined ||
     (word === "remove" && !more.length) ||
@@ -147,7 +134,7 @@ async function main() {
     ? remove()
     : word === "launcher"
       ? launcher(...more)
-      : install());
+      : install({ orca: isLinux ? orcaHere() : undefined }));
   if (!did) process.exitCode = 1;
 }
 

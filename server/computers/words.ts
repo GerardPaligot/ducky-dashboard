@@ -1,3 +1,4 @@
+import { isSlow } from "./away.ts";
 import { type Reason } from "./ssh.ts";
 
 // What the owner can do about a computer that Ducky cannot use now.
@@ -10,3 +11,7 @@ export const reasonText = (name: string, reason: Reason | undefined) =>
     unreachable: `${name} cannot be reached. It is off, or not on the network.`,
     silent: `${name} does not answer.`,
   })[reason ?? "silent"];
+
+// Why a question got no answer. A late one is not a computer that is away.
+export const noAnswer = (name: string, error?: unknown) =>
+  isSlow(error) ? `${name} was too slow.` : `${name} does not answer.`;

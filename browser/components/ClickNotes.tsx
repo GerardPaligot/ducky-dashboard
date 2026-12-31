@@ -23,9 +23,11 @@ import {
   useFailed,
   type Noted,
 } from "../lib/clicking.ts";
-import { clickOn, type Click } from "../lib/clicks.ts";
+import { type Click } from "../lib/clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useForm } from "../lib/forms.ts";
+import { AccountReason } from "./Accounts.tsx";
 import { Status } from "./ui.tsx";
 
 // The clicks whose failure stands beside their work, so that no notice says it again.
@@ -47,6 +49,14 @@ const headOf = (click: Click) =>
 
 const textOf = ({ phase, reason, title }: Click) =>
   phase === "unsure" ? unsureText(title, reason) : reason;
+
+const Reason = ({ click }: { click: Click }) =>
+  textOf(click) && (
+    <span>
+      {" "}
+      <AccountReason wanted={click.account}>{textOf(click)}</AccountReason>
+    </span>
+  );
 
 function Buttons({
   click,
@@ -110,7 +120,7 @@ export function ClickNote({
     <div className={"click-note" + (small ? " small" : "")}>
       <p>
         <b>{headOf(click)}</b>
-        {textOf(click) && <span> {textOf(click)}</span>}
+        <Reason click={click} />
       </p>
       <Buttons click={click} isAway={small} isHere={isHere} />
     </div>
@@ -138,7 +148,7 @@ export function ClickNotices() {
             {click.phase === "failed" && click.title + ": "}
             {headOf(click)}
           </b>
-          {textOf(click) && <span> {textOf(click)}</span>}
+          <Reason click={click} />
         </p>
         <Buttons click={click} isAway />
       </div>

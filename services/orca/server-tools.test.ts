@@ -1,6 +1,7 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ownerOf } from "../../server/account-owner.ts";
 import { type LaunchInput } from "../../server/orchestrators/index.ts";
 import {
   OpenedTerminal,
@@ -28,7 +29,7 @@ function asking(f = fixture()) {
 
 const input = (more: Partial<LaunchInput>): LaunchInput => ({
   ...{ requestId: "one", provider: "codex", account: "system" },
-  ...{ name: "Name", prompt: "$dstack:auto Do it.", ...more },
+  ...{ name: "Name", prompt: "$workbench:build Do it.", ...more },
 });
 
 const agentOn = (provider: string): Agent => ({
@@ -62,7 +63,7 @@ test("The commands for Claude and Codex are those of before", async () => {
           ...["--branch", "ducky/one", "--base-branch", "origin/main"],
           ...["--no-parent", "--agent", provider, "--surface", "chat"],
           ...["--model", model, "--effort", effort],
-          ...["--prompt", "$dstack:auto Do it."],
+          ...["--prompt", "$workbench:build Do it."],
         ],
         list,
       ],
@@ -76,7 +77,7 @@ test("The commands for Claude and Codex are those of before", async () => {
         [
           ...["agent", "launch", "--agent", provider],
           ...["--worktree", "path:/work", "--surface", "chat"],
-          ...["--prompt", "$dstack:auto Do it."],
+          ...["--prompt", "$workbench:build Do it."],
         ],
         list,
       ],
@@ -364,4 +365,52 @@ test("A terminal that Orca opened in place of a chat is not a failed start", asy
         return true;
       });
   }
+});
+
+test("Orca says whose each account is, by its email and its organization", async () => {
+  const answers: Record<string, unknown> = {
+    claude: {
+      ...{ activeAccountId: "a", systemDefaultEmail: "Me@example.com" },
+      systemDefaultOrganizationUuid: "one",
+      accounts: ["one", "two"].map((organizationUuid, i) => ({
+        ...{ id: "ab"[i], email: "me@example.com", organizationUuid },
+      })),
+    },
+    codex: {
+      ...{ activeAccountId: null },
+      accounts: [
+        { id: "c", email: "me@example.com", providerAccountId: "one" },
+      ],
+      systemDefault: {
+        ...{ authKind: "chatgpt", email: "me@example.com" },
+        providerAccountId: "two",
+      },
+    },
+    antigravity: {
+      ...{ accounts: [], activeAccountId: null },
+      systemDefaultEmail: "me@example.com",
+    },
+  };
+  const f = createOrca(async (args) => answers[args.at(-1)!]);
+  const [one, two] = ["one", "two"].map((o) =>
+    ownerOf("claude", "me@example.com", o),
+  );
+  const read = async (provider: string) =>
+    (await f.accounts(provider)).map((a) => [a.id, a.owner, !!a.usual]);
+  assert.deepEqual(await read("claude"), [
+    ["system", one, false],
+    ["a", one, true],
+    ["b", two, false],
+  ]);
+  assert.deepEqual(await read("codex"), [
+    ["system", two, true],
+    ["c", one, false],
+  ]);
+  assert.deepEqual(await read("antigravity"), [
+    ["system", ownerOf("antigravity", "me@example.com"), true],
+  ]);
+  // Two of them could be of two organizations.
+  const known = answers.claude as { accounts: object[] };
+  known.accounts = [{ id: "a", email: "me@example.com" }];
+  assert.deepEqual((await read("claude")).at(-1), ["a", undefined, true]);
 });

@@ -26,6 +26,7 @@ import {
   type CompletionEvent,
   type ShownCompletion,
 } from "../../shared/schema/completions.ts";
+import { isOpenSplit, partOfTask } from "../../shared/splits.ts";
 import { decisionLabels } from "../../shared/evaluations.ts";
 import { type Evaluation } from "../../shared/schema/ideas.ts";
 import { tasksOf } from "../../services/index.ts";
@@ -34,9 +35,14 @@ import { read } from "../lib/connection.ts";
 import { type ResultField, resultFields } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useTask } from "../lib/task.ts";
-import { type Subject } from "../lib/stage-subject.ts";
-import { completedBy } from "../lib/stage-words.ts";
-import { agentEntry, ago, projectProblem, type Entry } from "../lib/work.ts";
+import { type Subject } from "../../shared/state/stage-subject.ts";
+import { completedBy } from "../../shared/state/stage-words.ts";
+import {
+  agentEntry,
+  ago,
+  projectProblem,
+  type Entry,
+} from "../../shared/state/work.ts";
 import { Message } from "./Answer.tsx";
 import { EvaluationLines, EvaluationProofs } from "./Evaluation.tsx";
 import { Because, OwnWords } from "./FinalChecks.tsx";
@@ -98,6 +104,7 @@ export function ResultCard({
         : undefined,
   );
   const can = choicesFor(completion);
+  const part = partOfTask(taskId, data.splits);
   const field = chosen ?? firstField(completion);
   const state = completionState(completion);
   const at = seenAt(completion);
@@ -321,6 +328,14 @@ export function ResultCard({
         )}
       </div>
       <Reason>{off}</Reason>
+      {part && can.done && (
+        <p>
+          This part needs no change.
+          {isOpenSplit(part.split) &&
+            part.split.parts.some((p) => p.state.kind === "waiting") &&
+            " The next part can then start."}
+        </p>
+      )}
       {can.start && <Reason projectId={projectId}>{problem}</Reason>}
     </>
   );

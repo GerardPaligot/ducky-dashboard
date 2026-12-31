@@ -76,6 +76,8 @@ import { createRemover } from "./removals.ts";
 import { createResults } from "./results.ts";
 import { type Services } from "./services.ts";
 import { createScreenshots } from "./screenshots.ts";
+import { createSplits } from "./splits.ts";
+import { findSplit, giveSplitKey, noteOfSplit } from "./splits-answers.ts";
 import { createSlots } from "./slots.ts";
 import { createSizes, measureWith } from "./sizes.ts";
 import { createReviewRequests } from "./review-requests.ts";
@@ -85,6 +87,7 @@ import { createViews } from "./views.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
+import { setHarnesses } from "../shared/harness.ts";
 import { createToolReader } from "./tools.ts";
 import { toolsByProject } from "./tools-of.ts";
 import { touchNames, touchOf, type Records, type Touch } from "./touched.ts";
@@ -112,6 +115,11 @@ export function createContext(
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(given.dbPath);
+  // Each prompt reads them again, so a choice of the owner counts at once.
+  setHarnesses(() => ({
+    harnesses: stores.harnesses.list(),
+    follows: stores.team.follows(),
+  }));
   given.computers?.keepIn(stores.computerStates);
   // Code is a choice for the whole folder. The agent tools are one for each project.
   const isAlone = (root: string) => {
@@ -212,6 +220,9 @@ export function createContext(
       value: (...asked: Parameters<NonNullable<Services["ideaNote"]>>) =>
         noteOfIdea(stores, ...asked),
     },
+    splitNote: {
+      value: (requestId: string) => noteOfSplit(stores, requestId),
+    },
   }) as Services;
   const outside = createOutside({ services, stores });
   watchReads({
@@ -244,6 +255,7 @@ export function createContext(
     plans,
     projects,
     roadmaps,
+    splits,
     tools,
     workflows,
   } = stores;
@@ -260,7 +272,7 @@ export function createContext(
   }
   services.restoreAnswers(answers.list());
   services.gate.follow(projects.list());
-  services.followWritten(stores.written.list);
+  services.followWritten(stores.written);
   const { elsewhere, isUsed, wasUsed } = usedTools(given, stores);
   const quotaReader = createQuotas(services, stores.quotas, isUsed);
   services.tools = createToolReader(
@@ -270,6 +282,7 @@ export function createContext(
   const checks =
     given.checks ?? (given.computers && createChecks(given.computers));
   services.checks = checks;
+  services.standIns = stores.standIns;
   // The answers of the tools are never from before, because something was just added.
   const clones =
     checks && createClones(services, projects, checks, () => everyTool());
@@ -426,6 +439,7 @@ export function createContext(
     overlaps,
     images.shown,
     (visible) => roadmapEngine.shown(visible),
+    (visible) => splitEngine.shown(visible),
     (visible) => ({
       lessons: lessonEngine.shown(visible),
       compass: compassEngine.shown(visible),
@@ -482,6 +496,15 @@ export function createContext(
     designEngine,
     directory,
   );
+  const splitEngine = createSplits(
+    services,
+    stores,
+    agents.linkedAgents,
+    workflowEngine,
+    roadmapEngine.following,
+    designEngine.start,
+    directory,
+  );
   const proposing = {
     ...{ services, stores, turnOf: workflowEngine.turnOf, directory, address },
     projectSnapshot: (project: DuckyProject, catalog: Catalog) =>
@@ -489,7 +512,12 @@ export function createContext(
   };
   const choiceEngine = createChoices(stores);
   const correctionEngine = createCorrections(choiceEngine, stores);
-  const lessonEngine = createLessons(proposing, slots, correctionEngine);
+  const lessonEngine = createLessons(
+    proposing,
+    slots,
+    correctionEngine,
+    resultEngine,
+  );
   const gardenEngine = createGarden(proposing, slots, async (id) => {
     const value = await projectView(id).recent();
     return "status" in value ? undefined : value;
@@ -613,6 +641,7 @@ export function createContext(
         designs.latest(),
         plans.list(),
         roadmaps.list(),
+        splits.list(),
         stores.lessons.list(),
         stores.compass.proposals.list(),
         stores.compass.tests.list(),
@@ -720,6 +749,7 @@ export function createContext(
       bots,
       plans,
       roadmaps,
+      splits,
       workflows,
       designs,
       designEngine.start,
@@ -728,6 +758,7 @@ export function createContext(
       directory,
       fillReview,
       fillEnd,
+      (requestId, prompt) => giveSplitKey(stores, address(), requestId, prompt),
       stores.completions,
     ),
     fillReview,
@@ -742,6 +773,7 @@ export function createContext(
     resultEngine,
     aftermathEngine,
     roadmapEngine,
+    splitEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
     ...{ correctionEngine, gardenEngine },
     quotaReader,
@@ -760,6 +792,7 @@ export function createContext(
     findComparison: bugTestEngine.findComparison,
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
+    findSplit: (key: string) => findSplit(stores, key),
     findCompass: compassEngine.find,
     findGarden: gardenEngine.find,
     findTalk: (key: string) => findTalk(stores, key),

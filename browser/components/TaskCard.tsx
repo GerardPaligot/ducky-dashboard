@@ -16,14 +16,14 @@ import {
   isWritten,
   startsInProject,
 } from "../../shared/tasks.ts";
-import { askedByDesigner } from "../lib/blocked.ts";
+import { askedByDesigner } from "../../shared/state/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { isStep } from "../lib/planned.ts";
-import { type Need, type Now } from "../lib/stage-now.ts";
+import { isStep } from "../../shared/state/planned.ts";
+import { isPart } from "../../shared/state/splits.ts";
+import { type Need, type Now } from "../../shared/state/stage-now.ts";
 import { placesProblem } from "../lib/run-places.ts";
-import { isLanded } from "../lib/stage-subject.ts";
-import { actionOfStep } from "../lib/step-row.ts";
-import { stepOfWork } from "../lib/steps.ts";
+import { isLanded } from "../../shared/state/stage-subject.ts";
+import { aboutWork } from "../../shared/state/step-row.ts";
 import {
   agentEntry,
   ago,
@@ -33,8 +33,8 @@ import {
   sourceProblem,
   taskCheckout,
   taskEntry,
-} from "../lib/work.ts";
-import { formProblem } from "../lib/computers.ts";
+} from "../../shared/state/work.ts";
+import { formProblem } from "../../shared/state/computers.ts";
 import { reuseProblem, ReviewButtons } from "./AgentActions.tsx";
 import { AgentLink } from "./AgentLink.tsx";
 import { AgentAnswer } from "./BlockedAgents.tsx";
@@ -98,18 +98,8 @@ function SubjectTimes({
   subject: { run, taskId },
 }: Pick<PartProps, "subject">) {
   const { data, pulls } = useDucky();
-  const work = { taskId, workId: run?.id };
-  const found = stepOfWork(work, data);
   return (
-    <CardTimes
-      about={{
-        ...work,
-        step: found && {
-          ...{ plan: found.plan, step: found.step },
-          needsYou: !!actionOfStep(found.step, found.plan, data, pulls),
-        },
-      }}
-    />
+    <CardTimes about={aboutWork({ taskId, workId: run?.id }, data, pulls)} />
   );
 }
 
@@ -403,6 +393,9 @@ function PullCard({ pr, ...props }: Of<"pull"> & Props) {
   );
 }
 
+// A second agent would do its work twice.
+const startsInSplit = "Ducky starts its agent in the split of the whole task.";
+
 // How a new agent starts on this task. Without `start`, `reason` says why it cannot. The
 // page of its project has a form of its own.
 function useStart({ project, source, subject: { task, view } }: PartProps): {
@@ -413,6 +406,7 @@ function useStart({ project, source, subject: { task, view } }: PartProps): {
 } {
   const { data, projectId, show } = useDucky();
   if (!task) return {};
+  if (isPart(task)) return { reason: startsInSplit };
   if (project)
     return {
       start: () => show({ kind: "launch", reuse: false, task, from: source }),
@@ -563,6 +557,7 @@ function More({
       {/* A workflow that ends on this Mac has its own end. */}
       {task &&
         isWritten(task.id) &&
+        !isPart(task) &&
         !task.completed &&
         !run?.local?.stays &&
         stage.now.kind !== "start" && (

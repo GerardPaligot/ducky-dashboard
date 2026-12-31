@@ -7,7 +7,7 @@ import { root } from "./git.mjs";
 const limit = 800;
 const list = "scripts/long-files.json";
 const folders =
-  "browser,deploy,evals,proofs,scripts,server,services,shared,testing";
+  "browser,command,deploy,evals,proofs,relay,scripts,server,services,shared,testing";
 const endings = "ts,tsx,mjs,js,css,sh";
 
 // A release has no Git, so this does not ask it for the files.

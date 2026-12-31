@@ -135,14 +135,18 @@ const stages: {
   found: Found[];
   note?: string;
   sends: number;
+  // Of the last message, and those that wait for the next one.
+  correcting?: number;
+  queued?: number;
   pull?: number;
 }[] = [
   {
     id: "90000000-0000-4000-8000-000000000001",
     task: task(61, "Show the chords above the words"),
     state: { kind: "waiting", step: "review" },
+    // The second reviewer works in a folder of its own, so the author corrects meanwhile.
     reviewed: ["done", "running"],
-    sends: 0,
+    ...{ sends: 1, correcting: 1, queued: 1 },
     found: [
       {
         ...{ by: listener, type: "fix", line: 48 },
@@ -322,6 +326,7 @@ const commitOf = ({ id }: Task) => commitId("c0" + id.split("#")[1]);
 
 const started = stages.map((stage) => ({
   ...stage,
+  sent: Array.from({ length: stage.sends }, () => crypto.randomUUID()),
   reviewers: [listener, tuner].map((bot, i) => ({
     ...{ bot, requestId: crypto.randomUUID() },
     status: stage.reviewed[i],
@@ -329,12 +334,16 @@ const started = stages.map((stage) => ({
 }));
 
 // Without `workflow`, so that they take no place from the samples of the limits.
-const workers = started.flatMap(({ id, pull, reviewers, task }) =>
+const workers = started.flatMap(({ correcting, id, pull, reviewers, task }) =>
   [
-    ...[{ bot: drummer, requestId: id, status: "done" as const }],
+    {
+      ...{ bot: drummer, requestId: id },
+      status: correcting ? ("running" as const) : ("done" as const),
+    },
     ...reviewers,
   ].map(({ bot, requestId, status }) => {
     const code = requestId === id;
+    const apart = !!correcting && status === "running";
     const profile = code ? ("auto" as const) : ("reviewer" as const);
     const number = task.id.split("#")[1];
     const agentId = `demo-songs-${number}-${bot.name.toLowerCase()}`;
@@ -351,14 +360,19 @@ const workers = started.flatMap(({ id, pull, reviewers, task }) =>
       ...{ provider: "claude", account: "claude", status },
       ...{ taskId: task.id, taskLinks: [{ taskId: task.id, via: "agent" }] },
       unread: status !== "running",
-      stage: status === "running" ? "Reading the change" : undefined,
+      stage:
+        status !== "running"
+          ? undefined
+          : code
+            ? "Correcting a finding"
+            : "Reading the change",
       updatedAt: ago(status === "running" ? 1 : code ? 60 : 40),
     };
     const assignment: Assignment = {
       ...{ requestId, projectId: project.id, taskId: task.id, agentId },
       ...{ botId: bot.id, profile, orchestrator: "paseo", provider: "claude" },
       workspaceId: agent.workspace!.id,
-      worktreeId: code ? undefined : agent.workspace!.id,
+      worktreeId: code || apart ? undefined : agent.workspace!.id,
       ...{ createdAt: ago(code ? 90 : 50), status: "started" },
     };
     return { agent, assignment };
@@ -367,7 +381,19 @@ const workers = started.flatMap(({ id, pull, reviewers, task }) =>
 
 export const agents = workers.map((w) => w.agent);
 
-export const assignments = workers.map((w) => w.assignment);
+// The author gets the message in the agent that it has.
+const messages = started.flatMap(({ correcting, id, sent }) => {
+  const { assignment } = workers.find((w) => w.assignment.requestId === id)!;
+  return correcting
+    ? sent.map((requestId): Assignment => ({
+        ...{ ...assignment, requestId, profile: "findings-fixer" },
+        existingAgentId: assignment.agentId,
+        createdAt: ago(12),
+      }))
+    : [];
+});
+
+export const assignments = [...workers.map((w) => w.assignment), ...messages];
 
 // What the bots found in each task, by the ID of its workflow. It changes with what the
 // owner does.
@@ -407,8 +433,16 @@ reviews.set(...alone);
 reviews.set(...early);
 
 export const runs = started.map(
-  ({ id, pull, reviewers, sends, state, task }): ShownRun => {
-    const requestIds = Array.from({ length: sends }, () => crypto.randomUUID());
+  ({
+    correcting = 0,
+    id,
+    pull,
+    queued = 0,
+    reviewers,
+    sent,
+    state,
+    task,
+  }): ShownRun => {
     const counts = countFindings(reviews.get(id)!.findings);
     return {
       ...{ id, projectId: project.id, taskId: task.id, title: task.title },
@@ -420,7 +454,8 @@ export const runs = started.map(
         }),
       }),
       local: {
-        ...{ ...counts, commit: commitOf(task), sends: requestIds },
+        ...{ ...counts, correcting, queued },
+        ...{ commit: commitOf(task), sends: sent },
         ...(state.kind === "waiting" &&
           state.step === "fix" &&
           state.you && { unanswered: true }),
@@ -433,7 +468,7 @@ export const runs = started.map(
           requestId,
           review: status === "done" ? ("done" as const) : ("working" as const),
         })),
-        { id: "fix", by: author, requestId: requestIds.at(-1) },
+        { id: "fix", by: author, requestId: sent.at(-1) },
         { id: "open", by: author, requestId: crypto.randomUUID() },
       ],
     };

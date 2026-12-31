@@ -16,6 +16,8 @@ import { lessonMethod } from "../shared/lessons.ts";
 import { fillLocal, fixRules, reviewRules } from "../shared/local.ts";
 import { reportRules } from "../shared/reports.ts";
 import { choicePrompt } from "../shared/reviewer-choice.ts";
+import { splitUses } from "../shared/schema/splits.ts";
+import { fillSplit, splitMethodOf } from "../shared/splitting.ts";
 import { talkMessage } from "../shared/talks.ts";
 import { type KeyKind } from "./access.ts";
 
@@ -91,4 +93,7 @@ export const prompts: Record<KeyKind, ((key: string) => string)[]> = {
     (key) => compass.writerMethod(address, key),
     (key) => compass.testerMethod(address, key),
   ],
+  split: splitUses.map(
+    (use) => (key: string) => fillSplit(splitMethodOf(use) || "", address, key),
+  ),
 };

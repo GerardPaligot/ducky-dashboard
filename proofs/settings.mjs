@@ -19,7 +19,7 @@ const inside = (target) =>
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, unread, shot, runOutside } = demo;
   const { pickFolder, remove } = demo;
-  const start = button("Run with dstack");
+  const start = button("Start an agent");
   const agents = map.locator("section").filter({
     has: page.getByRole("heading", { name: /^Agents/ }),
   });
@@ -54,6 +54,7 @@ await proveDemo(async (demo) => {
   await removed("recipes");
   await removed("plants");
   await removed("songs");
+  await removed("letters");
   await removed("poems");
   await removed("invoices");
   await removed("clock");

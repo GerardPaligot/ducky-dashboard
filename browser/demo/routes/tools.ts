@@ -4,7 +4,7 @@ import {
   type ToolRef,
 } from "../../../shared/schema/tools.ts";
 import { toolsThere } from "../data/computers.ts";
-import { tools as known } from "../data/tools.ts";
+import { pluginProblem, tools as known } from "../data/tools.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { changed } from "../state.ts";
 
@@ -27,9 +27,18 @@ export const tools: Route[] = [
     // Nothing changes in the demo, so what is missing stays missing.
     method: "POST",
     path: "/api/tools",
-    answer({ value }: Call<ToolRef>) {
+    answer({ value }: Call<ToolRef & { plugin?: { name: string } }>) {
       changed();
-      return listOf(value.orchestrator);
+      const { tools } = listOf(value.orchestrator);
+      const lost =
+        value.plugin && pluginProblem(value, value.plugin.name, "build");
+      return {
+        tools: tools.map((tool) =>
+          lost && tool.id === value.provider
+            ? { ...tool, problem: lost.reason }
+            : tool,
+        ),
+      };
     },
   },
 ];

@@ -67,7 +67,13 @@ export const run = withReports(
     pull: { number, url: link(number) },
     state: { kind: "ready", at: ago(45), open: 0, fixed: true },
     result: { open: 0, fixed: true },
-    local: { ...countFindings(findings), commit, sends: [fix] },
+    local: {
+      ...countFindings(findings),
+      correcting: 0,
+      queued: 0,
+      commit,
+      sends: [fix],
+    },
     steps: [
       { id: "code", by: drummer.id, requestId: id },
       { id: "commit", by: author, requestId: crypto.randomUUID() },

@@ -29,7 +29,7 @@ import { demoMode, Refused, remote, Unreachable } from "./lib/connection.ts";
 import { DuckyContext, type Ducky } from "./lib/ducky.ts";
 import { closeForm, FormContext, openForm } from "./lib/forms.ts";
 import { againAt } from "./lib/points.ts";
-import { sources } from "./lib/labels.ts";
+import { sources } from "../shared/state/labels.ts";
 import { useMedia } from "./lib/media.ts";
 import {
   openFromHash,
@@ -38,15 +38,15 @@ import {
   projectRoute,
   worktreeHash,
   worktreeRoute,
-  type LineId,
   type Overlay,
   type Page,
   type ProjectTab,
 } from "./lib/navigation.ts";
-import { needs as needsIn } from "./lib/needs.ts";
+import { type LineId } from "../shared/state/stage-line.ts";
+import { needs as needsIn } from "../shared/state/needs.ts";
 import { useNotice } from "./lib/notice.ts";
 import { type Popup } from "./lib/popup.ts";
-import { projectCards } from "./lib/projects.ts";
+import { projectCards } from "../shared/state/projects.ts";
 import { type Kept } from "./lib/screen.ts";
 import { noticesFor } from "./lib/services.ts";
 import { useSnapshots } from "./lib/snapshots.ts";
@@ -59,7 +59,7 @@ import {
   runEntry,
   taskEntry,
   type Entry,
-} from "./lib/work.ts";
+} from "../shared/state/work.ts";
 import { useWorktrees } from "./lib/worktrees.ts";
 import { pages } from "./pages/index.ts";
 import { Offline, PairDevice } from "./pages/Pairing.tsx";
@@ -76,7 +76,8 @@ function pageFromHash(): Page {
 const taskOf = ({ kind, value }: Entry) =>
   kind === "Task"
     ? value.id
-    : kind === "Workflow" || kind === "Design" || kind === "Result"
+    : ["Workflow", "Design", "Result", "Split"].includes(kind) &&
+        "taskId" in value
       ? value.taskId
       : // One that waits needs nobody, and its panel has all its settings.
         kind === "Plan" && value.state.kind !== "waiting"
@@ -576,11 +577,16 @@ export function App() {
             <ClickNotices />
             {notice.text && (
               <div
-                className="toast"
+                className={"toast" + (notice.stays ? " click-notice" : "")}
                 role={notice.isSaid ? undefined : "status"}
               >
                 {notice.failed ? <TriangleAlert /> : <Check />}
-                {notice.text}
+                {notice.stays ? <p>{notice.text}</p> : notice.text}
+                {notice.stays && (
+                  <button className="secondary" onClick={notice.close}>
+                    Close
+                  </button>
+                )}
               </div>
             )}
           </div>

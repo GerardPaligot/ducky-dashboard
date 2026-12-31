@@ -5,7 +5,7 @@ import {
   CircleDashed,
 } from "lucide-react";
 import { type ReactNode } from "react";
-import { type Mark } from "../lib/workflowLines.ts";
+import { type Mark } from "../../shared/state/setup-line.ts";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
 const marks = {

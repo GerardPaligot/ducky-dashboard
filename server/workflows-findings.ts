@@ -15,6 +15,7 @@ import {
   type Decision,
   type Facts,
   type Found,
+  type Next,
   type Pull,
   type Review,
   type Round,
@@ -108,12 +109,18 @@ export function createFindings(
   }: Pick<Pulls, "accept"> & Pick<Starts, "startLocal" | "wasStarted">,
 ) {
   const { workflows } = stores;
-  // Before the start, so that a crash or another check cannot ask twice.
+  // Before the start, so that a crash or another check cannot ask twice. The task stays at
+  // its review while a reviewer still works.
   async function fixHere(
     round: Round,
-    { commit, findings }: Extract<Decision, { step: "fix"; commit: string }>,
-  ) {
-    const { catalog, change, checkedAt, facts, now } = round;
+    {
+      commit,
+      during,
+      findings,
+    }: Extract<Decision, { step: "fix"; commit: string }>,
+  ): Promise<Next> {
+    const { catalog, checkedAt, facts, now } = round;
+    const at = during ? "review" : "fix";
     const { sends = [], ...local } = round.run.local!;
     const last = sends.at(-1);
     const waits = last && !wasStarted("fix", last.requestId);
@@ -121,7 +128,7 @@ export function createFindings(
       requestId: waits ? last.requestId : randomUUID(),
       ...{ at: now, commit, findings },
     };
-    round.mark({ ...wait("fix"), queue: queueAt(round.run, "fix") });
+    round.mark({ ...wait(at), queue: queueAt(round.run, at) });
     workflows.change(round.run.id, {
       local: {
         ...local,
@@ -131,11 +138,11 @@ export function createFindings(
     round.run = workflows.run(round.run.id)!;
     const next = await startLocal(
       round.run,
-      { step: "fix", commit },
+      { step: "fix", commit, ...(during && { at: "review" }) },
       { ...round.run.next.fix!, requestId: send.requestId },
       ...([facts.branch!, catalog, checkedAt] as const),
     );
-    if (next.kind !== "stopped") return change(next);
+    if (next.kind !== "stopped") return next;
     // The findings can stay as they are, so the owner always has another way on.
     const failed = { ...send, failed: next.reason };
     workflows.change(round.run.id, {
@@ -144,7 +151,10 @@ export function createFindings(
         sends: [...round.run.local!.sends!.slice(0, -1), failed],
       },
     });
-    change(wait("fix", failedNote(next.reason, facts), true));
+    // The owner is asked once the reviewers ended.
+    return during
+      ? wait("review")
+      : wait("fix", failedNote(next.reason, facts), true);
   }
 
   // What the owner does when who fixes the findings ended without every answer.

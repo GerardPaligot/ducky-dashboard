@@ -2,8 +2,8 @@ import {
   type AgentCost,
   type Cost,
   type CostStep,
-  type Tokens,
 } from "../../shared/schema/costs.ts";
+import { sumOf } from "../../shared/costs.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { stepNames } from "../../shared/workflows-words.ts";
 
@@ -23,15 +23,12 @@ export const moneyText = (amount: number) =>
 
 export const countText = (count: number) => compact.format(count);
 
-const sum = (tokens: Tokens) =>
-  Object.values(tokens).reduce((all, count) => all + count, 0);
-
 export const tokensText = ({ tokens }: Cost) =>
-  countText(sum(tokens)) + " tokens";
+  countText(sumOf(tokens)) + " tokens";
 
 // Nothing is known of it. A total has no amount and no token when every part is unknown.
 export const isUnknown = (cost?: Cost) =>
-  !cost || (cost.amount === undefined && !sum(cost.tokens));
+  !cost || (cost.amount === undefined && !sumOf(cost.tokens));
 
 // A cost in one or two short texts. It never says 0 for what nobody could read.
 export function costText(cost?: Cost): { main: string; more?: string } {
@@ -44,6 +41,16 @@ export function costText(cost?: Cost): { main: string; more?: string } {
     more: cost.partial ? tokens + " · Not complete" : tokens,
   };
 }
+
+const whole = new Intl.NumberFormat("en");
+
+// Which tokens have no price, one line for each model.
+export const unpricedText = ({ unpriced = [] }: Cost) =>
+  unpriced.map(({ model, speed, tokens }) => {
+    const name = model === "unknown" ? "a model without a name" : model;
+    const where = speed ? " at its speed" : "";
+    return `No price for ${name}${where}: ${whole.format(tokens)} tokens`;
+  });
 
 export const contextSize = (largest?: number) =>
   largest === undefined ? unknown : countText(largest);

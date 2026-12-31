@@ -1,8 +1,14 @@
 // Every answer and every change that can come in the world of `forever.fixture.ts`, and the
 // tables that name each state of a workflow, a plan and a design. A state that is missing in
 // one of them does not compile.
-import { reviewAsks, timesAsked, toTryOf } from "../shared/final.ts";
-import { askingBlock, openBlock } from "../shared/blocked.ts";
+import {
+  checkState,
+  lastCheck,
+  reviewAsks,
+  timesAsked,
+  toTryOf,
+} from "../shared/final.ts";
+import { askingBlock, canCheckAgain, openBlock } from "../shared/blocked.ts";
 import { countFindings, unansweredIn } from "../shared/local.ts";
 import { toReadIn, isImproving } from "../shared/improvements.ts";
 import { openChoice } from "../shared/reviewer-choice.ts";
@@ -55,6 +61,17 @@ function push() {
       ...(kind.conflicts && !pull.conflicts && { conflicts: undefined }),
     });
   return id;
+}
+
+// Whether the last check that sent the work back expects no commit.
+function expectsNone() {
+  const last = lastCheck(now().run);
+  const state = last && checkState(last);
+  return (
+    state?.kind === "sent" &&
+    state.text === undefined &&
+    last!.answer?.newCommit === false
+  );
 }
 
 const open = () => {
@@ -224,10 +241,22 @@ const results: Record<Job, (row: Row) => Record<string, () => void>> = {
       "sends the work back": () =>
         verdict(row, {
           ...{ answer: "back", commit: head, to: "findings", ...words },
+          newCommit: true,
         }),
+      // Work that stays on this Mac always needs a commit.
+      ...(!run.next.local?.stays && {
+        "wants another description": () =>
+          verdict(row, {
+            ...{ answer: "back", commit: head, to: "findings", ...words },
+            newCommit: false,
+          }),
+      }),
       ...(pull?.ci === "failed" && {
         "sends the CI back": () =>
-          verdict(row, { answer: "back", commit: head, to: "ci", ...words }),
+          verdict(row, {
+            ...{ answer: "back", commit: head, to: "ci", ...words },
+            newCommit: true,
+          }),
       }),
       "asks the owner": () =>
         verdict(row, {
@@ -246,6 +275,7 @@ const results: Record<Job, (row: Row) => Record<string, () => void>> = {
     };
   },
   fixing: (row) => ({
+    ...(expectsNone() && { "corrects the description": () => over(row) }),
     "pushes a correction": () => {
       push();
       over(row);
@@ -253,6 +283,7 @@ const results: Record<Job, (row: Row) => Record<string, () => void>> = {
   }),
   proof: () => ({}),
   look: (row) => {
+    const asked = now().run.blocks!.at(-1)!;
     const reply = (answer: "answer" | "ask") => () => {
       const { run } = now();
       const block = run.blocks!.at(-1)!;
@@ -274,6 +305,18 @@ const results: Record<Job, (row: Row) => Record<string, () => void>> = {
     return {
       "answers the agent": reply("answer"),
       "leaves it to the owner": reply("ask"),
+      ...(canCheckAgain(asked, now().run.next.local) && {
+        "says that nothing is left": () => {
+          const { run } = now();
+          const block = run.blocks!.at(-1)!;
+          if (block.id === row.job)
+            changes.changeBlock(run.id, block, {
+              ...block,
+              nothingLeft: { at: at(), reason: "It is done." },
+            });
+          over(row);
+        },
+      }),
     };
   },
   talk: () => ({}),
@@ -533,6 +576,13 @@ export function ofOwner(): Event[] {
           click("answers the agent", {
             ...{ type: "answer", id, block: asks.id, answers: ["This one."] },
           }),
+          ...(canCheckAgain(asks, next.local)
+            ? [
+                click("says that nothing is left", {
+                  ...{ type: "nothingLeft", id, block: asks.id },
+                }),
+              ]
+            : []),
         ]
       : []),
     ...(shown.local?.unanswered && unansweredIn(findings, local).length

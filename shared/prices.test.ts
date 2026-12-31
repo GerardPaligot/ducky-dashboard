@@ -91,3 +91,27 @@ test("Fast mode has a higher price", () => {
     amountOf(usage({ model: "claude-opus-5-6", output: million, fast }))!;
   near(of(true), 2 * of());
 });
+
+test("The models of Google have the price of the day", () => {
+  const of = (model: string, day: string, more: Partial<Usage>) =>
+    amountOf(usage({ model, at: day + "T12:00:00.000Z", ...more }));
+  const each = (model: string, day: string) =>
+    (["input", "output", "cacheRead", "cacheWrite"] as const).map((kind) =>
+      Number(of(model, day, { [kind]: 100_000 })!.toFixed(6)),
+    );
+  assert.deepEqual(
+    each("gemini-3.8-flash", "2026-12-31"),
+    [0.075, 0.375, 0.0075, 0.075],
+  );
+  assert.deepEqual(
+    each("gemini-3.8-flash", "2027-01-01"),
+    [0.15, 0.75, 0.015, 0.15],
+  );
+  // Only the write to the cache changes.
+  assert.deepEqual(each("gemini-4-carbon", "2027-01-11"), [0.4, 2, 0.02, 0.4]);
+  assert.deepEqual(each("gemini-4-carbon", "2027-01-12"), [0.4, 2, 0.02, 0.5]);
+  const pro = (input: number) =>
+    of("gemini-3.1-pro", "2026-12-31", { input, output: million });
+  near(pro(200_000), 0.4 + 12);
+  near(pro(200_001), 0.800004 + 18);
+});

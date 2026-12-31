@@ -14,4 +14,4 @@ Ducky starts nothing by itself with an account that reached the limit of the own
 7. Several reviewers of one run can wait for different reasons. The run shows a limit first, then an account, then the rest.
 8. `compare` in `server/activity.ts` reports `quota-waiting` once for each account until its reset, with the start that has waited the longest. If the account then waits for a longer window, that is no news. An older release cannot read this activity, so it raises the format of the database to 15. The tables and `queue.account` do not, because an older release ignores them.
 
-`quotaNote` gives the reason. It has the tool and the percentage, never the name of the account, because that can be an email address. Only `/api/accounts` returns names. Ducky never takes another account by itself.
+`quotaNote` gives the reason. It has the tool and the percentage, never the name of the account, because that can be an email address. Only `/api/accounts`, `/api/setups` and `/api/stand-ins` return names. Ducky never takes another account by itself.

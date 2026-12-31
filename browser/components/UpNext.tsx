@@ -2,8 +2,8 @@ import { ArrowRight, ChevronRight, CircleDashed } from "lucide-react";
 import { useContext } from "react";
 import { useDucky } from "../lib/ducky.ts";
 import { extraOf } from "../lib/known.ts";
-import { upNext, type Suggestion } from "../lib/next.ts";
-import { ago, taskEntry } from "../lib/work.ts";
+import { upNext, type Suggestion } from "../../shared/state/next.ts";
+import { ago, taskEntry } from "../../shared/state/work.ts";
 import { Busy } from "./TaskState.tsx";
 import { Empty, Section } from "./ui.tsx";
 

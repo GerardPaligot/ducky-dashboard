@@ -13,7 +13,7 @@ import { allParts, purposeOf } from "./parts.ts";
 export const profiles = [
   {
     id: "auto",
-    label: "dstack:auto",
+    label: "Write the code",
     use: "Write the code",
     description: "Implement the task and verify the result.",
     requiresPR: false,
@@ -38,7 +38,7 @@ export const profiles = [
   },
   {
     id: "architect",
-    label: "dstack:architect",
+    label: "Design",
     use: "Write the design",
     description:
       "Find how to solve a task and recommend an approach. Do not edit code.",
@@ -52,7 +52,7 @@ export const profiles = [
   {
     // Saved defaults and past launches use this ID.
     id: "challenger",
-    label: "dstack:interrogate",
+    label: "Challenge",
     use: "Challenge a design or a change",
     description:
       "Challenge the assumptions and identify risks. Do not edit code.",
@@ -544,6 +544,33 @@ export const profiles = [
     use: "Compare findings",
     description:
       "Say which findings are about the same problem. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    fork: "reads",
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    // It works before anybody splits or builds a big task.
+    id: "task-researcher",
+    label: "Research of a task",
+    use: "Research a big task",
+    description:
+      "Read the task and the code, and say what the split of the task needs to know. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    fork: "reads",
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    id: "task-splitter",
+    label: "Split of a task",
+    use: "Split a big task",
+    description:
+      "Propose the sub tasks of a big task, or say why it must stay whole. Do not edit code.",
     requiresPR: false,
     edits: false,
     fork: "reads",

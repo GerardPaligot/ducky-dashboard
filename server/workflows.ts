@@ -42,9 +42,18 @@ import {
 import { createReturns } from "./returns.ts";
 import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
-import { toStart, type Slots } from "./slots.ts";
+import { type Slots } from "./slots.ts";
+import { toStart } from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
-import { git as unreadGit, noCode, still, stop, wait } from "./turns.ts";
+import {
+  git as unreadGit,
+  isAtWork,
+  isStarted,
+  noCode,
+  still,
+  stop,
+  wait,
+} from "./turns.ts";
 import { createTalking } from "./talking.ts";
 import { type Talks } from "./talks.ts";
 import { createUnblock } from "./unblock.ts";
@@ -178,8 +187,14 @@ export function createWorkflows(
     ...([reviewing, final, early] as const),
   );
   const questions = createQuestions(stores, designers, { turnOf, unblock });
-  const { advanceDesign, answerBlocked, asksInTask, mayAsk, noteWaiting } =
-    questions;
+  const {
+    advanceDesign,
+    answerBlocked,
+    asksInTask,
+    mayAsk,
+    noteWaiting,
+    settleBlocked,
+  } = questions;
   const watch = createWatch(services, stores, {
     ...{ branchesFor, endHere, fixesOf, settleMerged },
   });
@@ -271,6 +286,13 @@ export function createWorkflows(
         id === "fix" &&
         !run.next.local &&
         run.next.fix?.requestId !== fixOf(run)
+      )
+        return false;
+      // A late review gets another message.
+      if (
+        id === "fix" &&
+        run.next.local &&
+        facts.reviews.some(({ turn }) => turn.kind === "none" || isAtWork(turn))
       )
         return false;
       const turn = facts.turns[id];
@@ -455,12 +477,20 @@ export function createWorkflows(
         return change(
           (next.kind !== "ready" && (await unblocked(next))) || next,
         );
-      case "local":
-        return decision.step === "review"
+      case "local": {
+        if (decision.step === "review") return reviewHere(round);
+        if (decision.step === "update")
+          return updates.sendUpdate(round, decision);
+        const next = await fixHere(round, decision);
+        const sent = round.run.local?.sends?.at(-1);
+        // The message could not start, so a reviewer that waits still can.
+        return decision.during &&
+          !(sent && projects.assignment(sent.requestId)) &&
+          !facts.reviews.every(isStarted) &&
+          workflows.run(run.id)?.state.kind === "waiting"
           ? reviewHere(round)
-          : decision.step === "update"
-            ? updates.sendUpdate(round, decision)
-            : fixHere(round, decision);
+          : change(next);
+      }
       case "stack": {
         const next = await stacks.act(round, decision);
         if (!next) return;
@@ -689,7 +719,10 @@ export function createWorkflows(
     },
     // With `talk`, the owner asked for it in the conversation of the task.
     handle(
-      request: Exclude<WorkflowRequest, WorkEdit | { type: "stacking" }>,
+      request: Exclude<
+        WorkflowRequest,
+        WorkEdit | { type: "refining" | "stacking" }
+      >,
       talk?: true,
     ) {
       if (request.type === "answering") return setAnswering(request);
@@ -703,6 +736,10 @@ export function createWorkflows(
           workAt(stores, id) ? answerBlocked(id, request, talk) : changed(),
         );
       if (!run) return refuse(404, "This workflow is no longer available.");
+      if (type === "nothingLeft")
+        return alone("workflow " + id, async () =>
+          settleBlocked(id, request, talk),
+        );
       if (type === "resume")
         return run.next.local
           ? alone("workflow " + id, async () => {

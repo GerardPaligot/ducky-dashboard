@@ -6,7 +6,8 @@ import {
 import { admit, signedIn, type Gate } from "./access.ts";
 import { compress, type Content } from "./compress.ts";
 import { type AddressInfo } from "node:net";
-import { isAway } from "./computers/away.ts";
+import { isAway, isSlow } from "./computers/away.ts";
+import { noAnswer } from "./computers/words.ts";
 import { createContext } from "./context.ts";
 import { nameIn } from "./elsewhere.ts";
 import { readPage } from "./files.ts";
@@ -91,6 +92,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findEnd: ducky.findEnd,
         findJudge: ducky.findJudge,
         findComparison: ducky.findComparison,
+        findSplit: ducky.findSplit,
         findTalk: ducky.findTalk,
         findReview: ducky.findReview,
         findFix: ducky.findFix,
@@ -138,6 +140,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         end: admitted.end,
         judge,
         compare: admitted.compare,
+        split: admitted.split,
         userAgent: req.headers["user-agent"],
         remember: (token) => res.setHeader("Set-Cookie", signedIn(token)),
       };
@@ -163,12 +166,15 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return await json(
           refuse(
             502,
-            call?.failure ??
-              (req.method === "POST"
-                ? unconfirmed()
-                : isAway(error)
-                  ? `${nameIn(services, error.computer)} does not answer. Try again.`
-                  : "Refresh the dashboard to retry."),
+            req.method === "POST"
+              ? // It can have done it.
+                (isSlow(error)
+                  ? noAnswer(nameIn(services, error.computer), error) + " "
+                  : "") + (call?.failure ?? unconfirmed())
+              : (call?.failure ??
+                  (isAway(error)
+                    ? `${noAnswer(nameIn(services, error.computer), error)} Try again.`
+                    : "Refresh the dashboard to retry.")),
           ),
         );
       await json({

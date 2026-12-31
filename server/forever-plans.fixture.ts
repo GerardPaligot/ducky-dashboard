@@ -200,6 +200,7 @@ const stores = strict<Stores>("stores", {
   }),
   bots: base.stores.bots,
   roadmaps,
+  splits: strict("splits", { list: () => [], get: () => undefined }),
   plans: strict("plans", { list: () => [], get: () => undefined }),
   workflows: strict("workflows", { run: runOf, moveEarly: () => {} }),
   completions: strict("completions", {
@@ -365,6 +366,15 @@ async function startSteps() {
     };
     if (base.other.isAway()) {
       setState(queue(start, { note: "It waits.", computer: team.computer }));
+      continue;
+    }
+    if (outage === "plugin" && condition.type === "steps") {
+      const { orchestrator, provider } = step.launch;
+      const plugin = {
+        ...{ name: "workbench", skill: "build", why: "missing" as const },
+      };
+      const tool = { orchestrator, provider, plugin };
+      setState(queue(start, { note: "The plugin is missing.", tool }));
       continue;
     }
     const since = Math.max(

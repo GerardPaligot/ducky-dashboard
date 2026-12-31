@@ -88,6 +88,7 @@ export function useBotChoice({
     tools,
     place,
     enabled: enabled && !!picked,
+    bot: picked?.id,
     initial: initial?.settings ?? { ...standard, orchestrator: opening },
   });
   const live =

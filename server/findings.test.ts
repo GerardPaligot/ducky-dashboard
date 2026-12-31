@@ -4,7 +4,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { queue } from "../browser/lib/work.ts";
+import { queue } from "../shared/state/work.ts";
 import { type Thread } from "../shared/findings.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import { needsOwner } from "../shared/progress.ts";

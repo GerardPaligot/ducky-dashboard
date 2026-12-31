@@ -22,6 +22,7 @@ import { prs } from "./data/pulls.ts";
 import { screenshots } from "./data/screenshots.ts";
 import { tasks } from "./data/tasks.ts";
 import * as judged from "./data/results.ts";
+import { followed } from "./data/learned-rules.ts";
 import * as learned from "./data/lessons.ts";
 import * as looked from "./data/garden.ts";
 import * as alone from "./data/alone.ts";
@@ -30,6 +31,7 @@ import * as second from "./data/second-team.ts";
 import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
 import * as songs from "./data/reviews.ts";
+import * as letters from "./data/splits.ts";
 import * as written from "./data/outside.ts";
 import * as distant from "./data/computers.ts";
 import * as parted from "./data/parts.ts";
@@ -62,6 +64,7 @@ let data = team.withFollowers({
     ...limited.agents,
     ...added.agents,
     ...songs.agents,
+    ...letters.agents,
     ...stacked.agents,
     ...parted.agents,
     ...alone.agents,
@@ -83,6 +86,7 @@ let data = team.withFollowers({
     ...limited.assignments,
     ...added.assignments,
     ...songs.assignments,
+    ...letters.assignments,
     ...stacked.assignments,
     ...parted.assignments,
     ...alone.assignments,
@@ -100,6 +104,7 @@ let data = team.withFollowers({
     ...team.bots,
     ...second.bots,
     ...songs.bots,
+    ...letters.bots,
     ...parted.bots,
     ...alone.bots,
     ...added.bots,
@@ -112,7 +117,7 @@ let data = team.withFollowers({
   garden: { looks: [looked.look], cleanups: looked.cleanups, starts: [] },
   goals: plants.goals,
   health,
-  lessons: { list: learned.lessons, weekly: [] },
+  lessons: { list: learned.lessons, weekly: [], followed },
   limits: {
     ...recipes.limits,
     projects: [...recipes.limits.projects, team.limits],
@@ -140,6 +145,7 @@ let data = team.withFollowers({
       recipes.project,
       plants.project,
       songs.project,
+      letters.project,
       team.project,
       second.project,
       alone.project,
@@ -166,14 +172,17 @@ let data = team.withFollowers({
       recipes.source,
       plants.source,
       songs.source,
+      letters.source,
       team.source,
       second.source,
       alone.source,
       distant.source,
     ],
   ],
+  splits: letters.splits,
   starred: ["notes"],
   suggestions,
+  harnesses: added.harnesses,
   teams: team.teams,
   tasks: [
     ...tasks,
@@ -187,6 +196,7 @@ let data = team.withFollowers({
     ...limited.tasks,
     ...added.tasks,
     ...songs.tasks,
+    ...letters.tasks,
     ...stacked.tasks,
     ...parted.tasks,
     ...alone.tasks,
@@ -202,6 +212,7 @@ let data = team.withFollowers({
         team.workflow,
         second.workflow,
         songs.workflow,
+        letters.workflow,
         alone.workflow,
       ],
     ],

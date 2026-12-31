@@ -56,6 +56,53 @@ test("A model without a price has its tokens and no amount", () => {
   assert.deepEqual([cost.amount, cost.partial], [undefined, true]);
 });
 
+const spending = (model: string, input: number, fast?: true) =>
+  costOf({
+    ...{ model, at: "2026-12-27T10:00:00.000Z", input, output: 1, fast },
+    ...{ cacheRead: 0, cacheWrite: 0, cacheWriteLong: 0 },
+  });
+
+test("A total names each model without a price, with its tokens", () => {
+  const total = addCosts([
+    addCosts([spending("sample-1", 1), spending("claude-haiku-4-5", 9)]),
+    ...[spending("sample-2", 99), spending("sample-1", 3), undefined],
+  ]);
+  assert.deepEqual(total.unpriced, [
+    { model: "sample-2", tokens: 100 },
+    { model: "sample-1", tokens: 6 },
+  ]);
+  assert.equal(total.partial, true);
+  // One with a price, and one that used nothing, have no such list.
+  for (const cost of [
+    addCosts([spending("claude-haiku-4-5", 1)]),
+    addCosts([undefined]),
+    costOf({
+      ...{ model: "sample-1", at: "2026-12-27T10:00:00.000Z", input: 0 },
+      ...{ output: 0, cacheRead: 0, cacheWrite: 0, cacheWriteLong: 0 },
+    }),
+  ])
+    assert.equal("unpriced" in cost, false);
+});
+
+test("A model that has no price only at its speed says so", () => {
+  const { unpriced } = addCosts([
+    ...[spending("gpt-6.2-sol", 1, true), spending("sample-1", 4, true)],
+    spending("gpt-6.2-sol", 1, true),
+  ]);
+  assert.deepEqual(unpriced, [
+    { model: "sample-1", tokens: 5 },
+    { model: "gpt-6.2-sol", tokens: 4, speed: true },
+  ]);
+});
+
+test("A model that has no price only for its writes does not blame its speed", () => {
+  const { unpriced } = costOf({
+    ...{ model: "gpt-5.5", at: "2026-12-27T10:00:00.000Z", input: 1 },
+    ...{ output: 0, cacheRead: 0, cacheWrite: 1, cacheWriteLong: 0 },
+  });
+  assert.deepEqual(unpriced, [{ model: "gpt-5.5", tokens: 2 }]);
+});
+
 test("A bot that nobody could read stays in its period, and works once for each launch", () => {
   const spent = (
     botId: string | undefined,

@@ -1,5 +1,8 @@
 import { toolNames, toolOf } from "../../services/index.ts";
 import { evaluationOf } from "../../shared/completions.ts";
+import { redOf } from "../../shared/health.ts";
+import { type Health } from "../../shared/schema/health.ts";
+import { Failure } from "./BranchHealth.tsx";
 import { beginsWork, evaluatesIdea } from "../../shared/evaluations.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -11,6 +14,19 @@ import { ActiveAccountNote, mayUseActive } from "./Accounts.tsx";
 import { feedback } from "./AgentActions.tsx";
 import { QuotaWarnings, type UsedAccount } from "./Quotas.tsx";
 
+// What the agent does about a branch whose checks failed.
+export const RepairNotice = ({ broken }: { broken?: Health }) =>
+  broken && (
+    <div className="failure">
+      <Failure red={redOf(broken)!} />
+      <p>
+        The agent finds the cause first. Then it opens one pull request with the
+        smallest fix, or with a revert. It never pushes to{" "}
+        <code>{broken.branch}</code>.
+      </p>
+    </div>
+  );
+
 // What the owner must read before the start, so it is never in Details.
 export function LaunchNotes({
   profile,
@@ -20,7 +36,6 @@ export function LaunchNotes({
   problem,
   goOn,
   fork,
-  lacking,
   shared,
   accounts,
   later,
@@ -38,8 +53,6 @@ export function LaunchNotes({
   goOn?: () => void;
   // The work does not accept a pull request from a fork.
   fork: boolean;
-  // Why the tool of one of its agents cannot do the work.
-  lacking?: string;
   // Other agents work in the same worktree.
   shared: boolean;
   // Those that the start uses, as far as Ducky knows them.
@@ -91,7 +104,6 @@ export function LaunchNotes({
         ))}
       <QuotaWarnings accounts={accounts} later={later} />
       {fork && <p role="alert">{forkRefused}</p>}
-      {lacking && <p role="alert">{lacking}</p>}
       {shared && (
         <p>
           Until this agent finishes, do not message the other agents of this
@@ -113,12 +125,6 @@ export function LaunchNotes({
       )}
       {evaluated && (
         <p>Your teammate gets the answer of the evaluation of this idea.</p>
-      )}
-      {profile === "challenger" && (
-        <p>
-          This starts at least two more reviewers, by default one Codex and one
-          Claude. It uses more of both subscriptions than Review PR.
-        </p>
       )}
     </>
   );

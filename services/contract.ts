@@ -249,5 +249,8 @@ export interface TasksWords {
     create?(repository: string): string;
     // The line of a pull request that links the task.
     link(id: string, repository: string): string;
+    // The same for a part of the task, which never closes it. Empty when nothing there may
+    // name the task.
+    partOf(id: string, repository: string): string;
   };
 }

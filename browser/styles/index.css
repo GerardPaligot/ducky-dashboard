@@ -28,8 +28,10 @@
 @import "./findings.css";
 @import "./garden.css";
 @import "./goals.css";
+@import "./harness.css";
 @import "./health.css";
 @import "./launch.css";
+@import "./learned-rules.css";
 @import "./lessons.css";
 @import "./merge.css";
 @import "./merge-days.css";
@@ -45,11 +47,13 @@
 @import "./publish.css";
 @import "./pulls.css";
 @import "./quotas.css";
+@import "./relay.css";
 @import "./reports.css";
 @import "./results.css";
 @import "./roadmaps.css";
 @import "./screenshots.css";
 @import "./services.css";
+@import "./splits.css";
 @import "./stages.css";
 @import "./step-times.css";
 @import "./tasks.css";

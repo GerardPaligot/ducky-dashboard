@@ -2,7 +2,7 @@ import { codeOf } from "../../services/index.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Draft } from "../components/AgentActions.tsx";
-import { type Entry } from "./work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 // What the form of a new agent says at first.
 export function initialInstructions(entry?: Entry) {

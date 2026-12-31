@@ -67,6 +67,21 @@ const ofRoadmaps = ({ stores }: Given): Item[] =>
         .map(({ launch: { projectId, taskId } }) => ({ projectId, taskId })),
     );
 
+// A split is at work until it is over, and each of its parts that is not.
+const ofSplits = ({ stores }: Given): Item[] =>
+  stores.splits
+    .list()
+    .filter((split) => split.state.kind !== "over")
+    .flatMap(({ projectId, taskId, parts }) => [
+      { projectId, taskId },
+      ...parts
+        .filter((part) => !isStepOver(part.state))
+        .map(({ launch }) => ({
+          projectId: launch.projectId,
+          taskId: launch.taskId,
+        })),
+    ]);
+
 const ofCompletions = ({ stores }: Given): Item[] =>
   stores.completions
     .open()
@@ -105,6 +120,7 @@ const reasons: ((given: Given) => Item[])[] = [
   ofDesigns,
   ofPlans,
   ofRoadmaps,
+  ofSplits,
   ofCompletions,
   ofAgentsAtWork,
   ofAgentsNotOver,

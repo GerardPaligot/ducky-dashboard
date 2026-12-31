@@ -65,6 +65,9 @@ export const pairingOf = (computer: UsedTools): string | undefined =>
 // `missing` when it answers but cannot run what Ducky needs there.
 export const computerState = z.enum(["ready", "away", "missing"]);
 
+// One of its agent tools is late. `readAt` is the time of its last list.
+const slow = z.object({ readAt: z.iso.datetime().optional() });
+
 // A computer that is on, as every page needs it.
 export const shownComputer = z.object({
   id: computerId,
@@ -74,6 +77,7 @@ export const shownComputer = z.object({
   // When Ducky last read its agents.
   readAt: z.iso.datetime().optional(),
   awaySince: z.iso.datetime().optional(),
+  slow: slow.optional(),
   tools: z.array(orchestratorId),
 });
 
@@ -96,6 +100,7 @@ export const computerList = z.object({
       ssh: sshName.optional(),
       state: z.enum(["off", "connecting", ...computerState.options]),
       reason: text.optional(),
+      slow: slow.optional(),
       items: z.array(checkItem).optional(),
     }),
   ),

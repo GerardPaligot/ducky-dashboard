@@ -1,11 +1,10 @@
-import { execFile, spawn } from "node:child_process";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { rm } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { manager } from "../deploy/service.mjs";
 import {
   sameRepository,
   type Progress,
@@ -27,7 +26,6 @@ import {
   recordFailedPreparation,
   releaseDate,
   releaseRepository,
-  servicePlist,
   gatewayCommands,
   servicesCommands,
   updateLabel,
@@ -52,46 +50,26 @@ const short = (commit: string) => commit.slice(0, 7);
 const finished = (step: Progress["step"]) =>
   step === "done" || step === "failed";
 
-// The job runs outside the service of Ducky, which it stops. macOS starts it
-// again after a restart, until the release script removes its file.
+// The job runs outside the service of Ducky, which it stops. The system starts it again after
+// a restart, until the release script removes its file.
 export async function startJob(folder: string, args: string[]) {
-  const execute = promisify(execFile);
-  const domain = "gui/" + process.getuid!();
-  const target = `${domain}/${updateLabel}`;
-  const plist = servicePlist(updateLabel);
+  if (!manager) throw Error("This system has no services for Ducky.");
   const output = join(folder, "update-output.log");
-  const loaded = () =>
-    execute("launchctl", ["print", target]).then(
-      () => true,
-      () => false,
-    );
-  if (await loaded()) {
-    await execute("launchctl", ["bootout", target]).catch(() => {});
-    for (let i = 0; i < 50 && (await loaded()); i++) await sleep(100);
-  }
+  await manager.stop(updateLabel, { atMost: 5000 });
   await rm(output, { force: true });
-  await mkdir(dirname(plist), { recursive: true });
-  const draft = join(folder, "update.plist");
-  await writeFile(
-    draft,
-    JSON.stringify({
-      Label: updateLabel,
-      ProgramArguments: [process.execPath, ...args],
-      // The job must use the same ~/.ducky as this server.
-      EnvironmentVariables: { PATH: process.env.PATH, HOME: homedir() },
-      WorkingDirectory: folder,
-      StandardOutPath: output,
-      StandardErrorPath: output,
-      RunAtLoad: true,
-    }),
-    { mode: 0o600 },
-  );
-  await execute("plutil", ["-convert", "xml1", draft]);
-  await rename(draft, plist);
+  await manager.write({
+    label: updateLabel,
+    args: [process.execPath, ...args],
+    cwd: folder,
+    // The job must use the same ~/.ducky as this server.
+    env: { PATH: process.env.PATH, HOME: homedir() },
+    log: output,
+    keep: false,
+  });
   try {
-    await execute("launchctl", ["bootstrap", domain, plist]);
+    await manager.start(updateLabel);
   } catch (error) {
-    await rm(plist, { force: true });
+    await manager.forget(updateLabel);
     throw error;
   }
 }

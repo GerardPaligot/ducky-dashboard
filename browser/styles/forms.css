@@ -40,6 +40,9 @@
   font-size: 12px;
   margin-top: 3px;
 }
+.project-form small.waiting {
+  color: var(--tone);
+}
 .project-form .label {
   margin-top: 20px;
   color: var(--accent);

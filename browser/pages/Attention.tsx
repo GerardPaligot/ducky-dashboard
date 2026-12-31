@@ -13,6 +13,7 @@ import {
   GitPullRequest,
   GraduationCap,
   ListOrdered,
+  Split,
   MonitorOff,
   PlugZap,
   Workflow,
@@ -26,56 +27,21 @@ import { MergeButton } from "../components/Merge.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { RunActions } from "../components/TaskWorkflow.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
-import { clickOn } from "../lib/clicks.ts";
-import { reviewLabel } from "../lib/labels.ts";
-import { type SilentComputer } from "../lib/missingTools.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
+import { detailOf } from "../../shared/state/details.ts";
+import { lanesOf } from "../../shared/state/lanes.ts";
 import { type Open } from "../lib/navigation.ts";
-import { assignedTaskIds } from "../../shared/links.ts";
 import {
-  agentEntry,
-  ago,
-  isApproved,
   key,
   label,
-  prEntry,
-  resultEntry,
   projectFor,
-  roadmapNeed,
-  planStatus,
   pullLabel,
-  taskEntry,
-  taskNote,
   type Entry,
   type QueueItem,
-} from "../lib/work.ts";
-import { compassNeed } from "../lib/compass.ts";
-import { lessonNeed } from "../lib/lessonsWork.ts";
-import { activityLabels } from "../../shared/attention.ts";
-import { describeCompletion, isOver } from "../../shared/completions.ts";
-import { designLabel, isOpen } from "../../shared/designs.ts";
-import { toTryOf } from "../../shared/final.ts";
-import { redOf } from "../../shared/health.ts";
-import {
-  progressLabel,
-  progressOf,
-  progressTone,
-} from "../../shared/progress.ts";
-import { type Health } from "../../shared/schema/health.ts";
+} from "../../shared/state/work.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
-import { handlesConflicts } from "../../shared/workflows-conflicts.ts";
-import { finalAnswer, needsLook } from "../../shared/workflows-runs.ts";
-import { runLabel } from "../../shared/workflows-words.ts";
-
-function sinceText(health: Health) {
-  const red = redOf(health);
-  if (!red) return;
-  const { at, number, orEarlier, title } = red.since;
-  return `Since ${number ? `#${number} ` : ""}${title} · ${ago(at)}${orEarlier ? " or earlier" : ""}`;
-}
-
-const sinceAway = ({ awaySince, items }: SilentComputer) =>
-  `Its last answer was ${ago(awaySince)}. Waiting for it: ${items.length}`;
+import { needsLook } from "../../shared/workflows-runs.ts";
 
 // What a card says under its title.
 function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
@@ -87,29 +53,7 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
         <AgentTasks agent={entry.value} data={data} />
       </>
     );
-  const detail =
-    entry.kind === "Plan"
-      ? planStatus(entry.value, false).detail
-      : entry.kind === "Workflow"
-        ? (toTryOf(entry.value) ?? runLabel(entry.value).detail)
-        : entry.kind === "Design"
-          ? designLabel(entry.value).detail
-          : entry.kind === "Result"
-            ? describeCompletion(entry.value).reason
-            : entry.kind === "Branch"
-              ? sinceText(entry.value)
-              : entry.kind === "Computer"
-                ? sinceAway(entry.value)
-                : entry.kind === "Tool"
-                  ? entry.value.detail
-                  : entry.kind === "Lesson"
-                    ? lessonNeed(entry.value)?.detail
-                    : entry.kind === "Compass"
-                      ? compassNeed(entry.value)?.detail
-                      : entry.kind === "Garden"
-                        ? entry.value.need?.detail
-                        : entry.kind === "Roadmap" &&
-                          roadmapNeed(entry.value)?.detail;
+  const detail = detailOf(entry);
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -139,21 +83,23 @@ export function Attention({
                     ? DraftingCompass
                     : entry.kind === "Result"
                       ? ClipboardCheck
-                      : entry.kind === "Roadmap"
-                        ? ListOrdered
-                        : entry.kind === "Lesson"
-                          ? GraduationCap
-                          : entry.kind === "Compass"
-                            ? Compass
-                            : entry.kind === "Tool"
-                              ? PlugZap
-                              : entry.kind === "Computer"
-                                ? MonitorOff
-                                : entry.kind === "Garden"
-                                  ? Sprout
-                                  : entry.kind === "Branch"
-                                    ? GitBranch
-                                    : GitPullRequest;
+                      : entry.kind === "Split"
+                        ? Split
+                        : entry.kind === "Roadmap"
+                          ? ListOrdered
+                          : entry.kind === "Lesson"
+                            ? GraduationCap
+                            : entry.kind === "Compass"
+                              ? Compass
+                              : entry.kind === "Tool"
+                                ? PlugZap
+                                : entry.kind === "Computer"
+                                  ? MonitorOff
+                                  : entry.kind === "Garden"
+                                    ? Sprout
+                                    : entry.kind === "Branch"
+                                      ? GitBranch
+                                      : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -191,6 +137,7 @@ function cardLabel(entry: Entry, data: Snapshot) {
     entry.kind === "Design" ||
     entry.kind === "Result" ||
     entry.kind === "Roadmap" ||
+    entry.kind === "Split" ||
     entry.kind === "Lesson" ||
     entry.kind === "Compass" ||
     entry.kind === "Garden"
@@ -222,92 +169,15 @@ export function Board({
   open: Open;
 }) {
   const busy = useContext(Busy);
-  const waiting: QueueItem[] = [];
-  const ready: QueueItem[] = [];
-  const needsAction = new Set(
-    [...attention, ...clicked].map((item) => key(item.entry)),
-  );
-  // The card of a final check already offers to merge its pull request.
-  const checked = new Set(
-    attention.map(({ entry }) =>
-      entry.kind === "Workflow" && finalAnswer(entry.value)
-        ? entry.value.pull?.url.toLowerCase()
-        : undefined,
-    ),
-  );
-  for (const pr of data.prs) {
-    const entry = prEntry(pr);
-    if (needsAction.has(key(entry)) || checked.has(pr.url.toLowerCase()))
-      continue;
-    if (isApproved(pr)) {
-      ready.push({
-        entry,
-        tone: "passed",
-        reason: pr.ci ? "Approved · CI passed" : "Approved",
-      });
-    } else {
-      waiting.push({
-        entry,
-        tone: "pending",
-        reason: pr.draft
-          ? "Draft"
-          : pr.conflicts
-            ? handlesConflicts(pr, data)
-              ? "Fixing conflicts"
-              : activityLabels["pr-conflicts"]
-            : pr.ci === "pending"
-              ? "CI running"
-              : reviewLabel[pr.review],
-      });
-    }
-  }
-  const running: QueueItem[] = [
-    ...clicked,
-    ...data.agents
-      .filter((agent) => progressOf(agent).kind === "working")
-      .map((agent) => ({
-        entry: agentEntry(agent),
-        tone: progressTone(agent),
-        reason: progressLabel(agent),
-      }))
-      .filter(({ entry }) => !clicked.some((c) => key(c.entry) === key(entry))),
-  ];
-  // Its agent is there while it works again.
-  for (const result of data.completions ?? []) {
-    const { label, needsYou, tone } = describeCompletion(result);
-    if (needsYou || isOver(result) || label === "Working") continue;
-    (label === "Kept open" ? waiting : running).push({
-      ...{ entry: resultEntry(result), tone, reason: label },
-    });
-  }
+  const { running, waiting, ready, tasks } = lanesOf({
+    ...{ data, attention, clicked, busy },
+  });
   const lanes: [string, QueueItem[]][] = [
     ["Needs you", attention],
     ["Working", running],
     ["Waiting", waiting],
   ];
   if (usesCode(data)) lanes.push(["Approved", ready]);
-  const assigned = new Set(
-    data.agents.flatMap((agent) => assignedTaskIds(agent, data)),
-  );
-  for (const assignment of data.assignments ?? [])
-    if (assignment.taskId && assignment.status !== "failed")
-      assigned.add(assignment.taskId);
-  for (const design of (data.designs ?? []).filter(isOpen))
-    assigned.add(design.taskId);
-  const tasks = data.tasks.flatMap((task): QueueItem[] => {
-    const entry = taskEntry(task);
-    const note = taskNote(task, data, busy);
-    if (
-      task.completed ||
-      task.linkedOnly ||
-      needsAction.has(key(entry)) ||
-      // Conflicts matter even when an agent has the task.
-      (assigned.has(task.id) && !note?.stuck)
-    )
-      return [];
-    const { tone, text } = note ?? { tone: "idle", text: "Open task" };
-    return [{ entry, tone, reason: text }];
-  });
   if (tasks.length) lanes.push(["Open tasks", tasks]);
   const withClick = (item: QueueItem): QueueItem => {
     const click = clickOn([key(item.entry)], data);

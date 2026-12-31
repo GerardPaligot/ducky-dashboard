@@ -22,6 +22,17 @@ export const cost = z.object({
   amount: z.number().min(0).optional(),
   // Something is missing: the price of a model, or a record that cannot be read.
   partial: z.literal(true).optional(),
+  // The tokens without a price, the most first. `speed` means that the model has a price,
+  // but not at the speed of these requests.
+  unpriced: z
+    .array(
+      z.object({
+        model: text,
+        tokens: count,
+        speed: z.literal(true).optional(),
+      }),
+    )
+    .optional(),
 });
 
 export type Cost = z.infer<typeof cost>;

@@ -18,6 +18,7 @@ import { fix } from "./conflicts.ts";
 import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
 import { shownGarden } from "./garden.ts";
+import { savedHarness } from "./harness.ts";
 import { health } from "./health.ts";
 import { held } from "./held.ts";
 import { assignment } from "./launch.ts";
@@ -37,11 +38,12 @@ import { publication } from "./publish.ts";
 import { pr } from "./pulls.ts";
 import { task } from "./tasks.ts";
 import { following, team } from "./team.ts";
+import { shownSplit } from "./splits.ts";
 import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
 import { stepTimes } from "./step-times.ts";
 import { shownTalk } from "./talks.ts";
-import { type OrchestratorId } from "./tools.ts";
+import { orchestratorId, type OrchestratorId } from "./tools.ts";
 import { shownWorkflows } from "./workflows.ts";
 
 // Why something could not be read, by what it is about.
@@ -79,6 +81,14 @@ export const snapshot = z.object({
   assignments: z.array(assignment).optional(),
   // The bots of every project, also the deleted ones. Only the overview has them.
   bots: z.array(bot).optional(),
+  // What the computer of Ducky has no way to show. Absent on a Mac. Only the overview has it.
+  cannotShow: z
+    .object({
+      folder: z.literal(true).optional(),
+      // The agent tools here without a window.
+      tools: z.array(orchestratorId).optional(),
+    })
+    .optional(),
   // One at most for each teammate in each project. Only the overview has them.
   chats: z.array(chat).optional(),
   // The principles and the goals of each project, without a text. Only the overview has them.
@@ -105,6 +115,8 @@ export const snapshot = z.object({
   garden: shownGarden.optional(),
   // What the bots that write code understood of their tasks. Only the overview has them.
   goals: z.array(shownGoal).optional(),
+  // What the bots of a team or of a project start with. Only the overview has them.
+  harnesses: z.array(savedHarness).optional(),
   // One for each repository of a linked project that the code service answered about.
   // Only the overview has them.
   health: z.array(health).optional(),
@@ -154,6 +166,8 @@ export const snapshot = z.object({
       more: z.literal(true).optional(),
     })
     .optional(),
+  // The tasks that are split into sub tasks. Only the overview has them.
+  splits: z.array(shownSplit).optional(),
   // The IDs of the starred projects. One can be unavailable. Only the overview has them.
   starred: z.array(text).optional(),
   // What a new bot starts with. Only the overview has them.

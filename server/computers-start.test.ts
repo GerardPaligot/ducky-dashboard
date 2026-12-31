@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { withWorkbench } from "./harness.fixture.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -76,50 +77,16 @@ test("Ducky never takes the other agent tool, or a project without a folder ther
   assert.deepEqual([f.w.state.started, f.state.started], [[], []]);
 });
 
-test("An account of this Mac counts for nothing on another computer", async (t) => {
-  const f = await farWorld(t);
-  f.w.state.otherAccounts = ["mine"];
-  const mine = await f.w.post("launch", f.onIt({ account: "mine" }));
-  assert.equal(mine.status, 409);
-  // Without a choice, it is the one of the tool itself.
-  f.state.accounts = ["company"];
-  const none = await f.w.post("launch", f.onIt({ account: undefined }));
-  assert.equal(none.status, 409);
-  assert.match(none.body.error, /^Choose a Codex account/);
-  f.state.accounts = ["company", "codex"];
-  await f.start(f.onIt({ account: undefined }));
-  assert.equal(f.state.started.length, 1);
-});
-
-test("A bot whose account is only on this Mac works there with the usual one", async (t) => {
-  const f = await farWorld(t);
-  f.w.state.inDucky = inDucky;
-  f.w.state.otherAccounts = ["mine"];
-  // Nobody can choose an account of that computer in the form of a bot.
-  for (const bot of f.w.bots)
-    bot.settings = { ...bot.settings, account: "mine" };
-  const saved = await f.w.post("bots", { type: "save", bots: f.w.bots });
-  assert.equal(saved.status, 200, JSON.stringify(saved.body));
-  const request = await f.start(f.onIt());
-  assert.equal(request.workflow!.review![0].account, "mine");
-  f.write(request);
-  await f.w.observe();
-  f.w.pass(1);
-  f.write(request);
-  await f.w.observe();
-  await f.w.observe();
-  assert.equal(f.state.started.length, 2);
-});
-
 for (const tool of ["paseo", "orca"] as const)
   test(`A start with ${tool} is refused while its skill is missing there`, async (t) => {
     const f = await farWorld(t, {}, tool);
+    await withWorkbench(f.w);
     f.state.skills = [];
     const refused = await f.w.post("launch", f.onIt());
     assert.equal(refused.status, 409);
     assert.match(
       refused.body.error,
-      /^Codex does not have the skill dstack:auto on The Linux computer\./,
+      /^Codex does not have the plugin workbench for this account on The Linux computer\./,
     );
     assert.equal(f.state.started.length, 0);
     f.state.skills = undefined;
@@ -130,6 +97,7 @@ for (const tool of ["paseo", "orca"] as const)
 
 test("A plugin that is off there is turned on, not installed", async (t) => {
   const f = await farWorld(t);
+  await withWorkbench(f.w);
   f.state.skills = [];
   f.state.lacks = "off";
   const { body, status } = await f.w.post("launch", f.onIt());
@@ -137,7 +105,7 @@ test("A plugin that is off there is turned on, not installed", async (t) => {
     [status, body.error],
     [
       409,
-      "Codex does not have the skill dstack:auto on The Linux computer, because the plugin dstack is turned off. Turn it on there.",
+      "The plugin workbench of Codex is turned off for this account on The Linux computer. Turn it on, or change the harness.",
     ],
   );
   assert.equal(f.state.started.length, 0);
@@ -146,6 +114,7 @@ test("A plugin that is off there is turned on, not installed", async (t) => {
 for (const way of ["by itself", "with Check again"] as const)
   test(`A planned start that waits for a skill there goes on ${way}`, async (t) => {
     const f = await farWorld(t, { review: undefined }, "orca");
+    await withWorkbench(f.w);
     await f.w.plan("earlier", { ...f.onIt(), workflow: undefined });
     // It was there when the owner approved the start.
     f.state.skills = [];
@@ -154,7 +123,10 @@ for (const way of ["by itself", "with Check again"] as const)
     await later(f, 3);
     const [{ state }] = (await f.w.read()).plans!.list;
     assert.ok(state.kind === "waiting", JSON.stringify(state));
-    assert.match(state.note!, /does not have the skill dstack:auto on/);
+    assert.match(
+      state.note!,
+      /does not have the plugin workbench for this account on/,
+    );
     f.state.skills = undefined;
     if (way === "with Check again") {
       const again = { orchestrator: "orca", provider: "codex" };
@@ -171,6 +143,7 @@ for (const way of ["by itself", "with Check again"] as const)
 test("A proposed plan can be approved once the skill is there, without a new proposal", async (t) => {
   const l = await leadWorld(t);
   const f = await farWorld(t, {}, "paseo", { w: l.w });
+  await withWorkbench(f.w);
   const { body, status } = await l.propose([step(1)]);
   assert.equal(status, 200, JSON.stringify(body));
   // Removed since, or found by a Ducky that could not check it.
@@ -178,14 +151,14 @@ test("A proposed plan can be approved once the skill is there, without a new pro
   f.w.pass(6);
   await l.look();
   const problem = async () => (await l.proposed())!.steps[0].problem;
-  assert.match((await problem())!, /does not have the skill dstack:auto/);
+  assert.match((await problem())!, /does not have the plugin workbench/);
   assert.equal((await l.approve()).status, 409);
   // A lost connection says nothing about the skill, so the plan stays as it is.
   f.state.lacks = "unread";
   const unread = await l.approve();
   assert.equal(unread.status, 502);
   assert.match(unread.body.error, /could not check the skills of Codex on/);
-  assert.match((await problem())!, /does not have the skill dstack:auto/);
+  assert.match((await problem())!, /does not have the plugin workbench/);
   f.state.skills = undefined;
   f.w.pass(6);
   await l.look();

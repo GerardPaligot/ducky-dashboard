@@ -43,6 +43,9 @@ export const options = {
 
 export const createTimeout = 120_000;
 
+// `owner` says whose it is, and never leaves the server. Undefined when nobody knows it.
+export type KnownAccount = Account & { owner?: string };
+
 export interface SourceRef {
   root: string;
   name: string;
@@ -71,6 +74,8 @@ export interface AgentRecord {
   sessions: string[];
   // The folder of the settings of the provider, when it is not the usual one.
   home?: string;
+  // Other folders where its conversations can be.
+  also?: string[];
 }
 
 // A tool can know an agent and not where one of its conversations is. It is then not gone,
@@ -98,13 +103,13 @@ export interface Orchestrator {
   // Those that it can start now. Rejects when it does not answer. Without a computer, these
   // three are about this Mac.
   tools(computer?: ComputerId): Promise<FoundTool[]>;
-  accounts(provider: Provider, computer?: ComputerId): Promise<Account[]>;
+  accounts(provider: Provider, computer?: ComputerId): Promise<KnownAccount[]>;
   models(
     provider: Provider,
     account?: string,
     computer?: ComputerId,
   ): Promise<LaunchModel[]>;
-  // One answer for each name. Only another computer needs it, whose skills nobody sees here.
+  // One answer for each name. Rejects when nobody can tell now.
   skills?(asked: SkillsAsked, computer?: ComputerId): Promise<FoundSkill[]>;
   // Registers a main checkout, given as a real path. The tool can do it and still
   // reject, so read its list after a failure. Absent when it runs on another host.

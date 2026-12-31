@@ -1,8 +1,13 @@
 import { ArrowRight } from "lucide-react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { doneOf, mainPlan, planTitle, roadmapsOf } from "../lib/steps.ts";
-import { roadmapEntry } from "../lib/work.ts";
+import {
+  doneOf,
+  mainPlan,
+  planTitle,
+  roadmapsOf,
+} from "../../shared/state/steps.ts";
+import { roadmapEntry } from "../../shared/state/work.ts";
 import { PlanProgress } from "./PlanProgress.tsx";
 
 // Where the plan of a project is. The tab of the tasks has all of it.

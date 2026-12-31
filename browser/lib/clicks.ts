@@ -1,14 +1,16 @@
 // The one way to show, confirm and take back a click. The page keeps a list of them, and
 // lays it over every answer of Ducky until an answer that Ducky built after the action. It
 // knows no window and no React, so that a test can give it another world.
+import { type AccountRef } from "../../shared/schema/quotas.ts";
 import {
   type ShownClick,
   type Snapshot,
 } from "../../shared/schema/snapshot.ts";
 import { type ClickKind, type Kind, type Requests } from "./click-kinds.ts";
 import { checkingWords, lateFirst, wordsFor } from "./click-words.ts";
-import { type LineId, type Overlay } from "./navigation.ts";
-import { type Entry } from "./work.ts";
+import { type Overlay } from "./navigation.ts";
+import { type LineId } from "../../shared/state/stage-line.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 // "checking" when only the real state can tell what happened, and "unsure" when that state
 // came and does not prove it.
@@ -52,6 +54,8 @@ type State = {
   reason?: string;
   // The task whose text the owner has to confirm first, for "failed".
   confirm?: string;
+  // The one of this Mac that is missing on another computer, for "failed" and "checking".
+  account?: AccountRef;
   // This tab sent it.
   mine?: true;
   // What to say about its end.
@@ -64,7 +68,7 @@ export type Click = {
 
 type Sent = Omit<
   Click,
-  keyof Own | "mine" | "said" | "reason" | "confirm" | "endedAt"
+  keyof Own | "mine" | "said" | "reason" | "confirm" | "account" | "endedAt"
 >;
 
 export type Message =
@@ -98,6 +102,7 @@ type World = {
     reason?: string;
     changed?: Changed;
     confirm?: string;
+    account?: AccountRef;
   };
   // Shared by the tabs of a browser. Absent when it has none.
   lock?: {
@@ -144,10 +149,6 @@ function isAfter({ changed, endedAt }: Click, { asked, refresh }: Snapshot) {
 
 const covers = (click: Click, data: Snapshot) =>
   click.phase === "done" && isAfter(click, data);
-
-// The first click that a work shows.
-export const clickOn = (keys: string[], { clicks }: Pick<Snapshot, "clicks">) =>
-  clicks?.find(({ on }) => on.some((key) => keys.includes(key)));
 
 export type Clicks = ReturnType<typeof createClicks>;
 
@@ -270,16 +271,23 @@ export function createClicks(world: World) {
   }
 
   // Never sends it again. The real state says what happened.
-  function check(id: string, reason?: string, changed?: Changed) {
-    update(id, { phase: "checking", reason, changed, endedAt: reads });
+  function check(
+    id: string,
+    why: Pick<State, "account" | "changed" | "reason"> = {},
+  ) {
+    const { changed } = why;
+    update(id, { phase: "checking", ...why, endedAt: reads });
     post({ type: "end", id, phase: "checking", changed });
     const click = find(id);
     if (click?.mine) kindOf(click.kind)!.missed?.();
     look(id);
   }
 
-  function fail(id: string, reason?: string, confirm?: string) {
-    update(id, { phase: "failed", reason, confirm });
+  function fail(
+    id: string,
+    why: Pick<State, "account" | "confirm" | "reason">,
+  ) {
+    update(id, { phase: "failed", ...why });
     post({ type: "end", id, phase: "failed" });
     const { kind, request } = find(id)!;
     const { missed, own } = kindOf(kind)!;
@@ -303,7 +311,7 @@ export function createClicks(world: World) {
         request = { ...request, ...(more as object | undefined) };
       } catch (error) {
         const { reason = (error as Error).message } = failureOf(error);
-        if (!isOver()) fail(id, reason);
+        if (!isOver()) fail(id, { reason });
         return;
       }
     if (isOver()) return;
@@ -318,16 +326,16 @@ export function createClicks(world: World) {
       );
       if (isOver()) return;
       const doubt = kind.doubt?.(body, request);
-      if (doubt) return check(id, doubt, changed);
+      if (doubt) return check(id, { reason: doubt, changed });
       const text = succeed(click, changed, body);
       update(id, { phase: "done", changed, endedAt: reads, said: text });
       post({ type: "end", id, phase: "done", changed });
       look(id, body);
     } catch (error) {
       if (isOver()) return;
-      const { changed, confirm, reason, refused } = failureOf(error);
-      if (refused) fail(id, reason, confirm);
-      else check(id, reason, changed);
+      const { account, changed, confirm, reason, refused } = failureOf(error);
+      if (refused) fail(id, { account, confirm, reason });
+      else check(id, { account, changed, reason });
     }
   }
 

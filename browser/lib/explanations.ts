@@ -1,5 +1,6 @@
 import { closedNames, codeName, codeServices } from "../../services/index.ts";
 import { changeLimit } from "../../shared/approval.ts";
+import { backIn, enoughToTell } from "../../shared/learned-rules.ts";
 import { mostCleanups } from "../../shared/schema/garden.ts";
 import {
   cameBack,
@@ -43,6 +44,11 @@ export const explanations = {
     name: "other computers",
     text: "The agents of a project can work on another computer that you reach with SSH. Ducky stays on this Mac. The agents there use the accounts, the tools and the files of that computer.",
     chapter: "run-agents-on-another-computer",
+  },
+  relay: {
+    name: "the relay",
+    text: "A small program on a server of yours. Your computers and Ducky call it, and it passes what they say. It cannot read or change it. Ducky and the projects stay on this Mac.",
+    chapter: "reach-your-computers-through-a-relay",
   },
   running: {
     name: "the limit of agents",
@@ -182,6 +188,11 @@ export const explanations = {
     text: "This is for each project of this team that made no choice of its own. A project without a Chief of Staff stays on You.",
     chapter: "let-the-chief-of-staff-answer-a-blocked-agent",
   },
+  harness: {
+    name: "the harness",
+    text: "What a bot starts with when it writes the code, designs, challenges or improves performance. Both tools use the same names of skills. Without a plugin or a skill, a bot has Ducky's instructions.",
+    chapter: "choose-how-the-bots-work",
+  },
   lessons: {
     name: "the rules from the reviews",
     text: `An agent reads the comments of the bots on the last ${mostPulls} merged pull requests, and your corrections. It proposes rules for mistakes in ${cameBack} pull requests or ${correctedTwice} corrections, or one with Never again. You decide about each one.`,
@@ -201,6 +212,11 @@ export const explanations = {
     name: "your corrections",
     text: "What you write to change the work of a bot. Two about the same mistake are worth a rule. With Never again, one is enough. A second click takes it back.",
     chapter: "your-corrections-become-rules",
+  },
+  followed: {
+    name: "the rules that Ducky follows",
+    text: `Too early: fewer than ${enoughToTell} pull requests count since the rule. Comes back: its mistake was in at least ${backIn} of them, and more than half as often as before. Seen less: it came back, but less than that.`,
+    chapter: "see-if-a-rule-worked",
   },
   compass: {
     name: "the principles and the goals",

@@ -2,18 +2,22 @@ import { useKept } from "../lib/forms.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { accountFor } from "../../shared/launch.ts";
+import { accountOn, computerOf, idOf } from "../../shared/places.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
-import { toolProblem as silence, whereName } from "../lib/computers.ts";
+import {
+  toolProblem as silence,
+  whereName,
+} from "../../shared/state/computers.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { sameSettings, type Settings, type Setup } from "../lib/setup.ts";
 import { toolProblem, useTools } from "../lib/tools.ts";
-import { removedTool } from "../lib/work.ts";
+import { removedTool } from "../../shared/state/work.ts";
 import {
   AccountField,
   accountProblem,
@@ -43,7 +47,13 @@ function filledForm(filled: Setup): Form {
     filled,
     orchestrator,
     settings: { provider, model, reasoning },
-    picks: account ? { [accountScope(orchestrator, provider)]: account } : {},
+    // One that was chosen on another computer counts only there.
+    picks: account
+      ? {
+          [(computerOf(account) ?? "") + accountScope(orchestrator, provider)]:
+            idOf(account),
+        }
+      : {},
   };
 }
 
@@ -53,6 +63,7 @@ export function useAgentChoice({
   name,
   tools,
   place,
+  bot,
   enabled = true,
   initial,
 }: {
@@ -61,6 +72,8 @@ export function useAgentChoice({
   // The tools that know the project and are answering.
   tools: OrchestratorId[];
   place: Place;
+  // The ID of the bot that fills it.
+  bot?: string;
   enabled?: boolean;
   initial: Setup | (() => Setup);
 }) {
@@ -80,17 +93,23 @@ export function useAgentChoice({
   const { provider, model, reasoning } = settings;
   // An account of one computer says nothing about another one.
   const scope = (computer ?? "") + accountScope(orchestrator, provider);
+  // What the bot has says nothing about another tool.
+  const isOfBot =
+    !!filled.account &&
+    !computerOf(filled.account) &&
+    orchestrator === filled.orchestrator &&
+    provider === filled.provider;
   const accounts = useAccount({
     orchestrator,
     provider,
     place,
-    enabled,
+    ...{ enabled, bot },
     picked: form.picks[scope],
-    usual: filled.account,
+    usual: isOfBot ? filled.account : undefined,
     pick: (id) =>
       setForm((old) => ({ ...old, picks: { ...old.picks, [scope]: id } })),
   });
-  const { account } = accounts;
+  const { account, picked, wanted } = accounts;
   const offered = useTools(
     orchestrator,
     enabled && tools.includes(orchestrator),
@@ -127,8 +146,12 @@ export function useAgentChoice({
         ? `The reasoning level ${reasoning} is not available for ${current.model} any more. Choose another one.`
         : `The model ${model} is not available any more. Choose another one.`
       : undefined;
+  const isTool = tools.includes(orchestrator);
+  // What the owner must do about the account.
+  const accountReason =
+    enabled && isTool && !missing ? accountProblem(accounts) : undefined;
   return {
-    ...{ tools, where, computer },
+    ...{ tools, where, computer, accountReason },
     settings,
     change: (settings: Settings) => setForm({ ...form, settings }),
     accounts,
@@ -152,9 +175,16 @@ export function useAgentChoice({
         ...filledForm(setup),
         ...(keep && { picks: old.picks }),
       })),
-    value: { ...settings, orchestrator, account: account?.id } as Setup,
+    value: {
+      ...{ ...settings, orchestrator },
+      // The account of the bot, whose place Ducky finds there, unless the owner chose one there.
+      account:
+        wanted && !(picked && account)
+          ? wanted.account
+          : account && accountOn(computer, account.id),
+    } as Setup,
     // The short reason why it cannot start, also while Ducky still reads.
-    blocked: !tools.includes(orchestrator)
+    blocked: !isTool
       ? ((computer && silence(orchestrator, data, computer)) ??
         "Its tool is not available.")
       : missing
@@ -162,7 +192,9 @@ export function useAgentChoice({
         : accounts.query.isPending
           ? "Reading the accounts…"
           : !account
-            ? "It has no account to use."
+            ? wanted
+              ? "Its account cannot be used there."
+              : "It has no account to use."
             : !unavailable
               ? undefined
               : catalog.isPending
@@ -172,17 +204,17 @@ export function useAgentChoice({
       orchestrator !== filled.orchestrator ||
       !sameSettings(settings, filled) ||
       (computer
-        ? !!accounts.chosen
-        : accounts.picked !== filled.account && account?.id !== usual?.id),
+        ? !!picked
+        : picked !== filled.account && account?.id !== usual?.id),
     // What the owner must change. Nothing while Ducky still reads.
     problem: !enabled
       ? undefined
-      : !tools.includes(orchestrator)
+      : !isTool
         ? ("project" in place &&
             removedTool(orchestrator, data, place.project)) ||
           missingTool(orchestrator, tools, where)
         : (missing ??
-          accountProblem(accounts) ??
+          accountReason ??
           lostModel ??
           (model && catalog.isError
             ? "Ducky could not read the models to check this one."

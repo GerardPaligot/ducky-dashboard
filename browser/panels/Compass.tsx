@@ -3,7 +3,7 @@ import { CompassFiles, Proposal } from "../components/Compass.tsx";
 import { CompassPaths } from "../components/CompassPaths.tsx";
 import { TestPart } from "../components/CompassTest.tsx";
 import { useCompass } from "../components/useCompass.ts";
-import { compassTitle } from "../lib/compass.ts";
+import { compassTitle } from "../../shared/state/compass.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 

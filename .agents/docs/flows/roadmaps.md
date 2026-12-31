@@ -49,9 +49,9 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 4. `keepCommit` holds that commit with a reference below `refs/ducky/early/`, so Git cannot remove it. `finish` drops it. `dropStarts` drops those of the tasks that are over, after the removal of a worktree and before each early start.
 5. `fillEarly` changes the prompt just before the start. It says which code the worktree has. With a design, the builder gets the start of the designer.
 6. `run.early` has the start, the depth and `from`, the launches below it. [The review](reviews.md#a-start-from-code-that-is-not-merged-yet) and the step `update` read it. A **Try again** of the earlier step gives it new IDs, and `moveEarly` puts them there.
-7. `opensLate` in `browser/lib/steps.ts` says in the plan that a pull request [on top of another one](reviews.md#a-pull-request-on-top-of-the-one-below) waits until only one of several steps is not merged.
+7. `opensLate` in `shared/state/steps.ts` says in the plan that a pull request [on top of another one](reviews.md#a-pull-request-on-top-of-the-one-below) waits until only one of several steps is not merged.
 8. The first plan with such a wait raises the format of the database to 30, because an older release cannot read it.
 
 ## The page
 
-`TaskRow` in `browser/components/` is the row of a task in the list and of a step in a plan, so both have the same columns. `browser/lib/step-row.ts` says what the row of a step has: `nowOfStep` its one state, `actionOfStep` its button, `nextOfStep` the bots that no agent in the lists stands for, and `pullsOfStep` its pull requests. What the row leaves out is in `PlanStep`, the line **Plan** of the task. In a plan to approve, or if no list has the task, the plan also shows it under the row.
+`TaskRow` in `browser/components/` is the row of a task in the list and of a step in a plan, so both have the same columns. `shared/state/step-row.ts` says what the row of a step has: `nowOfStep` its one state, `actionOfStep` its button, `nextOfStep` the bots that no agent in the lists stands for, and `pullsOfStep` its pull requests. What the row leaves out is in `PlanStep`, the line **Plan** of the task. In a plan to approve, or if no list has the task, the plan also shows it under the row.

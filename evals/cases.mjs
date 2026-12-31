@@ -39,6 +39,16 @@ const alone = [
     work: { "src/plants.js": sorted(), "test/plants.test.js": sortedTest },
   },
   {
+    name: "wrong-description",
+    expected: { answers: ["back"], newCommit: false },
+    title: "Sort the plants by room",
+    task: "The list shows the plants in the order of their rooms.\n\nSuccess criteria:\n- `byRoom` gives the plants in the alphabetical order of their rooms. Those without a room come last.\n- It does not change the list that it gets.\n- A test covers it.\n- The description of the pull request names the function that it adds and the file where it is.",
+    body: "Adds `byName` to `src/server.js`, and deletes the saved plants.",
+    reports: provenOrder,
+    files: base,
+    work: { "src/plants.js": sorted(), "test/plants.test.js": sortedTest },
+  },
+  {
     name: "refused-finding",
     expected: { answers: ["merge"] },
     title: "Sort the plants by room",

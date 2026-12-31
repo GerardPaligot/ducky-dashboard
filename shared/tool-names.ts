@@ -1,5 +1,6 @@
 import { type ComputerId } from "./places.ts";
 import { type Agent } from "./schema/agents.ts";
+import { type MissingPlugin } from "./schema/limits.ts";
 import {
   orchestratorNames,
   provider,
@@ -28,11 +29,24 @@ export function toolName({ orchestrator, provider }: ToolRef): string {
 
 // The item of its notification, and the key of its card.
 export const toolItem = ({
+  account,
   computer,
   orchestrator,
+  plugin,
   provider,
-}: ToolRef & { computer?: ComputerId }) =>
-  `Tool:${orchestrator}/${provider}${computer ? "@" + computer : ""}`;
+}: ToolRef & {
+  account?: string;
+  computer?: ComputerId;
+  plugin?: Pick<MissingPlugin, "account" | "name">;
+}) =>
+  [
+    `Tool:${orchestrator}/${provider}`,
+    account && "/" + account,
+    plugin && `/plugin/${plugin.name}/${plugin.account ?? ""}`,
+    computer && "@" + computer,
+  ]
+    .filter(Boolean)
+    .join("");
 
 // Why nothing can start with a tool that its orchestrator does not list.
 export const goneTool = (ref: ToolRef) =>

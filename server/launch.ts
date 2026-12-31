@@ -133,25 +133,25 @@ export async function launch(
   let account: string | undefined;
   if (!existingAgentId) {
     const chosen = await chooseAccount(
-      services.tools,
+      services,
       orchestrator,
       projects,
       project.sourceId,
       request,
-      planning.planned,
-      !!planning.workflow ||
-        !!planning.learns ||
-        bots
-          .list()
-          .some(
-            ({ id, settings }) =>
-              id === request.bot?.id && settings.account === request.account,
-          ),
+      {
+        planned: planning.planned,
+        bot: bots.list().find(({ id }) => id === request.bot?.id)?.name,
+      },
     );
     if (typeof chosen !== "string") return chosen;
     account = chosen;
     const lacking = await lacksSkills(
-      ...([services, request, account, project, planning.planned] as const),
+      ...([services, request, account, project] as const),
+      {
+        planned: planning.planned,
+        // Its prompt is not compared with the one of now.
+        kept: !!(planning.workflow || planning.asApproved || planning.split),
+      },
     );
     if (lacking) return lacking;
   }

@@ -68,6 +68,9 @@ export type Workflow = z.infer<typeof workflow>;
 // team does not copy it.
 export const stacking = z.object({ sourceId: resourceId });
 
+// Only the checkouts where the form does not suggest to refine a big task first.
+export const refining = z.object({ sourceId: resourceId });
+
 // `commit` is only for a task that is reviewed in Ducky before its pull request, and `update`
 // only for one that started from code that was not merged yet.
 export const stepId = z.enum([
@@ -365,6 +368,8 @@ export const shownWorkflows = z.object({
   places: z.array(reviewPlace).optional(),
   // The same for the pull request of an early task.
   stacking: z.array(stacking).optional(),
+  // Only where the owner turned the suggestion off.
+  refining: z.array(refining).optional(),
   // Only the checkouts with an answer.
   history: z.array(checkHistory).optional(),
 });
@@ -409,6 +414,11 @@ export const workflowRequest = z.discriminatedUnion("type", [
     type: z.literal("stacking"),
     ...{ sourceId: resourceId, on: z.boolean() },
   }),
+  // Whether the form suggests to refine a big task first.
+  z.strictObject({
+    type: z.literal("refining"),
+    ...{ sourceId: resourceId, on: z.boolean() },
+  }),
   z.strictObject({ type: z.literal("guard"), sourceId: resourceId, guarded }),
   // Where the bots review. It changes nothing for a task that started.
   z.strictObject({ type: z.literal("place"), ...reviewPlace.shape }),
@@ -436,6 +446,14 @@ export const workflowRequest = z.discriminatedUnion("type", [
     type: z.literal("answer"),
     ...{ id: z.uuid(), block: z.uuid() },
     answers: z.array(words).min(1).max(questionLimit),
+  }),
+  // A blocked agent that got the work back from the final check has nothing left to do, so a
+  // new final check starts. The agent gets nothing.
+  z.strictObject({
+    type: z.literal("nothingLeft"),
+    ...{ id: z.uuid(), block: z.uuid() },
+    // For who checks. Only the conversation of the task sends it.
+    text: words.optional(),
   }),
   // The owner tried what only they can check, or does not need it.
   z.strictObject({

@@ -10,7 +10,7 @@ import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
 import { useEdit } from "./team.ts";
-import { designEntry, runEntry } from "./work.ts";
+import { designEntry, runEntry } from "../../shared/state/work.ts";
 
 const notices: Record<
   Exclude<WorkflowRequest["type"], "answering" | "approving" | "merging">,
@@ -26,9 +26,11 @@ const notices: Record<
   tried: "Marked as done",
   done: "Marked as done",
   recheck: "A new final check starts soon",
+  nothingLeft: "A new final check starts soon",
   rule: "Choice saved",
   review: "The review starts soon",
   place: "Choice saved",
+  refining: "Choice saved",
   stacking: "Choice saved",
   improve: "The author corrects them soon",
   resend: "The findings go out again soon",

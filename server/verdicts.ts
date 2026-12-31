@@ -92,7 +92,10 @@ export const howToAnswer = {
     ...{ answer: "review", points: ["…"], ...always },
     reviewer: "<id of `canAsk`>",
   },
-  back: { answer: "back", to: '"findings" or "ci"', ...always },
+  back: {
+    ...{ answer: "back", to: '"findings" or "ci"', newCommit: true },
+    ...always,
+  },
   ask: {
     ...{ answer: "ask", because: howToAsk.because },
     ...{ ...always, question: "…" },
@@ -104,6 +107,8 @@ export const howToAnswer = {
     points: `With review: ${pointLimits.count} at most, of ${pointLimits.length} characters. Each one says what to check and how it would be proved.`,
     reviewer:
       "With review: who checks the points. Without it, the bot that fixes the findings gets them, else the author. Ducky takes this answer only while `canAsk` is there.",
+    newCommit:
+      "With back: true if the code has to change. false if it does not, such as for the description of the pull request or an answer to a robot comment. The agent then pushes nothing, and another final check reads the same commit. Always true for work without a pull request.",
     question: "With back, for the owner once nothing is left to fix.",
     toTry:
       "With merge or ask, what you could not check and only the owner can, such as on a phone. Leave it out for a doubt or a choice, which goes in decisions.",
@@ -296,6 +301,7 @@ export const describeEarlier = ({ head, answer, events }: Check) => ({
   commit: head,
   answer: askOf({ answer }) ? "review" : (answer?.kind ?? "none"),
   points: answer?.points,
+  newCommitExpected: askOf({ answer }) ? undefined : answer?.newCommit,
   ...{ reason: answer?.reason, question: answer?.question },
   ...{ because: answer?.because, decisions: answer?.decisions },
   // Without another check, after what the owner said there.
@@ -314,7 +320,9 @@ export const describeEarlier = ({ head, answer, events }: Check) => ({
           ? event.failed
           : event.kind === "outdated" && event.reported
             ? "The agent that was asked ended its turn."
-            : undefined,
+            : event.kind === "outdated" && event.unchanged
+              ? "The agent ended its turn and changed no code. Another check of the same commit followed."
+              : undefined,
   })),
 });
 

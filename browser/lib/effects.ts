@@ -14,8 +14,8 @@ import { teamNameOf, type Places } from "../../shared/team.ts";
 import { mergesItself } from "../../shared/workflows-deciders.ts";
 import { botsOfSteps } from "../../shared/workflows-runs.ts";
 import { leftBehind } from "./chats.ts";
-import { factsOf, folderName } from "./follow.ts";
-import { reviewedOtherwise } from "./planned.ts";
+import { factsOf, folderName } from "../../shared/state/follow.ts";
+import { reviewedOtherwise } from "../../shared/state/planned.ts";
 
 // What the owner decides before a request is sent.
 export type Question = {
@@ -112,7 +112,7 @@ const laterBots = ({ request: { designer, workflow } }: Plan) => [
 
 // What still needs a bot that goes away.
 function needsOf(id: string, data: Snapshot): string[] {
-  const { chats = [], plans, roadmaps = [], workflows } = data;
+  const { chats = [], plans, roadmaps = [], splits = [], workflows } = data;
   return [
     ...(plans?.list ?? []).flatMap((p) =>
       p.request.bot?.id === id
@@ -137,6 +137,19 @@ function needsOf(id: string, data: Snapshot): string[] {
       return state.kind === "running"
         ? `The approved plan starts it later for ${names}, with the settings that it has now.`
         : [];
+    }),
+    ...splits.flatMap(({ parts, state, title }) => {
+      const waiting = parts
+        .filter(
+          (p) =>
+            (p.botId === id || (p.design && p.designerId === id)) &&
+            ["waiting", "stopped"].includes(p.state.kind),
+        )
+        .map((p) => `“${p.title}”`);
+      if (!waiting.length || !["proposed", "running"].includes(state.kind))
+        return [];
+      const names = new Intl.ListFormat("en").format(waiting);
+      return `The split of “${title}” starts it later for ${names}, with the settings that it has now.`;
     }),
     ...chats.filter((c) => c.botId === id).map((c) => leftBehind(c, "Its")),
     ...new Set(

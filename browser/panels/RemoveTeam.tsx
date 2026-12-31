@@ -7,10 +7,10 @@ import { type NamedTeam } from "../../shared/schema/team.ts";
 import { teamsWithBots } from "../../shared/team.ts";
 import { holding } from "../lib/client.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { factsOf, folderName } from "../lib/follow.ts";
+import { factsOf, folderName } from "../../shared/state/follow.ts";
 import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
-import { counted } from "../lib/results.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { sendTeam, useAsk } from "../lib/team.ts";
 
 type Props = { team: NamedTeam };
