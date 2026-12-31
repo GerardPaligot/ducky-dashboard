@@ -5,6 +5,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type createAftermath } from "./aftermath.ts";
 import { tasksAtWork } from "./at-work.ts";
 import { fillLists } from "./lists.ts";
+import { openNews } from "./open-news.ts";
 import { type Catalog, type Scoped } from "./orchestrators/index.ts";
 import { keepPages, pageText } from "./pages.ts";
 import { projectAnswer } from "./project-answer.ts";
@@ -149,6 +150,17 @@ export function createViews({
   return {
     work,
     projectView,
+    // What the projects whose page is open say that is news.
+    openNews: () =>
+      openNews(
+        [...views].flatMap(([projectId, view]) => {
+          const since = view.openSince();
+          const answer = view.peek();
+          return since !== undefined && answer && !("status" in answer)
+            ? [{ projectId, since, answer }]
+            : [];
+        }),
+      ),
     close() {
       for (const view of [work, ...views.values()]) view.close();
       pages.flush();

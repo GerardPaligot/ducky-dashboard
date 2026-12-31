@@ -78,3 +78,11 @@ export const responsesOf =
     url === "/api/snapshot"
       ? Response.json(await pagesOf(origin, dbPath)())
       : fetch(origin + url);
+
+// Opens the page of each project, with all of it read again.
+export async function openPages(
+  get: (route?: string) => Promise<Snapshot>,
+): Promise<void> {
+  for (const { id } of (await get()).projects ?? [])
+    await get(`projects/${id}?now`);
+}

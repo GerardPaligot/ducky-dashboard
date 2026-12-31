@@ -26,6 +26,7 @@ export function within(
     rows,
     assignments,
     openRuns,
+    repairs,
     taskOf,
     rootOf,
   }: {
@@ -34,6 +35,8 @@ export function within(
     assignments: Assignment[];
     // The IDs of the workflows that are not over.
     openRuns: Set<string>;
+    // Whether a launch repairs a default branch that is still red.
+    repairs: (launch: Assignment) => boolean;
     taskOf: (agent: Agent) => string | undefined;
     rootOf: (agent: Agent) => string;
   },
@@ -66,7 +69,8 @@ export function within(
         (a.agentId ? agentIds.has(a.agentId) : !a.ended) ||
         taskIds.has(a.taskId ?? "") ||
         openRuns.has(a.requestId) ||
-        openRuns.has(a.workflow ?? ""),
+        openRuns.has(a.workflow ?? "") ||
+        repairs(a),
     ),
   };
 }

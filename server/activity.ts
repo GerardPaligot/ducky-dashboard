@@ -29,6 +29,7 @@ import { accountKey } from "../shared/quotas.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
 import { listKey, taskName, taskUrl } from "../shared/tasks.ts";
 import { toolItem, toolName } from "../shared/tool-names.ts";
+import { noNews, type OpenNews } from "./open-news.ts";
 import { waitingForAccount, waitingForTool } from "../shared/waiting.ts";
 import { handlesConflicts } from "../shared/workflows-conflicts.ts";
 import {
@@ -60,6 +61,9 @@ export type Seen = {
       kinds: ActivityKind[];
       // Absent while nobody knows, and in what older versions stored.
       conflicts?: boolean;
+      // Which answer had it: the one of the tasks at work, of an open project, or of the
+      // reviews. Absent in what older versions stored.
+      from?: PullFrom;
     }
   >;
   tasks: string[];
@@ -102,6 +106,16 @@ export type Seen = {
 };
 
 export type Found = Omit<Activity, "id" | "at">;
+
+type PullFrom = "work" | "open" | "review";
+
+// What no answer about the tasks at work has.
+export type News = {
+  // Of the projects whose page is open.
+  open: OpenNews;
+  // The default branches that a merge of a task at work asked about just now.
+  merged: Health[];
+};
 
 // Matches the key that the page gives to the same card.
 const prKey = (pr: PR) => (repositoryOf(pr.url) ?? "") + "#" + pr.number;
@@ -161,6 +175,35 @@ function followHealth(
   }
 }
 
+// The branches of a repository that nothing reads are forgotten, but for one that the
+// owner knows to be red. It stays until an answer that passed.
+function followHealths(
+  seen: Seen | undefined,
+  { open, merged }: News,
+  found: Found[],
+) {
+  const here = new Set(open.projects.map((p) => healthItem(p.repository)));
+  const next: NonNullable<Seen["health"]> = Object.fromEntries(
+    Object.entries(seen?.health ?? {}).filter(
+      ([item, value]) => value === "told" || here.has(item),
+    ),
+  );
+  // A merge saw it, so a broken branch that holds it is news also without a look before.
+  const answers = [
+    ...open.health.map((health) => ({ health, unknown: undefined })),
+    ...merged.map((health) => ({ health, unknown: "green" as const })),
+  ];
+  for (const { health, unknown } of answers) {
+    if (health.late) continue;
+    const item = healthItem(health.repository);
+    const before = next[item] ?? seen?.health?.[item] ?? unknown;
+    const { now, news } = followHealth(before, health);
+    next[item] = now;
+    if (seen && news) found.push(news);
+  }
+  return next;
+}
+
 // A source that failed says nothing about its items, so they stay as they were.
 export async function compare(
   seen: Seen | undefined,
@@ -168,7 +211,9 @@ export async function compare(
   closedAs: (url: string) => Promise<"MERGED" | "CLOSED" | "OPEN">,
   // The projects whose problem goes on, also when a page cannot tell now.
   inDoubt: Pick<DuckyProject, "sourceId" | "repository">[] = [],
+  news: News = { open: noNews(), merged: [] },
 ): Promise<{ seen: Seen; found: Found[] }> {
+  const { open } = news;
   const found: Found[] = [];
   const listed = new Set(data.agents.map((a) => a.id));
   const missing = Object.entries(seen?.agents ?? {}).filter(
@@ -313,8 +358,14 @@ export async function compare(
     quiet.delete(id);
   }
   next.quiet = [...quiet].filter((id) => next.agents[id]);
-  for (const pr of data.prs) {
-    const item = prKey(pr);
+  // The tasks at work win over an open project.
+  const pulls = new Map<string, { pr: PR; from: PullFrom }>();
+  for (const [from, prs] of [
+    ["open", open.prs],
+    ["work", data.prs],
+  ] as const)
+    for (const pr of prs) pulls.set(prKey(pr), { pr, from });
+  for (const [item, { pr, from }] of pulls) {
     const kinds: ActivityKind[] = [
       ...prNeeds(pr),
       ...(pr.review === "approved" ? (["pr-approved"] as const) : []),
@@ -326,6 +377,7 @@ export async function compare(
       number: pr.number,
       kinds,
       conflicts: pr.conflicts ?? before?.conflicts,
+      from,
     };
     if (!seen) continue;
     for (const kind of kinds) {
@@ -344,7 +396,10 @@ export async function compare(
   // How the code of each project was read. One that failed or that is paused says nothing,
   // and does not speak for the others, also when they share a repository.
   const read = new Map<string, boolean>();
-  for (const { repository, uses } of data.projects ?? []) {
+  for (const { repository, uses } of [
+    ...(data.projects ?? []),
+    ...open.projects,
+  ]) {
     const code = uses?.find((s) => s.role === "code");
     const key = repository.toLowerCase();
     if (code)
@@ -352,8 +407,16 @@ export async function compare(
   }
   const isUnread = (url: string) =>
     !(read.get(repositoryOf(url) ?? "") ?? !pullsProblem(data.errors));
+  const openRepositories = new Set(
+    open.projects.map((p) => p.repository.toLowerCase()),
+  );
   for (const [item, pr] of Object.entries(seen?.prs ?? {})) {
     if (next.prs[item]) continue;
+    // Only one of a task at work, or of an open project, is asked about.
+    const asked =
+      pr.from === "work" ||
+      (pr.from === "open" && openRepositories.has(repositoryOf(pr.url) ?? ""));
+    if (!asked) continue;
     const state = isUnread(pr.url)
       ? undefined
       : await closedAs(pr.url).catch(() => undefined);
@@ -372,21 +435,23 @@ export async function compare(
         url: pr.url,
       });
   }
-  // The first list of a source says nothing new, even when it is empty.
+  // The first list of a source says nothing new, even when it is empty. Only the lists
+  // of an open project are read, so the first one after it opens says nothing.
   const before = seen?.lists ?? [];
-  const lists = Object.entries(data.taskLists ?? {});
+  const lists = Object.entries(open.taskLists);
   const listsOf = (taskId: string) =>
     lists.flatMap(([list, ids]) => (ids.includes(taskId) ? [list] : []));
-  // Linking a project again starts over.
-  const linked = new Set(data.projects?.map(listKey));
+  // A list of an open project stays known while its source fails. The others are
+  // forgotten.
+  const openLists = new Set(open.projects.map(listKey));
   next.lists = [
     ...new Set([
-      ...before.filter((list) => linked.has(list)),
+      ...before.filter((list) => openLists.has(list)),
       ...lists.map(([list]) => list),
     ]),
   ];
   const known = new Set(next.tasks);
-  const added = data.tasks.filter(
+  const added = open.tasks.filter(
     (t) => !known.has(t.id) && listsOf(t.id).length,
   );
   for (const task of added)
@@ -398,14 +463,7 @@ export async function compare(
         url: task.url || undefined,
       });
   next.tasks = [...next.tasks, ...added.map((t) => t.id)].slice(-taskLimit);
-  next.health = { ...seen?.health };
-  for (const health of data.health ?? []) {
-    if (health.late) continue;
-    const item = healthItem(health.repository);
-    const { now, news } = followHealth(next.health[item], health);
-    next.health[item] = now;
-    if (seen && news) found.push(news);
-  }
+  next.health = followHealths(seen, news, found);
   const plans = seen?.plans ?? { attention: [], started: [] };
   const needing = (data.plans?.list ?? []).filter(
     (plan) => plan.state.kind !== "waiting",

@@ -1,3 +1,4 @@
+import { decidedLately } from "./lists.ts";
 import { needsLook } from "../shared/workflows-runs.ts";
 import { runItem } from "../shared/workflows-words.ts";
 import { compare } from "./activity.ts";
@@ -158,6 +159,7 @@ export async function observe(ducky: Context) {
     data,
     services.readPRState,
     projects.inDoubt(),
+    { open: ducky.openNews(), merged: decidedLately(ducky) },
   );
   try {
     // Before the news is saved, because it comes once.

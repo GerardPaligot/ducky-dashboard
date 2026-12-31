@@ -70,7 +70,7 @@ import { showCompletions } from "./completions-shown.ts";
 import { showGoals } from "./goals.ts";
 import { type Talks } from "./talks.ts";
 import { homeOf, rootAt } from "./located.ts";
-import { saveList } from "./lists.ts";
+import { repairingNow, saveList } from "./lists.ts";
 import { listKey } from "../shared/tasks.ts";
 import { createProjectSnapshot } from "./project-snapshot.ts";
 
@@ -263,6 +263,7 @@ export function createSnapshots(
     const { rows, assignments } = within(scope, {
       ...{ projects, rows: linked.rows, assignments: linked.assignments },
       openRuns: new Set(openRuns.map((r) => r.id)),
+      repairs: repairingNow(stores),
       ...{ taskOf, rootOf: rootOfAgent },
     });
     const ids = new Set(rows.map((a) => a.id));

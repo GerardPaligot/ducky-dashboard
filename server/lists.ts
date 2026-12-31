@@ -1,5 +1,6 @@
 // The last lists of each project and the last state of each default branch, kept so that
 // Ducky can show and check them without a read.
+import { type Assignment } from "../shared/schema/launch.ts";
 import { z } from "zod";
 import { health, type Health } from "../shared/schema/health.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -62,3 +63,25 @@ export const lastHealth = ({ pages }: Pick<Stores, "pages">) =>
 
 export const saveHealth = ({ pages }: Pick<Stores, "pages">, value: Health) =>
   pages.saveHealth(value.repository, JSON.stringify(value), Date.now());
+
+// The branches that a read asked about in the last minutes, which only a decision does
+// for a project that is not open.
+const lately = 3 * 60_000;
+
+export const decidedLately = (stores: Pick<Stores, "pages">) =>
+  [...lastHealth(stores).values()].flatMap(({ value, decidedAt }) =>
+    decidedAt && Date.now() - decidedAt < lately ? [value] : [],
+  );
+
+// The launches that repair a default branch which was still red at the last read.
+export function repairingNow(stores: Pick<Stores, "pages" | "projects">) {
+  const health = lastHealth(stores);
+  const red = new Set(
+    stores.projects.list().flatMap(({ id, repository }) => {
+      const kind = health.get(repository.toLowerCase())?.value.state.kind;
+      return kind === "broken" || kind === "untested" ? [id] : [];
+    }),
+  );
+  return (launch: Pick<Assignment, "projectId" | "repair">) =>
+    !!launch.repair && red.has(launch.projectId);
+}

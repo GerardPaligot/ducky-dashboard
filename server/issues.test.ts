@@ -1,6 +1,6 @@
 import "../testing/setup.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { pagesOf } from "./whole-page.fixture.ts";
+import { openPages, pagesOf } from "./whole-page.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { memory } from "./repositories.fixture.ts";
 import { checkout, paseoProviders } from "./fixture.ts";
@@ -564,8 +564,8 @@ test("Linking a repository announces nothing, and its next issue is news", async
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const f = await world(t);
   const news = async () => {
-    // Longer than any list stays in the cache.
-    t.mock.timers.tick(400_000);
+    t.mock.timers.tick(400_000); // Longer than a list is kept.
+    await openPages(f.snapshot);
     await f.observe();
     const { activity } = await f.snapshot();
     return (activity as Activity[]).map((a) => a.kind + " " + a.item).reverse();

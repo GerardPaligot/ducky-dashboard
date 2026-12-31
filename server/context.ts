@@ -537,6 +537,7 @@ export function createContext(
   const {
     work,
     projectView,
+    openNews: newsOfOpen,
     close: closeViews,
   } = createViews({
     ...{ services, stores, changes, snapshots, aftermathEngine },
@@ -596,6 +597,7 @@ export function createContext(
     latest,
     projectSnapshot: snapshots.projectSnapshot,
     work,
+    openNews: newsOfOpen,
     overIn: snapshots.overIn,
     // It asks no tool, Git or service.
     async historyOf(of: string) {
