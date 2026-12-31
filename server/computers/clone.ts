@@ -29,6 +29,7 @@ import { isAway } from "./away.ts";
 import { type Checks } from "./check.ts";
 import { codeOf as failureOf, infoOf, isMissing, readText } from "./disk.ts";
 import { type Link } from "./link.ts";
+import { noAnswer } from "./words.ts";
 
 // Brings a project to another computer: its clone there, the tools that know the clone, and
 // only then the row that says where it is.
@@ -270,7 +271,7 @@ export function createClones(
         // Each step can be done again, so nothing has to be checked first.
         throw new Refusal(
           502,
-          `${services.computers!.nameOf(computer)} does not answer. Try again.`,
+          `${noAnswer(services.computers!.nameOf(computer), error)} Try again.`,
         );
       }),
     // Each project there, for a tool that was turned on later. Answers what went wrong.

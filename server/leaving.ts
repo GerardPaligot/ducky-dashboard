@@ -55,7 +55,12 @@ export function createLeaving(
           agents: [
             ...agents.filter((a) => a.orchestrator === id),
             // Those of a computer that does not answer still work, for all that Ducky knows.
-            ...awayAgents(away, id, lastSeen.get(id)?.agents),
+            // With `at`, its last ones are already in `agents`.
+            ...awayAgents(
+              away.filter((row) => !row.at),
+              id,
+              lastSeen.get(id)?.agents,
+            ),
           ],
         });
     for (const project of projects.list()) {

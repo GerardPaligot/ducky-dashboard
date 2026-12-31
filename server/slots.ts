@@ -641,6 +641,9 @@ export function createSlots(
   ): Held | undefined {
     const row = awayFrom(catalog, computer, tool);
     if (!row) return;
+    // It keeps its place for the next check, and nobody has to look.
+    if (row.slow)
+      return { note: row.reason + " Ducky tries again at the next check." };
     const note = row.reason + " Ducky starts this when it is back.";
     return { computer, note };
   }

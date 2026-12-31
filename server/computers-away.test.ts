@@ -168,6 +168,28 @@ test("A design there stays while its computer is away, and hides nothing of this
   await works();
 });
 
+test("A late answer about a design or a worktree says that the computer was too slow", async (t) => {
+  const f = await farWorld(t);
+  const { id, shown } = await designed(f);
+  const { version } = (await f.w.get("designs/" + id)).body.now;
+  const list = async () => (await f.w.get("worktrees")).body as WorktreeList;
+  f.there.state.late = /^read/;
+  const waits = await shown();
+  assert.ok(waits.kind === "working" && waits.unread, JSON.stringify(waits));
+  assert.equal(waits.note, "The Linux computer was too slow.");
+  f.there.state.late = undefined;
+  const approved = await f.w.post("designs", { type: "approve", id, version });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  for (const agent of f.state.agents) f.set(agent.id, { status: "done" });
+  f.there.state.late = /^read/;
+  const row = (await list()).worktrees.find((w) => w.id.endsWith(id))!;
+  assert.match(row.note!, /^Its computer was too slow, so Ducky cannot tell/);
+  f.there.state.late = /^git worktrees/;
+  const [{ reason }] = (await list()).errors;
+  assert.match(reason, /was too slow/);
+  assert.doesNotMatch(reason, /does not answer/);
+});
+
 test("A workflow on a silent computer keeps its step, also after 20 days", async (t) => {
   const f = await farWorld(t);
   f.w.state.inDucky = { summary: false };

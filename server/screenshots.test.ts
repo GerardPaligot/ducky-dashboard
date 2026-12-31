@@ -78,11 +78,11 @@ function images(w: World) {
 
 // Ducky cleans in the background.
 async function until(done: () => boolean | Promise<boolean>) {
-  for (let i = 0; i < 100; i++) {
-    if (await done()) return;
+  // Real time, because a slow disk needs more turns.
+  for (const end = performance.now() + 20_000; !(await done());) {
+    assert.ok(performance.now() < end, "It did not happen.");
     await new Promise(setImmediate);
   }
-  assert.fail("It did not happen.");
 }
 
 const pair = (n: number, name = "home", size = "wide") => ({

@@ -1,4 +1,5 @@
 import { computerOf, hereOn, type ComputerId } from "../../shared/places.ts";
+import { type ShownComputer } from "../../shared/schema/computers.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -8,7 +9,7 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { usesTool } from "../../shared/services.ts";
-import { projectProblem, toolsOf } from "./work.ts";
+import { ago, projectProblem, toolsOf } from "./work.ts";
 
 type Known = Pick<Snapshot, "checkouts" | "computers">;
 
@@ -26,6 +27,18 @@ export const nameOf = (
 
 export const whereName = (data: Known, computer: ComputerId | undefined) =>
   hereOn(nameOf(data, computer));
+
+// Since when the list of a slow computer is. Undefined when it is not slow.
+export const slowText = ({ slow }: Pick<ShownComputer, "slow">) =>
+  slow && (slow.readAt ? `slow, list from ${ago(slow.readAt)}` : "slow");
+
+// Where an agent is. Undefined for this Mac.
+export function placeText(data: Known, computer: ComputerId | undefined) {
+  const name = nameOf(data, computer);
+  const there = data.computers?.find((c) => c.id === computer);
+  const slow = there && slowText(there);
+  return name && `On ${name}${slow ? " · " + slow : ""}`;
+}
 
 // The folder that an address is about. A path alone does not say where it is.
 export function folderQuery(asked: { path?: string; computer?: ComputerId }) {
