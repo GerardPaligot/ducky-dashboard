@@ -9,7 +9,6 @@ import {
   buildsDesign,
   challengeMethod,
   challengesDesign,
-  designFirst,
   designMethod,
   writesDesign,
 } from "./designs.ts";
@@ -24,7 +23,6 @@ import { repairPrompt, repairs } from "./launch-repair.ts";
 import { fixRules, reviewedHere, reviewRules } from "./local.ts";
 import { markerOf } from "./marker.ts";
 import { partsFor, removalRule } from "./parts.ts";
-import { performanceMethod } from "./performance.ts";
 import { hereIn, type ComputerId } from "./places.ts";
 import { commentRule } from "./outside.ts";
 import { afterPush } from "./publish.ts";
@@ -57,6 +55,8 @@ import {
 import { providerOf } from "./tool-names.ts";
 import { reviewsSecurity, securityMethod } from "./security.ts";
 import { openingOf } from "./skills.ts";
+import { methodOf, profilePrompt } from "./launch-methods.ts";
+import { useOf } from "./harness.ts";
 import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
 import { preparesSplit, splitMethodOf } from "./splitting.ts";
 import { talkJob, talkPlace, talkPrompt } from "./talks.ts";
@@ -105,38 +105,6 @@ export const isLaunchBranch = (requestId: string, branch: string) =>
 export const reviews: ProfileId[] = profiles
   .filter((p) => p.review)
   .map((p) => p.id);
-
-// The name that a tool shows for a launch.
-export const launchName = (profile: ProfileId) =>
-  profile === "challenger" ? "interrogate" : profile;
-
-function profilePrompt(
-  {
-    profile,
-    provider,
-    comments,
-  }: GlobalRequest & Pick<LaunchRequest, "comments">,
-  description: string = profileOf(profile).description,
-  // Ducky takes the findings, so the others need not read them in the answer.
-  inDucky = false,
-) {
-  const opening = openingOf(profile, provider);
-  return [
-    opening.kind === "skill" && opening.text,
-    description,
-    canPost(profile) && !comments && !inDucky && "Report findings locally.",
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
-
-// The prompt of a builder as it was when a design took the place of the skill, and before the
-// rule about comments. A start that was approved then still has it.
-export const withoutSkill = (prompt: string) =>
-  [true, false].reduce(
-    (text, none) => text.replace(designFirst(none) + "\n", ""),
-    prompt.replace(/^[/$]dstack:auto /, "").replace("\n" + commentRule, ""),
-  );
 
 // Whether this use only says to follow instructions, and nobody gave any. A builder has
 // its design, or else its task, and a repair has its failed checks.
@@ -219,15 +187,17 @@ function commentRules(
   ].join("\n");
 }
 
-// `computer` is the one of its project, which this request does not name.
+// `computer` and `sourceId` are those of its project, which this request does not name. Without
+// one, the harness of the first team counts.
 export function globalPrompt(
   request: GlobalRequest,
   computer?: ComputerId,
+  sourceId = "",
 ): string {
   return [
-    profilePrompt(request),
+    profilePrompt(request, sourceId),
     request.taskId && taskInstruction(request.taskId),
-    performanceMethod(request.profile),
+    methodOf(request, sourceId),
     documentationMethod(request.profile),
     securityMethod(request.profile, undefined, undefined, computer),
     request.profile === "code-simplifier" && simplifyCodeMethod,
@@ -517,12 +487,21 @@ export function launchPrompt(
   const challenge = design?.kind === "challenge" && design;
   const builds = design && !writing && !challenge;
   const project = data.projects?.find((p) => p.id === request.projectId);
+  const { sourceId = "" } = project ?? {};
+  const opening = openingOf(request.profile, request.provider, sourceId);
+  // Who follows a design writes its code, or improves its performance.
+  const building =
+    useOf(request.profile) === "performance"
+      ? opening
+      : openingOf("auto", request.provider, sourceId);
+  const skillToBuild =
+    building.kind === "skill" ? building.text.slice(1) : undefined;
   const code = codeOf(project?.repository);
   const { command: tool, commands, name } = code;
   if (request.profile === talkJob)
     return talkPrompt(request, project, data.tasks);
   const feedback = request.profile === "review-fixer";
-  const interrogate = request.profile === "challenger" && !!prNumber;
+  const challenges = request.profile === "challenger" && !!prNumber;
   const pr = data.prs.find((p) => p.number === prNumber);
   const base = pr?.baseRefName;
   const conflicts = request.profile === "conflict-fixer" && pr;
@@ -590,10 +569,15 @@ export function launchPrompt(
         .map((t) => t.id)
         .sort();
   return [
-    interrogate
-      ? profilePrompt(request, "Review the change in this pull request.")
+    challenges
+      ? profilePrompt(
+          request,
+          sourceId,
+          "Review the change in this pull request.",
+        )
       : profilePrompt(
           request,
+          sourceId,
           answers
             ? "Check the findings of the review, fix the valid ones and verify."
             : updates
@@ -701,11 +685,11 @@ export function launchPrompt(
               buildMethod(
                 project?.repository,
                 design.kind === "follow",
-                openingOf(request.profile, request.provider).kind === "skill",
+                opening.kind === "skill" ? skillToBuild : undefined,
               ),
             evaluatesIdea(request.profile) && ideaMethod,
             splitMethodOf(request.profile),
-            performanceMethod(request.profile, code),
+            methodOf(request, sourceId, code),
             documentationMethod(request.profile, code),
             securityMethod(request.profile, comments?.audience, code, computer),
             request.profile === "code-simplifier" && simplifyCodeMethod,
@@ -725,10 +709,14 @@ export function launchPrompt(
               ? reviewRules(request, project?.repository, local === undefined)
               : comments &&
                 commentRules(comments.account, project?.repository, request),
-            interrogate &&
+            challenges &&
               [
                 `Fetch the base of the pull request, ${base ? "origin/" + base : "its base branch"}. Limit the review to the change from their merge base to the revision above.`,
-                "Report only findings proven by a run, sorted by severity, most severe first. Name each reviewer that could not run.",
+                "Report only findings proven by a run, sorted by severity, most severe first." +
+                  // Without a skill there is only one.
+                  (opening.kind === "skill"
+                    ? " Name each reviewer that could not run."
+                    : ""),
                 `You may run tests in temporary worktrees. Remove those worktrees at the end. Do not change the pull request, push or comment on ${name}.`,
                 "Check the revision of the pull request again before you report. If it changed, stop and say so.",
               ].join("\n"),

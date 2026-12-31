@@ -1,5 +1,9 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
+import { earlier } from "../server/storage/harnesses.ts";
+import { setHarnesses } from "./harness.ts";
+import { teamId } from "./schema/team.ts";
+import { useWorkbench } from "./harness.fixture.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
@@ -17,7 +21,8 @@ import {
   whyStuck,
   withSteps,
 } from "./designs.ts";
-import { launchPrompt, withoutSkill } from "./launch.ts";
+import { launchPrompt } from "./launch.ts";
+import { withoutSkill } from "./launch-methods.ts";
 import { messages } from "./prompts.fixture.ts";
 import { type DesignState, type ShownDesign } from "./schema/designs.ts";
 import {
@@ -26,6 +31,8 @@ import {
   promptLimit,
 } from "./schema/launch.ts";
 import { withServices } from "./services.ts";
+
+useWorkbench();
 
 const projectId = "11111111-1111-4111-8111-111111111111";
 const at = "2026-01-02T10:00:00.000Z";
@@ -71,7 +78,7 @@ test("A designer writes only its file, in the format of its bot", () => {
   const text = write();
   assert.match(
     text,
-    /^\$dstack:architect Write a short tech design\. Do not build it\./,
+    /^\$workbench:plan Write a short tech design\. Do not build it\./,
   );
   assert.ok(text.includes(defaultFormat));
   for (const rule of [
@@ -120,8 +127,8 @@ test("A builder follows the design in the same worktree, and never names the fil
 test("A builder starts with its skill, and its design comes first", () => {
   const design = { kind: "follow" } as const;
   for (const [provider, start] of [
-    ["claude", "/dstack:auto Build the approved design"],
-    ["codex", "$dstack:auto Build the approved design"],
+    ["claude", "/workbench:build Build the approved design"],
+    ["codex", "$workbench:build Build the approved design"],
   ] as const)
     for (const profile of ["auto", "perf-improver"] as const) {
       const text = prompt({ design, profile, provider });
@@ -132,7 +139,7 @@ test("A builder starts with its skill, and its design comes first", () => {
       );
     }
   // The other uses have no skill, so nothing speaks of one.
-  assert.doesNotMatch(prompt({ design, profile: "custom" }), /dstack|skill/);
+  assert.doesNotMatch(prompt({ design, profile: "custom" }), /workbench|skill/);
   assert.doesNotMatch(
     prompt({ design: { kind: "without" } }),
     /come before those of the skill/,
@@ -140,6 +147,8 @@ test("A builder starts with its skill, and its design comes first", () => {
 });
 
 test("Without the skill, the prompt of a builder is the one from before it", () => {
+  const harnesses = [{ place: teamId, harness: earlier }];
+  setHarnesses(() => ({ harnesses }));
   const now = messages();
   const digest = (text: string) =>
     createHash("sha256").update(text).digest("hex").slice(0, 16);
@@ -149,6 +158,7 @@ test("Without the skill, the prompt of a builder is the one from before it", () 
     ["perf-improver, follow", "3cee22b3356ac923"],
   ])
     assert.equal(digest(withoutSkill(now.get(name)!)), known, name);
+  useWorkbench();
 });
 
 test("The longest instructions of a builder fit in its prompt with a design", () => {
@@ -283,7 +293,7 @@ test("A teammate challenges one version of the design, and writes only its opini
     instructions: "Look at the data.",
   });
   for (const rule of [
-    /^[/$]dstack:interrogate Challenge a tech design before the owner approves it\. Do not change it/,
+    /^[/$]workbench:question Challenge a tech design before the owner approves it\. Do not change it/,
     new RegExp(`\`<file of the design>\`.*Stop.*shasum -a 256.*${version}`),
     /Write your opinion in `<file of the opinion>`.*Git ignores it/,
     /Change no other file, also not the design or \.gitignore, and commit nothing/,

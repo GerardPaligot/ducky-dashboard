@@ -99,6 +99,8 @@ const roadmaps: WordsOf<Requests["roadmap"]> = {
   dismiss: dismissing,
   retry: words("Starting…", "Starts soon", "The step did not start"),
   leave: words("Leaving it out…", "Left out", "The step was not left out"),
+  without: words("Saving…", "Starts soon", "The step does not go on"),
+  rename: words("Renaming…", "Renamed", "The plan was not renamed"),
 };
 
 const changing = words("Saving…", "Saved", "The split was not changed");

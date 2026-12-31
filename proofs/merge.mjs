@@ -384,7 +384,7 @@ await proveDemo(async (demo) => {
   const inTasks = async () => {
     await map.getByRole("heading", { name: "notes", level: 1 }).waitFor();
     await map
-      .getByRole("heading", { name: /^(Not in the plan|Tasks and)/ })
+      .getByRole("heading", { name: /^(Not in a plan|Tasks and)/ })
       .waitFor();
     assert.equal(await chosen.getAttribute("aria-pressed"), "true");
   };

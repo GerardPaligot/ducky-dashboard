@@ -1,4 +1,4 @@
-import { hasStarted, isOver } from "../shared/roadmaps.ts";
+import { hasStarted, isOver, withoutLeft } from "../shared/roadmaps.ts";
 import {
   type Condition,
   type Plan,
@@ -8,7 +8,7 @@ import { type Corrects } from "../shared/schema/finding-kinds.ts";
 import { type Chooser } from "../shared/schema/reviewer-choice.ts";
 import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type Stores } from "./storage/index.ts";
-import { createWalks } from "./walks.ts";
+import { createWalks, type Walk } from "./walks.ts";
 
 // The steps that a step of a plan or of a split waits for. It says which ones, and `roadmap`
 // is the ID of either.
@@ -63,9 +63,20 @@ export function createStarts({
   ...stores
 }: Pick<Stores, "plans" | "roadmaps" | "splits">) {
   const walks = createWalks(stores);
-  const steps = () =>
-    walks.list().flatMap(({ due, id: roadmap, movedAt = "", split, steps }) =>
-      steps.flatMap(
+  // When something last ended in a plan, or in one of those that its step waits for.
+  const lastMove = (all: Walk[], { movedAt = "", steps }: Walk, key: string) =>
+    (
+      (steps.some((s) => s.afterPlans) ? withoutLeft(steps) : []).find(
+        (s) => s.key === key,
+      )?.afterPlans ?? []
+    )
+      .flatMap(({ plan }) =>
+        all.flatMap((w) => (w.topic === plan && w.movedAt) || []),
+      )
+      .reduce((last, at) => (at > last ? at : last), movedAt);
+  const stepsIn = (all: Walk[]) =>
+    all.flatMap((walk) =>
+      walk.steps.flatMap(
         ({
           again,
           always,
@@ -78,7 +89,7 @@ export function createStarts({
           since,
           state,
         }): Start[] =>
-          !due.includes(key) || hasStarted(state) || isOver(state)
+          !walk.due.includes(key) || hasStarted(state) || isOver(state)
             ? []
             : [
                 {
@@ -86,14 +97,16 @@ export function createStarts({
                   request: launch,
                   createdAt: since,
                   state: state as PlanState,
-                  condition: { type: "steps", roadmap, step: key },
+                  condition: { type: "steps", roadmap: walk.id, step: key },
                   asApproved: again,
-                  ...{ always, byHand, corrects, chooses, rules, split },
-                  idleSince: movedAt > since ? movedAt : since,
+                  ...{ always, byHand, corrects, chooses, rules },
+                  split: walk.split,
+                  idleSince: [lastMove(all, walk, key), since].sort()[1],
                 },
               ],
       ),
     );
+  const steps = () => stepsIn(walks.list());
   const get = (id: string): Start | undefined =>
     plans.get(id) ?? steps().find((s) => s.id === id);
   // The one that starts this agent first. With a design, that is the designer.

@@ -18,12 +18,14 @@ import {
 import { eventsOf, rules } from "./forever-plans-events.fixture.ts";
 import {
   begin,
+  between,
   check,
   isSilent,
   letOthersEnd,
   load,
   now,
-  planOf,
+  plansOf,
+  runningOf,
   stepStates,
   untils,
   type PlanKind,
@@ -151,6 +153,9 @@ const alone = { use: "alone" } as const;
 // Several agents work at the same time, so there are many more orders.
 const few: Limits = { wrong: 1, acts: 0 };
 
+// What the owner does with one plan is what another one has to survive.
+const answers: Limits = { wrong: 0, acts: 2 };
+
 const kinds: [PlanKind, Limits?][] = [
   [{ name: "a step without a workflow", steps: [alone] }],
   [{ name: "a step that says how it ends", steps: [alone], told: true }],
@@ -213,13 +218,38 @@ const kinds: [PlanKind, Limits?][] = [
     },
     few,
   ],
+  ...(["finished", "code", "merged"] as const).map(
+    (until): [PlanKind, Limits] => {
+      const use = until === "code" ? "here" : "alone";
+      return [
+        {
+          name: `a step that waits until one of another plan ${until === "code" ? "has its code" : `is ${until}`}`,
+          steps: [{ use: "alone", waits: [[1, until]] }],
+          other: { steps: [{ use }] },
+        },
+        // Here a workflow goes on too, so there are many more orders.
+        until === "code" ? { ...answers, acts: 1 } : answers,
+      ];
+    },
+  ),
+  [
+    {
+      name: "two plans that wait for each other without a circle",
+      steps: [alone, { use: "alone", waits: [[1, "finished"]] }],
+      other: { steps: [{ use: "alone", waits: [[1, "finished"]] }] },
+    },
+    { ...answers, acts: 1 },
+  ],
 ];
+
+const stepsOf = (world = now()) => runningOf(world).flatMap((r) => r.steps);
 
 const minutesOfDays = (days: number) => days * 24 * 60;
 
 const shows = (world: PlanWorld) =>
-  planOf(world)
-    .steps.map(({ state, title }) => {
+  plansOf(world)
+    .flatMap((r) => r.steps)
+    .map(({ state, title }) => {
       const more =
         "reason" in state ? state.reason : "note" in state && state.note;
       return `${title.toLowerCase()} is ${state.kind}${more ? `: ${more}` : ""}`;
@@ -235,7 +265,7 @@ type Failed = Failure<PlanWorld>;
 type Nodes = Node<PlanWorld>[];
 
 const isUnsaid = (world: PlanWorld) =>
-  planOf(world).steps.some(
+  stepsOf(world).some(
     ({ state }) =>
       needsOwner(state) && !("reason" in state && state.reason?.trim()),
   );
@@ -246,7 +276,7 @@ const unsaid = "it needs you and does not say why";
 async function silence(nodes: Nodes) {
   const failures: Failed[] = [];
   for (const node of nodes) {
-    if (planOf(node.world).state.kind !== "running") continue;
+    if (!runningOf(node.world).length) continue;
     for (const [name, outage] of Object.entries(outages)) {
       load({ ...node.world, outage });
       for (const minutes of [3, 61, 61, minutesOfDays(1), minutesOfDays(15)]) {
@@ -267,29 +297,46 @@ async function silence(nodes: Nodes) {
   return failures;
 }
 
-// The computer of the work is off for 20 days. Nothing stops because of that, or once it is
-// back.
-async function away(nodes: Nodes) {
+const waitsForPlugin = (state: StepState) =>
+  state.kind === "waiting" && !!state.queue?.tool?.plugin;
+
+// The computer of the work is off for 20 days, or the plugin of its next starts is missing.
+// Nothing stops because of that, or once it is back.
+async function away(nodes: Nodes, outage: "computer" | "plugin" = "computer") {
   const failures: Failed[] = [];
   for (const node of nodes) {
-    if (!node.world.kind.elsewhere) return [];
-    if (planOf(node.world).state.kind !== "running") continue;
-    load({ ...node.world, outage: "computer" });
-    for (const minutes of [3, 61, 61, minutesOfDays(1), minutesOfDays(19)]) {
-      await check();
-      pass(minutes);
-    }
+    if (outage === "computer" && !node.world.kind.elsewhere) return [];
+    if (!runningOf(node.world).length) continue;
+    load({ ...node.world, outage });
     await check();
+    // The agent of a step that started goes on without the plugin, with its own limits.
+    // By ID, because one of two plans can end meanwhile.
+    const held = new Set(
+      stepsOf().flatMap(({ launch, state }) =>
+        outage === "computer" || waitsForPlugin(state)
+          ? [launch.requestId]
+          : [],
+      ),
+    );
+    for (const minutes of [3, 61, 61, minutesOfDays(1), minutesOfDays(19)]) {
+      pass(minutes);
+      await check();
+    }
     load({ ...now(), ...other.ended() });
     for (let i = 0; i < 2; i++) {
       await check();
       pass(3);
     }
-    const before = planOf(node.world).steps;
+    const before = new Map(
+      stepsOf(node.world).map((s) => [s.launch.requestId, digest(s.state)]),
+    );
     if (
-      planOf().steps.some(
-        ({ state }, i) =>
-          isTime(state) && digest(state) !== digest(before[i].state),
+      stepsOf().some(
+        ({ launch, state }) =>
+          held.has(launch.requestId) &&
+          ((isTime(state) && digest(state) !== before.get(launch.requestId)) ||
+            // Without its project, nothing starts anyway.
+            (!now().gone && waitsForPlugin(state))),
       )
     )
       failures.push(failure(node, `20 days without it → ${shows(now())}`));
@@ -314,7 +361,7 @@ async function again(nodes: Nodes) {
       const event = eventsOf().find((e) => e.name === name);
       // Its answer came too late, for example for a step that was stopped meanwhile.
       if (!event) continue;
-      const before = planOf().steps;
+      const before = stepsOf();
       const working = new Set(
         now().agents.flatMap((a) => (a.status === "running" ? [a.job] : [])),
       );
@@ -323,7 +370,8 @@ async function again(nodes: Nodes) {
         await check();
         pass(3);
       }
-      const stopped = planOf().steps.find(({ key, launch, state, title }) => {
+      const stopped = stepsOf().find((step) => {
+        const { afterPlans, key, launch, state, title } = step;
         const old = before.find((s) => s.key === key);
         // Ducky says to the owner why it refuses a new try.
         const isNew = old && old.launch.requestId !== launch.requestId;
@@ -335,7 +383,14 @@ async function again(nodes: Nodes) {
             // It worked alone all that time, whatever the owner looked at.
             !working.has(launch.requestId) &&
             JSON.stringify(state) !== JSON.stringify(old?.state)) ||
-            (isNew && needsOwner(state)))
+            (isNew &&
+              needsOwner(state) &&
+              // Only the owner knows if it can go without the code of the other plan.
+              !(
+                state.kind === "stopped" &&
+                state.lost &&
+                afterPlans?.every((w) => w.until === "code")
+              )))
         );
       });
       if (stopped)
@@ -361,7 +416,9 @@ for (const [kind, most] of kinds)
     begin(kind);
     const found = await explore(rules, most);
     const { differences, nodes, overs } = found;
-    for (const [table, lines] of Object.entries({ stepStates, untils }))
+    for (const [table, lines] of Object.entries({
+      ...{ stepStates, untils, between },
+    }))
       for (const [name, line] of Object.entries(lines))
         if (
           typeof line === "function" &&
@@ -373,6 +430,7 @@ for (const [kind, most] of kinds)
       ends: storiesOf(ends(nodes, (w) => !isSilent(w))),
       silence: storiesOf(await silence(nodes)),
       away: storiesOf(await away(nodes)),
+      plugin: storiesOf(await away(nodes, "plugin")),
       again: storiesOf(await again(nodes)),
       asks: storiesOf(asks(nodes)),
       limits: storiesOf(limits(nodes)),
@@ -381,7 +439,9 @@ for (const [kind, most] of kinds)
   });
 
 test("Every state of a step and of its waits is reached", () => {
-  for (const [table, lines] of Object.entries({ stepStates, untils }))
+  for (const [table, lines] of Object.entries({
+    ...{ stepStates, untils, between },
+  }))
     for (const [name, line] of Object.entries(lines))
       if (typeof line === "function")
         assert.ok(

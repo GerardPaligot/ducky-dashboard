@@ -57,6 +57,7 @@ export function createPaseo(
     ask: askFile(() =>
       join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "paseo.db"),
     ),
+    accountHome: homedir,
     host: () => process.env.PASEO_HOST,
   });
 }
@@ -78,7 +79,7 @@ export function paseoOn({ computer, disk, query, run: start, there }: Link) {
   };
   const data = async () => dataFolder(await run(statusCommand), home());
   return createPaseoAt({
-    ...{ run, disk, data, home },
+    ...{ run, disk, data, home, accountHome: home },
     ask: async (sql, values) =>
       query(join(await data(), "paseo.db"), sql, values),
   });

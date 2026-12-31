@@ -1,5 +1,8 @@
 package-lock.json
 proofs/output/
+# What Ducky puts in a worktree. Git ignores it there without .gitignore.
+specs/
+ducky-screenshots/
 .claude/skills
 .github/ISSUE_TEMPLATE/
 # One line for each file, so that two branches can each change their own.

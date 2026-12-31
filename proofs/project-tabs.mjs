@@ -9,7 +9,7 @@ await proveDemo(async (demo) => {
   const { area, named, board, hash, chosen, enter, height, onOneLine } =
     partsOf(demo);
   const has = {
-    Tasks: map.getByRole("heading", { name: /^Not in the plan/ }),
+    Tasks: map.getByRole("heading", { name: /^Not in a plan/ }),
     Team: map.getByRole("heading", { name: /^Bots/ }),
     Workflow: map.getByRole("heading", { name: "Rules from the reviews" }),
     Results: area("Costs"),

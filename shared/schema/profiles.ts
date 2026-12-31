@@ -14,7 +14,7 @@ import { allParts, purposeOf } from "./parts.ts";
 export const profiles = [
   {
     id: "auto",
-    label: "dstack:auto",
+    label: "Write the code",
     use: "Write the code",
     description: "Implement the task and verify the result.",
     requiresPR: false,
@@ -39,7 +39,7 @@ export const profiles = [
   },
   {
     id: "architect",
-    label: "dstack:architect",
+    label: "Design",
     use: "Write the design",
     description:
       "Find how to solve a task and recommend an approach. Do not edit code.",
@@ -53,7 +53,7 @@ export const profiles = [
   {
     // Saved defaults and past launches use this ID.
     id: "challenger",
-    label: "dstack:interrogate",
+    label: "Challenge",
     use: "Challenge a design or a change",
     description:
       "Challenge the assumptions and identify risks. Do not edit code.",

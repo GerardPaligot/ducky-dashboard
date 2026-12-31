@@ -1,0 +1,23 @@
+.harness fieldset {
+  display: grid;
+  gap: 1rem;
+}
+.harness .names {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+}
+.harness .name {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+}
+.harness :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+}

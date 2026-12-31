@@ -60,7 +60,7 @@ import { type Task } from "../schema/tasks.ts";
 import { isTeamId } from "../schema/team.ts";
 import { orchestratorId, type OrchestratorId } from "../schema/tools.ts";
 import { type ShownRun, type WorkflowRequest } from "../schema/workflows.ts";
-import { isOver, needsOwner as stepNeedsOwner } from "../roadmaps.ts";
+import { isOver, needsOwner as stepNeedsOwner, titleOf } from "../roadmaps.ts";
 import { toolOff, usesTool, agentsOff, hasAgents } from "../services.ts";
 import { inProject, shortName, hasEveryPull, isWritten } from "../tasks.ts";
 import { handlesConflicts } from "../workflows-conflicts.ts";
@@ -557,7 +557,7 @@ export const resultEntry = (value: ShownCompletion): Entry => ({
 // of its own.
 export const roadmapEntry = (value: ShownRoadmap): Entry => ({
   kind: "Roadmap",
-  value: { ...value, title: roadmapTitle(value) },
+  value: { ...value, title: titleOf(value) },
 });
 
 // The default branch of a repository. Its key is the item of its notification.
@@ -570,9 +570,6 @@ export function branchEntry(value: Health): Entry {
     value: { ...value, id: healthItem(repository), title },
   };
 }
-
-export const roadmapTitle = ({ steps }: ShownRoadmap) =>
-  steps.length === 1 ? "Plan with 1 step" : `Plan with ${steps.length} steps`;
 
 // Why a plan needs the owner. A workflow already says it for its own step.
 export function roadmapNeed({ state, steps }: ShownRoadmap) {

@@ -34,7 +34,7 @@ export async function readAccounts(
   const early = tools?.offers(ref, computer) ? read() : undefined;
   await refreshed;
   const missing = tools?.missing(ref, { computer });
-  if (missing) return { status: 409, body: { error: missing } };
+  if (missing) return { status: 409, body: { error: missing.reason } };
   const accounts = await (early ?? read());
   return (
     accounts ?? {

@@ -88,6 +88,7 @@ import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
+import { setHarnesses } from "../shared/harness.ts";
 import { createToolReader } from "./tools.ts";
 import {
   touchNames,
@@ -117,6 +118,11 @@ export function createContext(
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(given.dbPath);
+  // Each prompt reads them again, so a choice of the owner counts at once.
+  setHarnesses(() => ({
+    harnesses: stores.harnesses.list(),
+    follows: stores.team.follows(),
+  }));
   given.computers?.keepIn(stores.computerStates);
   // Code is a choice for the whole folder. The agent tools are one for each project.
   const isAlone = (root: string) => {
@@ -210,7 +216,6 @@ export function createContext(
     stores,
     (ref, where) => services.tools?.missing(ref, where),
     given.computers?.nameOf,
-    (ref, where) => !!services.tools?.lacksAccount(ref, where),
   );
   // What the reads of the background need to know after each change of the projects.
   function followServices() {

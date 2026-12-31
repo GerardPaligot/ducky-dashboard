@@ -65,7 +65,7 @@ export function createFollowing(
   preparing: Preparing,
 ) {
   const { completions, designs, projects, roadmaps, workflows } = stores;
-  const { isDue, renew } = preparing;
+  const { between, isDue, renew } = preparing;
   const { backAt } = awayTimes(services, stores);
 
   // The pull request from the branch of a step. Throws when the code service does not
@@ -140,8 +140,15 @@ export function createFollowing(
     { projectId, steps }: Steps,
     step: WalkStep,
     catalog: Catalog,
-    // Whether it is over only after its merge, also when nothing waits for it.
-    { needsMerge }: { needsMerge?: true } = {},
+    {
+      needsMerge,
+      waiters = [],
+    }: {
+      // Whether it is over only after its merge, also when nothing waits for it.
+      needsMerge?: true;
+      // The steps of other plans that wait for this plan, as if they were in it.
+      waiters?: WalkStep[];
+    } = {},
   ): Promise<Followed | undefined> {
     const { requestId } = step.launch;
     const record = projects.assignment(requestId);
@@ -182,7 +189,7 @@ export function createFollowing(
     const run = workflows.run(requestId);
     const turn = await turnOf(record, catalog, step.finished);
     const isWaitedFor = (until: Until) =>
-      withoutLeft(steps).some(
+      [...withoutLeft(steps), ...waiters].some(
         (s) =>
           !hasStarted(s.state) &&
           s.after.some((a) => a.step === step.key && a.until === until),
@@ -213,7 +220,7 @@ export function createFollowing(
         !!needsMerge ||
         waited.merged ||
         isWaitedFor("code") ||
-        steps.some(({ after, launch }) => {
+        [...steps, ...waiters].some(({ after, launch }) => {
           // Reads the runs of only those that could.
           if (!after.some((a) => a.step === step.key && a.until === "code"))
             return false;
@@ -358,12 +365,15 @@ export function createFollowing(
       value.steps.some((s) => isOver(s.state))
     )
       roadmaps.save({ ...value, movedAt: new Date().toISOString() });
+    const waiters = between.waitersOf(value);
     const followed = catalog
       ? value.steps.filter((s) => canChange(value, s))
       : [];
     await Promise.all(
       followed.map(async (step) => {
-        const next = await follow(value, step, catalog!).catch(() => undefined);
+        const next = await follow(value, step, catalog!, { waiters }).catch(
+          () => undefined,
+        );
         const now = roadmaps
           .get(id)
           ?.steps.find((s) => s.launch.requestId === step.launch.requestId);

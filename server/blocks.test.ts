@@ -188,8 +188,8 @@ test("The conversation reads the blocked agents, and cannot answer them", async 
   const l = await looking(t);
   const { w } = l;
   const read = async () => {
-    const { project, plan } = (await l.ask("GET")).body;
-    return { who: project.whoAnswersABlockedAgent, step: plan.steps[0] };
+    const { project, plans } = (await l.ask("GET")).body;
+    return { who: project.whoAnswersABlockedAgent, step: plans[0].steps[0] };
   };
   const looked = await read();
   assert.match(looked.who, /^The Chief of Staff/);
@@ -207,9 +207,9 @@ test("The conversation reads the last answer of a blocked agent that the owner a
   const l = await planned(t, { by: "you" });
   l.stops("May I delete the table?");
   await l.look();
-  const { project, plan } = (await l.ask("GET")).body;
+  const { project, plans } = (await l.ask("GET")).body;
   assert.equal(project.whoAnswersABlockedAgent, "The owner");
-  const [{ blockedAgents, lastAnswerOfItsAgent }] = plan.steps;
+  const [{ blockedAgents, lastAnswerOfItsAgent }] = plans[0].steps;
   assert.equal(lastAnswerOfItsAgent, "May I delete the table?");
   assert.equal(blockedAgents, undefined);
 });

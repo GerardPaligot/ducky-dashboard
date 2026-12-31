@@ -17,6 +17,7 @@ import { openCosts } from "./costs.ts";
 import { openDesigns } from "./designs.ts";
 import { openDevices } from "./devices.ts";
 import { openGarden } from "./garden.ts";
+import { openHarnesses } from "./harnesses.ts";
 import { openKept } from "./kept.ts";
 import { openLessons } from "./lessons.ts";
 import { openLimits } from "./limits.ts";
@@ -68,6 +69,7 @@ export function openStores(dbPath?: string) {
     designs: openDesigns(path),
     devices: openDevices(path),
     garden: openGarden(path),
+    harnesses: openHarnesses(path),
     kept: openKept(path),
     lessons: openLessons(path),
     limits: openLimits(path),
@@ -97,6 +99,7 @@ export function openStores(dbPath?: string) {
   };
   stores.team.repair();
   stores.team.relink(stores.bots.list());
+  stores.harnesses.adopt();
   return {
     ...stores,
     close: () => Object.values(stores).forEach((store) => store.close()),

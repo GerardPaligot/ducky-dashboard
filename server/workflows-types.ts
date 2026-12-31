@@ -15,7 +15,7 @@ import { type Access, type Hidden } from "./linked.ts";
 import { type ComputerId } from "../shared/places.ts";
 import { type LocalFacts, type Work } from "./local.ts";
 import { type Asking, type Catalog } from "./orchestrators/index.ts";
-import { type Launcher } from "./slots.ts";
+import { type Launcher } from "./slots-launchers.ts";
 
 // What became of the agent of a step.
 export type Turn =

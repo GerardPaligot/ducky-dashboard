@@ -51,10 +51,10 @@ await proveDemo(async (demo) => {
   await pickBot("Implementer");
   assert.match(
     await readPrompt(),
-    /\$dstack:auto[\s\S]*Keep each change small\./,
+    /^Implement the task[\s\S]*Work in this order:[\s\S]*Keep each change small\./,
   );
   await pickBot("Second opinion");
-  assert.match(await readPrompt(), /\/dstack:auto/);
+  assert.match(await readPrompt(), /^Implement the task/);
   await shot("choose-light");
   // This bot reviews nothing, so it posts nothing.
   const posting = dialog.getByLabel("Post the review on GitHub");
@@ -109,13 +109,17 @@ await proveDemo(async (demo) => {
     .waitFor();
   // Returns once the form shows the review of this PR and what it costs.
   async function interrogate(number) {
-    await button("Interrogate").first().click();
+    await button("Challenge PR").first().click();
     if (await button("Create a bot").count()) await addBot();
     await chosen("Challenger").waitFor();
-    await dialog.getByText(/at least two more reviewers/).waitFor();
+    // Without a skill, it is one agent.
+    assert.equal(await dialog.getByText(/other reviewers/).count(), 0);
     const text = await readPrompt();
     assert(text.includes("/pull/" + number + " at " + "a".repeat(40)));
-    assert.match(text, /dstack:interrogate Review[\s\S]*origin\/develop/);
+    assert.match(
+      text,
+      /^Review[\s\S]*Look for what is wrong:[\s\S]*origin\/develop/,
+    );
     assert(await button("Start Challenger").isEnabled());
   }
   // The pictures show the form of a bot, then its method, below the pull request.
@@ -145,7 +149,7 @@ await proveDemo(async (demo) => {
     .allInnerTexts();
   assert.deepEqual(names, [
     "Review PR",
-    "Interrogate",
+    "Challenge PR",
     "Review performance",
     "Review architecture",
     "Simplify PR",
@@ -195,7 +199,7 @@ await proveDemo(async (demo) => {
   assert.equal(await posting.count(), 0);
   await button("Cancel").click();
   await narrow();
-  await button("Interrogate").first().scrollIntoViewIfNeeded();
+  await button("Challenge PR").first().scrollIntoViewIfNeeded();
   await shot("task-reviews-mobile");
   await interrogate(8431);
   assert(await fits(dialog));
