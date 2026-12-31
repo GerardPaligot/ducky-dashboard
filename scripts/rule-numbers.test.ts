@@ -1,5 +1,5 @@
 import "../testing/setup.ts";
-import { folder } from "../testing/folder.ts";
+import { folder, temporary } from "../testing/folder.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -16,13 +16,15 @@ import {
 
 const script = fileURLToPath(new URL("rule-numbers.mjs", import.meta.url));
 
+// The command makes its folder in the one of this process.
 function run(...given: string[]) {
-  const temporary = folder("rule-numbers-run");
+  const before = readdirSync(temporary);
   const { status, stderr, stdout } = spawnSync(
     ...[process.execPath, [script, ...given]],
-    { encoding: "utf8", env: { ...process.env, TMPDIR: temporary } },
+    { encoding: "utf8" },
   );
-  return { left: readdirSync(temporary), status, stderr, stdout };
+  const left = readdirSync(temporary).filter((name) => !before.includes(name));
+  return { left, status, stderr, stdout };
 }
 
 const words =
