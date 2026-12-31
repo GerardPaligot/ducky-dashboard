@@ -60,11 +60,14 @@ export function createBranches(
   const readBranchPRs = async (
     repository: string,
     branch: string,
-    late: Late = quietly,
-  ): Promise<string[]> =>
-    isRepository(repository)
-      ? branchLists(repository + ":" + branch, late)
-      : [];
+    late: Late | "fresh" = quietly,
+  ): Promise<string[]> => {
+    if (!isRepository(repository)) return [];
+    const key = repository + ":" + branch;
+    if (late !== "fresh") return branchLists(key, late);
+    branchLists.forget(key);
+    return branchLists(key);
+  };
   // Whether GitHub has this commit, and the open pull request of the branch.
   // "fresh" is for a decision that must not rest on an old answer.
   function readBranch(

@@ -15,6 +15,10 @@ export function openProgress(path: string) {
     CREATE TABLE IF NOT EXISTS agentPulls (
       agentId TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY (agentId, url)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS branchPulls (
+      repository TEXT NOT NULL, branch TEXT NOT NULL, urls TEXT NOT NULL,
+      state TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (repository, branch)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS olderProblems (
       requestId TEXT PRIMARY KEY, found INTEGER NOT NULL
     ) STRICT;
@@ -56,6 +60,30 @@ export function openProgress(path: string) {
         .parse(db.prepare("SELECT * FROM agentPulls").all()))
         known.set(agentId, [...(known.get(agentId) ?? []), url]);
       return known;
+    },
+    // What the last search for the pull requests of a branch found.
+    branchPulls(repository: string, branch: string) {
+      const row = db
+        .prepare("SELECT * FROM branchPulls WHERE repository=? AND branch=?")
+        .get(repository.toLowerCase(), branch);
+      if (!row) return;
+      const { urls, state, at } = z
+        .object({ urls: z.string(), state: z.string(), at: z.number() })
+        .parse(row);
+      return { urls: z.array(z.string()).parse(JSON.parse(urls)), state, at };
+    },
+    rememberBranchPulls(
+      repository: string,
+      branch: string,
+      { urls, state, at }: { urls: string[]; state: string; at: number },
+    ) {
+      db.prepare("INSERT OR REPLACE INTO branchPulls VALUES (?,?,?,?,?)").run(
+        repository.toLowerCase(),
+        branch,
+        JSON.stringify(urls),
+        state,
+        at,
+      );
     },
     // What a review of the security said last about problems from before its pull request.
     // Never its text.

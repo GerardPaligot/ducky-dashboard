@@ -273,6 +273,8 @@ test("A tool that fails once during the problem does not repeat its notification
   await w.observe();
   w.openPull(request, pull);
   w.state.listed = true;
+  // The agent did not move since Ducky searched its branch, so the next look is in an hour.
+  w.pass(61);
   await w.observe();
   const all = async () =>
     (await w.read())

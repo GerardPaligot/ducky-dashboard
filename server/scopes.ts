@@ -1,3 +1,4 @@
+import { type BranchSearch } from "./branch-search.ts";
 // The two things that a snapshot can be about, and what only one of them reads.
 import { codeOf } from "../services/index.ts";
 import { needsDecision } from "../shared/lessons.ts";
@@ -10,7 +11,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type AtWork } from "./at-work.ts";
 import { homeOf } from "./located.ts";
 import { servicesOf } from "./used.ts";
-import { type Projects, type Services } from "./services.ts";
+import { type Projects } from "./services.ts";
 import { type AgentHints } from "./sources/sources-reads.ts";
 
 export type Scope =
@@ -78,7 +79,7 @@ export function within(
 // The pull requests at work that no list brought: those of the workflows and launches, of
 // the addresses that agents and tasks name, and of the branches of the agents.
 export async function pullsAtWork(
-  services: Pick<Services, "readBranchPRs">,
+  search: BranchSearch,
   work: AtWork,
   rows: Agent[],
   urls: string[],
@@ -99,16 +100,15 @@ export async function pullsAtWork(
     if (repository && prNumber) add(repository, prNumber);
   }
   const branches = await Promise.all(
-    rows.map(({ branch, branchRepository, prNumber }) =>
-      branch && branchRepository && !prNumber
-        ? services
-            .readBranchPRs(branchRepository, branch)
-            .catch((error: unknown) => {
-              failed(branchRepository, error);
-              return [];
-            })
-        : [],
-    ),
+    rows.map((agent) => {
+      const { branch, branchRepository, prNumber } = agent;
+      return branch && branchRepository && !prNumber
+        ? search(branchRepository, branch, agent).catch((error: unknown) => {
+            failed(branchRepository, error);
+            return [];
+          })
+        : [];
+    }),
   );
   for (const url of [...urls, ...branches.flat()]) {
     const repository = repositoryOf(url);

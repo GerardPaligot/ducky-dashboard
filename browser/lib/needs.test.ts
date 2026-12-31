@@ -1,6 +1,6 @@
+import "../../testing/setup.ts";
 import { branchNeed } from "./branch-need.ts";
 import { type Red } from "../../shared/health.ts";
-import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { heldBy } from "../../shared/held.ts";

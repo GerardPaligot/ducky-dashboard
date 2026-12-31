@@ -235,7 +235,11 @@ test("The page of a quiet project says how old its pull requests are, then reads
   assert.ok(age() > 200_000, String(age()));
   b.github.hour.left = 1400;
   const old = age();
+  // GitHub answers late, so the page is built from the old list, also on a busy computer.
+  const answered = Promise.withResolvers<void>();
+  b.github.held.until = answered.promise;
   const shown = await b.detail(id);
+  answered.resolve();
   assert.equal(Date.now() - Date.parse(shown.pullsReadAt!), old);
   assert.ok(shown.prs.length >= 5);
   await b.minutes(2, id);

@@ -46,6 +46,7 @@ import { toolErrors, unreadOrigin, unsureTools } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type ShowOverlaps } from "./overlaps.ts";
 import { createProgress, isOver } from "./progress.ts";
+import { createBranchSearch } from "./branch-search.ts";
 import { readWork } from "./publish.ts";
 import { findSameModel } from "./same-model.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
@@ -135,6 +136,7 @@ export function createSnapshots(
     workflows,
   } = stores;
   const progress = createProgress(services, stores);
+  const searchBranch = createBranchSearch(services, stores);
   // The work to send of each agent, until Git reads its project again.
   const lastUnsent = new Map<string, Unsent | undefined>();
   // The pull requests of the last answer about the tasks at work.
@@ -352,7 +354,7 @@ export function createSnapshots(
     };
     const needed = atWork
       ? await pullsAtWork(
-          services,
+          searchBranch,
           atWork,
           rows,
           [...urls, ...data.tasks.flatMap((t) => t.prUrls ?? [])],

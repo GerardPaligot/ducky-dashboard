@@ -181,6 +181,8 @@ test("Nothing is finished while Git or GitHub cannot be checked", async (t) => {
   // The tasks at work ask which pull request has the branch.
   const { branchPRs } = f.state;
   f.state.branchPRs = () => Promise.reject(Error("secret"));
+  // The agent went on, so what Ducky saved about its branch is asked again.
+  update(f, "author", { updatedAt: "2026-01-02" });
   assert.equal(await label(s), "Not checked");
   f.state.branchPRs = branchPRs;
   f.state.outcomes = [outcome("MERGED")];

@@ -178,9 +178,12 @@ export function hub() {
         return githubAnswer(args, about);
     }
   };
+  // A test sets it to make GitHub answer late.
+  const held: { until?: Promise<void> } = {};
   const run: Read = async (command, args, heard) => {
     if (command !== "gh") throw Error("Only GitHub is here");
     await setImmediate();
+    await held.until;
     if (args[1] === "user") return { login: "owner" };
     if (args[1] === "rate_limit") return {};
     if (Date.now() >= hour.until)
@@ -221,6 +224,7 @@ export function hub() {
     return { data: { rateLimit: { cost: points }, ...answer.data } };
   };
   return {
+    held,
     hour,
     run,
     uses,

@@ -316,7 +316,7 @@ export interface CodeReads {
   readBranchPRs(
     repository: string,
     branch: string,
-    late?: Late,
+    late?: Late | "fresh",
   ): Promise<string[]>;
   readBranch(
     repository: string,
