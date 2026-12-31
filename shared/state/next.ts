@@ -6,6 +6,7 @@ import { type Snapshot } from "../schema/snapshot.ts";
 import { type Task } from "../schema/tasks.ts";
 import { clickOn } from "./clicked.ts";
 import { isPart } from "./splits.ts";
+import { roadmapsOf, takenTasks } from "./steps.ts";
 import { blockers, taskState } from "./work.ts";
 
 export type Suggestion = { task: Task; reason: string; overdue: boolean };
@@ -87,4 +88,14 @@ export function upNext(data: Snapshot, busy: Set<string>, now = new Date()) {
       places.some((place) => data.errors[place]) ||
       open.some((t) => mayBeReady(t, data, busy)),
   };
+}
+
+// Those that no plan of the project has.
+export function freeIn(
+  ready: Suggestion[],
+  projectId: string,
+  overview: Snapshot,
+) {
+  const taken = takenTasks(roadmapsOf(projectId, overview));
+  return ready.filter(({ task }) => !taken.has(task.id));
 }

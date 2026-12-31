@@ -16,8 +16,7 @@ import { SuggestionRow } from "../components/UpNext.tsx";
 import { useKeptFocus } from "../components/useKeptFocus.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isUnsure } from "../../shared/state/needs.ts";
-import { upNext } from "../../shared/state/next.ts";
-import { roadmapsOf, takenTasks } from "../../shared/state/steps.ts";
+import { freeIn, upNext } from "../../shared/state/next.ts";
 import { formProblem } from "../../shared/state/computers.ts";
 import { queue, taskEntry } from "../../shared/state/work.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -103,9 +102,8 @@ function NeedsYou({ project, data }: Props) {
 
 function ReadyToStart({ project, data }: Props) {
   const { data: overview, showTab } = useDucky();
-  const taken = takenTasks(roadmapsOf(project.id, overview));
   const { ready, incomplete } = upNext(data, useContext(Busy));
-  const free = ready.filter(({ task }) => !taken.has(task.id));
+  const free = freeIn(ready, project.id, overview);
   return (
     <section aria-label="Ready to start">
       <h2>

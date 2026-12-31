@@ -1,48 +1,32 @@
 import { chiefOf } from "../../shared/blocked.ts";
-import { designJob, isOpen, needsReview } from "../../shared/designs.ts";
+import { designJob, isOpen } from "../../shared/designs.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { workflowOf } from "../../shared/workflows-bots.ts";
 import { stepNames } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { designSteps } from "../../shared/state/design-steps.ts";
 import { designEntry, projectFor } from "../../shared/state/work.ts";
 import { needsYou, StepBot, StepRow, states } from "./Steps.tsx";
 
-function looksOf(design: ShownDesign) {
-  const { done, next, now, skipped, stopped } = states;
-  const { state } = design;
-  switch (state.kind) {
-    case "working":
-      return { write: now, approve: next };
-    case "review":
-      return { write: done, approve: needsReview(design) ? needsYou : now };
-    case "missing":
-      return { write: needsYou, approve: next };
-    case "approved":
-      return { write: done, approve: done };
-    case "skipped":
-      return { write: skipped, approve: skipped };
-    case "stopped":
-      return { write: stopped, approve: next };
-  }
-}
+const looks = { ...states, you: needsYou };
 
 // The steps of a task before its code: who writes the design, and who approves it.
 export function DesignSteps({ design }: { design: ShownDesign }) {
   const { data } = useDucky();
   const { byLead, decides, designer } = design;
-  const { approve, write } = looksOf(design);
+  const { approve, write } = designSteps(design);
   const sourceId = projectFor(designEntry(design), data)?.sourceId ?? "";
   const { final } = workflowOf(data.workflows?.saved, sourceId);
   const lead = isOpen(design) ? decides === "lead" : byLead;
   const chief = chiefOf(data.bots, sourceId, final);
   return (
     <>
-      <StepRow title="Write the design" look={write}>
+      <StepRow title="Write the design" look={looks[write]}>
         <small>
           <StepBot by={designer.botId} use={designJob} />
         </small>
       </StepRow>
-      <StepRow title="Approve the design" look={approve}>
+      <StepRow title="Approve the design" look={looks[approve]}>
         <small>
           {lead && !chief ? (
             "Chief of Staff"

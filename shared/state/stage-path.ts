@@ -37,6 +37,18 @@ export type PartId =
   | "evaluation"
   | "completed";
 
+export const partTitles: Record<PartId, string> = {
+  code: "Code",
+  pull: "Pull request",
+  review: "Review",
+  final: "Final check",
+  merged: "Merged",
+  ended: "Done",
+  work: "Work",
+  evaluation: "Evaluation",
+  completed: "Completed",
+};
+
 // "you" is where the owner has something to do.
 export type PartState = "done" | "now" | "you" | "later";
 

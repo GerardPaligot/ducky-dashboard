@@ -22,7 +22,7 @@ import { settle } from "../../shared/state/stage-lines.ts";
 import { askerOf, askersOf, versionOf } from "../../shared/state/stage-now.ts";
 import {
   type Part,
-  type PartId,
+  partTitles,
   type PartState,
 } from "../../shared/state/stage-path.ts";
 import { type Subject } from "../../shared/state/stage-subject.ts";
@@ -38,18 +38,6 @@ import { OutsideLabel } from "./Outside.tsx";
 import { OwnCorrections } from "./OwnCorrections.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
-const partNames: Record<PartId, string> = {
-  code: "Code",
-  pull: "Pull request",
-  review: "Review",
-  final: "Final check",
-  merged: "Merged",
-  ended: "Done",
-  work: "Work",
-  evaluation: "Evaluation",
-  completed: "Completed",
-};
-
 const stateNames: Record<PartState, string> = {
   done: "done",
   now: "now",
@@ -61,7 +49,7 @@ const Path = ({ path }: { path: Part[] }) => (
   <ol className="task-path" aria-label="Path of the task">
     {path.map(({ id, state }) => (
       <li key={id} className={state}>
-        <b>{partNames[id]}</b> <small>{stateNames[state]}</small>
+        <b>{partTitles[id]}</b> <small>{stateNames[state]}</small>
       </li>
     ))}
   </ol>
