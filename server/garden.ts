@@ -42,6 +42,7 @@ import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";
 import { rootAt, rootOfWork } from "./located.ts";
+import { type ReadProject } from "./project-read.ts";
 
 // How many merged pull requests and accepted cleanups one agent gets at most.
 const most = 50;
@@ -112,7 +113,7 @@ const textsIn = ({ enforced, places, rule, ...own }: CleanupText) => ({
 export function createGarden(
   deps: Proposing & { stores: Stores },
   slots: Slots,
-  recent: () => Promise<Snapshot>,
+  readProject: ReadProject,
 ) {
   const { directory, services, stores } = deps;
   const { compass, garden, projects, workflows } = stores;
@@ -295,11 +296,10 @@ export function createGarden(
       .slice(0, most)
       .map((c) => c.title);
 
-  // The open work, with the project as the shared snapshot has it.
+  // The open work, with the project as it is now.
   async function workOf(projectId: string) {
-    const data = await recent();
-    const project = data.projects?.find((p) => p.id === projectId);
-    return project && readOpenWork(services, project, data);
+    const found = await readProject(projectId).catch(() => undefined);
+    return found && readOpenWork(services, found.project, found.data);
   }
 
   // What the agent reads before it proposes something.
@@ -330,7 +330,7 @@ export function createGarden(
   }
 
   const titlesOf = (project: DuckyProject) =>
-    readTitles(services, stores, recent, project);
+    readTitles(services, stores, project);
 
   async function receive(id: string, answer: GardenAnswer): Promise<Answer> {
     const found = working(id);

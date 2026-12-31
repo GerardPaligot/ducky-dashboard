@@ -1,5 +1,4 @@
 import { lastCheck } from "../shared/final.ts";
-import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { handlesConflicts } from "../shared/workflows-conflicts.ts";
 import { isSpent, mergeOf } from "./final.ts";
@@ -13,13 +12,15 @@ import { type Pulls } from "./workflows-pulls.ts";
 import { endTask } from "./workflows-states.ts";
 import { type Pull } from "./workflows-types.ts";
 import { rootOfWork } from "./located.ts";
+import { why } from "./refreshes.ts";
+import { showRuns } from "./shown-runs.ts";
+import { nameIn } from "./elsewhere.ts";
 
 // The workflows that ended, and those that wait until something changes.
 export function createWatch(
   services: Services,
   stores: Stores,
   // What the pages share.
-  overview: () => Promise<Snapshot>,
   {
     branchesFor,
     endHere,
@@ -106,13 +107,38 @@ export function createWatch(
         (next.conflicts || next.final),
     );
     if (!watched.length) return [];
-    const data = await overview();
-    const stuck = data.prs.filter(
+    // Only these pull requests. A read that fails leaves its run asleep.
+    const prs = (
+      await Promise.all(
+        watched.map(({ projectId, pull }) => {
+          const project = projects.list().find((p) => p.id === projectId);
+          if (!project || !pull) return;
+          const { repository } = project;
+          return why.run({ kind: "decision", projectId }, () =>
+            services.readOpenPR(repository, pull.number).catch(() => undefined),
+          );
+        }),
+      )
+    ).filter((pr) => !!pr);
+    const data = {
+      projects: projects.list(),
+      plans: { paused: stores.plans.paused(), list: [] },
+      workflows: {
+        saved: workflows.list(),
+        runs: await showRuns(
+          stores,
+          watched,
+          watched.flatMap((run) => projects.launchesOfRun(run)),
+          (id) => nameIn(services, id),
+        ),
+      },
+    };
+    const stuck = prs.filter(
       (pr) => pr.conflicts && !pr.conflictsUnsure && handlesConflicts(pr, data),
     );
     const urls = new Set(stuck.map((pr) => pr.url.toLowerCase()));
     const heads = new Map(
-      data.prs.map((pr) => [pr.url.toLowerCase(), pr.headRefOid]),
+      prs.map((pr) => [pr.url.toLowerCase(), pr.headRefOid]),
     );
     const needsCheck = (run: Run) => {
       const head = heads.get(run.pull?.url.toLowerCase() ?? "");

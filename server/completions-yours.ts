@@ -6,7 +6,6 @@ import {
   type CompletionEvent,
 } from "../shared/schema/completions.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
 import { askWhyClick } from "./merge.ts";
 import { type Services } from "./services.ts";
@@ -19,14 +18,12 @@ export const callsSomebody =
 
 export function createYours({
   mergesFor,
-  recent,
   services,
   stores,
 }: {
   // Whether the Chief of Staff completes the tasks, for an answer of this time.
   mergesFor: (sourceId: string, at: string) => boolean;
   // What the pages share.
-  recent: () => Promise<Snapshot>;
   services: Services;
   stores: Stores;
 }) {
@@ -59,7 +56,7 @@ export function createYours({
     const { result } = resultOf(value)!;
     let titles: string[];
     try {
-      titles = await readTitles(services, stores, recent, project);
+      titles = await readTitles(services, stores, project);
     } catch {
       return { wait: `Ducky cannot check ${tasksIn(project.tasks).name}.` };
     }

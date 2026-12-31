@@ -1,4 +1,6 @@
 import { countWords } from "../shared/designs.ts";
+import { chiefOfSteps } from "../shared/talks.ts";
+import { shownBlocks } from "../shared/workflows-runs.ts";
 import { openBlock } from "../shared/blocked.ts";
 import { isLaunchBranch } from "../shared/launch.ts";
 import { agentOf, endOf } from "../shared/launches.ts";
@@ -6,6 +8,7 @@ import {
   type Design,
   type DesignState,
   type OpinionState,
+  type ShownDesign,
 } from "../shared/schema/designs.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
@@ -15,7 +18,7 @@ import { whyOwner } from "./blocks.ts";
 import { type isGone } from "./computers/disk.ts";
 import { isAway } from "./computers/away.ts";
 import { nameIn } from "./elsewhere.ts";
-import { decisionOn } from "./decisions.ts";
+import { decisionOn, shownPart } from "./decisions.ts";
 import { hiddenIn } from "./linked.ts";
 import { unsureTools } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
@@ -333,10 +336,31 @@ export function createLooking(
     };
     return { path, who, shown: { ...shown, state } };
   }
+  // A design that somebody decided about, as the history shows it. It asks nothing, so it
+  // does not say if the file changed since.
+  function asDecided(design: Design): ShownDesign | undefined {
+    const end = decisionOn(design, projects);
+    const launch = projects.assignment(design.id);
+    if (!end || !launch) return;
+    const { build, blocks, ...rest } = design;
+    const started = (id: string) => !!projects.assignment(id);
+    return {
+      ...shownPart({ build, ...rest }),
+      blocks: blocks && shownBlocks(blocks, started),
+      designer: by(launch),
+      state: end.kind === "approved" ? { kind: end.kind, at: end.at } : end,
+      byLead: (end.kind === "approved" && end.by === "lead") || undefined,
+      opinion: lastOpinion(design)?.shown,
+      chief: chiefOfSteps(build.workflow),
+      builder: { requestId: build.requestId, botId: build.bot?.id },
+    };
+  }
+
   return {
     by,
     failed,
     hear,
+    asDecided,
     lastOf,
     lastOpinion,
     look,

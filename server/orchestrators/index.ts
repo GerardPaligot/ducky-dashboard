@@ -266,6 +266,8 @@ export { keepInventories } from "./kept.ts";
 // only for reading: an action needs a fresh answer.
 type Scope = ReadonlySet<string>;
 
+export type Scoped = Scope | ((agents: Listed[]) => Scope);
+
 // An agent as its tool lists it, with the folder of its project.
 export type Listed = Omit<Inventory["agents"][number], "path"> & {
   sourceId: string;
@@ -303,7 +305,7 @@ export async function discover(
     only?: "mac";
     // The only folders that Git is asked about, or what gives them from the agents of
     // the tools. The others keep its last answer, and have none before one.
-    scope?: Scope | ((agents: Listed[]) => Scope);
+    scope?: Scoped;
     // The folders whose projects have no code service, and those that have a project
     // without an agent tool.
     without?: Record<"agents" | "code", Set<string>>;
@@ -607,7 +609,12 @@ export type Catalog = Awaited<ReturnType<typeof discover>>;
 
 // What the tools of the projects answer now. An action that must see every agent, because
 // it starts, sends, merges or removes something, also asks the tools that no project uses.
-export type Directory = (tools?: "every", only?: "mac") => Promise<Catalog>;
+// With `about`, Git is asked only about the folders of these projects.
+export type Directory = (
+  tools?: "every",
+  only?: "mac",
+  about?: string[],
+) => Promise<Catalog>;
 
 export type Source = Catalog["sources"][number];
 

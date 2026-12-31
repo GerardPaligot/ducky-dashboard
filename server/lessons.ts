@@ -141,7 +141,6 @@ const undone = ({ rules }: Pick<Lesson, "rules">) =>
 export function createLessons(
   deps: Proposing & { stores: Stores },
   slots: Slots,
-  recent: () => Promise<Snapshot>,
   corrections: CorrectionEngine,
 ) {
   const { directory, services, stores } = deps;
@@ -357,7 +356,7 @@ export function createLessons(
   }
 
   const titles = (project: DuckyProject) =>
-    readTitles(services, stores, recent, project);
+    readTitles(services, stores, project);
 
   async function receive(id: string, answer: LessonAnswer): Promise<Answer> {
     const found = working(id);

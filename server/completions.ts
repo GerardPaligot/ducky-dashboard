@@ -51,7 +51,6 @@ import {
 } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Agent } from "../shared/schema/agents.ts";
-import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { pausedReason, resumedAt } from "../shared/services.ts";
 import { hasCode, taskName } from "../shared/tasks.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
@@ -96,6 +95,8 @@ import {
 } from "./workflows-types.ts";
 import { alone } from "./worktrees.ts";
 import { rootAt } from "./located.ts";
+import { type ReadProject } from "./project-read.ts";
+import { lastLists } from "./lists.ts";
 
 type Keys = Pick<Stores, "completions" | "checks">;
 
@@ -119,6 +120,8 @@ const step = "final";
 
 // How often Ducky asks if somebody completed a task that waits for the owner.
 const askedEvery = 5 * 60_000;
+// How old the last list of a project can be, to still say that a task is completed.
+const recentList = 5 * 60_000;
 
 // How long Ducky tries to complete an issue when the code service does not answer.
 const triesFor = 60 * 60_000;
@@ -384,7 +387,7 @@ export function createCompletions(
     lastSeen,
     launchFor,
     mergesFor,
-    recent,
+    readProject,
     start,
     talking,
     turnOf,
@@ -402,7 +405,7 @@ export function createCompletions(
     // Whether the Chief of Staff completes the tasks, for an answer of this time.
     mergesFor: (sourceId: string, at: string) => boolean;
     // What the pages share.
-    recent: () => Promise<Snapshot>;
+    readProject: ReadProject;
     start: (
       run: Holder,
       starting: Starting,
@@ -486,8 +489,8 @@ export function createCompletions(
       );
   }
 
-  const { others, whyBusy } = createBusy({ recent, services, stores });
-  const whyYours = createYours({ mergesFor, recent, services, stores });
+  const { others, whyBusy } = createBusy({ readProject, services, stores });
+  const whyYours = createYours({ mergesFor, services, stores });
 
   // The click that decided the end, and not the check.
   const clicked = ({ events }: Completion) => {
@@ -713,10 +716,14 @@ export function createCompletions(
   async function wasCompleted(value: Completion) {
     if (Date.now() - (lastAsked.get(value.id) ?? 0) < askedEvery) return false;
     lastAsked.set(value.id, Date.now());
-    // The lists have most of the tasks, so many results cost no request each.
-    const listed = (await recent().catch(() => undefined))?.tasks.find(
-      (t) => t.id === value.taskId,
-    );
+    // A list that was just read has most of the tasks, so many results cost no request
+    // each. One from before the last event of the result can be older than what Ducky did.
+    const list = lastLists(stores).get(value.projectId);
+    const listed =
+      list &&
+      Date.now() - list.at < recentList &&
+      list.at > Date.parse(value.events.at(-1)?.at ?? value.createdAt) &&
+      list.value.find((t) => t.id === value.taskId);
     if (listed) return !!listed.completed;
     const found = await services
       .readTaskState(value.taskId)
@@ -1152,7 +1159,7 @@ export function createCompletions(
           if (!project) return changed();
           let titles: string[] = [];
           try {
-            titles = await readTitles(services, stores, recent, project);
+            titles = await readTitles(services, stores, project);
           } catch {
             return refuse(
               502,

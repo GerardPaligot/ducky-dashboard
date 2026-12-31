@@ -154,13 +154,15 @@ test("Ducky says what it cannot read, and the owner sees nothing of it", async (
 
 test("A rule never has something private, from the agent or from the owner", async (t) => {
   const l = await start(t);
-  const { readSources } = l.w.services;
-  l.w.services.readSources = async (...asked) => {
-    const found = await readSources(...asked);
+  const { readProjectSources } = l.w.services;
+  l.w.services.readProjectSources = async (...asked) => {
+    const found = await readProjectSources(...asked);
     const hidden = { id: "1234567890123", title: "A sample hidden plan" };
     return { ...found, tasks: [...found.tasks, { ...hidden, url: "" }] };
   };
   await l.learn();
+  // Its page was read, so Ducky keeps its list.
+  await l.w.get("projects/" + l.w.project.id);
   for (const [text, what] of [
     ["See https://app.asana.com/0/1/2 first.", /a link to a task/],
     ["As 1234567890123 says.", /the ID of a task/],

@@ -355,6 +355,9 @@ export function createFinal(
         const health = await services
           .readHealth(repository)
           .catch(() => "unread" as const);
+        // A merge used this answer, so a broken branch that holds it gets its notice.
+        if (health && health !== "unread")
+          stores.pages.decidedHealth(repository, Date.now());
         if (health === "unread")
           return later(
             "Ducky could not read the checks of the default branch.",

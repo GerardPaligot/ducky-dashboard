@@ -15,8 +15,9 @@ export type RefreshName = keyof typeof refreshes;
 
 export type Why =
   | { kind: "refresh"; name: RefreshName; projectId?: string }
-  // An engine, before it starts, sends or merges, or for the number it waits for.
-  | { kind: "decision"; projectId: string }
+  // An engine, before it starts, sends or merges, or for the number it waits for. Without
+  // a project while it goes over its own records, which can be of several.
+  | { kind: "decision"; projectId?: string }
   // The owner opened or clicked something. `since` is the time of a click on Refresh.
   | { kind: "click"; projectId?: string; since?: number };
 

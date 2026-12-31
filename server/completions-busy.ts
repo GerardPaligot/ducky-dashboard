@@ -6,7 +6,6 @@ import { isOver as isStepOver } from "../shared/roadmaps.ts";
 import { type Completion } from "../shared/schema/completions.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { pausedReason } from "../shared/services.ts";
 import { waitingDesigns } from "./decisions.ts";
 import { hiddenIn } from "./linked.ts";
@@ -15,18 +14,19 @@ import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { noCode } from "./turns.ts";
+import { type ReadProject } from "./project-read.ts";
 
 // `yours` when it has no limit: the owner has to act or paused it, or the other work has a limit
 // of its own.
 type Busy = { hold: { note: string; busy?: true }; yours: boolean };
 
 export function createBusy({
-  recent,
+  readProject,
   services,
   stores,
 }: {
   // What the pages share.
-  recent: () => Promise<Snapshot>;
+  readProject: ReadProject;
   services: Pick<Services, "readOpenPRs">;
   stores: Pick<
     Stores,
@@ -116,7 +116,7 @@ export function createBusy({
     )
       return busy("Ducky cannot check another agent of this task.", false);
     if (paused) return { hold: { note: paused }, yours: true };
-    const data = await recent().catch(() => undefined);
+    const data = (await readProject(project.id).catch(() => undefined))?.data;
     if (!data || pullsProblem(data.errors, project.repository))
       return { hold: { note: noCode }, yours: false };
     // The pages leave out the ones of other people.

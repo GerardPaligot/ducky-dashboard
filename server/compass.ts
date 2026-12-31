@@ -79,7 +79,6 @@ const unreadable = (path: string) =>
 export function createCompass(
   deps: Proposing & { stores: Stores },
   choices: ChoiceEngine,
-  recent: () => Promise<Snapshot>,
 ) {
   const { directory, services, stores } = deps;
   const { compass, projects } = stores;
@@ -113,7 +112,7 @@ export function createCompass(
   const { turn, working } = engine;
 
   const titlesOf = (project: DuckyProject) =>
-    readTitles(services, stores, recent, project);
+    readTitles(services, stores, project);
 
   const projectOf = (id?: string) => projects.list().find((p) => p.id === id);
 

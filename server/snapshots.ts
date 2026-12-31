@@ -63,6 +63,9 @@ import { showCompletions } from "./completions-shown.ts";
 import { showGoals } from "./goals.ts";
 import { type Talks } from "./talks.ts";
 import { homeOf, rootAt } from "./located.ts";
+import { saveList } from "./lists.ts";
+import { listKey } from "../shared/tasks.ts";
+import { tasksIn } from "../services/index.ts";
 
 // The repositories where the next step of a workflow or of a plan depends on an answer about
 // the code.
@@ -322,6 +325,12 @@ export function createSnapshots(
       hints,
       older,
     );
+    // A list that failed or is paused is not the latest one.
+    if (
+      !data.errors[tasksIn(project.tasks).errors] &&
+      !project.services.tasks.pausedAt
+    )
+      saveList(stores, project.id, data.tasks);
     const result = {
       ...data,
       tasks: latest.tasks(data.tasks),
@@ -424,6 +433,15 @@ export function createSnapshots(
       ),
     ]);
     data.tasks = latest.tasks(data.tasks);
+    for (const project of visible) {
+      const listed = data.taskLists?.[listKey(project)];
+      if (listed && !project.services.tasks.pausedAt)
+        saveList(
+          stores,
+          project.id,
+          data.tasks.filter((t) => listed.includes(t.id)),
+        );
+    }
     const wanted = new Map(
       rows.flatMap((a) =>
         a.prNumber && a.prRepository

@@ -24,6 +24,7 @@ import { namesOf } from "./compass-files.ts";
 import { createCosts } from "./costs.ts";
 import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
+import { undecided } from "./decisions.ts";
 import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
 import { nameIn } from "./elsewhere.ts";
@@ -56,6 +57,7 @@ import {
   type Catalog,
   type Directory,
   type Orchestrator,
+  type Scoped,
 } from "./orchestrators/index.ts";
 import { type GuardedTool, type ToolReads } from "./orchestrators/guarded.ts";
 import { createMemory } from "./orchestrators/memory.ts";
@@ -101,6 +103,9 @@ import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { usedTools } from "./used-tools.ts";
 import { createWorkflows } from "./workflows.ts";
 import { homeOf, rootAt, rootsOf } from "./located.ts";
+import { createProjectRead } from "./project-read.ts";
+import { tasksAtWork } from "./at-work.ts";
+import { fillLists, saveHealth } from "./lists.ts";
 
 // What the routes share.
 export function createContext(
@@ -174,6 +179,19 @@ export function createContext(
           guardedTools.set(tool, known);
           return known;
         }),
+    },
+    // Whoever asks, the last answer is kept.
+    readHealth: {
+      value: async (...asked: Parameters<Services["readHealth"]>) => {
+        const read: Services["readHealth"] =
+          (ends.readHealth?.value as unknown as Services["readHealth"]) ??
+          given.readHealth;
+        const found = await read(...asked);
+        if (found) saveHealth(stores, found);
+        return found;
+      },
+      writable: true,
+      enumerable: true,
     },
     whyClick: { value: (taskIds: string[]) => outside.whyClick(taskIds) },
     // Over the ends, so that a read with two names still says that one ended.
@@ -261,11 +279,22 @@ export function createContext(
   const memory = createMemory();
   const toolsOf = () => toolsByProject(stores);
   const { lastSeen, settleLeaving } = createLeaving(projects, toolsOf);
+  // The folders of these projects, or what the agents of the tools say is at work.
+  const rootsFor = (ids: Iterable<string>) => {
+    const wanted = new Set(ids);
+    return new Set(
+      projects
+        .all()
+        .filter((p) => wanted.has(p.id))
+        .flatMap((p) => rootsOf(projects, p)),
+    );
+  };
   const read = async (
     orchestrators: ToolReads[],
     saved?: (root: string) => string | undefined,
     again?: (root: string) => boolean,
     only?: "mac",
+    scope?: Scoped,
   ) => {
     const at = Date.now();
     const catalog = await discover(
@@ -287,7 +316,7 @@ export function createContext(
         memory,
         saved,
         again,
-        ...{ only, tools },
+        ...{ only, tools, scope },
         without: without(),
       },
     );
@@ -303,10 +332,11 @@ export function createContext(
   };
   const asked = (tools: ToolReads[]) => tools.filter((t) => isUsed(t.id));
   // Only what the tools and Git answer now. Every action uses it.
-  const directory: Directory = (tools, only) =>
+  const directory: Directory = (tools, only, about) =>
     read(
       tools ? services.orchestrators : asked(services.orchestrators),
-      ...([undefined, undefined, only] as const),
+      ...[undefined, undefined, only],
+      about && rootsFor(about),
     );
   // Also the tools that no project uses. The owner chooses among them, and an agent can
   // work there.
@@ -400,7 +430,7 @@ export function createContext(
     agents.linkedAgents,
     directory,
     (project, catalog) => snapshots.projectSnapshot(project, catalog),
-    () => overview.recent(),
+    (id) => readProject(id),
     address,
     // In the background, because it takes long.
     () => worktreeCheck.changed(afterAnswer),
@@ -436,16 +466,9 @@ export function createContext(
   };
   const choiceEngine = createChoices(stores);
   const correctionEngine = createCorrections(choiceEngine, stores);
-  const lessonEngine = createLessons(
-    proposing,
-    slots,
-    () => overview.recent(),
-    correctionEngine,
-  );
-  const gardenEngine = createGarden(proposing, slots, () => overview.recent());
-  const compassEngine = createCompass(proposing, choiceEngine, () =>
-    overview.recent(),
-  );
+  const lessonEngine = createLessons(proposing, slots, correctionEngine);
+  const gardenEngine = createGarden(proposing, slots, (id) => readProject(id));
+  const compassEngine = createCompass(proposing, choiceEngine);
   const bugTestEngine = createBugTests({
     ...{ services, stores, slots, directory, address },
     ...{ costEngine, resultEngine, turnOf: workflowEngine.turnOf },
@@ -453,6 +476,12 @@ export function createContext(
       snapshots.projectSnapshot(project, catalog),
   });
   const changes = createChanges();
+  const readProject = createProjectRead({
+    ...{ projects, changes },
+    directory: (...asked) => directory(...asked),
+    projectSnapshot: (project, catalog) =>
+      snapshots.projectSnapshot(project, catalog),
+  });
   // What the last catalog of the pages said.
   let lastView: Awaited<ReturnType<typeof view>> | undefined;
   const keptView = async (again?: (root: string) => boolean) =>
@@ -493,6 +522,7 @@ export function createContext(
   const run = randomUUID();
   const slowness = createRefreshLog((line) => services.failures?.note(line));
   const pages = keepPages(stores.pages, () => projects.list());
+  fillLists(stores, pages.saved("overview")?.value);
   // Until the refresh of the tasks at work replaces it.
   const everything = <T>(run: () => T) =>
     why.run({ kind: "refresh", name: "everything" }, run);
@@ -601,6 +631,7 @@ export function createContext(
       workThere(stores, given.computers!, toolsOf, computer, tool),
     chatOwners: chats.owners,
     knownChats: chats.known,
+    shownChats: chats.shown,
     lastKnown: snapshots.lastKnown,
     touchOf: (
       route: Parameters<typeof touchOf>[0],
@@ -609,24 +640,31 @@ export function createContext(
     latest,
     projectSnapshot: snapshots.projectSnapshot,
     overview,
-    // It asks no tool, Git or service, so only the designs come from the last refresh.
-    // Before the first one after a start, a design waits for it.
+    // It asks no tool, Git or service.
     async historyOf(of: string) {
       const linked = projects.list();
       const ids = new Set(linked.map((p) => p.id));
       const assignments = projects.allAssignments();
       const runs = workflows.runs().filter((r) => ids.has(r.projectId));
-      const hasDesign = () =>
-        designs
-          .latest()
-          .some((d) => [d.id, d.taskId, d.build.requestId].includes(of));
-      const whole =
-        overview.peek() ?? (hasDesign() ? await overview.recent() : undefined);
+      // Those at work are in the last overview, and the others are over.
+      const hasOpen = () =>
+        undecided(stores).some((d) =>
+          [d.id, d.taskId, d.build.requestId].includes(of),
+        );
+      const seen = new Map(
+        (
+          overview.peek() ?? (hasOpen() ? await overview.recent() : undefined)
+        )?.designs?.map((d) => [d.id, d]),
+      );
+      const shownDesigns = designs
+        .latest()
+        .filter((d) => ids.has(d.projectId))
+        .flatMap((d) => seen.get(d.id) ?? designEngine.asDecided(d) ?? []);
       return historyFor(of, {
         runs: await showRuns(stores, runs, assignments, (id) =>
           nameIn(services, id),
         ),
-        designs: whole?.designs ?? [],
+        designs: shownDesigns,
         assignments,
         projects: linked,
       });
@@ -647,7 +685,21 @@ export function createContext(
     everyTool,
     followServices,
     // One list for the parts of a check, until something changes.
-    listedOnce: () => share(() => directory(), changes, { kept: true }).recent,
+    // For the parts of a check: Git is asked only about the projects at work.
+    listedOnce: () =>
+      share(
+        () =>
+          read(
+            asked(services.orchestrators),
+            undefined,
+            undefined,
+            undefined,
+            (found) => rootsFor(tasksAtWork(stores, found).projectIds),
+          ),
+        changes,
+        { kept: true },
+      ).recent,
+    readProject,
     view,
     planner: createPlanner(
       services,
