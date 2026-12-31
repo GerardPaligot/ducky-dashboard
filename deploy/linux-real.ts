@@ -72,14 +72,17 @@ async function shows(f: Awaited<ReturnType<typeof world>>, version: string) {
   assert.equal(shown, version);
 }
 
-// What an agent is for the server: a program that must outlive it.
+// What an agent is for the server: a program that must outlive it. The block keeps its names
+// apart from those of the pretend Ducky.
 const startsChild = `
-const { spawn } = await import("node:child_process");
-const { existsSync, writeFileSync } = await import("node:fs");
-if (!existsSync(env.HOME + "/child")) {
-  const child = spawn("sleep", ["3000"], { detached: true, stdio: "ignore" });
-  child.unref();
-  writeFileSync(env.HOME + "/child", String(child.pid));
+{
+  const { spawn } = await import("node:child_process");
+  const { existsSync, writeFileSync } = await import("node:fs");
+  if (!existsSync(env.HOME + "/child")) {
+    const child = spawn("sleep", ["3000"], { detached: true, stdio: "ignore" });
+    child.unref();
+    writeFileSync(env.HOME + "/child", String(child.pid));
+  }
 }`;
 
 if (process.env.DUCKY_PHASE === "install")
