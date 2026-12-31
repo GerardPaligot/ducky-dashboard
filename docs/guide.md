@@ -4,7 +4,7 @@ Keep the local port private. The live dashboard shows work data and can control 
 
 ## Install Ducky
 
-Ducky works only on macOS for now. The [README](../README.md#run-it) lists what it needs.
+Ducky works only on macOS for now. The [README](../README.md#install-it) lists what it needs.
 
 1. Download the project, and open a terminal in its folder.
 2. Run `npm run setup`. It checks your Mac first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
