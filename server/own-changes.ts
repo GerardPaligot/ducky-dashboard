@@ -12,13 +12,13 @@ const states: Record<string, ChangedFile["status"]> = {
 // What a change has, without the code service.
 export async function readFiles(
   git: Git,
-  sourceId: string,
+  root: string,
   start: string,
   commit: string,
 ): Promise<ChangedFile[]> {
   const [files, lines] = await Promise.all([
-    git.statusSince(sourceId, start, commit),
-    git.linesSince(sourceId, start, commit),
+    git.statusSince(root, start, commit),
+    git.linesSince(root, start, commit),
   ]);
   return files.map(({ path, status }) => {
     const { added = 0, removed = 0 } = lines.get(path) ?? {};

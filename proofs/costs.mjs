@@ -318,7 +318,7 @@ await proveDemo(async (demo) => {
   assert.equal(hash(), "#settings");
 
   // A higher limit lets both go on.
-  await map.getByLabel("Agents at the same time").selectOption("none");
+  await map.getByLabel("Agents at the same time").first().selectOption("none");
   await waiting.selectOption("95");
   await page.locator(".toast").getByText("Limit saved").first().waitFor();
   assert.equal(await waiting.inputValue(), "95");
@@ -368,7 +368,7 @@ await prove(async (demo) => {
     });
   for (const path of [
     ...["/api/costs/task", "/api/costs/project"],
-    ...["/api/quotas", "/api/limits", "/api/results"],
+    ...["/api/quotas", "/api/limits", "/api/results", "/api/computers"],
   ])
     await answer(path);
   const wait = (path) => {
@@ -464,6 +464,7 @@ await prove(async (demo) => {
   assert.match(await average.innerText(), /task\s+\$3\.00\s+Not complete$/);
 
   // The setting: a refusal keeps the old limit and says why.
+  answers["/api/computers"] = { computers: [], pairings: [] };
   await goTo("settings");
   await map.getByRole("button", { name: "Retry" }).waitFor();
   const unread = { accounts: [], errors: { paseo: "Paseo did not answer." } };

@@ -7,7 +7,6 @@ import {
   type NextSteps,
 } from "../shared/schema/launch.ts";
 import { type ReviewPlace } from "../shared/schema/local.ts";
-import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Task } from "../shared/schema/tasks.ts";
 import { stepLacksSkill } from "../shared/skills.ts";
 import { hasCode } from "../shared/tasks.ts";
@@ -27,6 +26,7 @@ import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Workflows } from "./storage/workflows.ts";
+import { type Located } from "./linked.ts";
 
 // The final check has none yet, because each start of it gets a new one.
 export const stepIds = ({ local, open, review, fix, conflicts }: NextSteps) => [
@@ -44,7 +44,7 @@ async function checkSteps(
   projects: Projects,
   bots: Bots,
   workflows: Workflows,
-  project: DuckyProject,
+  project: Located,
   request: ApprovedLaunch,
   // What the pull request says about a review in Ducky.
   place: ReviewPlace,
@@ -54,7 +54,7 @@ async function checkSteps(
   const { local, open, review, fix, final, conflicts, update } =
     request.workflow!;
   const refuse = (status: number, error: string) => ({ status, error });
-  const base = await defaultBranch(services.git, project.sourceId);
+  const base = await defaultBranch(services.git, project.root);
   if (!base) return refuse(409, noDefaultBranch(hasCode(project)));
   let comments;
   if (review?.some((r) => r.comments))

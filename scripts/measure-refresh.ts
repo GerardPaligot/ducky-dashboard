@@ -8,6 +8,7 @@ import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { setTimeout as wait } from "node:timers/promises";
 import { afterAnswer } from "../server/checks.ts";
 import { createContext } from "../server/context.ts";
+import { diskHere } from "../server/computers/disk.ts";
 import { realGit } from "../server/git.ts";
 import { historyReads, historyWorld } from "../server/history.fixture.ts";
 import { realAuthor } from "../server/real-git.fixture.ts";
@@ -106,7 +107,7 @@ function measured<S extends object>(store: S, ...names: (keyof S)[]) {
 const context = () =>
   createContext({
     ...sources,
-    ...{ git, shared: true, dbPath: world.dbPath, home: at },
+    ...{ disk: diskHere, git, shared: true, dbPath: world.dbPath, home: at },
     orchestrators: [tool],
     sendPush: async () => true,
     openFolder: async () => {},

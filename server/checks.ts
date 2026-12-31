@@ -3,6 +3,7 @@ import {
   type WorktreeCheck,
   type WorktreeList,
 } from "../shared/schema/worktrees.ts";
+import { computerOf } from "../shared/places.ts";
 import { type Listing } from "./cleanup-list.ts";
 import { createSizes } from "./sizes.ts";
 
@@ -65,12 +66,13 @@ export function createWorktreeCheck(
   });
 
   // The projects that are silent keep their earlier rows.
-  function keep({ list: found, silent }: Listing) {
+  function keep({ away = [], list: found, silent }: Listing) {
     const isSilent = (w: Worktree) =>
+      away.some((computer) => computerOf(w.id) === computer) ||
       w.sourceIds.some((id) => silent.includes(id));
     const heard = found.worktrees.filter((w) => !isSilent(w));
     // Nothing is known yet, which is not an empty list.
-    failed = !list && !!silent.length && !heard.length;
+    failed = !list && !!(silent.length + away.length) && !heard.length;
     if (failed) return;
     const earlier = list?.worktrees.filter(isSilent) ?? [];
     const known = new Set(earlier.flatMap((w) => w.sourceIds));

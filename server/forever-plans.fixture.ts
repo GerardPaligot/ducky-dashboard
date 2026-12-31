@@ -15,7 +15,9 @@ import { type Run, type RunState } from "../shared/schema/workflows.ts";
 import * as base from "./forever.fixture.ts";
 import * as team from "./forever-team.fixture.ts";
 import { type Directory } from "./orchestrators/index.ts";
-import { createStepCheck, wait } from "./plans-steps.ts";
+import { heldOf, queue, ranked, withHold } from "./plans-hold.ts";
+import { createStepCheck, wait, type Verdict } from "./plans-steps.ts";
+import { heldUntil } from "./slots.ts";
 import { createAnswers } from "./roadmaps-answers.ts";
 import { createFollowing } from "./roadmaps-follow.ts";
 import { createPreparing } from "./roadmaps-prepare.ts";
@@ -34,6 +36,8 @@ export type PlanKind = {
   steps: { use: Use; after?: [number, Until][] }[];
   // An agent without a workflow tells Ducky how it ends.
   told?: true;
+  // They run on another computer.
+  elsewhere?: true;
 };
 
 export type Pull = { number: number; state: "OPEN" | "CLOSED" | "MERGED" };
@@ -191,6 +195,7 @@ const stores = strict<Stores>("stores", {
     ...(({ list, all, enabled, assignment, assignments, messagesTo }) => ({
       ...{ list, all, enabled, assignment, assignments, messagesTo },
     }))(base.stores.projects),
+    checkoutsOf: base.stores.projects.checkoutsOf,
     problemSince: () => now().gone,
   }),
   bots: base.stores.bots,
@@ -232,6 +237,8 @@ const readOutcomes = (_: string, items: (string | number)[]) =>
   );
 
 const services = strict<Services>("services", {
+  computers: base.services.computers,
+  unclear: undefined,
   limits: { held: () => undefined },
   readOutcomes,
 });
@@ -249,6 +256,8 @@ const turnOf = async ({ requestId }: { requestId: string }): Promise<Turn> => {
       ...{ kind: "working", unread: true },
       note: "Ducky cannot check Paseo.",
     };
+  if (base.other.isAway())
+    return { ...{ kind: "working", unread: true }, away: team.computer };
   if (!agent) return { kind: "none" };
   const { completed, status, updatedAt } = agent;
   if (status === "running") return { kind: "working" };
@@ -264,7 +273,7 @@ const turnOf = async ({ requestId }: { requestId: string }): Promise<Turn> => {
 
 const viewDesign = async (id: string) => {
   // As for a project whose tool does not answer.
-  if (now().outage === "tool") throw Error("private");
+  if (now().outage === "tool" || base.other.isAway()) throw Error("private");
   const { design } = lifeOf(id);
   return {
     ...{ decides: design === "lead" ? "lead" : "you", opinions: [], waits: [] },
@@ -317,6 +326,7 @@ export const hire = (requestId: string) => {
       {
         ...{ requestId, projectId: team.projectId, taskId: "example/app#1" },
         ...{ profile: "auto", orchestrator: "paseo", provider: "codex" },
+        computer: base.other.elsewhere(),
         ...{
           status: "started",
           createdAt: at(),
@@ -344,17 +354,35 @@ async function startSteps() {
         ? wait("Ducky cannot check GitHub.")
         : { kind: "ready", commits: [] },
   }));
-  for (const { condition, id, idleSince } of starts.list()) {
+  for (const start of starts.list()) {
+    const { condition, id, idleSince } = start;
     const step = planOf().steps.find((s) => s.launch.requestId === id)!;
     if (step.state.kind !== "waiting" || outage === "switch") continue;
-    if (now().now - Date.parse(idleSince!) > 14 * 24 * 60 * team.minute) {
+    const setState = (next: Verdict) => {
+      if (next.kind === "ready") return;
+      const kept = withHold(start, ranked(start, next));
+      if (digest(kept) !== digest(step.state)) starts.setState(id, kept);
+    };
+    if (base.other.isAway()) {
+      setState(queue(start, { note: "It waits.", computer: team.computer }));
+      continue;
+    }
+    const since = Math.max(
+      Date.parse(idleSince!),
+      heldUntil(heldOf(start), now().now),
+    );
+    if (now().now - since > 14 * 24 * 60 * team.minute) {
       starts.setState(id, { kind: "stopped", reason: "14 days have passed." });
       continue;
     }
     if (gone || outage || condition.type !== "steps") continue;
-    const verdict = await checkBefore(condition, project, catalog());
+    const verdict = await checkBefore(
+      condition,
+      { ...project, root: project.sourceId, workspace: project.workspaceId },
+      catalog(),
+    );
     if (verdict.kind !== "ready") {
-      if (digest(verdict) !== digest(step.state)) starts.setState(id, verdict);
+      setState(verdict);
       continue;
     }
     if (step.launch.designer) {
@@ -386,6 +414,7 @@ const launchOf = (use: Use, n: number): ApprovedLaunch =>
     // The kind of step, which nobody reads here.
     ...{ provider: "codex", account: "codex", instructions: use },
     ...{ prompt: "Do it.", bot: { id: uuid(1), instructions: "Be brief." } },
+    computer: base.other.elsewhere(),
     ...(use === "design" && {
       designer: {
         ...{ requestId: uuid(600 + n), orchestrator: "paseo" },

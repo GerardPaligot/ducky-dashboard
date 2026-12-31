@@ -23,6 +23,7 @@ import { type Outcome } from "./sources/roles.ts";
 import { type AgentHints } from "./sources/sources-reads.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
+import { rootOfWork } from "./located.ts";
 
 type Branches = Pick<Stores, "branches">;
 
@@ -112,7 +113,8 @@ async function has(git: Git, cwd: string, branch: string, commit: string) {
 // computer can push there after the bot. What the default branch has is no work.
 async function isOnTop(
   git: Git,
-  { local, remote, sourceId: cwd }: Named,
+  { local, remote }: Pick<Named, "local" | "remote">,
+  cwd: string,
   commit: string,
 ) {
   const base = await git.defaultBranch(cwd);
@@ -131,7 +133,7 @@ async function isOnTop(
 // The owner gave the branch another name on the service, which its pull request keeps. When Git
 // cannot follow it, the work goes on and the next read tries again.
 export async function keepRenamed(
-  { branches }: Branches,
+  { branches, projects }: Branches & Pick<Stores, "projects">,
   git: Git,
   row: BranchName,
   pr: PR,
@@ -139,7 +141,8 @@ export async function keepRenamed(
   const isUsual = pr.branch === row.local;
   const shown = isUsual ? pr : { ...pr, branch: row.local, remote: pr.branch };
   try {
-    await git.follow(row.sourceId, row.local, pr.branch);
+    const root = rootOfWork(projects, row, row.launch);
+    await git.follow(root, row.local, pr.branch);
   } catch {
     return shown;
   }
@@ -173,14 +176,15 @@ export async function receiveName(
       "The project of this work has no code service in Ducky any more. Do not push.",
     );
   const { repository, sourceId } = project;
+  const root = rootOfWork(projects, project, launch);
   const same = repository.toLowerCase();
 
   // The branch of this launch on this Mac. Undefined when its worktree is on another one.
   async function findLocal() {
     const place = assignment.workspaceId;
-    const tree = place && (await git.worktrees(sourceId)).get(place);
+    const tree = place && (await git.worktrees(root)).get(place);
     if (tree && isLaunchBranch(launch, tree.branch)) return tree.branch;
-    const found = await git.branchesOf(sourceId, launchBranch(launch));
+    const found = await git.branchesOf(root, launchBranch(launch));
     return found.length === 1 ? found[0] : undefined;
   }
 
@@ -198,9 +202,9 @@ export async function receiveName(
         `This worktree is not on the branch of its work. Go back to ${launchBranch(launch)}, then send the name again.`,
       );
     const [origin, titles, base] = await Promise.all([
-      git.remoteBranches(sourceId),
+      git.remoteBranches(root),
       titlesFor(ducky as Context, project!),
-      git.defaultBranch(sourceId),
+      git.defaultBranch(root),
     ]);
     let record: BranchName = branches.of(launch) ?? {
       ...{ launch, sourceId, repository, local },
@@ -213,7 +217,7 @@ export async function receiveName(
 
     if (record.usual) return usual(local);
     if (!record.remote && origin.has(local)) {
-      await git.unfollow(sourceId, local);
+      await git.unfollow(root, local);
       save({ usual: true });
       return usual(local);
     }
@@ -223,12 +227,12 @@ export async function receiveName(
       const isOurs =
         tip !== undefined &&
         (pulls.length > 0 ||
-          ((await has(git, sourceId, local, tip))
-            ? !(base && (await git.contains(sourceId, base, tip)))
-            : await isOnTop(git, { ...record, local, remote }, tip)));
+          ((await has(git, root, local, tip))
+            ? !(base && (await git.contains(root, base, tip)))
+            : await isOnTop(git, { local, remote }, root, tip)));
       if (tip === undefined || isOurs) {
         // A stop between two steps can have left the setting out.
-        await git.follow(sourceId, local, remote);
+        await git.follow(root, local, remote);
         return answered(
           remote,
           isOurs
@@ -237,9 +241,9 @@ export async function receiveName(
         );
       }
       // Somebody made this branch since, so the next push must not go there.
-      await git.unfollow(sourceId, local);
+      await git.unfollow(root, local);
       save({ remote: undefined });
-    } else await git.unfollow(sourceId, local);
+    } else await git.unfollow(root, local);
 
     const reason = whyNotName(sent, {
       existing: [...origin.keys()],
@@ -263,7 +267,7 @@ export async function receiveName(
       return isLast ? usual(local, said) : refuse(409, said);
     }
     // Saved before the answer, so before the first push.
-    await git.follow(sourceId, local, sent.name);
+    await git.follow(root, local, sent.name);
     save({ remote: sent.name });
     return answered(sent.name, firstPush(sent.name));
   }
@@ -280,7 +284,7 @@ type WithPulls = { prs: PR[] };
 // service on the other. Each one asks `given` at the moment of the call.
 export function withNames(
   given: Services,
-  { branches }: Branches,
+  { branches, projects }: Branches & Pick<Stores, "projects">,
   gitNow: () => Git,
 ) {
   const strangers = new Map<string, { head: string; until: number }>();
@@ -311,9 +315,10 @@ export function withNames(
     const head =
       known ?? (await given.readMergeFacts(row.repository, number)).head;
     const git = gitNow();
+    const root = rootOfWork(projects, row, row.launch);
     if (
-      (await has(git, row.sourceId, row.local, head)) ||
-      (await isOnTop(git, row, head))
+      (await has(git, root, row.local, head)) ||
+      (await isOnTop(git, row, root, head))
     ) {
       branches.bind(row.launch, number);
       return true;
@@ -505,7 +510,7 @@ export function withNames(
       if (!pr || pr.isCrossRepository !== false) return pr;
       const row = rowsOf(repository).find((r) => r.pulls.includes(number));
       return row && pr.branch !== row.remote
-        ? keepRenamed({ branches }, gitNow(), row, pr)
+        ? keepRenamed({ branches, projects }, gitNow(), row, pr)
         : translate(pr);
     },
     async readAssignedPR(repository, number, late) {

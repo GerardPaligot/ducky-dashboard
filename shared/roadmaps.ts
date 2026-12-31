@@ -127,7 +127,7 @@ export type StepLabel =
   | "At work"
   | "In review"
   | "Pull request open"
-  | typeof finishedHere
+  | ReturnType<typeof finishedHere>
   | "Ready to merge"
   | "Done"
   | "Left out";
@@ -149,7 +149,7 @@ export function stepLabel(
       return { tone: "running", label: "In review" };
     case "ready": {
       // Without a code service, the owner merges the branch on this Mac.
-      if (state.here) return { tone: "passed", label: finishedHere };
+      if (state.here) return { tone: "passed", label: finishedHere(state.on) };
       const merge = mergeOf({ pull }, prs);
       if (!merge || merge.refusal)
         return { tone: "idle", label: "Pull request open" };

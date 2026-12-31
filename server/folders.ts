@@ -1,6 +1,7 @@
 import { codeName, toolOf } from "../services/index.ts";
-import { realpath } from "node:fs/promises";
-import { basename, isAbsolute } from "node:path";
+import { basename } from "node:path";
+import { type ComputerId, isFolder, placeOn } from "../shared/places.ts";
+import { toolsOn } from "../shared/schema/computers.ts";
 import { type FolderCheck, type FolderTool } from "../shared/schema/folders.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import {
@@ -11,8 +12,10 @@ import {
 import { hasAgents } from "../shared/services.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { readFolder, showable } from "./browse.ts";
+import { codeOf, type Disk, isMissing } from "./computers/disk.ts";
+import { type Reads } from "./cleanup-git.ts";
 import { expandHome } from "./config.ts";
-import { type Git } from "./git.ts";
+import { nameIn } from "./elsewhere.ts";
 import { toolNames, unreadOrigin } from "./messages.ts";
 import { type ToolReads } from "./orchestrators/guarded.ts";
 import {
@@ -24,32 +27,59 @@ import {
   type Source,
 } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
-import { type Projects } from "./services.ts";
+import { type Projects, type Services } from "./services.ts";
 
 // Who chooses a folder. A paired device can choose only one that the page shows, or a
 // project that is in Ducky.
 export interface Chooser {
+  // Its home folder, on the computer where the folder is.
   home: string;
   device: boolean;
   added: Set<string>;
+  // That computer, when it is not this Mac, with the agent tools that Ducky uses there.
+  there?: { id: ComputerId; name: string; tools: string[] };
 }
 
-async function findFolder(home: string, path: string) {
-  const code = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "";
-  const root = await realpath(path).catch((error) => {
-    if (!["ENOENT", "ENOTDIR"].includes(code(error)))
+export function chooserOn(
+  { computers, home }: Pick<Services, "computers" | "home">,
+  who: Pick<Chooser, "added" | "device">,
+  computer?: ComputerId,
+): Chooser {
+  if (!computer) return { ...who, home };
+  const name = nameIn({ computers }, computer);
+  const saved = computers?.on().find((c) => c.id === computer);
+  if (!saved) throw new Refusal(409, `Turn on ${name} in Settings first.`);
+  const link = computers!.link(computer)!;
+  const known = link.there();
+  if (!known || link.state().kind !== "ready")
+    throw new Refusal(502, `${name} does not answer. Try again.`);
+  return {
+    ...who,
+    home: placeOn(computer, known.home),
+    there: { id: computer, name, tools: toolsOn(saved) },
+  };
+}
+
+async function findFolder(
+  disk: Disk,
+  { home, there }: Pick<Chooser, "home" | "there">,
+  path: string,
+) {
+  const where = there?.name ?? "this Mac";
+  const root = await disk.real(path).catch((error) => {
+    if (!isMissing(error))
       throw new Refusal(
         502,
-        "Ducky cannot open this folder. Check its permissions on this Mac.",
+        `Ducky cannot open this folder. Check its permissions on ${where}.`,
       );
     throw new Refusal(
       400,
-      "This folder does not exist on this Mac. Check the path.",
+      `This folder does not exist on ${where}. Check the path.`,
     );
   });
   // Git would not say that macOS refused.
-  await readFolder(home, root).catch((error) => {
-    throw code(error) === "ENOTDIR"
+  await readFolder(disk, home, root).catch((error) => {
+    throw codeOf(error) === "ENOTDIR"
       ? new Refusal(400, "This is a file. Enter the path of its folder.")
       : error;
   });
@@ -59,9 +89,10 @@ async function findFolder(home: string, path: string) {
 // The main checkout of the repository that has this folder, and where the folder was
 // when it is another one.
 async function findMain(
-  git: Git,
+  reads: Reads,
   root: string,
 ): Promise<{ root: string; moved?: FolderCheck["moved"] }> {
+  const { disk, git } = reads;
   const { top, folder, shared } = await git.checkoutOf(root).catch((error) => {
     const said = String(error.stderr);
     if (/not a git repository/.test(said))
@@ -77,7 +108,7 @@ async function findMain(
     throw new Refusal(502, "Git could not read this folder. Try again.");
   });
   if (folder === shared) {
-    const main = await real(top);
+    const main = await real(disk, top);
     return { root: main, moved: main === root ? undefined : "inside" };
   }
   const main = [...(await git.worktrees(root))].find(([, w]) => w.main)?.[0];
@@ -86,21 +117,28 @@ async function findMain(
       400,
       "This is a worktree without a main checkout. Choose a normal clone.",
     );
-  return { ...(await findMain(git, await real(main))), moved: "worktree" };
+  return {
+    ...(await findMain(reads, await real(disk, main))),
+    moved: "worktree",
+  };
 }
 
 // The main checkout that a path leads to, or a refusal that says what to do. Changes
 // nothing.
 export async function examine(
-  git: Git,
+  reads: Reads,
   catalog: Catalog,
   path: string,
-  { home, device, added }: Chooser,
+  chooser: Chooser,
 ) {
-  const given = expandHome(path.trim(), home);
+  const { home, device, added, there } = chooser;
+  const { disk, git } = reads;
+  const typed = expandHome(path.trim(), home);
+  const given =
+    there && typed.startsWith("/") ? placeOn(there.id, typed) : typed;
   // The same answer for every other folder, so a device cannot learn what exists.
   const checkReach = async (path: string) => {
-    if (device && !added.has(path) && !(await showable(home, path)))
+    if (device && !added.has(path) && !(await showable(disk, home, path)))
       throw new Refusal(
         403,
         "From this device, you can choose only a visible folder in your home folder. Add another folder on your Mac.",
@@ -108,9 +146,9 @@ export async function examine(
   };
   const find = (root: string) =>
     catalog.sources.find((s) => s.project.id === root);
-  const known = await real(given);
+  const known = await real(disk, given);
   await checkReach(known);
-  if (!isAbsolute(given))
+  if (!isFolder(given))
     throw new Refusal(
       400,
       find(known) || added.has(known)
@@ -118,7 +156,10 @@ export async function examine(
         : "Enter the whole path of the folder, such as ~/projects/app.",
     );
   if (find(known)?.unread) throw new Refusal(502, unreadOrigin + " Try again.");
-  const { root, moved } = await findMain(git, await findFolder(home, given));
+  const { root, moved } = await findMain(
+    reads,
+    await findFolder(disk, chooser, given),
+  );
   await checkReach(root);
   const repository = repositoryIn(
     await readOrigin(git, root).catch(() => {
@@ -152,9 +193,14 @@ function sameName(
 function problemOf(
   id: OrchestratorId,
   tool: ToolReads | undefined,
-  { absent, errors, reasons }: Catalog,
+  { absent, away, errors, reasons }: Catalog,
+  there: Chooser["there"],
 ) {
   const name = orchestratorNames[id];
+  if (tool && there)
+    return there.tools.includes(id)
+      ? away.find((a) => a.computer === there.id && a.tool === id)?.reason
+      : `${name} is not set up on ${there.name}.`;
   if (!tool)
     return `Ducky does not use ${name}. Add it to DUCKY_ORCHESTRATORS and restart Ducky.`;
   if (errors.includes(id)) return reasons[id];
@@ -167,12 +213,13 @@ export const toolsFor = (
   catalog: Catalog,
   orchestrators: ToolReads[],
   folder: Folder,
+  there?: Chooser["there"],
 ): FolderTool[] =>
   orchestratorId.options.map((id) => {
     const tool = orchestrators.find((o) => o.id === id);
     const known = !!folder.source?.handles[id];
     const problem =
-      (known ? undefined : problemOf(id, tool, catalog)) ??
+      (known ? undefined : problemOf(id, tool, catalog, there)) ??
       sameName(id, tool, folder, catalog);
     return { id, known, problem };
   });
@@ -192,14 +239,14 @@ export const isGone = (
   (hasAgents(link) && !workspaces.some((w) => w.id === link.workspaceId));
 
 export async function checkFolder(
-  git: Git,
+  reads: Reads,
   catalog: Catalog,
   orchestrators: ToolReads[],
   projects: Projects,
   path: string,
   chooser: Chooser,
 ): Promise<FolderCheck> {
-  const folder = await examine(git, catalog, path, chooser);
+  const folder = await examine(reads, catalog, path, chooser);
   const { root, moved, repository, source } = folder;
   const workspaces = workspacesOf(catalog, root);
   return {
@@ -208,7 +255,7 @@ export async function checkFolder(
     repository,
     moved,
     added: chooser.added.has(root),
-    tools: toolsFor(catalog, orchestrators, folder),
+    tools: toolsFor(catalog, orchestrators, folder, chooser.there),
     workspaces,
     links: projects
       .all()

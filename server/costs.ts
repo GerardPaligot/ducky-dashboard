@@ -28,6 +28,7 @@ import {
 import { type Found } from "./activity.ts";
 import { mergesOf } from "./merge-days.ts";
 import { type ToolReads } from "./orchestrators/guarded.ts";
+import { agentOn, computerOf, type ComputerId } from "../shared/places.ts";
 import { type ReadState, type RecordFile } from "./records.ts";
 import { type Services } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
@@ -108,7 +109,9 @@ export function createCosts(
   let closed = false;
   let reading: Promise<void> | undefined;
   // The tools that did not answer the last time.
-  const silent = new Set<OrchestratorId>();
+  const silent = new Set<string>();
+  const silentKey = (tool: OrchestratorId, computer?: ComputerId) =>
+    agentOn(computer, tool);
   // What was read and is not saved yet, of every read that goes on.
   let parts: ReadPart[] = [];
   let waiting = 0;
@@ -305,7 +308,7 @@ export function createCosts(
       const whole =
         !partial &&
         // It can have used more since.
-        !(tool && silent.has(tool)) &&
+        !(tool && silent.has(silentKey(tool, computerOf(agentId)))) &&
         inside.every((i) => i === "whole");
       const found: Reading = !parts.some((part) => part.model)
         ? "nothing"
@@ -328,19 +331,26 @@ export function createCosts(
     return spent;
   }
 
-  async function recordsOf(tool: ToolReads, agentIds: string[]) {
+  // Of one computer, because one that is away must not hide the costs of the others.
+  async function recordsOf(
+    tool: ToolReads,
+    computer: ComputerId | undefined,
+    agentIds: string[],
+  ) {
     const name = orchestratorNames[tool.id];
     const start = Date.now();
     try {
       const found = (await tool.records?.(agentIds)) ?? [];
-      failures?.worked(name, "records");
-      silent.delete(tool.id);
+      if (!computer) failures?.worked(name, "records");
+      silent.delete(silentKey(tool.id, computer));
       if (!closed) forget(tool.id, agentIds, found);
       return found.map((record) => ({ ...record, tool: tool.id }));
     } catch (error) {
       // What was read before stays, and the page says that it is not complete.
-      failures?.failed(name, "records", error, Date.now() - start);
-      silent.add(tool.id);
+      // The state of another computer says it, and it can be off for a whole night.
+      if (!computer)
+        failures?.failed(name, "records", error, Date.now() - start);
+      silent.add(silentKey(tool.id, computer));
       return [];
     }
   }
@@ -396,7 +406,11 @@ export function createCosts(
       await Promise.all(
         orchestrators
           .filter((tool) => wasUsed(tool.id))
-          .map((tool) => recordsOf(tool, agentIds)),
+          .flatMap((tool) =>
+            [...Map.groupBy(agentIds, computerOf)].map(([computer, ids]) =>
+              recordsOf(tool, computer, ids),
+            ),
+          ),
       )
     ).flat();
     const located = await records.locate(
@@ -632,7 +646,13 @@ export function createCosts(
       return (
         !closed &&
         !partly.length &&
-        !ids.some((id) => silent.has(projects.assignment(id)?.orchestrator!))
+        !ids.some((id) => {
+          const launch = projects.assignment(id);
+          return (
+            launch &&
+            silent.has(silentKey(launch.orchestrator, launch.computer))
+          );
+        })
       );
     },
     // Notes the tasks whose pull request was merged, as `observe` found it.

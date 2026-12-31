@@ -30,6 +30,7 @@ import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
 import * as songs from "./data/reviews.ts";
 import * as written from "./data/outside.ts";
+import * as distant from "./data/computers.ts";
 import * as parted from "./data/parts.ts";
 import * as plants from "./data/roadmaps.ts";
 import * as added from "./data/tools.ts";
@@ -64,6 +65,7 @@ let data = team.withFollowers({
     ...parted.agents,
     ...alone.agents,
     ...conversations,
+    ...distant.agents,
   ],
   assignments: [
     ...assignments,
@@ -83,6 +85,7 @@ let data = team.withFollowers({
     ...stacked.assignments,
     ...parted.assignments,
     ...alone.assignments,
+    ...distant.assignments,
   ],
   bots: [
     ...bots,
@@ -98,8 +101,11 @@ let data = team.withFollowers({
     ...parted.bots,
     ...alone.bots,
     ...added.bots,
+    ...distant.bots,
   ],
+  checkouts: distant.checkouts,
   completions: ended.completions,
+  computers: distant.computers,
   errors: {},
   garden: { looks: [looked.look], cleanups: looked.cleanups, starts: [] },
   goals: plants.goals,
@@ -112,7 +118,13 @@ let data = team.withFollowers({
   outside: { confirmed: [], asked: [] },
   plans: {
     ...plans!,
-    list: [...plans!.list, ...planned.plans, ...limited.plans, ...added.plans],
+    list: [
+      ...plans!.list,
+      ...planned.plans,
+      ...limited.plans,
+      ...added.plans,
+      ...distant.plans,
+    ],
   },
   points: [
     {
@@ -128,6 +140,7 @@ let data = team.withFollowers({
       songs.project,
       team.project,
       alone.project,
+      distant.project,
     ],
   ],
   prs: [
@@ -146,7 +159,14 @@ let data = team.withFollowers({
   screenshots,
   sources: [
     ...sources,
-    ...[recipes.source, plants.source, songs.source, team.source, alone.source],
+    ...[
+      recipes.source,
+      plants.source,
+      songs.source,
+      team.source,
+      alone.source,
+      distant.source,
+    ],
   ],
   starred: ["notes"],
   suggestions,
@@ -166,6 +186,7 @@ let data = team.withFollowers({
     ...parted.tasks,
     ...alone.tasks,
     ...merged.tasks,
+    ...distant.tasks,
   ],
   toolNames: added.toolNames,
   workflows: {

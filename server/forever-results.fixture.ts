@@ -21,7 +21,7 @@ import { receiveEnd, receiveJudge } from "./completions.ts";
 import { type Context } from "./context.ts";
 import * as base from "./forever.fixture.ts";
 import * as team from "./forever-team.fixture.ts";
-import { shortOutages, type Event } from "./forever-explore.fixture.ts";
+import { outagesFor, type Event } from "./forever-explore.fixture.ts";
 import { correctGoal } from "./goals.ts";
 import { isWorking } from "./forever-jobs.fixture.ts";
 import { type Line } from "./forever-designs.fixture.ts";
@@ -38,6 +38,8 @@ export type ResultKind = {
   idea?: true;
   // Its agent said its goal, and the owner can correct it.
   goal?: true;
+  // Its agent works on another computer.
+  elsewhere?: true;
 };
 
 export type ResultWorld = Omit<base.World, "run"> & {
@@ -115,7 +117,10 @@ const issue = () => ({
 const link = (n: number) => `https://github.com/example/app/issues/1#c${n}`;
 
 const services = strict<Services>("services", {
-  ...{ git: base.services.git, limits: base.services.limits },
+  ...{ disk: base.services.disk, git: base.services.git },
+  computers: base.services.computers,
+  unclear: undefined,
+  limits: base.services.limits,
   ...{ orchestrators: base.services.orchestrators, updates: undefined },
   ...{ writtenTasks: base.services.writtenTasks, ways: undefined },
   readOutcomes: base.services.readOutcomes,
@@ -158,7 +163,10 @@ export const createEngine = () =>
 export const check = (engine = createEngine()) => base.check(engine);
 
 export function begin(kind: ResultKind) {
-  base.begin({ name: kind.name, final: kind.lead ? "lead" : "you" });
+  base.begin({
+    ...{ name: kind.name, final: kind.lead ? "lead" : "you" },
+    elsewhere: kind.elsewhere,
+  });
   const { launches, run } = now();
   set({
     run: kind.writes ? run : undefined,
@@ -414,14 +422,14 @@ const eventsOf = (): Event[] => {
           ),
         ]
       : []),
-    ...Object.entries(shortOutages).map(([outage, name]) =>
+    ...outagesFor(now().kind).map(([outage, name]) =>
       surprise(name, async () => {
         set({ outage: outage as ResultWorld["outage"] });
         for (let i = 0; i < 2; i++) {
           await check();
           pass(3);
         }
-        set({ outage: undefined });
+        set(base.other.ended());
       }),
     ),
   ].sort((a, b) => (a.name < b.name ? -1 : 1));

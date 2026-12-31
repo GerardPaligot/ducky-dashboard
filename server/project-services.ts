@@ -23,10 +23,19 @@ import {
 import { whyUnavailable } from "../shared/unavailable.ts";
 import { type Context } from "./context.ts";
 import { undecided } from "./decisions.ts";
-import { examine, noOrigin, openMain, register, toolsFor } from "./folders.ts";
+import {
+  chooserOn,
+  examine,
+  noOrigin,
+  openMain,
+  register,
+  toolsFor,
+} from "./folders.ts";
 import { notInDucky } from "./messages.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
+import { checkoutAt } from "./located.ts";
+import { computerOf } from "../shared/places.ts";
 
 const unchanged = " Nothing was changed.";
 
@@ -157,6 +166,9 @@ export async function changeServices(
   const project = find();
   if (!project) return refuse(404, notInDucky);
   const { sourceId } = project;
+  const at = checkoutAt(projects, project);
+  if (!at) return refuse(409, "This project has no folder any more.");
+  const { root, workspace: main } = at;
   const { tasks } = wanted;
   const isSame = sameSource(project.tasks, tasks);
   // Code is one choice for the whole folder, because its projects share their worktrees.
@@ -185,11 +197,13 @@ export async function changeServices(
       );
   if (others()) return refuse(409, sameTasks + unchanged);
   const catalog = await everyTool();
-  const folder = await examine(services.git, catalog, sourceId, {
-    home: services.home,
-    device,
-    added: projects.enabled(),
-  });
+  const chooser = chooserOn(
+    services,
+    // The project itself is in Ducky, whatever the name of its folder there.
+    { device, added: new Set([...projects.enabled(), root]) },
+    computerOf(root),
+  );
+  const folder = await examine(services, catalog, root, chooser);
   if (!isAlone && !folder.repository)
     return refuse(409, noOrigin() + unchanged);
   const repository =
@@ -208,7 +222,9 @@ export async function changeServices(
     .map((list) => whyMisplaced(sourceId, repository, list))
     .find(Boolean);
   if (misplaced) return refuse(409, misplaced);
-  const tools = toolsFor(catalog, services.orchestrators, folder);
+  const tools = toolsFor(
+    ...([catalog, services.orchestrators, folder, chooser.there] as const),
+  );
   // One that it had can be silent for a moment, which is no reason to lose it.
   const missing = tools.filter(
     (t) =>
@@ -219,10 +235,10 @@ export async function changeServices(
   const problem = missing.find((t) => t.problem)?.problem;
   if (problem) return refuse(409, problem + unchanged);
   // Its workspace must stay in a tool that Ducky asks.
-  const workspace = catalog.workspaces.get(project.workspaceId);
+  const workspace = catalog.workspaces.get(main);
   if (
     wanted.tools.length &&
-    project.workspaceId !== sourceId &&
+    main !== root &&
     workspace &&
     !wanted.tools.some(
       (id) => workspace.handles[id] || catalog.errors.includes(id),
@@ -239,17 +255,17 @@ export async function changeServices(
     ? await register(
         everyTool,
         services.orchestrators,
-        sourceId,
+        root,
         missing.map((t) => t.id),
       )
     : { catalog, source: folder.source };
   // A tool can have the folder and not its main checkout, where this project works.
-  const main = listed.workspaces.get(sourceId);
+  const there = listed.workspaces.get(root);
   if (
     wanted.tools.length &&
-    project.workspaceId === sourceId &&
+    main === root &&
     source &&
-    !wanted.tools.some((id) => main?.handles[id] || listed.errors.includes(id))
+    !wanted.tools.some((id) => there?.handles[id] || listed.errors.includes(id))
   )
     await openMain(
       services.orchestrators.filter((o) => wanted.tools.includes(o.id)),
@@ -257,9 +273,7 @@ export async function changeServices(
       everyTool,
     );
   const base =
-    movesCode && isAlone
-      ? await services.git.localDefault(sourceId)
-      : undefined;
+    movesCode && isAlone ? await services.git.localDefault(root) : undefined;
   // What happened meanwhile counts, and nothing below waits.
   const now = find();
   if (!now) return refuse(404, notInDucky);

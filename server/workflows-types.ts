@@ -12,6 +12,7 @@ import {
 } from "../shared/schema/workflows.ts";
 import { type FinalFacts } from "./final.ts";
 import { type Access, type Hidden } from "./linked.ts";
+import { type ComputerId } from "../shared/places.ts";
 import { type LocalFacts, type Work } from "./local.ts";
 import { type Asking, type Catalog } from "./orchestrators/index.ts";
 import { type Launcher } from "./slots.ts";
@@ -22,7 +23,14 @@ export type Turn =
   | { kind: "none" }
   // Or it may work, or it did not start yet. `unread` when its tool does not answer.
   // `asks` when it waits for an answer inside its turn, and its tool can give it one.
-  | { kind: "working"; note?: string; unread?: true; asks?: Asking }
+  // `away` when its computer does not answer.
+  | {
+      kind: "working";
+      note?: string;
+      unread?: true;
+      away?: ComputerId;
+      asks?: Asking;
+    }
   // `rested` once the code service has had the time to show its work.
   | { kind: "done"; rested: boolean }
   // It is at rest, and its tool cannot tell how it ended.
@@ -39,7 +47,11 @@ export type Turn =
     };
 
 // Why nothing can be known about a project.
-type Doubt = { kind: Exclude<Access["kind"], "ready">; reason: string };
+type Doubt = {
+  kind: Exclude<Access["kind"], "ready">;
+  reason: string;
+  away?: ComputerId;
+};
 
 // A reviewer, with the name of its bot. One that the owner started has no request.
 export type Review = {

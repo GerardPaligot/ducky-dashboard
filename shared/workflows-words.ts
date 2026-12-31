@@ -2,6 +2,7 @@ import { askingBlock, isLooked, restarting } from "./blocked.ts";
 import { askOf, checkState, lastCheck } from "./final.ts";
 import { toReadLine } from "./finding-kinds.ts";
 import { toReadOf } from "./improvements.ts";
+import { hereOn } from "./places.ts";
 import { lookingNote, type BlockedStep } from "./schema/blocks.ts";
 import { type Check } from "./schema/checks.ts";
 import { type ShownRun, type StepId } from "./schema/workflows.ts";
@@ -63,10 +64,12 @@ export const isReviewedHere = ({
   state.kind === "waiting" &&
   ["commit", "review", "fix", "update", "open"].includes(state.step);
 
-export const reviewedHereNote = "In review on this Mac";
+// `on` is the name of another computer.
+export const reviewedHereNote = (on?: string) => `In review on ${hereOn(on)}`;
 
 // The end of a task without a code service, and how it ended since.
-export const finishedHere = "Finished on this Mac";
+export const finishedHere = (on?: string) =>
+  `Finished on ${hereOn(on)}` as const;
 
 export const endedAs = {
   you: "You said that it is done.",
@@ -98,7 +101,7 @@ export function runLabel(run: ShownRun): {
       if (stays && answer?.kind !== "asks")
         return {
           tone: "passed",
-          label: finishedHere,
+          label: finishedHere(run.on),
           detail: [
             answer?.reason,
             state.open && findings(state.open) + ".",
@@ -196,7 +199,11 @@ export function runLabel(run: ShownRun): {
       const here = isReviewedHere(run);
       return {
         tone: needsOwner ? "waiting" : "running",
-        label: needsOwner ? "Waits for you" : here ? reviewedHereNote : at,
+        label: needsOwner
+          ? "Waits for you"
+          : here
+            ? reviewedHereNote(run.on)
+            : at,
         detail: state.note ?? again ?? (here ? at + "." : undefined),
       };
     }

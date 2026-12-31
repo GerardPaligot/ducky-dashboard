@@ -1,5 +1,6 @@
 import "./fixture.ts";
 import { folder } from "../testing/folder.ts";
+import { diskHere } from "./computers/disk.ts";
 import { memory } from "./repositories.fixture.ts";
 import { type Services } from "./services.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
@@ -43,6 +44,7 @@ export const fakeServices: Services = {
   }),
   sendPush: async () => true,
   openFolder: async () => {},
+  disk: diskHere,
   git: memory.git,
   orchestrators: [],
   home: folder("home"),

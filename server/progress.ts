@@ -1,7 +1,7 @@
+import { isFolder } from "../shared/places.ts";
 import { jobsOf } from "../shared/bug-tests.ts";
 import { codeName } from "../services/index.ts";
 import { type Outcome } from "./sources/roles.ts";
-import { isAbsolute } from "node:path";
 import { launchBranch } from "../shared/launch.ts";
 import { agentIdOf, endOf, settledAfter } from "../shared/launches.ts";
 import {
@@ -19,7 +19,7 @@ import { type ShownRun } from "../shared/schema/workflows.ts";
 import { olderProblem, reviewsSecurity } from "../shared/security.ts";
 import { endedAgents } from "../shared/completions.ts";
 import { followedAs } from "../shared/workflows-runs.ts";
-import { isGone } from "./cleanup-git.ts";
+import { type Disk, isGone } from "./computers/disk.ts";
 import { expandHome } from "./config.ts";
 import { unsureTools } from "./messages.ts";
 import { real, type Catalog, type Source } from "./orchestrators/index.ts";
@@ -73,16 +73,16 @@ const newest = <P extends { number: number }>(pulls: P[]) =>
   [...pulls].sort((a, b) => b.number - a.number).at(0);
 
 // A folder on a disk that is not connected may come back.
-export async function isRemoved(path: string) {
-  const disk = path.match(/^\/Volumes\/[^/]+/)?.[0];
-  if (!isAbsolute(path) || (disk && (await isGone(disk)))) return false;
-  return isGone(path);
+export async function isRemoved(disk: Disk, path: string) {
+  const volume = path.match(/^\/Volumes\/[^/]+/)?.[0];
+  if (!isFolder(path) || (volume && (await isGone(disk, volume)))) return false;
+  return isGone(disk, path);
 }
 
 // Reads what the worktree of each agent has and the code service does not. An agent that
 // is not in the result did not work last in one.
 async function readWorktrees(
-  services: Pick<Services, "git" | "readBranch">,
+  services: Pick<Services, "disk" | "git" | "readBranch">,
   catalog: Catalog,
   rows: Agent[],
   assignments: Assignment[],
@@ -123,13 +123,13 @@ async function readWorktrees(
   await inBatches(rows, async (agent) => {
     const cwd = expandHome(agent.cwd ?? "");
     const place = agent.checkout;
-    const removed = await isRemoved(cwd).catch(() => false);
+    const removed = await isRemoved(services.disk, cwd).catch(() => false);
     // Git lists a worktree whose folder was deleted by hand, and it can be locked or
     // on a disk that is away. A folder that was inside another checkout is not in it.
     if (
       place &&
       trees.has(place) &&
-      (!removed || (await real(cwd)) === place)
+      (!removed || (await real(services.disk, cwd)) === place)
     ) {
       places.set(place, [...(places.get(place) ?? []), agent]);
       return;
@@ -141,7 +141,8 @@ async function readWorktrees(
     // The whole project can be gone too.
     const listed =
       !!root &&
-      (!failed.has(root) || (await isRemoved(root).catch(() => false)));
+      (!failed.has(root) ||
+        (await isRemoved(services.disk, root).catch(() => false)));
     if (removed && listed) return;
     if (root && failed.has(root)) silent.add(agent.id);
     work.set(agent.id, { worktreeProblem: unreadable });

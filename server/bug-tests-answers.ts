@@ -30,6 +30,7 @@ import {
 } from "./reviews.ts";
 import { ok, type Answer } from "./route.ts";
 import { explain } from "./sources/problems.ts";
+import { rooted, rootOfWork } from "./located.ts";
 
 const now = () => new Date().toISOString();
 
@@ -102,8 +103,9 @@ export async function describeTestReview(
   const found = await alive(ducky, runId, requestId);
   if (!found) return over();
   const { commit, start } = found.one;
+  const root = rootOfWork(ducky.projects, found.project, requestId);
   const files = await readFiles(
-    ...([ducky.services.git, found.project.sourceId, start, commit] as const),
+    ...([ducky.services.git, root, start, commit] as const),
   ).catch(() => undefined);
   return reviewText({
     // Never the name of the branch, which has later commits now.
@@ -124,11 +126,12 @@ export async function receiveTestReview(
   if (before) return before;
   const found = await alive(ducky, runId, requestId);
   if (!found) return over();
-  const { one, project } = found;
+  const { one } = found;
+  const project = rooted(ducky.projects, found.project, requestId);
   const [change, there] = await Promise.all([
     readFiles(
       ducky.services.git,
-      ...([project.sourceId, one.start, one.commit] as const),
+      ...([project.root, one.start, one.commit] as const),
     ).catch(() => []),
     filesAt(
       ...([ducky, project, one.commit] as const),

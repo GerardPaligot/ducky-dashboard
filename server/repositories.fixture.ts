@@ -683,14 +683,13 @@ export function createRepositories() {
         });
         return [...new Set(paths)];
       }),
-    keepText(cwd, text) {
-      asked.push({ name: "keepText", cwd });
-      for (const step of before) step("keepText", cwd);
-      const { repo } = find(cwd);
-      const content = Buffer.from(text);
-      repo.texts.set(textId(content), content);
-      return textId(content);
-    },
+    keepText: (cwd, text) =>
+      ask("keepText", cwd, () => {
+        const { repo } = find(cwd);
+        const content = Buffer.from(text);
+        repo.texts.set(textId(content), content);
+        return textId(content);
+      }),
 
     topFolder: (cwd) => ask("topFolder", cwd, () => withFiles(cwd).top),
     mergeBase: (cwd, ref, head = "HEAD") =>

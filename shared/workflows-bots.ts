@@ -195,7 +195,7 @@ export function apartFrom(
 
 // What the designer of a task gets. The builder works on the same task after it.
 export const designRequest = (
-  { includeRelated, projectId, taskId }: LaunchRequest,
+  { computer, includeRelated, projectId, taskId }: LaunchRequest,
   {
     format,
     id,
@@ -211,6 +211,7 @@ export const designRequest = (
   requestId: string,
 ): LaunchRequest => ({
   ...{ requestId, projectId, taskId, includeRelated, instructions },
+  ...(computer && { computer }),
   ...{ ...settings, profile: designJob },
   bot: { id, instructions: own },
   design: { kind: "write", format: formatOf({ format }) },

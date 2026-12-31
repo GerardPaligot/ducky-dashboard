@@ -2,6 +2,10 @@ import { type Way } from "../services/ways.ts";
 import { type CompassNames } from "../shared/launch-compass.ts";
 import { type BranchName } from "../shared/schema/branches.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type Disk } from "./computers/disk.ts";
+import { type Unclear } from "./unclear.ts";
+import { type Checks } from "./computers/check.ts";
+import { type Computers } from "./computers/index.ts";
 import { type Git } from "./git.ts";
 import { type GuardedTool } from "./orchestrators/guarded.ts";
 import { type Send } from "./push.ts";
@@ -15,6 +19,14 @@ import { type Updates } from "./updates.ts";
 // What Ducky needs from outside. Tests replace a part of it.
 export interface Services extends Sources {
   git: Git;
+  // The files of the projects, on this Mac and on the other computers.
+  disk: Disk;
+  // The other computers. Without it, everything is on this Mac.
+  computers?: Computers;
+  // Whether each of them has what an agent needs. The context adds it without one.
+  checks?: Checks;
+  // The starts there whose answer got lost.
+  unclear?: Unclear;
   orchestrators: GuardedTool[];
   dbPath?: string;
   // The folder where the owner browses. Tests give a temporary one.

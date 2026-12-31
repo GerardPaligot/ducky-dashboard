@@ -1,17 +1,45 @@
-import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { type ComputerId } from "../../shared/places.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../../shared/schema/tools.ts";
+import { type Last } from "../computers/index.ts";
 import { inTime } from "../sources/cache.ts";
 import { type FailureLog } from "../sources/problems.ts";
 import { type ToolReads } from "./guarded.ts";
-import { type Inventory } from "./index.ts";
+import { type Inventory } from "./inventory.ts";
 
 export const notFound = () =>
   Object.assign(Error("Not found"), { code: "ENOENT" });
+
+type LastOf = (tool: OrchestratorId, computer: ComputerId) => Last | undefined;
+
+// With what the computers said last that do not answer now. Only a page shows it, and no agent
+// of it can take a message or a task.
+function withLast(tool: OrchestratorId, found: Inventory, lastOf: LastOf) {
+  if (!found.away?.length) return found;
+  const shown = { ...found };
+  shown.away = found.away.map((row) => {
+    const last = lastOf(tool, row.computer);
+    if (!last) return row;
+    const { agents, projects, workspaces } = last.inventory;
+    shown.projects = [...shown.projects, ...projects];
+    shown.workspaces = [...shown.workspaces, ...workspaces];
+    shown.agents = [
+      ...shown.agents,
+      ...agents.map((a) => ({ ...a, reusable: false, crowded: undefined })),
+    ];
+    return { ...row, at: last.at };
+  });
+  return shown;
+}
 
 // The same tools for a page. One that fails keeps its last agents on the screen, and
 // is a problem only when it fails again.
 export function keepInventories(
   tools: ToolReads[],
   failures?: FailureLog,
+  lastOf: LastOf = () => undefined,
 ): ToolReads[] {
   return tools.map((tool) => {
     const name = orchestratorNames[tool.id];
@@ -28,7 +56,8 @@ export function keepInventories(
         const readAt = Date.now();
         const asked = (async () => {
           try {
-            const inventory = await tool.inventory();
+            const answer = await tool.inventory();
+            const inventory = answer && withLast(tool.id, answer, lastOf);
             // An update of the app can remove the command for a moment.
             if (!inventory && good) throw notFound();
             failures?.worked(name, "inventory");

@@ -1,3 +1,4 @@
+import { computerOf } from "../shared/places.ts";
 import { codeName, toolOf } from "../services/index.ts";
 import { folderRepository } from "../services/none/index.ts";
 import { createHash } from "node:crypto";
@@ -40,6 +41,7 @@ import {
 } from "./sources/cache.ts";
 import { type ReviewedIn } from "./reviews.ts";
 import { alone, busy } from "./worktrees.ts";
+import { homeOf } from "./located.ts";
 
 const settled = (agent: Agent) =>
   ["idle", "done", "failed"].includes(agent.status);
@@ -194,7 +196,7 @@ export function examinerOf(git: Git) {
 // `sent` holds the agents whose worktree has nothing left. A worktree that could
 // not be read is in neither.
 export async function readWork(
-  services: Pick<Services, "branchNameOf" | "git" | "readBranch">,
+  services: Pick<Services, "branchNameOf" | "disk" | "git" | "readBranch">,
   projects: Projects,
   catalog: Catalog,
   rows: Agent[],
@@ -224,23 +226,23 @@ export async function readWork(
       const path = agent.workspace?.id;
       if (!path || !agent.cwd) return;
       // An agent that works outside its workspace has no worktree of its own.
-      if ((await real(expandHome(agent.cwd))) !== path) return;
+      if ((await real(services.disk, expandHome(agent.cwd))) !== path) return;
       places.set(path, [...(places.get(path) ?? []), agent]);
     }),
   );
   const checkouts = new Set(catalog.sources.map((s) => s.project.id));
   const found = await Promise.all(
     catalog.sources.map(async ({ project }) => {
-      const { id: sourceId, repository } = project;
+      const { id: root, repository } = project;
       const paths = [...places.keys()].filter(
-        (path) => catalog.workspaces.get(path)?.root === sourceId,
+        (path) => catalog.workspaces.get(path)?.root === root,
       );
       const stays = sending ? !!sending.stays : !repository;
       if ((!repository && !stays) || !paths.length) return [];
       const [trees, base, origin] = await Promise.all([
-        catalog.git.worktrees(sourceId).catch(() => undefined),
-        catalog.git.defaultBranch(sourceId).catch(() => null),
-        catalog.git.originState(sourceId).catch(() => undefined),
+        catalog.git.worktrees(root).catch(() => undefined),
+        catalog.git.defaultBranch(root).catch(() => null),
+        catalog.git.originState(root).catch(() => undefined),
       ]);
       if (!trees || !base || origin === undefined) return [];
       return paths.flatMap((path) => {
@@ -249,13 +251,14 @@ export async function readWork(
           !tree.main &&
           !checkouts.has(path) &&
           tree.branch !== branchOf(base)
-          ? [{ path, sourceId, repository, stays, base, origin, ...tree }]
+          ? [{ path, root, repository, stays, base, origin, ...tree }]
           : [];
       });
     }),
   );
   await inBatches(found.flat(), async (found) => {
-    const { path, sourceId, stays, base, origin, branch, head } = found;
+    const { path, root, stays, base, origin, branch, head } = found;
+    const sourceId = homeOf(projects, root);
     const repository = found.repository ?? folderRepository(sourceId);
     const place = { path, head, origin };
     const agents = places.get(path)!;
@@ -264,7 +267,7 @@ export async function readWork(
         ? git.uncommitted(path)
         : examiner.changes(place, rows, late && quietly),
       stays
-        ? sending && countHere(git, sourceId, head)
+        ? sending && countHere(git, root, head)
         : sending
           ? git.beyondOrigin(path, head)
           : examiner.ahead(place),
@@ -414,7 +417,10 @@ export async function publish(
     // Its agent can be missing for the same reason, so this comes first.
     const access =
       workflow &&
-      accessTo(projects, catalog, workflow.projectId, workflow.tool);
+      accessTo(
+        ...([projects, catalog, workflow.projectId, workflow.tool] as const),
+        { computer: computerOf(agentId) },
+      );
     if (access && access.kind !== "ready")
       throw new NotStarted(access.reason + nothing, access.kind !== "gone");
     const agent = rows.find((a) => a.id === agentId);
@@ -473,7 +479,8 @@ export async function publish(
       );
     const { prNumber, taskId } = unsent;
     const launch = writerOf(projects.allAssignments(), unsent.branch);
-    return { agent, launch, sourceId: root, prNumber, taskId };
+    const sourceId = homeOf(projects, root);
+    return { agent, launch, sourceId, prNumber, taskId };
   };
   const pass = () => {
     const refusal = workflow?.gate();

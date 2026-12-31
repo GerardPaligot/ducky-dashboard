@@ -1,3 +1,4 @@
+import { agentProblem } from "../lib/computers.ts";
 import { mayUseActive } from "./Accounts.tsx";
 import { codeName, toolOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -12,7 +13,6 @@ import {
   projectFor,
   projectProblem,
   pullLabel,
-  toolProblem,
   type Entry,
 } from "../lib/work.ts";
 import {
@@ -21,6 +21,7 @@ import {
   worktreeReasons,
 } from "../../shared/launch.ts";
 import { repositoryOf } from "../../shared/links.ts";
+import { computerOf } from "../../shared/places.ts";
 import { authorOffer } from "../../shared/schema/conflicts.ts";
 import { type Finding, type Sent } from "../../shared/schema/findings.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
@@ -98,12 +99,12 @@ function Offer({
         <Reason projectId={project.id}>{problem}</Reason>
       </>
     );
-  const silent = problem ?? toolProblem(agent.orchestrator, overview);
+  const silent = problem ?? agentProblem(agent, overview);
   const request: LaunchRequest = {
     requestId,
     orchestrator: agent.orchestrator,
     projectId: project.id,
-    existingAgentId: agent.id,
+    ...{ existingAgentId: agent.id, computer: computerOf(agent.id) },
     profile: "findings-fixer",
     provider: tool,
     prNumber: pr.number,

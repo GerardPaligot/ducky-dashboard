@@ -32,7 +32,15 @@ await proveDemo(async (demo) => {
 
   // The starred project, the others by name, and what no project has.
   const shared = "Browser and Improve the layout on tablets";
-  const alone = ["notes", "Browser", "clock", "plants", "recipes", "songs"];
+  const alone = [
+    "notes",
+    "Browser",
+    "clock",
+    "lighthouse",
+    "plants",
+    "recipes",
+    "songs",
+  ];
   assert.deepEqual(await namesOf(panel), [
     ...alone.toSpliced(2, 0, shared),
     "Not in a project",

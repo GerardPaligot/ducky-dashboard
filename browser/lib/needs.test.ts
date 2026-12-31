@@ -416,6 +416,33 @@ test("A missing tool is one card for each tool, which two projects share, and is
   assert.deepEqual(needsOf(subjectOf({ task }, { ...from, pulls: [] })), []);
 });
 
+test("A computer is a card once it did not answer for a day, only with work that waits for it", () => {
+  const [silent, idle] = ["computer-1a2b3c4d", "computer-5e6f7a8b"];
+  const run = {
+    ...{ id: crypto.randomUUID(), projectId: "plants", title: "Water them" },
+    ...{ taskId: "1", createdAt: at, next: {}, steps: [] },
+    state: {
+      ...{ kind: "waiting", step: "start", note: "Shed does not answer." },
+      queue: { since: at, computer: silent },
+    },
+  } as unknown as ShownRun;
+  const hours = (count: number) =>
+    new Date(Date.now() - count * 3_600_000).toISOString();
+  const dataAfter = (awaySince: string) =>
+    world(
+      { plants: { tasks: [{ id: "1", title: "Task 1", url: "" }] }, trees: {} },
+      {
+        computers: [silent, idle].map((id) => ({
+          ...{ id, name: id === silent ? "Shed" : "Attic", awaySince },
+          ...{ state: "away" as const, tools: ["paseo" as const] },
+        })),
+        workflows: { paused: false, saved: [], runs: [run] } as never,
+      },
+    );
+  assert.deepEqual(short(dataAfter(hours(25))), [["plants", 1, ["Shed"]]]);
+  assert.deepEqual(short(dataAfter(hours(23))), []);
+});
+
 test("The overview gets only what can matter of the pull requests and tasks of other people", () => {
   const calm = { mine: false, ci: "passed" } as const;
   const first = pull("plants", 1, { ...calm, isCrossRepository: false });

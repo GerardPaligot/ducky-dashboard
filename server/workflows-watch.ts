@@ -12,6 +12,7 @@ import { type Here } from "./workflows-here.ts";
 import { type Pulls } from "./workflows-pulls.ts";
 import { endTask } from "./workflows-states.ts";
 import { type Pull } from "./workflows-types.ts";
+import { rootOfWork } from "./located.ts";
 
 // The workflows that ended, and those that wait until something changes.
 export function createWatch(
@@ -41,7 +42,9 @@ export function createWatch(
       return;
     }
     // The owner can have opened it since the workflow stopped.
-    const names = pull ? [] : await branchesFor(run, project.sourceId);
+    const names = pull
+      ? []
+      : await branchesFor(run, rootOfWork(projects, project, id));
     // Nobody can tell which of them has its work.
     if (names.length > 1) return;
     const item = pull?.number ?? names[0];

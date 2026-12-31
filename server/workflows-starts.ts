@@ -54,6 +54,7 @@ import {
 } from "./workflows-types.ts";
 import { workAt } from "./works.ts";
 import { alone } from "./worktrees.ts";
+import { whereOfWork } from "./located.ts";
 
 // What a workflow does outside of Ducky. A test can put something else in its place.
 export const outside = { startAgent: launch, publish };
@@ -146,39 +147,48 @@ export function createStarts(
     const everywhere = message && !starting.talk;
     const tool = orchestratorNames[orchestrator];
     const seen = seenIn(run.projectId, catalog);
+    // It keeps its rank until it starts.
+    const queue = ({ note, ...why }: Held): Waiting => ({
+      ...hold(note),
+      queue: {
+        since: queueAt(run, step)?.since ?? new Date().toISOString(),
+        ...why,
+      },
+    });
     if (everywhere ? seen.errors.length : silent(catalog, orchestrator))
       return hold(
         everywhere ? uncheckedTools(seen) : `Ducky cannot check ${tool}.`,
       );
+    const where = whereOfWork(stores, run.id);
+    const computer = where?.computer;
+    const away = slots.away(catalog, computer, orchestrator);
+    if (away) return queue(away);
     const linked = projects.list().find((p) => p.id === run.projectId);
     if (linked && !message && !usesTool(linked, orchestrator))
       return wait(step, toolOff(orchestrator, linked), true);
-    const access = accessTo(projects, catalog, run.projectId, orchestrator);
+    const access = accessTo(
+      ...([projects, catalog, run.projectId, orchestrator] as const),
+      where,
+    );
     if (access.kind === "gone") return stop(step, access.reason);
     if (access.kind !== "ready")
       return withoutProject(run, step, access.kind, access.reason);
     // It can be archived since it ended.
     if (message && !catalog.agents.some((a) => a.id === agentId))
       return stop(step, goneFrom(tool));
-    const { sourceId } = access.project;
+    const { root, sourceId } = access.project;
     const reason = off(sourceId);
     if (reason) return wait(step, reason, true);
-    // It keeps its rank until it starts.
-    const queue = ({ account, by, note, tool }: Held): Waiting => ({
-      ...hold(note),
-      queue: {
-        since: queueAt(run, step)?.since ?? new Date().toISOString(),
-        ...{ by, account, tool },
-      },
-    });
-    const place = { id: requestId, launcher, ...{ owner: run.id, sourceId } };
+    const place = {
+      ...{ id: requestId, launcher, owner: run.id, sourceId, computer },
+    };
     const held = slots.held(catalog, place);
     if (held) return queue(held);
     if (!message && !starting.placed) {
       // Restoring an older database brings back a workflow, but not its launches.
       const before =
         catalog.agents.some((a) => a.launchId === requestId) ||
-        (await services.git.branchesOf(sourceId, launchBranch(requestId)).then(
+        (await services.git.branchesOf(root, launchBranch(requestId)).then(
           (found) => found.length > 0,
           () => null,
         ));
@@ -257,7 +267,8 @@ export function createStarts(
       catalog,
       directory,
       projectSnapshot,
-      request,
+      // Everything that follows a launch is on its computer.
+      { ...request, ...(how.workflow && whereOfWork(stores, how.workflow)) },
       { ...how, planned: byOwner ? undefined : true, approvedBot: true },
     );
 

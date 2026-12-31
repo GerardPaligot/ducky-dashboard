@@ -26,6 +26,7 @@ import { type Context } from "./context.ts";
 import { pathsIn } from "./reports.ts";
 import { filesAt, titlesFor } from "./reviews.ts";
 import { type Stores } from "./storage/index.ts";
+import { rooted } from "./located.ts";
 
 export const nameIn = ({ bots }: Pick<Stores, "bots">, id?: string) =>
   bots.list().find((b) => b.id === id)?.name ?? "The agent without a bot";
@@ -135,7 +136,11 @@ export async function factsOf(
       : [],
     sent.length && project
       ? filesAt(
-          ...([ducky, project, commit] as const),
+          ...([
+            ducky,
+            rooted(ducky.projects, project, run.id),
+            commit,
+          ] as const),
           pathsIn(textsOf(sent).map((t) => t.text)),
         )
       : [],

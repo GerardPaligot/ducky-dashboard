@@ -1,10 +1,13 @@
 // Removes the files of the keys that ended.
-import { lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { computerId } from "../shared/places.ts";
 import { jobsOf } from "../shared/bug-tests.ts";
 import { lastEvent } from "../shared/completions.ts";
 import { type KeyKind, type ReviewKey } from "./access.ts";
 import { type Context } from "./context.ts";
+import { type Link } from "./computers/link.ts";
+import { type KeyFiles } from "./keys.ts";
 import { hashOf } from "./leads.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { workOf } from "./reports.ts";
@@ -12,6 +15,8 @@ import { workOf } from "./reports.ts";
 const minute = 60_000;
 const longest = 30 * 24 * 60 * minute;
 const rest = 10 * minute;
+
+const isComputer = (name: string) => computerId.safeParse(name).success;
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const named = new RegExp(`^${uuid}\\.header$`);
@@ -149,7 +154,11 @@ function atRest(ducky: Context, waiting: Waiting[]) {
   });
 }
 
-function removeRested(found: ReturnType<typeof atRest>, { agents }: Catalog) {
+async function removeRested(
+  keyFiles: KeyFiles,
+  found: ReturnType<typeof atRest>,
+  { agents }: Catalog,
+) {
   for (const { path, record, has } of found) {
     const id = record.agentId ?? record.existingAgentId;
     const agent = agents.find((a) => a.id === id);
@@ -165,7 +174,40 @@ function removeRested(found: ReturnType<typeof atRest>, { agents }: Catalog) {
     );
     // Without an answer, a failed agent of a dismissed workflow cannot send one.
     if (Date.now() - since >= rest && (has || agent.status === "failed"))
-      rmSync(path, { force: true });
+      await keyFiles.remove(path).catch(() => {});
+  }
+}
+
+const namesIn = (folder: string) => {
+  try {
+    return readdirSync(folder);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+};
+
+// Those of the agents of this Mac, and those of each other computer in its own folder.
+const filesIn = (folder: string) => {
+  const names = namesIn(folder);
+  return [folder, ...names.filter(isComputer).map((name) => join(folder, name))]
+    .flatMap((at) => namesIn(at).map((name) => join(at, name)))
+    .filter((path) => named.test(basename(path)));
+};
+
+// What a lost answer left on a computer that is back: a file without its twin here, which says
+// what it is for.
+export async function removeStrays(
+  keyFiles: KeyFiles,
+  { computer, disk, there }: Link,
+) {
+  const known = there();
+  const folder = keyFiles.folder();
+  if (!known || !folder) return;
+  for (const { name } of await disk.list(known.keys)) {
+    const twin = join(folder, computer, name);
+    if (named.test(name) && !existsSync(twin) && !keyFiles.isHeld(twin))
+      await disk.remove(join(known.keys, name));
   }
 }
 
@@ -182,20 +224,12 @@ export function createKeyCleaner(): (
     if (update?.active && update.step === "restart") return;
     const folder = keyFiles.folder();
     if (!folder) return;
-    let names: string[];
-    try {
-      names = readdirSync(folder);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-      throw error;
-    }
     const finders = findersOf(ducky);
     const again = countsAgain(ducky);
     const answered = hasAnswer(ducky);
     const waiting: Waiting[] = [];
-    for (const name of names) {
-      const path = join(folder, name);
-      if (!named.test(name) || keyFiles.isHeld(path)) continue;
+    for (const path of filesIn(folder)) {
+      if (keyFiles.isHeld(path)) continue;
       let key: string | undefined;
       let age: number;
       try {
@@ -204,9 +238,10 @@ export function createKeyCleaner(): (
       } catch {
         continue;
       }
-      const remove = () => rmSync(path, { force: true });
+      // One of a computer that is away stays until that computer is back.
+      const remove = () => keyFiles.remove(path).catch(() => {});
       if (!key) {
-        remove();
+        await remove();
         continue;
       }
       let kind: KeyKind | undefined;
@@ -220,12 +255,12 @@ export function createKeyCleaner(): (
         }
         const hash = hashOf(key);
         if (!kind && !Object.values(again).some((counts) => counts(hash))) {
-          remove();
+          await remove();
           continue;
         }
         // A conversation with the Chief of Staff that is open has no end.
         if (age > longest && kind !== "lead" && kind !== "talk") {
-          remove();
+          await remove();
           continue;
         }
         if (!kind || age < rest) continue;
@@ -242,6 +277,6 @@ export function createKeyCleaner(): (
     // Not at each check, so that Ducky does not ask its tools when nothing happens.
     if (!found.length || Date.now() - looked < rest) return;
     looked = Date.now();
-    removeRested(found, await listed());
+    await removeRested(keyFiles, found, await listed());
   };
 }

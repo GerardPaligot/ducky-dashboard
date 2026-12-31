@@ -14,7 +14,7 @@ import { pausedReason, resumedAt } from "../shared/services.ts";
 import { codeOf } from "../services/index.ts";
 import { endOf } from "./completions.ts";
 import { type DesignEngine } from "./designs.ts";
-import { accessTo } from "./linked.ts";
+import { accessTo, awayFrom } from "./linked.ts";
 import { unanswered } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import {
@@ -26,7 +26,13 @@ import {
   isUnseen,
   whilePaused,
 } from "./roadmaps-decide.ts";
-import { agentHours, timeOf, whyOverdue, workOf } from "./overdue.ts";
+import {
+  awayTimes,
+  agentHours,
+  timeOf,
+  whyOverdue,
+  workOf,
+} from "./overdue.ts";
 import { type Preparing } from "./roadmaps-prepare.ts";
 import { digest } from "./roadmaps-shape.ts";
 import { type Services } from "./services.ts";
@@ -53,6 +59,7 @@ export function createFollowing(
 ) {
   const { completions, designs, projects, roadmaps, workflows } = stores;
   const { isDue, renew } = preparing;
+  const { backAt } = awayTimes(services, stores);
 
   // The pull request from the branch of a step. Throws when the code service does not
   // answer.
@@ -146,7 +153,9 @@ export function createFollowing(
           "Ducky has no record of its start any more. Check its agent.",
         ),
       };
-    const access = accessTo(projects, catalog, projectId);
+    const access = accessTo(
+      ...([projects, catalog, projectId, undefined, record] as const),
+    );
     if (access.kind === "gone") return { ...known, state: held(access.reason) };
     if (access.kind !== "ready") return;
     // Its builder ended, but not its code: the design changes first.
@@ -181,7 +190,7 @@ export function createFollowing(
     const facts: StepFacts = {
       ...{ now: Date.now(), waitsForYou: work.waitsForYou },
       startedAt: Math.max(
-        ...[work.since, resumedAt(access.project)],
+        ...[work.since, resumedAt(access.project), backAt(record.computer)],
         // The owner can answer its question in the tool, which leaves no launch.
         timeOf(completions.get(requestId)?.events.at(-1)?.at),
       ),
@@ -216,13 +225,17 @@ export function createFollowing(
   // What a check changes about a step. One that Ducky cannot check needs the owner after
   // some hours, and goes on by itself after that.
   function changeOf(
-    { finished, pull, state, unseenSince }: Step,
+    { finished, launch, pull, state, unseenSince }: Step,
     found: Followed | undefined,
     now: number,
+    catalog: Catalog,
   ): Partial<Step> {
     const next = found ? without(found) : { finished, pull, state };
     // It keeps its time while it needs the owner for this.
     if (found && !found.unseen) return { ...next, unseenSince: undefined };
+    // Nothing goes on there, and Ducky says so on the computer itself.
+    if (awayFrom(catalog, launch.computer))
+      return { ...next, unseenSince: undefined };
     if (!unseenSince && !isFollowed(next.state)) return next;
     const since = unseenSince ?? new Date(now).toISOString();
     return {
@@ -240,7 +253,15 @@ export function createFollowing(
       const found = await follow(value, step, catalog);
       return found && without(found);
     }
-    const project = accessTo(projects, catalog, value.projectId);
+    const project = accessTo(
+      ...([
+        projects,
+        catalog,
+        value.projectId,
+        undefined,
+        step.launch,
+      ] as const),
+    );
     if (project.kind !== "ready") return;
     const { state } = step;
     // Nobody knows if it started. A pull request from its branch says that it did.
@@ -257,13 +278,18 @@ export function createFollowing(
     for (const { launch, state } of steps) {
       const record = projects.assignment(firstOf(launch).requestId);
       if (!record || !["waiting", "stopped"].includes(state.kind)) continue;
+      const unclear = services.unclear?.of(record);
+      if (unclear === "wait") continue;
       roadmaps.changeStep(id, launch.requestId, {
         state:
           record.status === "started"
             ? { kind: "working" }
             : {
                 kind: "unconfirmed",
-                reason: `The start was not confirmed. Check ${orchestratorNames[launch.orchestrator]}.`,
+                reason:
+                  unclear === "nothing"
+                    ? services.unclear!.why(record)
+                    : `The start was not confirmed. Check ${orchestratorNames[launch.orchestrator]}.`,
               },
       });
     }
@@ -325,7 +351,7 @@ export function createFollowing(
           .get(id)
           ?.steps.find((s) => s.launch.requestId === step.launch.requestId);
         if (!now || !hasStarted(now.state)) return;
-        const change = changeOf(now, next, Date.now());
+        const change = changeOf(now, next, Date.now(), catalog!);
         const { finished, pull, state, unseenSince } = now;
         if (digest(change) !== digest({ finished, pull, state, unseenSince }))
           roadmaps.changeStep(id, step.launch.requestId, change);

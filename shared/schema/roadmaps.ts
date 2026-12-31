@@ -88,8 +88,13 @@ export const stepState = z.discriminatedUnion("kind", [
   // Its workflow continues the work.
   z.object({ kind: z.literal("review"), note: text.optional() }),
   // Its pull request is open and nobody works on it. It waits for
-  // the merge. With `here`, its work is on a branch of this Mac instead.
-  z.object({ kind: z.literal("ready"), here: z.literal(true).optional() }),
+  // the merge. With `here`, its work is on a branch of this Mac instead, or
+  // of the computer with the name `on`.
+  z.object({
+    kind: z.literal("ready"),
+    here: z.literal(true).optional(),
+    on: text.optional(),
+  }),
   z.object({ kind: z.literal("done") }),
   // It started and cannot go on without the owner. `told` when its workflow is already in
   // what needs the owner.

@@ -10,7 +10,9 @@ import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { teamId, type TeamRequest } from "../../shared/schema/team.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { firstChoice, teamAt, teamName } from "../../shared/team.ts";
+import { nameOf } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { computerOf } from "../../shared/places.ts";
 import { changesOf } from "../lib/effects.ts";
 import { factsOf, lacksTool } from "../lib/follow.ts";
 import { Choice } from "./Choice.tsx";
@@ -96,6 +98,7 @@ export function useTeamLine({
     // Who posts, for a project whose reviews can be posted.
     commenting: code ? commenting : undefined,
     ...{ setLeft, start, stays: !code, team },
+    on: nameOf(data, computerOf(folder.id)),
     // It is no reason to follow.
     reason: folder.added && start ? undefined : first.reason,
     // The line is there when My team has bots.
@@ -196,6 +199,7 @@ export function TeamLine({
                       team={line.result.team}
                       commenting={commenting}
                       stays={line.stays}
+                      on={line.on}
                       advice="Check that each list fits the folders of this repository. If not, give this project its own workflow later."
                     />
                     {line.result.notes.map(({ text }) => (

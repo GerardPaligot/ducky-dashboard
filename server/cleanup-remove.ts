@@ -1,5 +1,5 @@
 import { codeName } from "../services/index.ts";
-import { isAbsolute } from "node:path";
+import { computerOf, isFolder } from "../shared/places.ts";
 import { worktreeReasons } from "../shared/launch.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import {
@@ -7,9 +7,18 @@ import {
   type WorktreeRemoval,
   type WorktreeResult,
 } from "../shared/schema/worktrees.ts";
-import { isGone, listRows } from "./cleanup-git.ts";
+import { listRows, type Reads } from "./cleanup-git.ts";
 import { type Checked, isIdle } from "./cleanup-groups.ts";
-import { check, type Ducky, findAgents, openPlaces } from "./cleanup-list.ts";
+import {
+  check,
+  type Ducky,
+  findAgents,
+  openPlaces,
+  workspacesOf,
+} from "./cleanup-list.ts";
+import { awayFrom } from "./linked.ts";
+import { rootsOf } from "./located.ts";
+import { isGone } from "./computers/disk.ts";
 import { dropStarts } from "./early.ts";
 import { type Git } from "./git.ts";
 import { uncheckedTools } from "./messages.ts";
@@ -57,19 +66,24 @@ async function changed(
   { id, path, root, head, missing }: Checked,
   { group }: WorktreeRemoval,
 ) {
+  const { disk } = services;
   const catalog = await directory();
   const row = (await services.git.worktrees(root)).get(path);
   if (!row || row.head !== head) return "Its commit changed.";
   if (row.locked) return "It is locked in Git.";
-  if ((await isGone(id)) !== missing) return "Its folder changed.";
+  if ((await isGone(disk, id)) !== missing) return "Its folder changed.";
   if (catalog.errors.length && !missing) return uncheckedTools(catalog);
+  const away = awayFrom(catalog, computerOf(id));
+  if (away) return away.reason;
   if (busy(catalog, id, projects.allAssignments(), projects.publications()))
     return worktreeReasons.occupied;
-  if (projects.all().some((p) => p.workspaceId === id))
-    return "A project in Ducky uses it.";
+  if (workspacesOf(projects).has(id)) return "A project in Ducky uses it.";
   const design = missing
     ? undefined
-    : (await openPlaces({ designs, projects }))({ id, branch: row.branch });
+    : (await openPlaces(disk, { designs, projects }))({
+        id,
+        branch: row.branch,
+      });
   if (design) return design;
   // An agent can have started and finished since the check.
   if (
@@ -94,7 +108,7 @@ export function removeWorktree(
   ducky: Ducky,
   request: WorktreeRemoval,
 ): Promise<Removed> {
-  const { git } = ducky.services;
+  const { disk, git } = ducky.services;
   const stayed = (reason: string): Removed => ({ state: "stayed", reason });
   const unsure = (reason: string): Removed => ({
     state: "unconfirmed",
@@ -136,7 +150,7 @@ export function removeWorktree(
     const name = tool ? orchestratorNames[tool.id] : "Git";
     try {
       const listed = (await git.worktrees(root)).has(path);
-      const gone = await isGone(path);
+      const gone = await isGone(disk, path);
       if (!listed && gone) {
         ducky.kept.forget(row.id);
         // Another removal, or the next early start, does it again.
@@ -168,7 +182,7 @@ export function removeWorktree(
 
 // Only Git answers, so the page does not wait for the tools and the services.
 export function keepWorktree(
-  git: Git,
+  reads: Reads,
   { kept, projects }: Pick<Ducky, "kept" | "projects">,
   request: WorktreeKeeping,
 ): Promise<Answer> {
@@ -181,12 +195,15 @@ export function keepWorktree(
     }
     let unlisted = false;
     const lists = await Promise.all(
-      [...projects.enabled()].filter(isAbsolute).map((source) =>
-        listRows(git, source).catch(() => {
-          unlisted = true;
-          return [];
-        }),
-      ),
+      [...projects.enabled()]
+        .flatMap((sourceId) => rootsOf(projects, { sourceId }))
+        .filter(isFolder)
+        .map((source) =>
+          listRows(reads, source).catch(() => {
+            unlisted = true;
+            return [];
+          }),
+        ),
     );
     const rows = lists.find((rows) => rows.some((row) => row.id === id));
     if (rows) {

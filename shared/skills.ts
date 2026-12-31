@@ -34,6 +34,12 @@ export function openingOf(profile: ProfileId, provider: Provider): Opening {
     : { kind: "missing" };
 }
 
+// The name of that skill, without how the tool starts it.
+export function skillOf(profile: ProfileId, provider: Provider) {
+  const opening = openingOf(profile, provider);
+  return opening.kind === "skill" ? opening.text.slice(1) : undefined;
+}
+
 type Start = Pick<LaunchRequest, "orchestrator" | "profile" | "provider">;
 
 // Why this use cannot start with this tool.

@@ -23,6 +23,7 @@ import { after, step } from "./roadmaps.fixture.ts";
 import { openStores } from "./storage/index.ts";
 import { openWorkflows } from "./storage/workflows.ts";
 import { uuid } from "./workflows.fixture.ts";
+import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -380,7 +381,7 @@ test("The start of a task goes with its worktree, and only then", async (t) => {
       return undefined;
     }
   };
-  const drop = () => dropStarts({ git }, stores, root);
+  const drop = () => dropStarts({ disk: diskHere, git }, stores, root);
   // Nothing knows this one, as after a start that was refused.
   await git.keepCommit(root, uuid(99), start);
   await l.w.post("workflows", { type: "stop", id: two.id });

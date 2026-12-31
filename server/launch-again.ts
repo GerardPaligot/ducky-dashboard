@@ -53,9 +53,12 @@ export function createRechecks(
   // The project once more, because the answer about it can change while the start waits.
   // A workflow then waits, unless the owner removed the project.
   const findAgain = (current: Catalog) => {
-    if (!planning.workflow) return findLinked(projects, current, projectId);
+    if (!planning.workflow)
+      return findLinked(projects, current, projectId, "act", request);
     const { orchestrator } = request;
-    const access = accessTo(projects, current, projectId, orchestrator);
+    const access = accessTo(
+      ...([projects, current, projectId, orchestrator, request] as const),
+    );
     return access.kind === "ready"
       ? access.project
       : error(access.kind === "gone" ? 404 : 502, access.reason);
@@ -114,7 +117,7 @@ export function createRechecks(
         "Another agent works on the branch of this task.",
         true,
       );
-    const trees = await services.git.worktrees(project.sourceId);
+    const trees = await services.git.worktrees(project.root);
     const tree = trees.get(local!.place ?? "");
     if (tree?.branch !== branch || tree.head !== revision)
       throw new NotStarted("The branch of this task changed.", true);
@@ -221,7 +224,7 @@ export function createRechecks(
       ? findTalk(
           services.git,
           current,
-          project.sourceId,
+          project.root,
           talk.place,
           request.orchestrator,
         )
@@ -229,7 +232,7 @@ export function createRechecks(
         ? findLocal(
             services.git,
             current,
-            project.sourceId,
+            project.root,
             { ...local, commit: revision! },
             request.orchestrator,
             others(),
@@ -240,7 +243,7 @@ export function createRechecks(
           ? findWorktree(
               services.git,
               current,
-              project.sourceId,
+              project.root,
               pr,
               request.orchestrator,
               others(),
@@ -250,7 +253,7 @@ export function createRechecks(
           : findDesigned(
               services.git,
               current,
-              project.sourceId,
+              project.root,
               planning.design?.branchOf ?? requestId,
               worktreeId,
               request.orchestrator,

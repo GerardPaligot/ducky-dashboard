@@ -104,8 +104,9 @@ export const fillBranch = (
   prompt
     .replaceAll(launchBranch(runId), branch)
     .replaceAll(nameBlanks.remote, () => remote)
-    // Only two different names need this line.
-    .replace(bothNames(branch, branch) + "\n", "");
+    // Only two different names need this line, which an agent elsewhere has in other words.
+    .replace(bothNames(branch, branch) + "\n", "")
+    .replace(bothNames(branch, branch, "elsewhere") + "\n", "");
 
 // Whether an approved step can work in the worktree of the pull request. The prompts that
 // were approved before that was possible speak only of a new one.
@@ -320,6 +321,8 @@ export function stepsAfter(
   },
 ): NextSteps {
   const { repository } = project;
+  // Every step is on the computer of the launch.
+  const where = request.computer && { computer: request.computer };
   const branch = launchBranch(request.requestId);
   const reviewers = botsAt("review", workflow, bots).filter(
     (bot) => ids.review[bot.id],
@@ -350,6 +353,7 @@ export function stepsAfter(
       {
         requestId,
         projectId: request.projectId,
+        ...where,
         taskId: request.taskId,
         profile,
         ...bot.settings,
@@ -372,6 +376,7 @@ export function stepsAfter(
         requestId,
         orchestrator: request.orchestrator,
         projectId: request.projectId,
+        ...where,
         profile,
         provider: request.provider,
         instructions: "",
@@ -396,7 +401,7 @@ export function stepsAfter(
     ...(inDucky && {
       local: {
         requestId: ids.commit ?? "",
-        prompt: commitPrompt(branch, base, stays),
+        prompt: commitPrompt(branch, base, stays, request.computer),
         ...(stays && { stays: true as const }),
       },
     }),

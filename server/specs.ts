@@ -1,12 +1,21 @@
 import { createHash } from "node:crypto";
-import { appendFile, lstat, mkdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import {
+  type Disk,
+  infoOf,
+  isGone,
+  isMissing,
+  readText,
+} from "./computers/disk.ts";
 import { type Git } from "./git.ts";
-import { codeOf, readReal } from "./real-files.ts";
+import { readReal } from "./real-files.ts";
 import { Refusal } from "./refusal.ts";
+import { type Services } from "./services.ts";
 import { alone } from "./worktrees.ts";
 
 // The file of a design, in the worktree of its task.
+
+type Files = Pick<Services, "disk" | "git">;
 
 const folder = "specs";
 
@@ -62,20 +71,14 @@ export async function nameSpec(
 // A name beside the design that nothing in its worktree has. `taken` are those of
 // earlier opinions, which can still get their file.
 export async function nameOpinion(
+  disk: Disk,
   worktree: string,
   design: string,
   taken: string[],
 ) {
   const start = design.replace(/\.md$/, "-opinion");
-  const isFree = (path: string) =>
-    !taken.includes(path) &&
-    lstat(join(worktree, path)).then(
-      () => false,
-      (error) => {
-        if (codeOf(error) === "ENOENT") return true;
-        throw error;
-      },
-    );
+  const isFree = async (path: string) =>
+    !taken.includes(path) && (await isGone(disk, join(worktree, path)));
   let path = start + ".md";
   for (let n = 2; !(await isFree(path)); n++) path = `${start}-${n}.md`;
   return path;
@@ -85,19 +88,24 @@ const note = "# Ducky added the next line, for the designs of tasks.";
 
 const whole = `/${folder}/`;
 
-const linesOf = async (rules: string) =>
+const linesOf = async (disk: Disk, rules: string) =>
   (
-    await readFile(rules, "utf8").catch((error) => {
-      if (codeOf(error) === "ENOENT") return "";
+    await readText(disk, rules).catch((error) => {
+      if (isMissing(error)) return "";
       throw error;
     })
   ).split(/\r?\n/);
 
-async function addRules(rules: string, lines: string[], added: string[]) {
-  await mkdir(dirname(rules), { recursive: true });
+async function addRules(
+  disk: Disk,
+  rules: string,
+  lines: string[],
+  added: string[],
+) {
+  await disk.makeFolder(dirname(rules));
   // The file may not end with a new line.
   const start = lines.at(-1) ? "\n" : "";
-  await appendFile(rules, start + added.join("\n") + "\n");
+  await disk.append(rules, start + added.join("\n") + "\n");
 }
 
 // The last rule wins, so an earlier one can be without effect.
@@ -107,25 +115,25 @@ const applies = (lines: string[], rule: string) =>
 // The folder can get files of the project after Ducky hid all of it. Then only the files
 // of these designs stay hidden. A rule that Ducky did not add stays.
 export async function narrowRules(
-  git: Git,
+  { disk, git }: Files,
   cwd: string,
   commit: string,
   designs: string[],
 ) {
   const rules = await git.excludeFile(cwd);
   await alone("rules " + rules, async () => {
-    const lines = await linesOf(rules);
+    const lines = await linesOf(disk, rules);
     const ours = lines[lines.lastIndexOf(whole) - 1] === note;
     if (!applies(lines, whole) || !ours) return;
     if (!(await trackedAt(git, cwd, commit)).length) return;
     const files = [...new Set(designs)].map((path) => "/" + path);
-    await addRules(rules, lines, ["!" + whole, ...files]);
+    await addRules(disk, rules, lines, ["!" + whole, ...files]);
   });
 }
 
 // Makes Git ignore the file, on this Mac only. Answers why it does not.
 export async function hideSpec(
-  git: Git,
+  { disk, git }: Files,
   cwd: string,
   path: string,
   // Tells whether the project has files in the folder.
@@ -137,8 +145,8 @@ export async function hideSpec(
   return alone("rules " + rules, async () => {
     const tracked = await trackedAt(git, cwd, commit);
     const rule = tracked.length ? "/" + path : whole;
-    const lines = await linesOf(rules);
-    if (!applies(lines, rule)) await addRules(rules, lines, [note, rule]);
+    const lines = await linesOf(disk, rules);
+    if (!applies(lines, rule)) await addRules(disk, rules, lines, [note, rule]);
     if (!(await git.isIgnored(cwd, path)))
       return `A rule of this project makes Git include ${path}, so the design would be in the pull request. Change this rule in .gitignore, then try again.`;
   });
@@ -146,14 +154,18 @@ export async function hideSpec(
 
 // Makes Git ignore a folder that the project does not have, on this Mac only. Every worktree
 // of the project shares the rule.
-export async function hideFolder(git: Git, cwd: string, name: string) {
+export async function hideFolder(
+  { disk, git }: Files,
+  cwd: string,
+  name: string,
+) {
   if (await git.isIgnored(cwd, name + "/file")) return;
   const rules = await git.excludeFile(cwd);
   await alone("rules " + rules, async () => {
     const rule = `/${name}/`;
-    const lines = await linesOf(rules);
+    const lines = await linesOf(disk, rules);
     if (!lines.includes(rule))
-      await addRules(rules, lines, [
+      await addRules(disk, rules, lines, [
         "# Ducky added the next line, for the images of tests.",
         rule,
       ]);
@@ -164,6 +176,7 @@ export type Spec = { text: string; version: string };
 
 // Its text, or why Ducky cannot show it.
 export async function readSpec(
+  disk: Disk,
   worktree: string,
   path: string,
   // Who can write it again.
@@ -172,7 +185,7 @@ export async function readSpec(
   const link = (name: string) => ({
     reason: `${name} is a link, and Ducky opens only a real file of the worktree. Ask ${writer} to write it there.`,
   });
-  const file = await readReal(worktree, folder, path, sizeLimit);
+  const file = await readReal(disk, worktree, folder, path, sizeLimit);
   if ("wrong" in file)
     switch (file.wrong) {
       case "folder-link":
@@ -206,18 +219,31 @@ export async function readSpec(
 }
 
 // Whether a setup may have made it, because the main checkout has it too.
-async function isUsual(worktree: string, main: string, name: string) {
+async function isUsual(
+  disk: Disk,
+  worktree: string,
+  main: string,
+  name: string,
+) {
   try {
-    const paths = [join(worktree, name), join(main, name)];
-    const [here, there] = await Promise.all(paths.map((path) => stat(path)));
-    if (here.isDirectory()) return there.isDirectory();
-    if (!here.isFile() || !there.isFile() || here.size !== there.size)
+    const paths = await Promise.all(
+      [worktree, main].map((folder) => disk.real(join(folder, name))),
+    );
+    const [here, there] = await Promise.all(
+      paths.map((path) => infoOf(disk, path)),
+    );
+    if (here.kind === "folder") return there.kind === "folder";
+    if (
+      here.kind !== "file" ||
+      there.kind !== "file" ||
+      here.size !== there.size
+    )
       return false;
     if (here.size > compareLimit) return true;
     const [mine, other] = await Promise.all(
-      paths.map((path) => readFile(path)),
+      paths.map((path) => disk.read(path)),
     );
-    return mine.equals(other);
+    return mine.bytes.equals(other.bytes);
   } catch {
     return false;
   }
@@ -226,7 +252,7 @@ async function isUsual(worktree: string, main: string, name: string) {
 // The other files that Git ignores, so nothing else shows them. A folder outside that of
 // the design counts as one, because it can have thousands of files.
 export async function hiddenFiles(
-  git: Git,
+  { disk, git }: Files,
   worktree: string,
   path: string,
   main: string,
@@ -238,7 +264,7 @@ export async function hiddenFiles(
     git.ignoredOutside(worktree, folder).then(shown),
   ]);
   const usual = await Promise.all(
-    elsewhere.map((name) => isUsual(worktree, main, name)),
+    elsewhere.map((name) => isUsual(disk, worktree, main, name)),
   );
   return [
     ...beside.filter((name) => name !== path),

@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { diskHere } from "../server/computers/disk.ts";
 import { realGit } from "../server/git.ts";
 import { createDucky } from "../server/server.ts";
 import { folder } from "../testing/folder.ts";
@@ -78,6 +79,7 @@ const sent = [];
 const { local, remote, observe } = createDucky(
   {
     ...noSources(),
+    disk: diskHere,
     git: realGit,
     orchestrators: [
       tool("paseo", [phoneAgent]),

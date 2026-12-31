@@ -3,6 +3,7 @@ import { codeName } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { type ComputerId } from "../../shared/places.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -24,6 +25,7 @@ import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
 // Where an agent works on a pull request: in its worktree, or in a new one.
 export function useWorktree({
+  computer,
   project,
   pr,
   orchestrator,
@@ -31,6 +33,7 @@ export function useWorktree({
   ready,
   separate: opening,
 }: {
+  computer?: ComputerId;
   project?: DuckyProject;
   pr?: PR;
   orchestrator: OrchestratorId;
@@ -48,6 +51,7 @@ export function useWorktree({
       pr?.number,
       pr?.headRefOid,
       orchestrator,
+      computer,
     ],
     gcTime: 0,
     retry: false,
@@ -55,7 +59,10 @@ export function useWorktree({
     queryFn: ({ signal }) =>
       read(
         `/api/projects/${project!.id}/worktree?` +
-          new URLSearchParams({ pr: String(pr!.number), orchestrator }),
+          new URLSearchParams({
+            ...{ pr: String(pr!.number), orchestrator },
+            ...(computer && { computer }),
+          }),
         worktreeOffer,
         { signal },
       ),
@@ -146,6 +153,7 @@ function setupParts(choice: AgentChoice, bot?: BotChoice): Part[] {
 export function ChosenAccount({
   choice: {
     accounts: { account, orchestrator, provider, query },
+    computer,
     value,
   },
 }: {
@@ -158,10 +166,13 @@ export function ChosenAccount({
       {query.data?.accounts.length === 1 && !account.unlisted && (
         <small className="wrap-anywhere">Account · {account.name}</small>
       )}
-      <AccountUse
-        account={{ orchestrator, provider, account: account.id }}
-        model={value.model}
-      />
+      {/* Ducky reads what the accounts used only on this Mac. */}
+      {!computer && (
+        <AccountUse
+          account={{ orchestrator, provider, account: account.id }}
+          model={value.model}
+        />
+      )}
     </>
   );
 }

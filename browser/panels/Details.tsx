@@ -1,3 +1,4 @@
+import { computerOf, idOf, pathOf } from "../../shared/places.ts";
 import { isWritten } from "../../shared/tasks.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
@@ -10,6 +11,12 @@ import {
   Zap,
 } from "lucide-react";
 import { client } from "../lib/client.ts";
+import {
+  agentProblem,
+  formProblem,
+  nameOf,
+  whereName,
+} from "../lib/computers.ts";
 import { demoMode, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { CostState } from "../components/TaskCosts.tsx";
@@ -52,8 +59,6 @@ import {
   linked,
   prEntry,
   projectFor,
-  projectProblem,
-  toolProblem,
   type Entry,
 } from "../lib/work.ts";
 import { subjectOf as talkSubject } from "../lib/talks.ts";
@@ -91,13 +96,19 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
     ...above(pr, prs).map((p) => ["Next in the stack", p] as const),
   ];
   const reasons = prReasons(pr, parent, handlesConflicts(pr, overview));
+  // Its branch is where its agents work.
+  const computer = overview.agents.flatMap((a) =>
+    a.branch === pr.branch && a.prNumber === pr.number
+      ? (computerOf(a.id) ?? [])
+      : [],
+  )[0];
   const quiet = quietDays(pr) === undefined ? undefined : reasons.at(-1);
   return (
     <>
       <code>
         {remoteName(pr)}
         {pr.baseRefName && " → " + pr.baseRefName}
-        {pr.remote && "\nOn this Mac: " + pr.branch}
+        {pr.remote && `\nOn ${whereName(overview, computer)}: ${pr.branch}`}
       </code>
       {reasons.map((reason) => (
         <div className="line" key={reason}>
@@ -274,7 +285,8 @@ function Inspect({ entry: asked, linked }: Props) {
     entry.kind === "Compass" ||
     entry.kind === "Garden" ||
     entry.kind === "Branch" ||
-    entry.kind === "Tool"
+    entry.kind === "Tool" ||
+    entry.kind === "Computer"
   )
     return (
       <>
@@ -319,11 +331,13 @@ function Details({
     entry.kind === "Agent" && entry.value.talk
       ? talkSubject(entry.value, overview, data)
       : undefined;
+  const away =
+    entry.kind === "Agent" && nameOf(overview, computerOf(entry.value.id));
   const teammate = entry.kind === "Agent" && botOf(entry.value)?.name;
   // Where the start form would start it.
   const problem =
     entry.kind === "Agent"
-      ? toolProblem(entry.value.orchestrator, overview)
+      ? agentProblem(entry.value, overview)
       : placesProblem(entry, overview);
   const neighbours =
     entry.kind === "Agent" && entry.value.workspace
@@ -414,11 +428,12 @@ function Details({
             {[
               entry.value.workspace?.name,
               entry.value.stage,
-              entry.value.cwd,
+              away && "On " + away,
+              entry.value.cwd && pathOf(entry.value.cwd),
               entry.value.branch,
               there?.remote &&
                 `On ${codeOf(entry.value.branchRepository).name}: ${there.remote}`,
-              entry.value.id,
+              idOf(entry.value.id),
             ]
               .filter(Boolean)
               .join("\n")}
@@ -469,7 +484,7 @@ function Details({
           <ReviewButtons
             project={bound}
             pr={entry.value}
-            disabled={!!projectProblem(bound, overview)}
+            disabled={!!formProblem(bound, overview)}
             start={(profile) =>
               show({ kind: "launch", profile, source: entry })
             }

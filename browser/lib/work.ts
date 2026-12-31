@@ -61,7 +61,11 @@ import { clickOn } from "./clicks.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
 import { lessonQueue } from "./lessonsWork.ts";
-import { toolQueue, type MissingTool } from "./missingTools.ts";
+import {
+  toolQueue,
+  type MissingTool,
+  type SilentComputer,
+} from "./missingTools.ts";
 import { confirmLabel, outsideNeeds, waitsForText } from "./outside.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import {
@@ -75,7 +79,6 @@ import { type Task } from "../../shared/schema/tasks.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import {
   orchestratorId,
-  orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import {
@@ -572,7 +575,8 @@ export type Entry =
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
   | { kind: "Garden"; value: GardenHead }
   | { kind: "Branch"; value: Health & { id: string; title: string } }
-  | { kind: "Tool"; value: MissingTool };
+  | { kind: "Tool"; value: MissingTool }
+  | { kind: "Computer"; value: SilentComputer };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
 
@@ -802,10 +806,6 @@ export const offIn = (projectId: string | undefined, overview: Snapshot) =>
 export const toolsProblem = (errors: Snapshot["errors"]) =>
   orchestratorId.options.flatMap((tool) => errors[tool] ?? [])[0];
 
-// Why nothing can be asked to an agent of this tool now.
-export const toolProblem = (tool: OrchestratorId, overview: Snapshot) =>
-  overview.errors[tool] && `${orchestratorNames[tool]} does not answer now.`;
-
 // The address that opens an agent in its tool, from any device.
 export const appLink = ({ orchestrator, url }: Agent) => {
   const { link } = toolOf(orchestrator);
@@ -831,7 +831,7 @@ export function projectFor(e: Entry, data: Snapshot) {
   )
     return projects.find((p) => p.id === e.value.projectId);
   // Several projects can wait for the same one.
-  if (e.kind === "Tool") return;
+  if (e.kind === "Tool" || e.kind === "Computer") return;
   if (e.kind === "Agent" && e.value.chat)
     return projects.find((p) => p.id === e.value.chat);
   const byWorkspace =
@@ -864,7 +864,8 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Compass" ||
     e.kind === "Garden" ||
     e.kind === "Branch" ||
-    e.kind === "Tool"
+    e.kind === "Tool" ||
+    e.kind === "Computer"
   )
     return records;
   if (e.kind === "Agent") {

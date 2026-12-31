@@ -1,6 +1,7 @@
 import { accountDefault } from "../../shared/schema/accounts.ts";
+import { computerId, computerOf } from "../../shared/places.ts";
 import { provider } from "../../shared/schema/tools.ts";
-import { readAccounts } from "../launch-accounts.ts";
+import { readAccounts, usualThere } from "../launch-accounts.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { placeRun } from "../runs.ts";
@@ -21,6 +22,7 @@ export const accounts: Routes = (ducky) => {
           return refuse(400, "Choose a tool and a provider.");
         // `project` is a checkout. `run` is a task that belongs to a project.
         let sourceId: string | undefined = params.project;
+        let { data: computer } = computerId.safeParse(params.computer);
         if (params.run !== undefined) {
           const place = await placeRun(
             ducky,
@@ -28,14 +30,20 @@ export const accounts: Routes = (ducky) => {
             params.run,
           );
           if ("status" in place) return place;
-          sourceId = place.current.project.id;
+          sourceId = place.current.home;
+          computer = computerOf(place.current.project.id);
         }
         const accounts = await readAccounts(
           services.tools,
-          orchestrator,
-          choice.data,
+          ...([orchestrator, choice.data, computer] as const),
         );
         if (!Array.isArray(accounts)) return accounts;
+        // The default of a project is an account of this Mac.
+        if (computer)
+          return ok({
+            accounts,
+            preferred: usualThere(accounts, choice.data),
+          });
         return ok({
           accounts,
           sourceId,

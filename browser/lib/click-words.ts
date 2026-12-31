@@ -165,6 +165,12 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
               "Notifications are still on",
             ] as const),
           ),
+  computer: ({ id }) =>
+    id ? choice : words("Adding…", "Added", "The computer was not added"),
+  checkComputer: () =>
+    words("Checking…", "Checked", "The computer was not checked"),
+  clone: () => words("Cloning…", "Cloned", "The project was not cloned"),
+  runsOn: () => choice,
   account: () => choice,
   taskPlace: () => choice,
   verdict: () => choice,

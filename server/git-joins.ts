@@ -1,6 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
+import { type Disk } from "./computers/disk.ts";
 
 // What Ducky asks Git to put the work of several tasks together, and to compare their
 // commits. `git.ts` is the only file that starts Git, so it gives its runner.
@@ -9,9 +8,12 @@ import { join } from "node:path";
 type Run = (
   cwd: string,
   args: string[],
-  env?: NodeJS.ProcessEnv,
+  set?: Record<string, string>,
   timeout?: number,
 ) => Promise<{ stdout: string }>;
+
+// The same on every computer that can have a project.
+export const devNull = "/dev/null";
 
 // The commands that change something run no hook of the owner.
 export const withoutHooks = ["-c", "core.hooksPath=" + devNull];
@@ -53,16 +55,11 @@ export const mergeInside = "A merge commit cannot be moved.";
 // an address, so nobody may store or log it.
 const markFormat = "%at%x00%ae%x00%s";
 
-export function joinsOf(run: Run) {
+export function joinsOf(run: Run, disk: Disk) {
   const ask = async (cwd: string, ...args: string[]) =>
     (await run(cwd, args)).stdout;
   const slowly = (cwd: string, ...args: string[]) =>
-    run(
-      cwd,
-      [...withoutHooks, ...args],
-      { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-      300_000,
-    );
+    run(cwd, [...withoutHooks, ...args], { GIT_TERMINAL_PROMPT: "0" }, 300_000);
   const hasMerges = async (cwd: string, from: string, to: string) =>
     !!(await ask(cwd, ...mergesIn(from, to)));
   return {
@@ -117,7 +114,7 @@ export function joinsOf(run: Run) {
             ...parents.flatMap((parent) => ["-p", parent]),
             ...["-m", "Start from the code of earlier tasks"],
           ],
-          { ...process.env, ...nobody },
+          nobody,
         )
       ).stdout.trim(),
     // Keeps the start of a task until it is over, because no branch has to have it.
@@ -142,7 +139,7 @@ export function joinsOf(run: Run) {
       { head, onto, start }: { start: string; head: string; onto: string },
     ): Promise<{ commit: string } | { conflicts: string[] }> {
       if (await hasMerges(root, start, head)) throw Error(mergeInside);
-      const folder = await mkdtemp(join(tmpdir(), "ducky-replay-"));
+      const folder = await disk.makeTemp(root, "ducky-replay-");
       const tree = join(folder, "tree");
       try {
         await slowly(root, "worktree", "add", "-q", "--detach", tree, head);
@@ -164,7 +161,7 @@ export function joinsOf(run: Run) {
         await slowly(root, "worktree", "remove", "--force", tree).catch(
           () => {},
         );
-        await rm(folder, { recursive: true, force: true });
+        await disk.remove(folder);
       }
     },
     // Moves a worktree and its branch, and stops when it would lose a change there.

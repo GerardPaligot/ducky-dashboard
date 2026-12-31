@@ -20,10 +20,12 @@ import {
   type Tools,
 } from "./ServiceChoices.tsx";
 import { TeamLine, useTeamLine } from "./TeamLine.tsx";
+import { nameOf, whereName } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useAsk } from "../lib/team.ts";
 import { type Adding } from "../panels/AddProject.tsx";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
+import { computerOf, pathOf } from "../../shared/places.ts";
 import { workspaceTitle } from "../../shared/schema/projects.ts";
 import { type FoundList, type TaskSource } from "../../shared/schema/tasks.ts";
 import {
@@ -323,7 +325,11 @@ export function AddProjectChoices({
               <b ref={arrive} tabIndex={-1}>
                 {repository ?? folder.name}
               </b>
-              <small>{folder.id}</small>
+              <small>
+                {[nameOf(data, computerOf(folder.id)), pathOf(folder.id)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
               {folder.moved && (
                 <small className="waiting">
                   {moves[folder.moved]} Ducky uses the main checkout.
@@ -444,6 +450,7 @@ export function AddProjectChoices({
             }
           />
           <CodeChoice
+            on={whereName(data, computerOf(folder.id))}
             repository={repository}
             chosen={code}
             open={open.code}

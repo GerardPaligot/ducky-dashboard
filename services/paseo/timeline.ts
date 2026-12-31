@@ -1,22 +1,28 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { type Row } from "../../server/computers/link.ts";
 import { requestStart } from "../../server/orchestrators/index.ts";
 
-// Paseo's local record of every conversation. It is only read.
-export const openTimeline = () =>
-  new DatabaseSync(
-    join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "paseo.db"),
-    { readOnly: true },
-  );
+// One SELECT on Paseo's record of every conversation, on the computer that has it. It is only
+// read.
+export type Ask = (sql: string, values: SQLInputValue[]) => Promise<Row[]>;
+
+export const askFile =
+  (path: () => string): Ask =>
+  async (sql, values) => {
+    const db = new DatabaseSync(path(), { readOnly: true });
+    try {
+      return db.prepare(sql).all(...values) as Row[];
+    } finally {
+      db.close();
+    }
+  };
 
 // Paseo calls an agent finished after a stop too. It adds metrics only to a turn
 // that completed. Later it can still close old tool calls, in no turn, or repeat a
 // warning in a new one.
-export function turnCompleted(db: DatabaseSync, agentId: string) {
-  return !!db
-    .prepare(
-      `WITH rows AS (
+export async function turnCompleted(ask: Ask, agentId: string) {
+  const rows = await ask(
+    `WITH rows AS (
         SELECT * FROM timeline_rows WHERE retired_by IS NULL AND scope_id =
           (SELECT id FROM timeline_scopes WHERE agent_id = ? AND subagent_id IS NULL)
       )
@@ -31,26 +37,27 @@ export function turnCompleted(db: DatabaseSync, agentId: string) {
             AND later.turn_id IS NOT done.turn_id)
         )
       )`,
-    )
-    .get(agentId);
+    [agentId],
+  );
+  return rows.length > 0;
 }
 
 // Without this history, or during a change of provider, `paseo logs` starts the
 // agent to read its messages.
-export const canReadAtRest = (db: DatabaseSync, agentId: string) =>
-  !!db
-    .prepare(
+export const canReadAtRest = async (ask: Ask, agentId: string) =>
+  (
+    await ask(
       `SELECT 1 FROM timeline_scopes
       WHERE agent_id = ? AND subagent_id IS NULL AND provider_switch IS NULL`,
+      [agentId],
     )
-    .get(agentId);
+  ).length > 0;
 
 // The message that began the last turn. Undefined when something else did, such as the end of
 // a command in the background.
-export function askedLast(db: DatabaseSync, agentId: string) {
-  const row = db
-    .prepare(
-      `WITH rows AS (
+export async function askedLast(ask: Ask, agentId: string) {
+  const [row] = await ask(
+    `WITH rows AS (
         SELECT * FROM timeline_rows
         WHERE retired_by IS NULL AND turn_id IS NOT NULL AND scope_id =
           (SELECT id FROM timeline_scopes WHERE agent_id = ? AND subagent_id IS NULL)
@@ -58,8 +65,8 @@ export function askedLast(db: DatabaseSync, agentId: string) {
       SELECT item_type AS type, json_extract(row, '$.item.text') AS text FROM rows
       WHERE turn_id = (SELECT turn_id FROM rows ORDER BY seq_start DESC LIMIT 1)
       ORDER BY seq_start LIMIT 1`,
-    )
-    .get(agentId);
+    [agentId],
+  );
   return row?.type === "user_message" && typeof row.text === "string"
     ? row.text
     : undefined;
@@ -68,17 +75,20 @@ export function askedLast(db: DatabaseSync, agentId: string) {
 // How each conversation began. The CLI cuts the titles that it makes before the ID of a
 // task, so this reads the start of the first request, and never a later message or the
 // output of a tool.
-export function firstRequests(db: DatabaseSync, agentIds: string[]) {
-  const first = db.prepare(`
-    SELECT substr(json_extract(row, '$.item.text'), 1, ${requestStart}) AS prefix
-    FROM timeline_rows
-    WHERE scope_id = (SELECT id FROM timeline_scopes WHERE agent_id = ? AND subagent_id IS NULL)
-      AND retired_by IS NULL AND item_type = 'user_message'
-    ORDER BY seq_start LIMIT 1`);
+export async function firstRequests(ask: Ask, agentIds: string[]) {
+  const rows = await ask(
+    `SELECT value AS id, (
+      SELECT substr(json_extract(row, '$.item.text'), 1, ${requestStart})
+      FROM timeline_rows
+      WHERE scope_id = (SELECT id FROM timeline_scopes WHERE agent_id = value AND subagent_id IS NULL)
+        AND retired_by IS NULL AND item_type = 'user_message'
+      ORDER BY seq_start LIMIT 1
+    ) AS prefix FROM json_each(?)`,
+    [JSON.stringify(agentIds)],
+  );
   return new Map(
-    agentIds.flatMap((id): [string, string][] => {
-      const prefix = first.get(id)?.prefix;
-      return typeof prefix === "string" ? [[id, prefix]] : [];
-    }),
+    rows.flatMap(({ id, prefix }): [string, string][] =>
+      typeof prefix === "string" ? [[String(id), prefix]] : [],
+    ),
   );
 }

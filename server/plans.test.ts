@@ -21,11 +21,8 @@ import { type Condition } from "../shared/schema/plans.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task } from "../shared/schema/tasks.ts";
-import {
-  type InventoryAgent,
-  type LaunchInput,
-  type Orchestrator,
-} from "./orchestrators/index.ts";
+import { type LaunchInput, type Orchestrator } from "./orchestrators/index.ts";
+import { type InventoryAgent } from "./orchestrators/inventory.ts";
 import { type Message } from "./push.ts";
 import { NotStarted } from "./refusal.ts";
 import { createDucky } from "./server.ts";

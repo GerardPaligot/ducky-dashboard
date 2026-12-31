@@ -12,6 +12,7 @@ export { cleared } from "./cleared.ts";
 export { comments } from "./comments.ts";
 export { compass } from "./compass.ts";
 export { completions } from "./completions.ts";
+export { computers } from "./computers.ts";
 export { conflicts } from "./conflicts.ts";
 export { costs } from "./costs.ts";
 export { designCheck } from "./design-check.ts";

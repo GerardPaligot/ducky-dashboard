@@ -1,3 +1,4 @@
+import { agentProblem } from "./computers.ts";
 import { hasList } from "../../shared/tasks.ts";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
@@ -15,7 +16,7 @@ import { remote } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
 import { accountWarning, launchedOf } from "./launch.ts";
-import { appLink, toolProblem } from "./work.ts";
+import { appLink } from "./work.ts";
 
 // Why Ducky does not find it, on any device. Undefined when its tool lists it.
 function lostOf(chat: Chat, agent: Agent | undefined) {
@@ -35,7 +36,7 @@ function lostOf(chat: Chat, agent: Agent | undefined) {
 export function openProblem(agent: Agent, data: Snapshot) {
   if (appLink(agent)) return;
   const tool = orchestratorNames[agent.orchestrator];
-  const silent = toolProblem(agent.orchestrator, data);
+  const silent = agentProblem(agent, data);
   if (silent) return `${silent} Ducky keeps the link.`;
   if (agent.canOpen && !remote) return;
   return `${
@@ -95,7 +96,7 @@ export function conversationsOf(
       const misnamed =
         chat?.state.kind === "open" &&
         !!chat.agent &&
-        !toolProblem(chat.orchestrator, data) &&
+        !agentProblem(chat.agent, data) &&
         !isNamed(chat.agent, bot.name);
       return { botId: bot.id, bot, chat, misnamed };
     }),

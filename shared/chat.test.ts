@@ -11,6 +11,7 @@ afterEach(() => setWays({}));
 const github = {
   name: "App",
   repository: "example/app",
+  sourceId: "/app",
   tasks: { tracker: "github" as const },
 };
 const asana = (kind: "project" | "task") => ({
@@ -19,7 +20,7 @@ const asana = (kind: "project" | "task") => ({
 });
 
 const prompt = (
-  project: Pick<DuckyProject, "name" | "repository" | "tasks">,
+  project: Pick<DuckyProject, "name" | "repository" | "sourceId" | "tasks">,
   instructions = "",
   createsIssues = false,
   bot = "",

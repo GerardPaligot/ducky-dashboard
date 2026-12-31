@@ -1,5 +1,6 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
+import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -496,7 +497,7 @@ test("An agent that the version before started from a report stays as it was", a
     });
     w.state.answers[agentId] = "Fixed.";
     files.add(files.claude(agentId), claudeLine({ output: 9 }));
-    w.services.records = openRecords(files.home);
+    w.services.records = openRecords(diskHere, files.home);
     const [tool] = w.services.orchestrators;
     tool.records = async (ids) =>
       ids.map((id) => ({ agentId: id, provider: "claude", sessions: [id] }));

@@ -434,6 +434,7 @@ test("A reviewer whose tool is silent keeps no place, also when another one wait
   } as unknown as Catalog;
   const younger = {
     ...{ id: uuid(1), owner: uuid(1), sourceId: w.root },
+    computer: undefined,
     launcher: { ...inOrca, bot: undefined },
   };
   // The first refusal counts everybody that waits. The next ones do not.
@@ -619,6 +620,7 @@ test("Without an account in the approved launch, the default of the project coun
   const held = () =>
     slots.held(catalog, {
       ...{ id: uuid(1), owner: uuid(1), sourceId: "/app", launcher: ref },
+      computer: undefined,
     });
   assert.equal(held(), undefined);
   stores.projects.preferAccount({ ...ref, sourceId: "/app", account: "one" });

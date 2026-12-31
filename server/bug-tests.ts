@@ -53,6 +53,7 @@ import { atMost } from "./sources/cache.ts";
 import { isAtWork } from "./turns.ts";
 import { type createWorkflows } from "./workflows.ts";
 import { alone } from "./worktrees.ts";
+import { rootAt, runsOn } from "./located.ts";
 
 const day = 86_400_000;
 
@@ -113,18 +114,20 @@ export function createBugTests(
   // Where the change of this review starts. Never from the default branch of today: after a
   // merge commit it has the reviewed commit, so the change would be empty.
   function startOf(
-    { repository, sourceId }: DuckyProject,
+    project: DuckyProject,
     pull: number,
     { commit, runId, start }: Reading,
   ): Promise<string | undefined> {
     if (start) return Promise.resolve(start);
+    const { repository } = project;
+    const root = rootAt(projects, project);
     const own = runId ? workflows.run(runId)?.local : undefined;
     if (own?.commit === commit && own.start) return Promise.resolve(own.start);
     const base = results.pull(pullAt(repository, pull).toLowerCase())?.base;
     if (!base) return Promise.resolve(undefined);
-    return remembered(`${sourceId} ${base} ${commit}`, async () => {
+    return remembered(`${root} ${base} ${commit}`, async () => {
       const found = await services.git
-        .mergeBase(sourceId, base, commit)
+        .mergeBase(root, base, commit)
         .catch(() => undefined);
       return found && found !== commit ? found : undefined;
     });
@@ -139,6 +142,7 @@ export function createBugTests(
   // Every known bug of a project, with the commits that a test can read.
   async function readBugs(project: DuckyProject) {
     const { repository, sourceId } = project;
+    const root = rootAt(projects, project);
     const found = await resultEngine.show(project);
     const urls = new Map(found.findings.map((f) => [f.id, f.url]));
     const bugs = knownBugs({
@@ -155,7 +159,7 @@ export function createBugTests(
         let reason = unusable.commit;
         const readings: Reading[] = [];
         for (const reading of bug.readings) {
-          if (!(await canRead(sourceId, reading.commit))) continue;
+          if (!(await canRead(root, reading.commit))) continue;
           const start = await startOf(project, bug.pull, reading);
           if (start) readings.push({ ...reading, start });
           else reason = unusable.start;
@@ -547,6 +551,10 @@ export function createBugTests(
       );
       return false;
     };
+    const known = projects.list().find((p) => p.id === projectId);
+    const silent =
+      known && parts.slots.away(catalog, runsOn(projects, known).computer);
+    if (silent) return wait(silent);
     const project = findLinked(projects, catalog, projectId);
     if ("status" in project)
       return project.status === 404

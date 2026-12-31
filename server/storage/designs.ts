@@ -94,6 +94,9 @@ export function openDesigns(path: string) {
           others.forEach(replace);
         });
     },
+    // One whose designer never started, so that its start can make it again.
+    forget: (id: string) =>
+      void db.prepare("DELETE FROM designs WHERE id=?").run(id),
     // The builder starts from the same code as its designer.
     moveEarly: (from: string, to: string) => moveEarly(db, "designs", from, to),
     // Without an end, nobody decided.

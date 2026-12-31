@@ -26,6 +26,9 @@ const lastPage = { hasNextPage: false, endCursor: null };
 type Repository = Omit<Rows, "pulls"> & { pulls: Pull[]; issues: object[] };
 
 const at = "2026-01-01T00:00:00Z";
+// Of the pull requests. The half day keeps "No activity for … days" the same while a test moves
+// its clock by some minutes, at any time of the day.
+const quietSince = new Date(Date.now() - 300.5 * 86_400_000).toISOString();
 
 // GitHub with several repositories, which counts the points like the real one.
 export function hub() {
@@ -53,6 +56,7 @@ export function hub() {
     ...{ mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" },
     author: { login },
     statusCheckRollup: [{ name: "CI", conclusion: "SUCCESS" }],
+    updatedAt: quietSince,
   });
   const answers = (args: string[]): unknown => {
     const query = queryOf(args);

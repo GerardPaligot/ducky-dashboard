@@ -4,6 +4,8 @@ import { useCallback, useRef, useState } from "react";
 import { AddProjectChoices } from "../components/AddProjectChoices.tsx";
 import { FolderPicker } from "../components/FolderPicker.tsx";
 import { client, holding } from "../lib/client.ts";
+import { folderQuery } from "../lib/computers.ts";
+import { computerOf } from "../../shared/places.ts";
 import { read, Refused, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
@@ -49,8 +51,9 @@ function AddProject({ folder }: Props) {
   // The list that the owner opened it from.
   const [last, setLast] = useState<FolderList>();
   const [chosen, setChosen] = useState(folder);
+  const [computer, setComputer] = useState(folder && computerOf(folder));
   const check = useQuery<FolderCheck>({
-    queryKey: ["folder", chosen],
+    queryKey: ["folder", computer, chosen],
     enabled: !!chosen,
     retry: false,
     // The form starts from its answer, so an old one must not be shown first.
@@ -59,9 +62,13 @@ function AddProject({ folder }: Props) {
     refetchInterval: ({ state }) =>
       state.data?.tools.some((t) => t.problem) ? 15000 : false,
     queryFn: ({ signal }) =>
-      read("/api/folder?path=" + encodeURIComponent(chosen!), folderCheck, {
-        signal,
-      }),
+      read(
+        "/api/folder" + folderQuery({ path: chosen, computer }),
+        folderCheck,
+        {
+          signal,
+        },
+      ),
   });
   // The project that is in Ducky since a first try, and that had to follow My team.
   const [landed, setLanded] = useState<{ project?: DuckyProject }>();
@@ -149,6 +156,7 @@ function AddProject({ folder }: Props) {
         <p role="status">Checking the folder…</p>
       ) : (
         <FolderPicker
+          computer={computer}
           place={place}
           last={last}
           arrive={arrive}
@@ -158,6 +166,12 @@ function AddProject({ folder }: Props) {
             setPlace(id);
             setLast(from);
             setChosen(undefined);
+          }}
+          leaveTo={(id) => {
+            setComputer(id);
+            setPlace(undefined);
+            setLast(undefined);
+            choose();
           }}
         />
       )}

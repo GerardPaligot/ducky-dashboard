@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { type Directory } from "../orchestrators/index.ts";
+import { computerId } from "../../shared/places.ts";
 import { accountId } from "../../shared/schema/accounts.ts";
 import { always } from "../../shared/schema/launch.ts";
 import { orchestratorId, provider } from "../../shared/schema/tools.ts";
@@ -41,7 +43,8 @@ export const launch: Routes = ({
       const { data: account } = accountId
         .optional()
         .safeParse(query.get("account") ?? undefined);
-      return ok(await orchestrator.models(choice.data, account));
+      const { data: computer } = computerId.safeParse(query.get("computer"));
+      return ok(await orchestrator.models(choice.data, account, computer));
     },
   },
   {
@@ -57,14 +60,23 @@ export const launch: Routes = ({
       const ids = rules && ([rules.lessons, rules.requestId] as const);
       const lessons = ids && lessonEngine.applying(...ids);
       const cleanup = ids && gardenEngine.applying(...ids);
+      // A project that is only on this Mac asks nothing of another computer.
+      const project = projects.all().find((p) => p.id === request.projectId);
+      const only =
+        request.computer ||
+        !project ||
+        projects.checkoutsOf(project.sourceId)[0]
+          ? undefined
+          : "mac";
+      const near: Directory = (tools) => directory(tools, only);
       return start(
         services,
         projects,
         bots,
         workflows,
         designs,
-        await directory(),
-        directory,
+        await near(),
+        near,
         projectSnapshot,
         request,
         {

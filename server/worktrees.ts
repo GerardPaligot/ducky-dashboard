@@ -52,7 +52,7 @@ type Shared = { id: string; handle: string; agents: string[] };
 async function findShared(
   git: Git,
   catalog: Catalog,
-  sourceId: string,
+  root: string,
   fits: (branch: string, id: string) => boolean,
   tool: OrchestratorId,
   assignments: Assignment[],
@@ -63,12 +63,12 @@ async function findShared(
   // Who only looks at the work can be there with others, and see what is not committed.
   looks?: true,
 ): Promise<Shared | { reason: string }> {
-  const all = await git.worktrees(sourceId).catch(() => null);
+  const all = await git.worktrees(root).catch(() => null);
   if (!all) return { reason: worktreeReasons.unreadable };
   const found = [...all].find(([id, tree]) => fits(tree.branch, id));
   if (!found) return { reason: worktreeReasons.none };
   const [id, { head, main }] = found;
-  if (main || id === sourceId) return { reason: worktreeReasons.main };
+  if (main || id === root) return { reason: worktreeReasons.main };
   if (!looks && catalog.errors.length)
     return { reason: uncheckedTools(catalog) };
   if (!looks && busy(catalog, id, assignments, publications, mates))
@@ -87,7 +87,7 @@ async function findShared(
 export const findWorktree = async (
   git: Git,
   catalog: Catalog,
-  sourceId: string,
+  root: string,
   pr: PR,
   tool: OrchestratorId,
   assignments: Assignment[],
@@ -99,7 +99,7 @@ export const findWorktree = async (
     ? findShared(
         git,
         catalog,
-        sourceId,
+        root,
         (branch) => branch === pr.branch,
         tool,
         assignments,
@@ -114,7 +114,7 @@ export const findWorktree = async (
 export const findLocal = (
   git: Git,
   catalog: Catalog,
-  sourceId: string,
+  root: string,
   { branch, commit, place }: { branch: string; commit: string; place?: string },
   tool: OrchestratorId,
   assignments: Assignment[],
@@ -125,7 +125,7 @@ export const findLocal = (
   findShared(
     git,
     catalog,
-    sourceId,
+    root,
     (name, id) => id === place && name === branch,
     tool,
     assignments,
@@ -143,7 +143,7 @@ export const hasCommits =
 export const findDesigned = (
   git: Git,
   catalog: Catalog,
-  sourceId: string,
+  root: string,
   buildId: string,
   place: string | undefined,
   tool: OrchestratorId,
@@ -157,7 +157,7 @@ export const findDesigned = (
   findShared(
     git,
     catalog,
-    sourceId,
+    root,
     (branch, id) => id === place && isLaunchBranch(buildId, branch),
     tool,
     assignments,
@@ -166,8 +166,8 @@ export const findDesigned = (
       if (start) return head === start ? undefined : hasCommits;
       const own = await (
         onThisMac
-          ? countHere(git, sourceId, head)
-          : defaultBranch(git, sourceId).then((base) =>
+          ? countHere(git, root, head)
+          : defaultBranch(git, root).then((base) =>
               git.beyondRef(id, head, refOf(`${base}`)),
             )
       ).catch(() => null);
@@ -180,14 +180,14 @@ export const findDesigned = (
 export const findTalk = (
   git: Git,
   catalog: Catalog,
-  sourceId: string,
+  root: string,
   place: string | undefined,
   tool: OrchestratorId,
 ) =>
   findShared(
     git,
     catalog,
-    sourceId,
+    root,
     (_, id) => id === place,
     tool,
     [],

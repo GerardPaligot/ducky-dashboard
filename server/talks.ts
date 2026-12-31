@@ -175,7 +175,10 @@ export function createTalks(stores: Known) {
     if (justLaunched(launch)) return { kind: "starting" };
     if (!agentId)
       return { kind: "failed", reason: "Its start was not confirmed." };
-    const access = accessTo(projects, catalog, talk.projectId, orchestrator);
+    const access = accessTo(
+      ...([projects, catalog, talk.projectId, orchestrator] as const),
+      launch,
+    );
     return access.kind === "ready"
       ? { kind: "gone" }
       : { kind: "unchecked", reason: access.reason };

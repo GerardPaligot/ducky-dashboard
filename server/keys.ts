@@ -10,7 +10,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { computerOf, type ComputerId } from "../shared/places.ts";
+import { ComputerAway } from "./computers/away.ts";
+import { type Computers } from "./computers/index.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { NotStarted } from "./refusal.ts";
 
@@ -27,10 +30,20 @@ export function newKey() {
 export const aboutKeys =
   '\n\nThe keys of Ducky: each file after `-H "@` above holds a key, and `curl` reads the header from it. Use these commands as they are. Never open, show, copy or change such a file, and never write its key in a command. What is said above about a key counts for its file too. If `curl` cannot open a file, its key is over: send nothing more with it, and say so in your answer.';
 
+// Only for an agent on another computer.
+const aboutSocket =
+  " Ducky runs on another computer. If `curl` cannot connect, wait one minute and run the same command again, for 30 minutes at most. Each call to Ducky needs the same `--unix-socket` and `-H \"@<file>\"`, also a POST with 'the same header' and the link to an answer.";
+
 const inAnotherForm =
   "A key of Ducky is in this prompt in a form that others could read. Nothing was started or sent. This is a mistake in Ducky.";
 const notKept =
   "Ducky could not keep the key of this agent in a file that only your account can read. Nothing was started or sent. Check the free disk space, and the folder of the keys beside the database of Ducky.";
+
+const notKeptThere = (name: string) =>
+  `Ducky could not keep the key of this agent in a private file on ${name}. Nothing was started or sent. Check that ${name} answers and has free disk space.`;
+
+const headerIn = (key: string) => `Authorization: Bearer ${key}`;
+const headerOf = (key: string) => headerIn(key) + "\n";
 
 const keysIn = (value: unknown) => {
   const text = JSON.stringify(value);
@@ -39,45 +52,91 @@ const keysIn = (value: unknown) => {
 
 export type KeyFiles = {
   folder(): string | undefined; // undefined while there is none
+  // With its twin on another computer. Rejects, and removes nothing, when the other computer does not answer.
+  remove(path: string): Promise<void>;
   isHeld(path: string): boolean; // its start or its message is still under way
   guard(tool: Orchestrator): Orchestrator;
   close(): void;
 };
 
-export function openKeyFiles(dbPath?: string): KeyFiles {
+export function openKeyFiles(
+  dbPath?: string,
+  computers?: Pick<Computers, "link" | "nameOf">,
+): KeyFiles {
   // Beside the database, and named after it, because two can share a folder.
   let folder = dbPath && resolve(dbPath.replace(/(\.sqlite)?$/, "-keys"));
   const held = new Set<string>();
 
-  function remove(paths: string[]) {
-    for (const path of paths)
-      try {
-        rmSync(path, { force: true });
-      } catch {
-        // Then there is no file to remove.
-      }
+  // Beside those of this Mac, in a folder with the ID of the computer.
+  function there(path: string) {
+    const computer = basename(dirname(path));
+    if (!folder || dirname(dirname(path)) !== folder) return;
+    const link = computers?.link(computer);
+    const keys = link?.there()?.keys;
+    return keys
+      ? { computer, path: join(keys, basename(path)), link }
+      : undefined;
   }
 
-  // Adds the path to `written` before the write, so that a part of a file goes too.
-  function write(key: string, written: string[]) {
-    folder ??= mkdtempSync(join(tmpdir(), "ducky-keys-"));
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    const found = lstatSync(folder);
+  // The file there first, because the one here says that it can still be there.
+  async function removeOne(path: string) {
+    if (folder && dirname(path) !== folder) {
+      const far = there(path);
+      if (!far) throw new ComputerAway(basename(dirname(path)));
+      await far.link!.disk.remove(far.path);
+    }
+    rmSync(path, { force: true });
+  }
+
+  const remove = (paths: string[]) =>
+    // One that stays goes later, when its computer answers.
+    Promise.all(paths.map((path) => removeOne(path).catch(() => {})));
+
+  function open(path: string) {
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    const found = lstatSync(path);
     if (!found.isDirectory() || found.uid !== process.getuid!()) throw Error();
-    chmodSync(folder, 0o700);
-    const path = join(folder, randomUUID() + ".header");
-    // It goes between double quotes in a shell.
+    chmodSync(path, 0o700);
+  }
+
+  // It goes between double quotes in a shell.
+  const quoted = (path: string) => {
     if (/["$`\\\r\n]/.test(path)) throw Error();
+    return path;
+  };
+
+  // Adds the path to `written` before the write, so that a part of a file goes too.
+  function write(key: string, written: string[], computer?: ComputerId) {
+    folder ??= mkdtempSync(join(tmpdir(), "ducky-keys-"));
+    open(folder);
+    if (computer) open(join(folder, computer));
+    const path = quoted(join(folder, computer ?? "", randomUUID() + ".header"));
     written.push(path);
     held.add(path);
-    const header = `Authorization: Bearer ${key}\n`;
-    writeFileSync(path, header, { flag: "wx", mode: 0o600 });
+    writeFileSync(path, headerOf(key), { flag: "wx", mode: 0o600 });
     if ((lstatSync(path).mode & 0o777) !== 0o600) throw Error();
     return path;
   }
 
+  // What takes the place of the header in the command of the agent.
+  async function given(key: string, written: string[], computer?: ComputerId) {
+    if (!computer)
+      return { from: headerIn(key), to: "@" + write(key, written) };
+    const far = there(write(key, written, computer));
+    if (!far) throw Error();
+    const { disk, there: known } = far.link!;
+    const socket = quoted(known()!.socket);
+    await disk.write(quoted(far.path), headerOf(key), 0o600);
+    return {
+      from: `-H "${headerIn(key)}"`,
+      to: `--unix-socket "${socket}" -H "@${far.path}"`,
+    };
+  }
+
   async function hand<T>(
     prompt: string,
+    // Where the agent works.
+    computer: ComputerId | undefined,
     call: (prompt: string) => Promise<T>,
     args: (prompt: string) => unknown[],
   ) {
@@ -87,26 +146,28 @@ export function openKeyFiles(dbPath?: string): KeyFiles {
     try {
       let safe = prompt;
       try {
-        for (const key of keys)
-          safe = safe.replaceAll(
-            `Authorization: Bearer ${key}`,
-            "@" + write(key, written),
-          );
+        for (const key of keys) {
+          const { from, to } = await given(key, written, computer);
+          safe = safe.replaceAll(from, () => to);
+        }
       } catch {
         // Its error can name the path, so it stays here.
-        remove(written);
-        throw new NotStarted(notKept, true);
+        await remove(written);
+        throw new NotStarted(
+          computer ? notKeptThere(computers!.nameOf(computer)) : notKept,
+          true,
+        );
       }
       if (keysIn(args(safe)).length) {
-        remove(written);
+        await remove(written);
         throw new NotStarted(inAnotherForm);
       }
       let result: T;
       try {
-        result = await call(safe + aboutKeys);
+        result = await call(safe + aboutKeys + (computer ? aboutSocket : ""));
       } catch (error) {
         // After another error, an agent can have the prompt.
-        if (error instanceof NotStarted) remove(written);
+        if (error instanceof NotStarted) await remove(written);
         else for (const key of keys) fresh.delete(key);
         throw error;
       }
@@ -126,6 +187,7 @@ export function openKeyFiles(dbPath?: string): KeyFiles {
             const [source, base, branch, input, ready] = args;
             return hand(
               input.prompt,
+              computerOf(source.root),
               (prompt) =>
                 target.launch(
                   ...([source, base, branch] as const),
@@ -139,6 +201,7 @@ export function openKeyFiles(dbPath?: string): KeyFiles {
             const [workspace, input, ready] = args;
             return hand(
               input.prompt,
+              computerOf(workspace),
               (prompt) =>
                 target.launchIn(workspace, { ...input, prompt }, ready),
               (prompt) => [workspace, { ...input, prompt }],
@@ -148,6 +211,7 @@ export function openKeyFiles(dbPath?: string): KeyFiles {
           return (...[agent, text, ready]: Parameters<Orchestrator["send"]>) =>
             hand(
               text,
+              computerOf(agent.id ?? ""),
               (prompt) => target.send(agent, prompt, ready),
               (prompt) => [agent, prompt],
             );
@@ -165,6 +229,7 @@ export function openKeyFiles(dbPath?: string): KeyFiles {
 
   return {
     folder: () => folder,
+    remove: removeOne,
     isHeld: (path) => held.has(path),
     guard,
     close() {

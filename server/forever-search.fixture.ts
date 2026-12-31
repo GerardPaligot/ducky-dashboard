@@ -25,6 +25,7 @@ import {
   newFiles,
   openChoice,
 } from "../shared/reviewer-choice.ts";
+import { type Queue } from "../shared/schema/limits.ts";
 import { within } from "./forever-git.fixture.ts";
 import {
   begin,
@@ -48,6 +49,9 @@ const each = <T>(list: T[]) => [
 ];
 
 const cut = (count: number, limit: number) => Math.min(count, limit);
+
+const placeOfQueue = ({ by, computer }: Queue) =>
+  by ?? (computer ? "computer" : "place");
 
 // Only whether the last question knows every file and is about this commit says what follows.
 function choiceOf(
@@ -133,7 +137,10 @@ export function keyOf(world = now()) {
       ...("step" in state && { step: state.step }),
       ...(state.kind === "waiting" && {
         ...{ you: state.you, ci: state.ci, project: state.project },
-        ...{ queue: state.queue && (state.queue.by ?? "place") },
+        ...{
+          away: !!state.away,
+          queue: state.queue && placeOfQueue(state.queue),
+        },
         head: !!state.head,
       }),
       ...(state.kind === "stopped" && { closed: state.closed }),

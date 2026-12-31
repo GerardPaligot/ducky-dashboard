@@ -24,6 +24,7 @@ import {
   newId,
   now,
   openPull,
+  other,
   pass,
   set,
   setAgent,
@@ -31,7 +32,7 @@ import {
   type World,
 } from "./forever.fixture.ts";
 import { isTold, jobOf, type Job } from "./forever-jobs.fixture.ts";
-import { shortOutages, type Event } from "./forever-explore.fixture.ts";
+import { outagesFor, type Event } from "./forever-explore.fixture.ts";
 import { grow } from "./forever-git.fixture.ts";
 import { wordsOf } from "./verdicts.ts";
 
@@ -385,7 +386,7 @@ function ofService(): Event[] {
     run: () => void,
     by: Event["by"] = "service",
   ): Event => ({ name, by, run });
-  const breaks = Object.entries(shortOutages).map(([outage, name]): Event => ({
+  const breaks = outagesFor(kind).map(([outage, name]): Event => ({
     ...{ name, by: "surprise" },
     async run() {
       set({ outage: outage as World["outage"] });
@@ -393,7 +394,7 @@ function ofService(): Event[] {
       pass(3);
       await check();
       pass(3);
-      set({ outage: undefined });
+      set(other.ended());
     },
   }));
   if (!pull || pull.state === "MERGED") return breaks;

@@ -56,6 +56,7 @@ await proveDemo(async (demo) => {
   await removed("songs");
   await removed("poems");
   await removed("clock");
+  await removed("lighthouse");
   await removed("Journal");
   await removed("Sketches");
   await map.getByText("There is no project in Ducky.").waitFor();
@@ -86,7 +87,7 @@ await proveDemo(async (demo) => {
     Agents: map.getByLabel("Default orchestrator"),
     "My team": map.getByText("the projects that follow My team change too"),
     Devices: map.getByText("has no address for other devices yet"),
-    Settings: map.getByLabel("Agents at the same time"),
+    Settings: map.getByLabel("Agents at the same time").first(),
     Updates: map.getByRole("heading", { name: /^Version/ }),
   };
   const group = nav

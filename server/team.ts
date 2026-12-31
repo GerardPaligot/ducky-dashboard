@@ -21,6 +21,7 @@ import { notInDucky } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Projects } from "./services.ts";
+import { checkoutAt } from "./located.ts";
 
 // Whether bots and their workflow can be saved here: in a project, or in My team.
 export const takesBots = (
@@ -86,9 +87,10 @@ function checkSetups({ directory, projects, services }: Context) {
         why: `${name} uses ${tool}, and this project does not. Turn it on in the services of the project, or choose another tool for ${name}.`,
       };
     const catalog = await tools("", () => directory());
+    const root = checkoutAt(projects, { sourceId })?.root;
     if (catalog.errors.includes(id))
       return { why: `${name}: ${catalog.reasons[id]}`, unsure: true };
-    const source = catalog.sources.find((s) => s.project.id === sourceId);
+    const source = catalog.sources.find((s) => s.project.id === root);
     const orchestrator = services.orchestrators.find((o) => o.id === id);
     if (!orchestrator || !source?.handles[id])
       return {

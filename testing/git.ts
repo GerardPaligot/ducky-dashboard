@@ -8,6 +8,10 @@ export const withGit: Record<string, string> = {
   "deploy/release.test.ts": "releases a commit of a repository",
   "server/changes.test.ts": "reads the changes of an agent as Git writes them",
   "server/cleanup.test.ts": "removes worktrees without losing work",
+  "server/computers/git.test.ts":
+    "compares Git on this Mac and through the helper",
+  "server/computers/helper.test.ts":
+    "asks another computer for its programs, and Git is one",
   "server/git-joins.test.ts": "joins and replays the work of tasks",
   "server/git-remotes.test.ts":
     "pushes to a local remote, and never over another branch",

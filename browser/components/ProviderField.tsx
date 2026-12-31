@@ -12,7 +12,8 @@ export function ProviderField({ choice }: { choice: AgentChoice }) {
   const tools = (offered.data ?? []).filter((t) => !t.unread);
   const others = tools.filter((t) => t.id !== provider);
   const checking = useMutation({
-    mutationFn: (provider: string) => checkTool({ orchestrator, provider }),
+    mutationFn: (provider: string) =>
+      checkTool({ orchestrator, provider }, choice.computer),
   });
   const isListed = tools.some((t) => t.id === provider);
   return (

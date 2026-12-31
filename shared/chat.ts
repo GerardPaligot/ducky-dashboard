@@ -7,6 +7,7 @@ import {
 } from "../services/index.ts";
 import { ideaMethod } from "./ideas.ts";
 import { commentRule } from "./outside.ts";
+import { computerOf, hereIn } from "./places.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type ChatStart } from "./schema/chats.ts";
 import { hasUse } from "./schema/kinds.ts";
@@ -52,7 +53,7 @@ export const chiefOfStaff = {
 4. Say which steps wait for a merge. You never merge.`,
 };
 
-type Project = Pick<DuckyProject, "name" | "repository" | "tasks">;
+type Project = Pick<DuckyProject, "name" | "repository" | "sourceId" | "tasks">;
 
 // Only where an agent may create tasks. Two projects of one checkout share their bots, and
 // one of them can have its tasks in another service.
@@ -93,7 +94,7 @@ const aboutProject = (project: Project) =>
   `This conversation is about the project ${project.name}, in ` +
   (hasCode(project)
     ? `the ${codeOf(project.repository).name} repository ${project.repository}.`
-    : "a Git folder that is only on this Mac.");
+    : `a Git folder that is only on ${hereIn(computerOf(project.sourceId))}.`);
 
 // Where the work that is finished is, because the folder can hold other work.
 function codeRule(project: Project) {

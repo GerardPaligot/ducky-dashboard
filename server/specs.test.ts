@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { test } from "node:test";
+import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -31,7 +32,8 @@ function project(files: Record<string, string> = {}) {
   write(tree, { [design]: "The plan." });
   return {
     ...{ root, tree, write },
-    hide: () => hideSpec(realGit, tree, design, "HEAD"),
+    hide: () =>
+      hideSpec({ disk: diskHere, git: realGit }, tree, design, "HEAD"),
     // What a commit of everything would have.
     added: () => run(tree, "add", "--dry-run", ".").split("\n").filter(Boolean),
     rules: () =>
@@ -64,7 +66,7 @@ test("The other files show again when the project gets the folder later", async 
   p.write(p.root, { "specs/team.md": "1" });
   run(p.root, "add", "-f", ".");
   const commit = author.commit(p.root);
-  await narrowRules(realGit, p.root, commit, [design]);
+  await narrowRules({ disk: diskHere, git: realGit }, p.root, commit, [design]);
   assert.deepEqual(p.rules(), ["/specs/", "!/specs/", "/" + design]);
   p.write(p.tree, { "specs/other.md": "1" });
   assert.deepEqual(p.added(), ["add 'specs/other.md'"]);
@@ -86,7 +88,14 @@ test("The files that Git hides are named, except those that the main checkout ha
     "specs/notes.md": "1",
   });
   assert.deepEqual(
-    (await hiddenFiles(realGit, p.tree, design, p.root)).sort(),
+    (
+      await hiddenFiles(
+        { disk: diskHere, git: realGit },
+        p.tree,
+        design,
+        p.root,
+      )
+    ).sort(),
     ["build/", "edited.local", "specs/notes.md"],
   );
 });
@@ -96,8 +105,16 @@ test("The images of a test are in no commit, also in a worktree that is used aga
   const image = { "ducky-screenshots/1-home-wide-after.png": "1" };
   p.write(p.tree, image);
   assert.equal(p.added().length, 2);
-  await hideFolder(realGit, p.tree, "ducky-screenshots");
-  await hideFolder(realGit, p.tree, "ducky-screenshots");
+  await hideFolder(
+    { disk: diskHere, git: realGit },
+    p.tree,
+    "ducky-screenshots",
+  );
+  await hideFolder(
+    { disk: diskHere, git: realGit },
+    p.tree,
+    "ducky-screenshots",
+  );
   assert.deepEqual(p.added(), [`add '${design}'`]);
   assert.deepEqual(p.rules(), ["/ducky-screenshots/"]);
   p.write(p.root, image);

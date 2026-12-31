@@ -4,6 +4,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { repositoryName } from "../../shared/schema/updates.ts";
+import { savedComputer } from "../../shared/schema/computers.ts";
 import { Refusal } from "../refusal.ts";
 
 // The program that Ducky runs for a service in place of its public command, with the skill that
@@ -28,6 +29,8 @@ const settings = z.looseObject({
       }),
     )
     .optional(),
+  // The other computers that run agents.
+  computers: z.array(savedComputer.loose()).optional(),
   remote: z
     .looseObject({
       origin: z.string(),

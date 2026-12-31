@@ -1,11 +1,18 @@
 import { ClickNote } from "./ClickNotes.tsx";
-import { limitsOf, reviewersName, runningName } from "../../shared/limits.ts";
+import {
+  limitsOf,
+  reviewersName,
+  runningName,
+  runningOn,
+} from "../../shared/limits.ts";
+import { type ComputerId } from "../../shared/places.ts";
 import { mostReviewers } from "../../shared/schema/launch.ts";
 import {
   mostRunning,
   type Limits,
   type Queue,
 } from "../../shared/schema/limits.ts";
+import { nameOf, runsOnOf } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { limitForm, useLimitChange } from "../lib/limits.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
@@ -15,7 +22,6 @@ const upTo = (most: number) => Array.from({ length: most }, (_, i) => i + 1);
 
 // The names of the values that are not a number.
 const noLimit = "No limit";
-const sameAsMac = "Same as the Mac";
 
 export const limitName = (running: Limits["running"]) =>
   running === "none" ? noLimit : String(running);
@@ -54,12 +60,43 @@ export function MacLimit() {
   );
 }
 
+// The same for the agents of one other computer.
+export function ComputerLimit({ id }: { id: ComputerId }) {
+  const { act, limits } = useLimitChange();
+  return (
+    <>
+      <label>
+        {runningName}
+        <select
+          value={runningOn(limits, id)}
+          onChange={({ target: { value } }) =>
+            act({
+              ...{ type: "computer", id },
+              running: value === "none" ? value : Number(value),
+            })
+          }
+        >
+          {upTo(mostRunning).map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+          <option value="none">{noLimit}</option>
+        </select>
+      </label>
+      <ClickNote form={limitForm("computer", id)} />
+    </>
+  );
+}
+
 // How many agents Ducky starts by itself in a project, also when its workflow is off.
 export function RunningLimit({ sourceId }: { sourceId: string }) {
+  const { data } = useDucky();
   const { act, limits } = useLimitChange();
   const { running } = limitsOf(limits, sourceId);
-  const above =
-    running && limits.running !== "none" && running > limits.running;
+  // The one of the computer where the project runs.
+  const computer = runsOnOf(data, sourceId);
+  const name = nameOf(data, computer) ?? "the Mac";
+  const most = runningOn(limits, computer);
+  const above = running && most !== "none" && running > most;
   return (
     <div className="line-setting">
       <label>
@@ -73,7 +110,7 @@ export function RunningLimit({ sourceId }: { sourceId: string }) {
             })
           }
         >
-          <option value="same">{sameAsMac}</option>
+          <option value="same">Same as {name}</option>
           {upTo(mostRunning).map((n) => (
             <option key={n}>{n}</option>
           ))}
@@ -82,8 +119,7 @@ export function RunningLimit({ sourceId }: { sourceId: string }) {
       <Explain of="running" />
       {above && (
         <small className="waiting">
-          The limit of the Mac applies, because it is lower:{" "}
-          {limitName(limits.running)}.{" "}
+          The limit of {name} applies, because it is lower: {limitName(most)}.{" "}
           <a href={pageHash("Settings")}>Open Settings</a>
         </small>
       )}

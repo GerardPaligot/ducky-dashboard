@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { test, type TestContext } from "node:test";
+import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
 import {
   chmodSync,
@@ -17,7 +18,11 @@ import { digest, git, repository, text } from "./overlaps.fixture.ts";
 import { openTrials } from "./trials.ts";
 
 async function open(t: TestContext, root: string) {
-  const trials = await openTrials(realGit, root, new AbortController().signal);
+  const trials = await openTrials(
+    { disk: diskHere, git: realGit },
+    root,
+    new AbortController().signal,
+  );
   t.after(trials.remove);
   return trials;
 }

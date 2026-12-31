@@ -14,7 +14,7 @@ import { notNow } from "../shared/ideas.ts";
 import { compassNames } from "../shared/launch-compass.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { toolOff, usesTool } from "../shared/services.ts";
-import { hasList } from "../shared/tasks.ts";
+import { hasCode, hasList } from "../shared/tasks.ts";
 import { providerOf } from "../shared/tool-names.ts";
 import { chatName, isNamed } from "../shared/names.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -32,6 +32,7 @@ import {
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
 import { type Context } from "./context.ts";
+import { lacksSkills, notSetUp } from "./elsewhere.ts";
 import { chooseAccount, validateModel } from "./launch-accounts.ts";
 import { hashOf, newKey } from "./leads.ts";
 import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
@@ -44,6 +45,8 @@ import { inBatches } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import { explained } from "./tools.ts";
 import { alone } from "./worktrees.ts";
+import { computerOf } from "../shared/places.ts";
+import { rootsOf, runsOn } from "./located.ts";
 
 // The starts that a tool has not answered yet.
 const starting = new Set<string>();
@@ -109,7 +112,9 @@ export function createChats({
       return { kind: "open" };
     if ([errors, older, absent].flat().includes(orchestrator))
       return { kind: "unchecked", reason: silence([orchestrator], catalog) };
-    const access = accessTo(projects, catalog, projectId, orchestrator);
+    const access = accessTo(projects, catalog, projectId, orchestrator, {
+      computer: computerOf(agentId),
+    });
     if (access.kind !== "ready")
       return { kind: "unchecked", reason: access.reason };
     const waits = launch && !launch.listed && justLaunched(launch);
@@ -281,11 +286,15 @@ async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
   // Everything that can change while the message waits for its turn.
   const find = async () => {
     const catalog = await directory();
-    const project = findLinked(projects, catalog, projectId);
-    if ("status" in project) return project;
     const chat = knownChats().find(
       (c) => c.id === request.chat && c.projectId === projectId,
     );
+    // It stays on its computer when the project runs on another one.
+    const computer = computerOf(chat?.agentId ?? "");
+    const project = findLinked(projects, catalog, projectId, "act", {
+      computer,
+    });
+    if ("status" in project) return project;
     const teammate = botsOf(bots.list(), project.sourceId).find(
       (b) => b.id === chat?.botId && talkOf(b) === chatJob,
     );
@@ -293,7 +302,9 @@ async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
     const { agentId, orchestrator } = chat;
     if (!usesTool(project, orchestrator))
       return refuse(409, toolOff(orchestrator, project));
-    const hidden = hiddenIn(projects, catalog, { projectId, orchestrator });
+    const hidden = hiddenIn(projects, catalog, {
+      ...{ computer, projectId, orchestrator },
+    });
     if (hidden) return refuse(409, hidden.reason + notSent);
     const agent = catalog.agents.find((a) => a.id === agentId);
     if (!agent) return notListed(catalog, agentGone);
@@ -346,6 +357,7 @@ async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
   const account = agent.account ?? projects.agentAccount(agent.id);
   const record: Assignment = {
     ...{ requestId: id, projectId, botId: teammate.id, profile: chatJob },
+    computer: computerOf(agent.id),
     ...{ orchestrator: agent.orchestrator, provider: found.provider },
     ...{ existingAgentId: agent.id, previousUpdate: agent.updatedAt },
     ...{ askedAt, createdAt: new Date().toISOString(), account, said },
@@ -400,7 +412,7 @@ async function link(
     );
   const agent = catalog.agents.find((a) => a.id === agentId);
   if (!agent) return notListed(catalog, agentGone);
-  if (agent.workspace.id !== project.sourceId)
+  if (!rootsOf(projects, project).includes(agent.workspace.id))
     return refuse(
       409,
       "This conversation is not in the main folder of this project. Choose another one.",
@@ -435,7 +447,17 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const project = findLinked(projects, catalog, projectId);
   if ("status" in project) return project;
   if (!usesTool(project, tool)) return refuse(409, toolOff(tool, project));
-  const { sourceId } = project;
+  const { computer, root, sourceId } = {
+    ...project,
+    ...runsOn(projects, project),
+  };
+  const there = { ...request, computer };
+  const unready =
+    notSetUp(services, tool, computer) ??
+    (await services.checks?.problem(computer, {
+      ...{ code: hasCode(project), tool },
+    }));
+  if (unready) return refuse(409, unready);
   const known = bots.list();
   const teammate = known.find((b) => b.id === bot.id)!;
   const profile = talkOf(teammate) ?? chatJob;
@@ -465,42 +487,49 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
       "The prompt would now be different. Open the form again, then check it.",
     );
   const orchestrator = services.orchestrators.find((o) => o.id === tool);
-  const source = catalog.sources.find((s) => s.project.id === sourceId);
+  const source = catalog.sources.find((s) => s.project.id === root);
   const ref = source && sourceRef(source, tool);
   if (!orchestrator || !ref) return refuse(409, unknownProject(tool, catalog));
-  const hidden = hiddenIn(projects, catalog, { projectId, orchestrator: tool });
+  const hidden = hiddenIn(projects, catalog, {
+    ...{ computer, projectId, orchestrator: tool },
+  });
   if (hidden) return refuse(409, hidden.reason);
   const account = await chooseAccount(
-    ...([services.tools, orchestrator, projects, sourceId, request] as const),
+    ...([services.tools, orchestrator, projects, sourceId, there] as const),
   );
   if (typeof account !== "string") return account;
-  const problem = await validateModel(orchestrator, request, account);
+  const lacks = await lacksSkills(
+    ...([services, { ...there, profile }, account] as const),
+    { ...project, root },
+  );
+  if (lacks) return lacks;
+  const problem = await validateModel(orchestrator, there, account);
   if (problem) return problem;
-  if (!catalog.workspaces.get(sourceId)?.handles[tool])
+  if (!catalog.workspaces.get(root)?.handles[tool])
     // It can open the folder and still fail to answer. The next read tells.
     await orchestrator.openCheckout?.(ref).catch(() => {});
   // The main folder, and the agents there before the start. Neither they nor
   // uncommitted changes hold it back, because the conversation only reads.
   const find = async () => {
     const now = await directory();
-    const linked = findLinked(projects, now, projectId);
+    const linked = findLinked(projects, now, projectId, "act", { computer });
     if ("status" in linked)
       throw new NotStarted("Nothing was started. " + linked.body.error);
-    const handle = now.workspaces.get(sourceId)?.handles[tool];
+    const handle = now.workspaces.get(root)?.handles[tool];
     if (!handle)
       throw new NotStarted(
         "Nothing was started. " +
           (now.reasons[tool] ??
             `${orchestratorNames[tool]} does not list the main folder of this project. Open it there, then try again.`),
       );
-    const agents = now.agents.filter((a) => a.workspace.id === sourceId);
+    const agents = now.agents.filter((a) => a.workspace.id === root);
     return { handle, agents: agents.map((a) => a.id) };
   };
   const { handle, agents } = await find();
   const record: Assignment = {
-    ...{ requestId: id, projectId, botId: bot.id, profile },
+    ...{ requestId: id, projectId, computer, botId: bot.id, profile },
     ...{ orchestrator: tool, provider: request.provider, model, reasoning },
-    ...{ worktreeId: sourceId, agentsBefore: agents, askedAt },
+    ...{ worktreeId: root, agentsBefore: agents, askedAt },
     said: saidIn(request),
     createdAt: new Date().toISOString(),
     status: "uncertain",
@@ -539,7 +568,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
       aboutProject,
     );
     const assignment: Assignment = {
-      ...{ ...record, agentId, workspaceId: sourceId },
+      ...{ ...record, agentId, workspaceId: root },
       status: "started",
     };
     projects.confirm(assignment);
@@ -552,10 +581,10 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
     }).catch(() => {});
     return ok({ assignment, accountChanged: used !== account || undefined });
   } catch (error) {
-    services.tools?.learnFrom(request, error);
+    services.tools?.learnFrom(there, error);
     if (error instanceof OpenedTerminal) {
       const opened = {
-        ...{ ...record, workspaceId: sourceId },
+        ...{ ...record, workspaceId: root },
         terminal: true as const,
       };
       projects.confirm(opened);
@@ -566,7 +595,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
     roadmaps.removeKey(id);
     if (earlier) chats.save(earlier, id);
     else chats.remove(id);
-    throw explained(services.tools, request, error);
+    throw explained(services.tools, there, error);
   } finally {
     starting.delete(id);
   }
