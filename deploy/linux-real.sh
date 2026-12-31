@@ -14,6 +14,10 @@ home=$(getent passwd "$account" | cut -d: -f6)
 cp -a . "$home/checkout"
 chown -R "$account:" "$home/checkout"
 
+# GitHub sets the folder of its own account here, and Ubuntu gives this file to the services of
+# every account. So systemd refused them. https://github.com/actions/runner-images/issues/14649
+sed -i '/^XDG_RUNTIME_DIR=/d' /etc/environment
+
 loginctl enable-linger "$account"
 wait_for_services() {
   for _ in $(seq 60); do
