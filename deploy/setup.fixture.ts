@@ -184,6 +184,9 @@ export async function pretend(
     // Starts a script of the folder that somebody downloaded.
     start(file: string, args: string[], more: NodeJS.ProcessEnv = {}) {
       const given = { ...env, ...more };
+      // What a test loads comes after what the system loads.
+      if (env.NODE_OPTIONS && more.NODE_OPTIONS)
+        given.NODE_OPTIONS = `${env.NODE_OPTIONS} ${more.NODE_OPTIONS}`;
       system.check?.(given.PATH!, bin);
       const child = spawn(process.execPath, [file, ...args], {
         env: given,

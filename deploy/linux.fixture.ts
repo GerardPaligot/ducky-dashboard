@@ -6,9 +6,11 @@ import {
   mkdirSync,
   realpathSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { delimiter, join } from "node:path";
 import { type TestContext } from "node:test";
+import { places } from "../services/orca/places.mjs";
 import { pretend, type System } from "./setup.fixture.ts";
 import { systemd } from "./systemd.mjs";
 
@@ -130,6 +132,17 @@ function firstOf(name: string, path: string) {
     });
 }
 
+// The package of Orca is outside the home and the PATH, so a test would find the real one.
+const withoutOrca = `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const { accessSync } = fs;
+const hidden = ${JSON.stringify(places.linux.paths.filter((path) => path.startsWith("/")))};
+fs.accessSync = (path, ...more) => {
+  if (hidden.includes(path)) throw Object.assign(Error("Hidden"), { code: "ENOENT" });
+  return accessSync(path, ...more);
+};
+syncBuiltinESMExports();`;
+
 export const linux: System = {
   command: "systemctl",
   text: systemctl,
@@ -141,7 +154,9 @@ export const linux: System = {
   env(root) {
     const run = join(root, "run");
     mkdirSync(run, { mode: 0o700 });
-    return { XDG_RUNTIME_DIR: run };
+    const preload = join(root, "without-orca.mjs");
+    writeFileSync(preload, withoutOrca);
+    return { XDG_RUNTIME_DIR: run, NODE_OPTIONS: "--import=" + preload };
   },
   file: (home, name) =>
     join(home, `.config/systemd/user/local.ducky.${name}.service`),
