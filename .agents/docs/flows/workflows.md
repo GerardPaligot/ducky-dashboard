@@ -86,7 +86,8 @@ A workflow can end with a check by a teammate of the kind `chief`. Each check is
    - The page never sends a recommendation that the owner did not change. `own` in `recommendationOf` marks an earlier text of the owner, which it can send. A recommendation that they sent to the author as it was does not count as one.
    - A text that is not sent stays in the tab, also an answer to a [blocked agent](unblock.md). `useDrafts` in `browser/lib/drafts.ts` keeps it with its question. Once that question is not in the card, the text is in **Decisions**. It never goes in the field of another question.
 10. The switch of the workflow, the switch of the planned starts and Stop hold back a check, a message and a merge.
-11. After a restore, `unsure` has `final` in each run with this step, and `settleRights` puts a project back to **You** unless the replaced database has exactly the same choice. Nothing of the final check starts before Resume.
+11. A question with the advice to send the work back does not wait forever, see [When the owner does not answer](unblock.md#when-the-owner-does-not-answer). `createLate` in `server/late.ts` keeps the time. It reads the commit of now before it writes anything, because a push is only read later. A new commit removes the time, and one that comes before the message started gives the event `outdated` with `unsent`.
+12. After a restore, `unsure` has `final` in each run with this step, and `settleRights` puts a project back to **You** unless the replaced database has exactly the same choice. Nothing of the final check starts before Resume.
 
 ### The reports
 
@@ -140,6 +141,8 @@ No workflow waits or repeats forever in silence: it goes on, it ends, or it need
 | A final check that asks for a proof                                         | 2 times                                                                  | It has to answer something else                         | `reviewAsks`, there                                                     |
 | Final checks in a row                                                       | 6                                                                        | It asks the owner                                       | `checkLimit`, there                                                     |
 | Fixes of conflicts                                                          | 3 for one pull request                                                   | It stops                                                | `next.conflicts.requestIds`                                             |
+| The owner, who answers a blocked agent first                                | 4 hours, or 15 minutes after a gap                                       | The Chief of Staff looks at it                          | `createFirstAnswers` in `server/late.ts`                                |
+| A question of a final check whose advice is a message                       | The same, once for each task                                             | Ducky sends the advice, and the owner merges            | `createLate`, there                                                     |
 | Answers of the Chief of Staff to a blocked step                             | 2                                                                        | It asks the owner                                       | `answerLimit` in `shared/blocked.ts`                                    |
 | Last words of an agent that its tool cannot read                            | 10 minutes                                                               | The step goes on without them                           | `readsFor` in `server/unblock.ts` and `server/returns.ts`               |
 

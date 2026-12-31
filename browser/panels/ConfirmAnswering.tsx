@@ -1,7 +1,8 @@
 import { FormNote } from "../components/ClickNotes.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 import { asksOnly } from "../../shared/asking.ts";
-import { answerLimit } from "../../shared/blocked.ts";
+import { answerLimit, choiceOf } from "../../shared/blocked.ts";
+import { ownerHours } from "../../shared/schema/later.ts";
 import { type AnswererChoice } from "../../shared/schema/blocks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { linkOf } from "../../shared/follow-sync.ts";
@@ -27,7 +28,13 @@ function ConfirmAnswering({ project, by }: Props) {
   });
   const { name, sourceId } = project;
   const inTeam = isTeam(project);
-  const reach = inTeam ? reachOfTeam(data, sourceId) : undefined;
+  const team = linkOf(data, sourceId)?.team ?? "";
+  // What it means here, also for the one that does as its team.
+  const wanted =
+    (by === "team" ? choiceOf(data.workflows?.answering, team) : by) === "later"
+      ? "later"
+      : "lead";
+  const reach = inTeam ? reachOfTeam(data, sourceId, wanted) : undefined;
   return (
     <>
       <Dialog.Title>
@@ -39,13 +46,19 @@ function ConfirmAnswering({ project, by }: Props) {
       {reach && <Reach reach={reach} />}
       {by === "team" && (
         <p>
-          {teamNameOf(data, linkOf(data, sourceId)?.team ?? "")} says{" "}
-          <b>{answererNames.lead}</b>. A later change there also changes {name}.
+          {teamNameOf(data, team)} says <b>{answererNames[wanted]}</b>. A later
+          change there also changes {name}.
         </p>
       )}
       <p>
         When an agent stops before its step is done, the Chief of Staff reads
         what it wrote and its work, and answers it. You read the answers later.
+        {wanted === "later" && (
+          <>
+            {" "}
+            <b>You have {ownerHours} hours to answer first.</b>
+          </>
+        )}
       </p>
       <p>{asksOnly}</p>
       <ul className="merge-risks">

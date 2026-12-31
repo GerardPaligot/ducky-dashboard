@@ -16,7 +16,7 @@ import {
   isWritten,
   startsInProject,
 } from "../../shared/tasks.ts";
-import { askedByDesigner } from "../../shared/state/blocked.ts";
+import { answerableDesigner } from "../../shared/state/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isStep } from "../../shared/state/planned.ts";
 import { isPart } from "../../shared/state/splits.ts";
@@ -26,6 +26,7 @@ import { isLanded } from "../../shared/state/stage-subject.ts";
 import { aboutWork } from "../../shared/state/step-row.ts";
 import {
   agentEntry,
+  designEntry,
   ago,
   fixOf,
   prEntry,
@@ -52,6 +53,7 @@ import { FirstScreenshots } from "./Screenshots.tsx";
 import { BlockedBy } from "./TaskState.tsx";
 import { EndRun } from "./TaskWorkflow.tsx";
 import { Reason, Status } from "./ui.tsx";
+import { WithoutYou } from "./WithoutYou.tsx";
 
 type Props = CardProps;
 
@@ -210,12 +212,13 @@ function DesignCard({
   const { builder, designer, state } = design;
   const bot = data.bots?.find((b) => b.id === designer.botId);
   const read = see("design");
-  const asking = askedByDesigner(design);
+  const asking = answerableDesigner(design);
   const who = bot ? <BotTag bot={bot} /> : "an agent without a bot";
   if (asking)
     return (
       <>
         <p>Asked by {who}, before it writes the design</p>
+        <WithoutYou entry={designEntry(design)} taken={asking.block} />
         <AgentAnswer
           {...{ id: builder.requestId, asking, change, written, write }}
         />
@@ -227,6 +230,7 @@ function DesignCard({
         {state.kind === "working" ? "Its designer is " : "Written by "}
         {who}
       </p>
+      <WithoutYou entry={designEntry(design)} />
       <div className="now-buttons">
         <button
           className={state.kind === "working" ? "secondary" : "primary"}

@@ -52,6 +52,7 @@ export const kinds = kind({
   "merged by Ducky": { final: "lead" },
   "a merge that gets lost": { final: "lead", loses: true },
   "merged by Ducky, with answers": { final: "lead", answers: true },
+  "answers after the owner": { final: "lead", answers: "later" },
   "everything on": {
     ...{ ...one, conflicts: "author", final: "lead", answers: true },
   },

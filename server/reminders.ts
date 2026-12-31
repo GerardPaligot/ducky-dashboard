@@ -1,6 +1,7 @@
 // Tells the devices again about what still waits for the owner: once after 15 minutes, and a
 // last time after 4 hours. `shared/state/reminders.ts` says what gets one.
 import { pullsProblem } from "../shared/links.ts";
+import { decidesAt, decidesText, whenOf } from "../shared/later.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { needs } from "../shared/state/needs.ts";
 import { reminderOf, waitOf } from "../shared/state/reminders.ts";
@@ -63,15 +64,32 @@ const longest = 200;
 
 type Late = { item: QueueItem; words: string; since: string };
 
+// What happens first without an answer.
+function nextOf(items: Late[], now: number) {
+  const [first] = items
+    .flatMap(({ item }) => decidesAt(item) ?? [])
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return first && decidesText(first, whenOf(first.at, now));
+}
+
 export function reminderMessage(
   items: Late[],
   titles: boolean,
   now: number,
 ): Message {
+  const next = nextOf(items, now);
+  // The time stays readable, whatever is before it.
+  const withNext = (text: string) => {
+    const most = longest - (next ? next.length + 2 : 0);
+    const cut = text.length > most ? text.slice(0, most - 1) + "…" : text;
+    return next ? `${cut}. ${next}` : cut;
+  };
   if (items.length > 1)
     return {
       title: `${items.length} items still wait for you`,
-      body: [...new Set(items.map(({ words }) => capital(words)))].join(" · "),
+      body: withNext(
+        [...new Set(items.map(({ words }) => capital(words)))].join(" · "),
+      ),
       path: "/#overview",
     };
   const [{ item, since, words }] = items;
@@ -80,7 +98,7 @@ export function reminderMessage(
   const text = `${capital(words)}, ${lengthOf(now - Date.parse(since))}${title}`;
   return {
     title: "Still waits for you",
-    body: text.length > longest ? text.slice(0, longest - 1) + "…" : text,
+    body: withNext(text),
     path: "/#open/" + encodeURIComponent(key(item.entry)),
   };
 }
@@ -150,7 +168,7 @@ export async function remind(
     const row: Reminder = same ?? {
       ...{ item: id, wait: wait.id, since: wait.since ?? at, seenAt: at },
     };
-    const reminder = due(row, now, false);
+    const reminder = due(row, now, !!decidesAt(item));
     // Before it is sent, so that a crash or a failure never sends it twice.
     if (reminder || !same || now - Date.parse(row.seenAt) > hour)
       reminders.save({

@@ -30,7 +30,7 @@ import { settledSteps, shownBlocks } from "../shared/workflows-runs.ts";
 import { canFollow } from "../shared/workflows-steps.ts";
 import { type Agents } from "./agents.ts";
 import { isGone } from "./computers/disk.ts";
-import { approverIn, decisionOn, returning, shownPart } from "./decisions.ts";
+import { decisionOn, leadsDesign, returning, shownPart } from "./decisions.ts";
 import { readyAgents } from "./launch-agents.ts";
 import { type HowDesigned, type Planning } from "./launch-planning.ts";
 import { rootAt } from "./located.ts";
@@ -151,7 +151,7 @@ export function createDesigns(
     const sourceId = projects
       .list()
       .find((p) => p.id === design.projectId)?.sourceId;
-    const lead = !!sourceId && approverIn(stores, sourceId).by === "lead";
+    const lead = !!sourceId && leadsDesign(stores, design, sourceId);
     if (!checks || !lead) return { decides: "you" };
     if (state.kind === "working") return { decides: "lead" };
     if (state.kind === "missing" || state.failed) return { decides: "you" };
@@ -715,7 +715,7 @@ export function createDesigns(
         409,
         `${name} is no longer in ${orchestratorNames[launch.orchestrator]}, so nobody can change this design. Edit the file yourself, or stop here and start the task again.`,
       );
-    return start(
+    const answer = await start(
       {
         ...{ requestId, projectId: project.id, taskId: design.taskId },
         ...{ orchestrator: launch.orchestrator, provider: launch.provider },
@@ -731,6 +731,9 @@ export function createDesigns(
         fill: () => changeMessage(design.path, "you", text),
       },
     );
+    // The next version waits for the owner again.
+    if (started(requestId)) designs.change(id, { later: undefined });
+    return answer;
   }
 
   // `lead` when the Chief of Staff approves it, and what then holds back the builder.

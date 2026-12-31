@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { memory } from "./repositories.fixture.ts";
 import { after, leadWorld, step } from "./roadmaps.fixture.ts";
+import { bodies, goes, sleeps, waitingDesign } from "./later.fixture.ts";
 import { looking } from "./unblock.fixture.ts";
 import { uuid, world, type World } from "./workflows.fixture.ts";
 import assert from "node:assert/strict";
@@ -131,6 +132,20 @@ test("A failed update says that the starts are paused, and adds the other news t
     w.state.pushed.slice(2).map((m) => m.body),
     Array(2).fill("The restart failed. The previous version is live again."),
   );
+});
+
+test("The first reminder says when somebody else decides, and there is no last one", async (t) => {
+  const s = await waitingDesign(t);
+  await goes(s, 18);
+  const [body, ...more] = bodies(s);
+  assert.match(body, /The Chief of Staff decides at 13:0\d\.$/);
+  assert.deepEqual(more, []);
+  // After a sleep the owner has 15 minutes more, and no reminder says that it still waits.
+  await sleeps(s, 5 * 60);
+  assert.ok((await s.one()).later);
+  assert.deepEqual(bodies(s), []);
+  await goes(s, 60);
+  assert.deepEqual(bodies(s), []);
 });
 
 test("A click during a check gives the next part a new list of the agents", async (t) => {

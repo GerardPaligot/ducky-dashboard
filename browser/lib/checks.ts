@@ -1,5 +1,6 @@
 import { codeName } from "../../services/index.ts";
 import { answerNameOf, askOf } from "../../shared/final.ts";
+import { lateText } from "../../shared/later.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 
 // What the page says about the final check of a workflow.
@@ -27,13 +28,14 @@ export const targets = {
 };
 
 // One thing that happened after a check. `name` is the bot that got the work or
-// the text.
-export function eventText(event: CheckEvent, name?: string) {
+// the text, and `started` whether it already did.
+export function eventText(event: CheckEvent, name?: string, started = true) {
   switch (event.kind) {
     case "asked":
       return `Ducky asks you. ${event.reason}`;
     case "sent": {
       const who = name ?? targets[event.to];
+      if (event.late) return lateText(who, event.text!, started);
       if (event.talk)
         return `You asked for this message to ${who} in the conversation: “${event.text}”`;
       return event.text
@@ -51,6 +53,8 @@ export function eventText(event: CheckEvent, name?: string) {
         ? `You asked ${name ?? targets.check} for a new final check: “${event.text}”`
         : "You asked for a new final check.";
     case "outdated":
+      if (event.unsent)
+        return "A new commit came first, so Ducky sent nothing.";
       if (event.reported)
         return "Its agent ended, so a new final check follows.";
       if (event.unchanged)

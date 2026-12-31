@@ -1,5 +1,7 @@
 import { closedNames, codeName, codeServices } from "../../services/index.ts";
 import { changeLimit } from "../../shared/approval.ts";
+import { ownerHours } from "../../shared/schema/later.ts";
+import { answererNames } from "../../shared/state/blocked.ts";
 import { mostCleanups } from "../../shared/schema/garden.ts";
 import {
   cameBack,
@@ -61,7 +63,7 @@ export const explanations = {
   },
   approval: {
     name: "the approval",
-    text: `The Chief of Staff reads the task, the design and its code. It approves, asks for changes at most ${changeLimit} times, or asks you. You can always approve or stop a design yourself.`,
+    text: `The Chief of Staff reads the task, the design and its code. It approves, asks for changes at most ${changeLimit} times, or asks you. You can always decide. With ${answererNames.later}, you have ${ownerHours} hours first.`,
     chapter: "choose-who-approves-a-design",
   },
   code: {
@@ -179,7 +181,7 @@ export const explanations = {
   },
   blocked: {
     name: "a blocked agent",
-    text: "An agent can fail, or stop before its step is done. The Chief of Staff reads its work and answers it, or asks you when the choice is yours. You read the answers later.",
+    text: `An agent can fail, or stop before its step is done. The Chief of Staff reads its work and answers it, or asks you. With ${answererNames.later}, you have ${ownerHours} hours to answer first.`,
     chapter: "let-the-chief-of-staff-answer-a-blocked-agent",
   },
   teamBlocked: {

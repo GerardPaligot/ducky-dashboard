@@ -20,6 +20,26 @@ There is no second engine. `decide` in `server/workflows-decide.ts` still decide
 10. Ducky tries to read the answer of an agent for 10 minutes, and to start a look or send a message for an hour. That time starts with the first error, so a queue or a Mac that sleeps does not use it. The hour does not count either while Ducky waits for the conversation of the task or tries to start it.
 11. After a restore, `restored` is on each run that is not over. A blocked agent of such a run stops the workflow until Resume. A designer has no Resume, so its question goes to the owner. The setting stays only if the replaced database has the same choice. A project without its own choice does as its team, so `keepAnswers` gives it "You" if the replaced database had one, and `keepTeams` if the replaced database has it in another team or in none.
 
+## When the owner does not answer
+
+The time never gives a bot a merge, a permission, a plan or a task from outside. This table counts for [designs](designs.md#without-a-click) and [final checks](workflows.md#the-final-check) too.
+
+| What waits                                                                              | Who can decide without the owner                                           | When    |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------- |
+| A design to approve, or a blocked agent                                                 | The Chief of Staff, where the owner chose **You, then the Chief of Staff** | 4 hours |
+| Its question about a design or a final check, when it recommends to send the work back  | Ducky sends exactly that message, once for each task                       | 4 hours |
+| The same question about money, an account or a text that tries to choose the answer     | Only the owner                                                             | Never   |
+| Its question about a blocked agent, or its advice to merge or approve                   | Only the owner                                                             | Never   |
+| A merge, a permission, a plan, a pull request that the owner opens, a task from outside | Only the owner                                                             | Never   |
+
+- `later` of a design, of its check, of a final check and of a block has the time, `until`. `passed` says that it was over. `createOwnerTime` in `server/overdue.ts` is the only clock. After a sleep or a restart, the owner has 15 more minutes, because they could not answer.
+- `mayPass` in `server/late.ts` keeps a task from outside, or one whose author Ducky cannot read, with the owner. It is asked before a clock starts and when it is over.
+- The choice is in `answering` and `approving` as `later`. Only `server/storage/checks.ts` knows that it is stored as the owner with `then`, so that an older release leaves the decision to the owner.
+- `whyOwner` has all the other reasons, and `waitsFirst` says that the time is the only one. The block begins with an event `asked`, which goes away with `passed` in one change. So the Chief of Staff looks as if the block had just begun.
+- `finalAdvice` and `designAdvice` in `shared/later.ts` say which questions send the work back. The event `sent` then has `late`. It is never the word of the owner, so it starts no new count.
+- `wentLate` says that this happened to a task. Its one time is used, and only the owner merges it.
+- An answer of the owner counts until the Chief of Staff has given its own.
+
 ## Nothing left to do
 
 At the step `final`, a blocked agent can have nothing left to do. `canCheckAgain` in `shared/blocked.ts` says where this counts: not for work that stays on this Mac. The Chief of Staff then sends `nothingLeft` with its reason instead of `answers`, and the owner has the request of the same name, on the page and in the conversation of the task.

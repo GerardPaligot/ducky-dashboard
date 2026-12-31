@@ -45,6 +45,7 @@ import { DesignHistory } from "./DesignHistory.tsx";
 import { StepsToCode } from "./DesignSteps.tsx";
 import { DesignText, Folded } from "./DesignText.tsx";
 import { Opinion } from "./Opinion.tsx";
+import { WithoutYou } from "./WithoutYou.tsx";
 import { Reason, Status, ActButton } from "./ui.tsx";
 
 type Change = Exclude<DesignRequest, { type: "open" | "start" | "challenge" }>;
@@ -309,6 +310,7 @@ function Review({ design }: { design: ShownDesign }) {
         </Status>
       </ClickState>
       {detail && <p className={tone}>{detail}</p>}
+      <WithoutYou entry={{ kind: "Design", value: { ...design, state } }} />
       {design.stuck && (
         <p>
           Nobody changes this design any more. Answer {next} yourself.{" "}

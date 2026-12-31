@@ -10,7 +10,7 @@ import {
   type ReviewersEdit,
   type WorkEdit,
 } from "./edits.ts";
-import { answererOf, choiceOf, withFirst } from "./blocked.ts";
+import { answererOf, choiceOf, letsChief, withFirst } from "./blocked.ts";
 import { mergingOf } from "./final.ts";
 import {
   botDifferences,
@@ -58,7 +58,7 @@ import {
   type Places,
   type Team,
 } from "./team.ts";
-import { approverOf, answersItself } from "./workflows-deciders.ts";
+import { answererNow, approverOf } from "./workflows-deciders.ts";
 
 export type Outcome = {
   after: Places;
@@ -252,9 +252,12 @@ function effectOf(
   const answerer = ({ follows, workflows }: Places) =>
     answererOf({ answering: workflows?.answering, follows }, sourceId);
   const leads = (places: Places) =>
-    [merger(places), answerer(places)].includes("lead");
-  const toYou = (who: typeof merger) =>
-    who(before) === "lead" && who(after) === "you";
+    merger(places) === "lead" || letsChief(answerer(places));
+  const toYou = (who: typeof answerer) =>
+    letsChief(who(before)) && who(after) === "you";
+  const [oldAnswers, answers] = [before, after].map((places) =>
+    answererNow(sourceId, places),
+  );
   // Without a bot, nobody chose the Chief of Staff for what comes now.
   const hadBots = was.bots.length > 0;
   const links = link.bots;
@@ -298,8 +301,11 @@ function effectOf(
         ? true
         : undefined,
     answers:
-      (answersItself(sourceId, after) && !answersItself(sourceId, before)) ||
-      undefined,
+      answers === "lead" && oldAnswers !== "lead"
+        ? true
+        : answers === "later" && oldAnswers === "you"
+          ? "later"
+          : undefined,
     mergesYou: (hadBots && toYou(merger)) || undefined,
     answersYou: (hadBots && toYou(answerer)) || undefined,
     resets: (!hadBots && leads(before) && !leads(after)) || undefined,

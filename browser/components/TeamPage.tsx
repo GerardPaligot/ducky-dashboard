@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
-import { choiceOf } from "../../shared/blocked.ts";
+import { choiceOf, letsChief } from "../../shared/blocked.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { followersOf } from "../../shared/follow-sync.ts";
 import { type NamedTeam } from "../../shared/schema/team.ts";
@@ -60,7 +60,7 @@ export function TeamPage({ team }: { team: NamedTeam }) {
         <>
           <NoBots team={team} />
           {/* The choice stays when the last bot goes away, and so does the way back. */}
-          {choiceOf(data.workflows?.answering, team.id) === "lead" && (
+          {letsChief(choiceOf(data.workflows?.answering, team.id)) && (
             <section>
               <span className="name-about">
                 <h2>Blocked agent</h2>

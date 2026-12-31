@@ -10,6 +10,9 @@ import {
   goOnMessage,
   returnMessage,
 } from "../shared/designs.ts";
+import { designAdvice, wentLate } from "../shared/later.ts";
+import { type Later } from "../shared/schema/later.ts";
+import { mayPass } from "./late.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import {
   type Design,
@@ -25,12 +28,13 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { pausedReason, resumedAt } from "../shared/services.ts";
 import { type Agents } from "./agents.ts";
 import { chiefFor } from "./blocks.ts";
-import { approverIn, decisionOn } from "./decisions.ts";
+import { approverIn, decisionOn, leadsDesign } from "./decisions.ts";
 import { type DesignEngine, outsideDesigns } from "./designs.ts";
 import { hashOf, newKey } from "./leads.ts";
 import {
   agentHours,
   awayTimes,
+  createOwnerTime,
   heldSince,
   timeOf,
   whyHeldTooLong,
@@ -62,7 +66,7 @@ const unseen: Found = {
 type Seen = Awaited<ReturnType<DesignEngine["find"]>>;
 
 export function createApprovals(
-  services: Pick<Services, "computers" | "disk" | "writtenTasks">,
+  services: Pick<Services, "computers" | "disk" | "whyClick" | "writtenTasks">,
   stores: Stores,
   designEngine: Pick<DesignEngine, "approve" | "find" | "whyBlocked">,
   {
@@ -86,6 +90,7 @@ export function createApprovals(
   // Since when each start or message meets only errors. A restart gives it the whole time
   // again.
   const failing = new Map<string, number>();
+  const clock = createOwnerTime();
 
   // The latest text of a record, because an answer can come during each check.
   const changeCheck = (id: string, check: DesignCheck) =>
@@ -195,8 +200,89 @@ export function createApprovals(
     );
   };
 
-  const isLead = (sourceId: string) =>
-    approverIn(stores, sourceId).by === "lead";
+  // Whether the Chief of Staff still decides. The owner can change it at any time.
+  const isLead = (id: string, sourceId: string) =>
+    leadsDesign(stores, designs.get(id), sourceId);
+
+  const setLater = (id: string, later?: Design["later"]) => {
+    if (!isDeepStrictEqual(designs.get(id)?.later, later))
+      designs.change(id, { later });
+  };
+
+  // The time in which only the owner approves. Undefined when the Chief of Staff can go on.
+  async function ownerFirst(
+    { design, heard, project }: Seen,
+    version: string,
+  ): Promise<Found | undefined> {
+    const { checks, id, later: known, taskId } = design;
+    if (approverIn(stores, project.sourceId).by !== "later")
+      return void setLater(id);
+    const last = checks?.at(-1);
+    // It read this version already, and left it to the owner.
+    const isAsked =
+      last?.version === version && (last.asked || last.answer?.kind === "ask");
+    if (known?.passed || isAsked) return;
+    if (heard?.shown.state.kind === "working") {
+      setLater(id);
+      return {};
+    }
+    const same = known?.version === version ? known : undefined;
+    const { later, over } = clock.look(id, same, Date.now());
+    if ((!same || over) && !(await mayPass(services, taskId))) {
+      setLater(id);
+      return {};
+    }
+    setLater(id, { ...later, version, ...(over && { passed: now() }) });
+    return over ? "again" : {};
+  }
+
+  // The owner can have written to the designer since, and that was an answer.
+  const wroteSince = (agentId: string | undefined, at: string) =>
+    !!agentId &&
+    projects
+      .messagesTo(agentId)
+      .some((a) => Date.parse(a.createdAt) >= Date.parse(at));
+
+  // The same for a question of the Chief of Staff about a design. After it, its advice goes to
+  // the designer.
+  async function adviseLate({
+    design: { id, taskId },
+    launch,
+  }: Seen): Promise<Found | undefined> {
+    const check = designs.get(id)?.checks?.at(-1);
+    if (!check?.answer || check.later?.passed) return;
+    const set = (later?: Later) => {
+      if (!isDeepStrictEqual(check.later, later))
+        changeCheck(id, { ...check, later });
+    };
+    if (
+      !designAdvice(check) ||
+      wentLate(runOf(designs.get(id)!), designs, started) ||
+      wroteSince(launch.agentId, check.answer.at)
+    )
+      return void set();
+    const { later, over } = clock.look(check.id, check.later, Date.now());
+    if ((!check.later || over) && !(await mayPass(services, taskId)))
+      return void set();
+    set({ ...later, ...(over && { passed: now() }) });
+    return over ? "again" : undefined;
+  }
+
+  // Only for an older release, which does not know that the owner merges this task.
+  function mergedByYou({ build, id }: Design) {
+    const { workflow } = build;
+    if (
+      workflow?.final &&
+      !workflow.final.byYou &&
+      wentLate(runOf(designs.get(id)!), designs, started)
+    )
+      designs.change(id, {
+        build: {
+          ...build,
+          workflow: { ...workflow, final: { ...workflow.final, byYou: true } },
+        },
+      });
+  }
 
   // Gives a text to the Chief of Staff, in the conversation of the task.
   async function ask(
@@ -220,7 +306,9 @@ export function createApprovals(
       return at?.checks?.at(-1)?.id === check.id && !decisionOn(at, projects);
     };
     const off = () =>
-      isLead(project.sourceId) ? undefined : "You approve this design.";
+      isLead(design.id, project.sourceId)
+        ? undefined
+        : "You approve this design.";
     const to = await talking.ready(
       ...([run, "code", off, catalog, Date.now(), live] as const),
     );
@@ -340,15 +428,21 @@ export function createApprovals(
   // A text that waits for an approval.
   async function decide(seen: Seen, version: string): Promise<Found> {
     const { catalog, design, project } = seen;
+    mergedByYou(design);
+    const first = await ownerFirst(seen, version);
+    if (first) return first;
     const last = design.checks?.at(-1);
-    const lead = isLead(project.sourceId);
+    const lead = approverIn(stores, project.sourceId).by !== "you";
     // The file can change while the Chief of Staff reads it, and its turn still goes on.
     if (lead && last && !last.answer && !last.asked && started(last.id))
       return read(seen, last, version);
     const next = nextOf(design, version, { lead, started });
     switch (next.kind) {
-      case "you":
+      case "you": {
+        const late = lead ? await adviseLate(seen) : undefined;
+        if (late) return late;
         return next.reason && !last?.asked ? { you: next.reason } : {};
+      }
       case "reading":
         return read(seen, next.check, version);
       case "ask": {
@@ -366,10 +460,15 @@ export function createApprovals(
         const { answer, id, sent = randomUUID() } = next.check;
         // Before the message, so that a crash cannot send another one.
         changeCheck(design.id, { ...next.check, id, sent });
+        const advice = designAdvice(next.check);
         return tellDesigner(
           seen,
           sent,
-          changeMessage(design.path, "lead", answer!.message!),
+          changeMessage(
+            design.path,
+            advice ? "late" : "lead",
+            advice ?? answer!.message!,
+          ),
         );
       }
       case "start": {
@@ -397,7 +496,9 @@ export function createApprovals(
             ...{ orchestrator: build.orchestrator, placed: true },
             hold: (note) => ({ kind: "waiting", step: "code", note }),
             off: () =>
-              isLead(project.sourceId) ? undefined : "You approve this design.",
+              isLead(design.id, project.sourceId)
+                ? undefined
+                : "You approve this design.",
             live: () => designs.get(design.id)?.end?.kind !== "stopped",
             wasStarted: () => started(build.requestId),
             begin: (gate) =>
@@ -507,6 +608,8 @@ export function createApprovals(
       return {};
     }
     if (seen.unseen) return unseen;
+    if (state.kind === "review" && state.failed && !design.later?.passed)
+      setLater(id);
     if (state.kind !== "review" || state.failed) return {};
     const found = limited(id, await decide(seen, state.version));
     if (found === "again" || !("you" in found)) return found;

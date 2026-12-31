@@ -1,6 +1,7 @@
 import { pausedReason } from "../shared/services.ts";
 import { randomUUID } from "node:crypto";
 import {
+  answerable,
   askingBlock,
   canCheckAgain,
   openBlock,
@@ -12,7 +13,7 @@ import { type BlockEvent } from "../shared/schema/blocks.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import { type WorkflowRequest } from "../shared/schema/workflows.ts";
 import { resumedState } from "../shared/workflows-runs.ts";
-import { checkAgain, whyOwner } from "./blocks.ts";
+import { checkAgain, isRead } from "./blocks.ts";
 import { type DesignEngine } from "./designs.ts";
 import { accessTo } from "./linked.ts";
 import { whereOf } from "./located.ts";
@@ -46,7 +47,7 @@ export function createQuestions(
     return (
       !!run &&
       (!!openBlock(run) ||
-        (!whyOwner(stores, run) && !designers.isWritten(design.id)))
+        (isRead(stores, run) && !designers.isWritten(design.id)))
     );
   }
 
@@ -143,7 +144,7 @@ export function createQuestions(
     const run = workOfAgent(id);
     if (!run || run.dismissed || run.state.kind !== "waiting") return false;
     const block = openBlock(run)?.block;
-    return (block?.asked && block.agentId === id) || !whyOwner(stores, run);
+    return (block?.asked && block.agentId === id) || isRead(stores, run);
   }
 
   function noteWaiting(catalog: Catalog) {
@@ -166,7 +167,7 @@ export function createQuestions(
     talk?: true,
   ) {
     const run = workAt(stores, id)!;
-    const block = askingBlock(run)?.block;
+    const block = answerable(run)?.block;
     if (block?.id !== seen) return changed();
     const asked = block.answer?.answers ?? [];
     // One text can answer everything.
@@ -189,7 +190,8 @@ export function createQuestions(
       stores,
       id,
       block,
-      { ...block, events: [...block.events, event] },
+      // Their answer ends the time that they had.
+      { ...block, later: undefined, events: [...block.events, event] },
       // As with Resume, the owner looked at it.
       {
         state: resumedState(placeOf(block, !!run.next.local)),

@@ -1,12 +1,13 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
-import { choiceOf } from "../../shared/blocked.ts";
+import { choiceOf, letsChief } from "../../shared/blocked.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { followersOf } from "../../shared/follow-sync.ts";
 import { type NamedTeam } from "../../shared/schema/team.ts";
 import { teamsWithBots } from "../../shared/team.ts";
 import { holding } from "../lib/client.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { answererNames } from "../../shared/state/blocked.ts";
 import { factsOf, folderName } from "../../shared/state/follow.ts";
 import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -24,9 +25,11 @@ function RemoveTeam({ team: { id, name } }: Props) {
   const followers = followersOf(data, id, factsOf(data)).map((f) => f.sourceId);
   const others = teamsWithBots(data).filter((t) => t.id !== id);
   const { answering } = data.workflows ?? {};
+  const by = choiceOf(answering, id);
   const answers =
-    choiceOf(answering, id) === "lead" &&
-    followers.some((one) => !choiceOf(answering, one));
+    letsChief(by) && followers.some((one) => !choiceOf(answering, one))
+      ? by
+      : undefined;
   const stop = useMutation({
     mutationKey: holding("team"),
     async mutationFn(sourceIds: string[]) {
@@ -65,7 +68,7 @@ function RemoveTeam({ team: { id, name } }: Props) {
             With <b>Stop following</b>, a project keeps the bots and the
             workflow that it has now.
             {answers &&
-              " You then answer its blocked agents, unless you chose something else there."}
+              ` You then answer its blocked agents, unless you chose something else there. Only the team says ${answererNames[answers]}.`}
           </p>
         </>
       ) : (

@@ -126,6 +126,19 @@ test("a step that the owner took over needs the owner, and the other way round",
   assert.deepEqual(lead.state("blocked"), ["on", "Chief of Staff"]);
 });
 
+test("the Chief of Staff can answer a blocked agent after the owner", () => {
+  const says = ["on", "You, then the Chief of Staff"];
+  const state = (sourceId: string, extra: Extra = {}) =>
+    linesOf(
+      { ...full, sourceId },
+      { ...extra, workflows: { answering: [{ sourceId, by: "later" }] } },
+    ).state("blocked");
+  assert.deepEqual(state("songs"), says);
+  // Nobody else answers without one.
+  assert.deepEqual(state("songs", { bots: [] }), ["you", "You"]);
+  assert.deepEqual(state(teamId, { of: myTeam }), says);
+});
+
 test("the line of the reviews says when the Chief of Staff chooses them", () => {
   const by = (saved: Workflow, bots?: Bot[]) =>
     linesOf(saved, {

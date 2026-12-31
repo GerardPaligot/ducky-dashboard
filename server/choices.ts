@@ -79,7 +79,7 @@ function ofCheck(check: Check, wasByYou: boolean): Found[] {
     answer?.recommend,
   );
   const texts = events.flatMap((e): Found[] =>
-    (e.kind === "sent" || e.kind === "again") && e.text && !e.talk
+    (e.kind === "again" || (e.kind === "sent" && !e.late)) && e.text && !e.talk
       ? [
           {
             ...{ id: `check:${requestId}:${e.at}`, at: e.at, kind: "check" },

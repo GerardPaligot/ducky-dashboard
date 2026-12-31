@@ -109,6 +109,9 @@ export const computers = 36;
 // Until this format, no task became a few sub tasks.
 export const splits = 37;
 
+// Until this format, nobody else approved a design when the owner did not answer.
+export const ownerFirst = 38;
+
 // What older releases can read. It is a fact about them, not a list of the tools.
 const olderTools = ["claude", "codex"];
 const olderOption = /^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/;

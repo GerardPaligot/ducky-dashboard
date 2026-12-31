@@ -37,6 +37,8 @@ A planned start or a step that was approved before this rule has a prompt withou
 
 A design from before this rule has no `checks`. Only the owner decides about it.
 
+The owner can also decide first. [When the owner does not answer](unblock.md#when-the-owner-does-not-answer) says what happens after 4 hours, for an approval and for a question of the Chief of Staff. `leadsDesign` in `server/decisions.ts` says if it decides about a design now. A message to the designer removes `later`, so the next version is a new wait.
+
 ## A design that cannot work
 
 The builder ends its turn with a line that begins with `cannotWork`. `whyStuck` finds it, and ignores a sentence that only quotes it. `server/returns.ts` holds the workflow of the task at its code meanwhile, so nothing asks for a pull request. When the tool cannot read the last answer, it holds it for ten minutes at most.
@@ -54,6 +56,8 @@ A step of a plan asks `holds` too. The end of a builder that cannot use its desi
 | The Chief of Staff, who reads the design or a question about it | 4 hours of work                       | The owner decides                       | `read` in `server/approvals.ts`, `server/designs-look.ts` |
 | A start or a message without a free place                       | 24 hours                              | The owner decides                       | `limited` in `server/approvals.ts`                        |
 | Anything else that holds one back, such as Git                  | 4 hours, or 1 hour of errors in a row | The owner decides                       | The same, and `triesFor`                                  |
+| The owner, who approves first                                   | 4 hours, or 15 minutes after a gap    | The Chief of Staff reads it             | `ownerFirst` in `server/approvals.ts`                     |
+| A question of the Chief of Staff whose advice is a message      | The same, once for each task          | Ducky sends the advice                  | `adviseLate`, there                                       |
 | Changes that the Chief of Staff asks for                        | 2                                     | It approves or asks the owner           | `changeLimit` in `shared/approval.ts`                     |
 | A design that cannot work                                       | 2 returns                             | The owner answers the builder           | `returnLimit`, there                                      |
 

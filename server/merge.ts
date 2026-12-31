@@ -28,7 +28,10 @@ async function whyOwner(services: Services, decider: Decider, facts: Facts) {
 }
 
 // Without somebody to ask, nobody knows who wrote these tasks.
-export function askWhyClick(services: Services, taskIds: string[]) {
+export function askWhyClick(
+  services: Pick<Services, "whyClick">,
+  taskIds: string[],
+) {
   if (!services.whyClick)
     throw new NotYet(
       502,

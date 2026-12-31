@@ -3,7 +3,13 @@ import { hasCode } from "../shared/tasks.ts";
 import { pausedReason } from "../shared/services.ts";
 import { isDeepStrictEqual } from "node:util";
 import { checkState, lastCheck } from "../shared/final.ts";
-import { chiefOf, choiceOf, noChief, rowAfter } from "../shared/blocked.ts";
+import {
+  chiefOf,
+  choiceOf,
+  letsChief,
+  noChief,
+  rowAfter,
+} from "../shared/blocked.ts";
 import { fixOf, isImproving } from "../shared/improvements.ts";
 import { type WorkEdit } from "../shared/edits.ts";
 import { type Check } from "../shared/schema/checks.ts";
@@ -31,6 +37,7 @@ import { undecided as openDesigns } from "./decisions.ts";
 import { createStacks, resumeEarly } from "./early-stacks.ts";
 import { createEarly, createUpdates } from "./early-updates.ts";
 import { type DesignEngine } from "./designs.ts";
+import { createLate } from "./late.ts";
 import { notInDucky } from "./messages.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import {
@@ -198,6 +205,7 @@ export function createWorkflows(
     ...{ branchesFor, endHere, fixesOf, settleMerged },
   });
   const { retire, woken } = watch;
+  const late = createLate(services, stores);
 
   // A pause of its code. It then waits, and nothing is read or decided. The next check
   // after the pause goes on. A pause of the tasks holds only the launches that read one.
@@ -594,11 +602,11 @@ export function createWorkflows(
       );
     const { final } = workflowOf(workflows.list(), sourceId);
     // The projects of a team without one stay with the owner.
-    if (by === "lead" && !isTeam && !chiefOf(bots.list(), sourceId, final))
+    if (letsChief(by) && !isTeam && !chiefOf(bots.list(), sourceId, final))
       return refuse(409, noChief);
     // One of them can have got its Chief of Staff on another device since.
     const unnamed =
-      isTeam && by === "lead"
+      isTeam && letsChief(by)
         ? projects
             .list()
             .find(
@@ -624,7 +632,7 @@ export function createWorkflows(
   }: Omit<Extract<WorkflowRequest, { type: "approving" }>, "type">) {
     if (!projects.enabled().has(sourceId)) return refuse(403, notInDucky);
     const { final } = workflowOf(workflows.list(), sourceId);
-    if (by === "lead" && !chiefOf(bots.list(), sourceId, final))
+    if (letsChief(by) && !chiefOf(bots.list(), sourceId, final))
       return refuse(409, noChief);
     checks.setApprover({ sourceId, by });
     return ok();
@@ -676,9 +684,11 @@ export function createWorkflows(
             await talking
               .first(...([run, offAt("final"), catalog, Date.now()] as const))
               .catch(() => {});
-            await (run.state.kind === "waiting" || awake.has(id)
-              ? advance(run, catalog)
-              : retire(run, lookHere).catch(() => {}));
+            const moved = await late.follow(run, lookHere).catch(() => {});
+            const now = workflows.run(id)!;
+            await (now.state.kind === "waiting" || awake.has(id) || moved
+              ? advance(now, catalog)
+              : retire(now, lookHere).catch(() => {}));
           }),
         ),
       ]);

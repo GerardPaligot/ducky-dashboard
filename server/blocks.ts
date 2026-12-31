@@ -95,16 +95,44 @@ export function chiefFor(
   return chiefOf(stores.bots.list(), sourceId, final);
 }
 
+// Who answers the blocked agents of the project of this work, as the owner chose.
+export function answererFor(stores: Rules, run: Run) {
+  const sourceId = projectOf(stores, run)?.sourceId;
+  return sourceId
+    ? answererOf(
+        {
+          answering: stores.checks.answering(),
+          follows: stores.team.followsOf(sourceId),
+        },
+        sourceId,
+      )
+    : "you";
+}
+
 // Why the owner answers this blocked agent, and not the Chief of Staff. Read again just
 // before each start and each message.
 export function whyOwner(stores: Rules, run: Run): string | undefined {
-  const sourceId = projectOf(stores, run)?.sourceId;
-  const answers = sourceId && {
-    answering: stores.checks.answering(),
-    follows: stores.team.followsOf(sourceId),
-  };
-  if (!answers || answererOf(answers, sourceId) !== "lead")
-    return "You answer the blocked agents of this project.";
+  const by = answererFor(stores, run);
+  const isOver = by === "later" && !!openBlock(run)?.block.later?.passed;
+  return by === "lead" || isOver
+    ? whyNobodyElse(stores, run)
+    : "You answer the blocked agents of this project.";
+}
+
+// Whether the Chief of Staff answers this work once the owner had their time. Nobody does
+// after a restore, until the owner looked at it.
+export const waitsFirst = (stores: Rules, run: Run) =>
+  answererFor(stores, run) === "later" &&
+  !run.restored &&
+  !whyNobodyElse(stores, run);
+
+// Whether somebody answers its agent in its task, now or after the time of the owner.
+export const isRead = (stores: Rules, run: Run) =>
+  !whyOwner(stores, run) || waitsFirst(stores, run);
+
+// The reasons that no choice of who answers can end.
+function whyNobodyElse(stores: Rules, run: Run): string | undefined {
+  const sourceId = projectOf(stores, run)?.sourceId ?? "";
   if (!workflowOf(stores.workflows.list(), sourceId).on)
     return "The workflow of this project is off, so the Chief of Staff answers no agent.";
   if (!run.taskId)

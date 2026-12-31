@@ -85,7 +85,7 @@ async function followThere(w: World, sourceId: string, team: Bot[]) {
   return () => w.sql("INSERT INTO follows VALUES (?,?)", sourceId, record);
 }
 
-for (const lead of ["lead", "you"] as const)
+for (const lead of ["lead", "later", "you"] as const)
   test(`The update keeps the names, the links and the answers when My team says "${lead}"`, async (t) => {
     const { w, other } = await withTeam(t);
     await follow(w, w.root);
@@ -116,8 +116,8 @@ for (const lead of ["lead", "you"] as const)
     assert.deepEqual((await w.read()).teams, [{ id: teamId, name: "My team" }]);
     assert.deepEqual(await answers(w, w.root, other), [lead, lead]);
     // The one that follows still does as My team, and the other one has its own answer now.
-    await setAnswerer(w, lead === "lead" ? "you" : "lead", teamId);
-    const changed = lead === "lead" ? "you" : "lead";
+    await setAnswerer(w, lead === "you" ? "lead" : "you", teamId);
+    const changed = lead === "you" ? "lead" : "you";
     assert.deepEqual(await answers(w, w.root, other), [changed, lead]);
     const saved = everything(w);
     await w.restart();

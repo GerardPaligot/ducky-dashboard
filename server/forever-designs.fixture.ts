@@ -6,6 +6,7 @@ import { openBlock } from "../shared/blocked.ts";
 import { needsReview } from "../shared/designs.ts";
 import { changesOf, openReturn, type DesignStep } from "../shared/approval.ts";
 import { covers } from "../shared/covers.ts";
+import { wentLate } from "../shared/later.ts";
 import { type Block } from "../shared/schema/blocks.ts";
 import {
   type Design,
@@ -28,6 +29,7 @@ import { createDesigns } from "./designs.ts";
 import * as base from "./forever.fixture.ts";
 import * as team from "./forever-team.fixture.ts";
 import { isWorking } from "./forever-jobs.fixture.ts";
+import { chosen, stateOf } from "./forever-late.fixture.ts";
 import {
   botsOf,
   onGitHub,
@@ -40,10 +42,10 @@ import { type Outside } from "./workflows-starts.ts";
 
 export type DesignKind = {
   name: string;
-  // The Chief of Staff approves it. Else the owner does.
-  lead?: true;
+  // The Chief of Staff approves it, at once or after the owner. Else the owner does.
+  lead?: true | "later";
   // It answers the questions of the Architect too.
-  answers?: true;
+  answers?: true | "later";
   // The owner can ask another teammate about it.
   opinion?: true;
   // Its builder has a workflow.
@@ -129,10 +131,7 @@ export const stores = strict<Stores>("stores", {
     merging: known.checks.merging,
     mergingOf: known.checks.mergingOf,
     answering: known.checks.answering,
-    approving: () =>
-      now().kind.lead
-        ? [{ sourceId: team.root, by: "lead", since: at(), guarded: [] }]
-        : [],
+    approving: () => chosen(now().kind.lead),
     saveKey: (id: string, hash: string) =>
       set({ keys: { ...now().keys, [hash]: id } }),
   }),
@@ -370,7 +369,12 @@ export function keyOf(world = now()) {
     check: last && [
       ...[versionOf(last.version), last.answer?.kind, !!last.asked],
       ...[isStarted(last.id), !!last.sent, isStarted(last.sent)],
+      stateOf(last.later),
     ],
+    later: all.later && [versionOf(all.later.version), stateOf(all.later)],
+    // Its one time is used.
+    late: wentLate({ id: builderId }, { ofWork: () => all }, isStarted),
+    byYou: all.build.workflow?.final?.byYou,
     changes: Math.min(changesOf(checks), 2),
     return: back && [
       ...[versionOf(back.version), !!back.failed, back.settled],
@@ -383,6 +387,7 @@ export function keyOf(world = now()) {
     block: open && [
       ...[open.state.kind, open.block.failed, !!open.block.asked],
       ...[open.block.events.at(-1)?.kind, isStarted(open.block.id)],
+      stateOf(open.block.later),
     ],
     asked: Math.min(
       blocks.filter((b) => b.events.some((e) => e.kind === "sent")).length,
@@ -431,6 +436,7 @@ export const designFields = covers<keyof Design>()({
   checks: "counted",
   returns: "counted",
   hold: "left out",
+  later: "same",
   end: "same",
 } satisfies Record<keyof Design, Field>);
 
@@ -442,6 +448,7 @@ export const checkFields = covers<keyof DesignCheck>()({
   sent: "compared",
   asked: "same",
   askedAt: "left out",
+  later: "same",
 } satisfies Record<keyof DesignCheck, Field>);
 
 export const returnFields = covers<keyof DesignReturn>()({

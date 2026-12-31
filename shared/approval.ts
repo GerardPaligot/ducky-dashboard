@@ -105,7 +105,9 @@ export function nextOf(
     case "approve":
       return { kind: "start", check: last };
     case "ask":
-      return { kind: "you" };
+      // The owner did not answer, so its advice goes to the designer.
+      if (!last.later?.passed) return { kind: "you" };
+    // falls through
     case "change":
       return last.sent && started(last.sent)
         ? {

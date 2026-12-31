@@ -1,5 +1,5 @@
 import { ClickNote } from "./ClickNotes.tsx";
-import { chiefOf, choiceOf, noChief } from "../../shared/blocked.ts";
+import { chiefOf, choiceOf, letsChief, noChief } from "../../shared/blocked.ts";
 import {
   answererChoice,
   type AnswererChoice,
@@ -33,7 +33,7 @@ export function WhoAnswers({ project }: { project: DuckyProject }) {
   function choose(by: AnswererChoice) {
     const next = by === "team" ? ofTeam : by;
     // Nobody else answers in a project without a Chief of Staff.
-    if (by !== "you" && next === "lead" && !noBot)
+    if (by !== "you" && letsChief(next) && !noBot)
       show({ kind: "answering", project, by });
     else act({ type: "answering", sourceId, by }, form);
   }
@@ -46,7 +46,7 @@ export function WhoAnswers({ project }: { project: DuckyProject }) {
           .map((id) => ({
             value: id,
             name: id === "team" ? `Same as ${teamName}` : answererNames[id],
-            disabled: id === "lead" && noBot && choice !== id,
+            disabled: id !== "team" && letsChief(id) && noBot && choice !== id,
           }))}
         value={choice}
         choose={choose}

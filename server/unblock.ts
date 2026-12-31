@@ -57,6 +57,7 @@ import {
 import { giveKinds } from "./finding-kinds.ts";
 import { improvedPrompt } from "./improvements.ts";
 import { type Planning } from "./launch-planning.ts";
+import { createFirstAnswers } from "./late.ts";
 import { hashOf, newKey } from "./leads.ts";
 import { hiddenIn } from "./linked.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
@@ -143,6 +144,7 @@ export function createUnblock(
   },
 ) {
   const { checks, projects } = stores;
+  const firstAnswers = createFirstAnswers(services, stores);
 
   // Since when each look, message or answer meets only errors. The time in a queue does not
   // count, and a restart gives it the whole time again.
@@ -593,7 +595,13 @@ export function createUnblock(
   ): Promise<Next> {
     const { block, state } = openBlock(run)!;
     const step = placeIn(run, block);
-    if (state.kind === "asks") return asks(run, block);
+    if (state.kind === "asks") {
+      const isTaken = await firstAnswers.takes(run, block);
+      run = workAt(stores, run.id)!;
+      return isTaken
+        ? answer(run, facts, catalog, checkedAt)
+        : asks(run, openBlock(run)?.block ?? block);
+    }
     if (run.restored)
       return block.step === "design"
         ? ask(run, `${restoredCopy} Read what it wrote first.`)
@@ -687,21 +695,24 @@ export function createUnblock(
       (a) => a.id === (agentId ?? existingAgentId),
     );
     if (!agent) return;
+    const first = !looks && !onlyYou && (await firstAnswers.begins(run));
+    const reads = looks || first;
     const turn = turnAt(facts, { launch, step });
     const asked = turn.kind === "working" ? turn.asks : undefined;
-    if (asked ? !looks : !isAtRest(agent)) return;
+    if (asked ? !reads : !isAtRest(agent)) return;
     if (asked) {
       if (
         asked.text.length > longestSaid ||
         asked.questions.length > questionLimit
       )
         return;
+      const id = randomUUID();
       addBlock(stores, run.id, {
-        ...{ id: randomUUID(), step, launch, agentId: agent.id },
+        ...{ id, step, launch, agentId: agent.id },
         ...{ updatedAt: agent.updatedAt, at: now(), said: asked.text },
         why: "Its agent has a question, and waits inside its turn.",
         asked: { id: asked.id, questions: asked.questions },
-        events: [],
+        ...(first ? firstAnswers.first(id) : { events: [] }),
       });
       run = workAt(stores, run.id)!;
       return openBlock(run)
@@ -722,10 +733,10 @@ export function createUnblock(
       (!!run.again ||
         // The owner started a design, and decides if it starts again.
         (step !== "design" &&
-          (failed || !looks) &&
+          (failed || !reads) &&
           !whyNotAgain(stores, run) &&
           !wasRestarted(run, step, agent.id)));
-    if (!looks && !again && !onlyYou) return;
+    if (!reads && !again && !onlyYou) return;
     const about = {
       ...(failed && { failed }),
       // Only a design that cannot work leaves nobody else to answer.
@@ -763,15 +774,18 @@ export function createUnblock(
       ...(run.again ? { by: "you", talk: true } : { by: "ducky" }),
       text: againText(reason),
     };
+    const id = randomUUID();
     addBlock(stores, run.id, {
-      ...{ id: randomUUID(), step, launch, agentId: agent.id },
+      ...{ id, step, launch, agentId: agent.id },
       ...{ updatedAt: agent.updatedAt, at: now(), said, why: reason },
       ...{ ...about, commit },
-      events: onlyYou
-        ? [{ kind: "asked", at: now(), reason: onlyYou }]
+      ...(onlyYou
+        ? { events: [{ kind: "asked", at: now(), reason: onlyYou }] }
         : again
-          ? [sent]
-          : [],
+          ? { events: [sent] }
+          : first
+            ? firstAnswers.first(id)
+            : { events: [] }),
     });
     run = workAt(stores, run.id)!;
     return openBlock(run) ? answer(run, facts, catalog, checkedAt) : undefined;

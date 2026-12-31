@@ -127,6 +127,7 @@ test("What the Chief of Staff, Ducky or a colleague did is no decision of the ow
   });
   none([merged], { ...asks, talk: true });
   none([sent("In its words.", { talk: true })]);
+  none([sent("Its advice.", { late: true })]);
   none([sent()]);
   none([{ kind: "again", at: at(2) }]);
   none([{ kind: "outdated", at: at(2) }, merged]);

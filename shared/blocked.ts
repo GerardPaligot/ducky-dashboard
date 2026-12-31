@@ -298,6 +298,27 @@ export function askingBlock(
     : undefined;
 }
 
+// The one that the Chief of Staff looks at because the owner did not answer. The owner still
+// can, until it did.
+export function takenBlock(
+  run: Blocks & { dismissed?: true; state: { kind: string } },
+) {
+  const open =
+    run.state.kind === "waiting" && !run.dismissed ? openBlock(run) : undefined;
+  return open?.state.kind === "looking" && open.block.later?.passed
+    ? { block: open.block, asks: openAsks(open.block) }
+    : undefined;
+}
+
+const openAsks = ({ failed, why }: Block): Asks => ({
+  ...{ kind: "asks", reason: why, questions: [] },
+  message: failed ? goOnText : undefined,
+});
+
+// What the owner can answer now, also while the Chief of Staff looks at it.
+export const answerable = (...[run]: Parameters<typeof askingBlock>) =>
+  askingBlock(run) ?? takenBlock(run);
+
 // Whether somebody looks at the agent, or answered it without a message yet.
 export const isLooked = (run: Blocks) =>
   ["looking", "answered", "settled"].includes(openBlock(run)?.state.kind ?? "");
@@ -356,7 +377,7 @@ export const wasAnswered = (
             head === commit &&
             events.some(
               (e) =>
-                ((e.kind === "sent" && e.text !== undefined) ||
+                ((e.kind === "sent" && e.text !== undefined && !e.late) ||
                   (e.kind === "again" && e.failed === undefined && !e.newer)) &&
                 Date.parse(e.at) >= Date.parse(b.at),
             ),
@@ -434,6 +455,10 @@ export const choiceOf = (
   sourceId: string,
 ): Answering["by"] | undefined =>
   all?.find((a) => a.sourceId === sourceId && !a.first)?.by;
+
+// Whether a choice lets the Chief of Staff decide, at once or after the owner.
+export const letsChief = (by?: AnswererChoice): by is "lead" | "later" =>
+  by === "lead" || by === "later";
 
 type Answers = { answering?: Answering[]; follows?: Following[] };
 

@@ -3,6 +3,8 @@ import { agentIdOf } from "../shared/launches.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Queue } from "../shared/schema/limits.ts";
+import { ownerHours } from "../shared/schema/later.ts";
+import { type Later } from "../shared/schema/later.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { isHeldBack } from "../shared/waiting.ts";
 import { computerOf, type ComputerId } from "../shared/places.ts";
@@ -100,6 +102,30 @@ export function whyHeldTooLong({ note, queue, since }: Hold, now: number) {
   const why = since && whyOverdue(what, now, Date.parse(since));
   if (!why) return;
   return queue ? noPlace : [note, why].filter(Boolean).join(" ");
+}
+
+// The owner has to see it again after a time in which nobody looked, such as a sleep of the
+// computer, a restart or a pause.
+const gap = 10 * 60_000;
+const again = 15 * 60_000;
+
+// The time that the owner has to answer, before somebody else decides. The caller keeps it
+// with the item.
+export function createOwnerTime() {
+  const looked = new Map<string, number>();
+  return {
+    look(id: string, known: Later | undefined, now: number) {
+      const before = looked.get(id);
+      looked.set(id, now);
+      let until = known
+        ? Date.parse(known.until)
+        : now + ownerHours * 3_600_000;
+      if (before === undefined || now - before > gap)
+        until = Math.max(until, now + again);
+      const later: Later = { until: new Date(until).toISOString() };
+      return { later, over: now >= until };
+    },
+  };
 }
 
 type Idle = Pick<Assignment, "rests" | "waitsForYou">;
