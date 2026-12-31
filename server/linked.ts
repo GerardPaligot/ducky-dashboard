@@ -141,6 +141,7 @@ function locate(
   if (
     linksCode &&
     source &&
+    !catalog.outOfScope?.has(root) &&
     !source.unread &&
     repositoryIn(source.origin) !== repository
   )
@@ -452,6 +453,8 @@ export function trackProblems(
     const { root, workspace } = checkoutAt(projects, project) ?? {
       ...{ root: project.sourceId, workspace: project.workspaceId },
     };
+    // A folder that Git was not asked about stays as it was.
+    if (catalog.outOfScope?.has(root)) continue;
     trackElsewhere(projects, project, catalog, enabled);
     const found = locate(projects, project, catalog, enabled);
     if ("reason" in found) {
