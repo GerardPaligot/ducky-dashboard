@@ -1,4 +1,4 @@
-import { agentProblem } from "../lib/computers.ts";
+import { agentProblem } from "../../shared/state/computers.ts";
 import { computerOf } from "../../shared/places.ts";
 import { ArrowUpRight } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
@@ -6,7 +6,7 @@ import { useState } from "react";
 import { canOpen } from "../lib/chats.ts";
 import { remote, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { appLink } from "../lib/work.ts";
+import { appLink } from "../../shared/state/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 

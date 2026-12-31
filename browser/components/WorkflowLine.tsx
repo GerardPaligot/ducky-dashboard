@@ -19,10 +19,8 @@ import {
   usesIn,
 } from "../../shared/workflows-bots.ts";
 import { useDucky } from "../lib/ducky.ts";
-import {
-  type WorkflowLine as LineState,
-  type WorkflowSetup,
-} from "../lib/workflowLines.ts";
+import { type WorkflowSetup } from "../lib/workflowLines.ts";
+import { type WorkflowLine as LineState } from "../../shared/state/setup-line.ts";
 import { MissingBot } from "./BotChoice.tsx";
 import { BotList } from "./BotList.tsx";
 import { Choose, InEach } from "./Choose.tsx";

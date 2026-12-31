@@ -11,7 +11,7 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { warningIn } from "../lib/launch.ts";
 import { withAgent, type Popup } from "../lib/popup.ts";
-import { type Entry } from "../lib/work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 // The agent when the form opened, and the panel to return to.
 type Props = { agent: Agent; source?: Entry };

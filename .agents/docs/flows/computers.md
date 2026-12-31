@@ -58,7 +58,7 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 
 ## The page
 
-`browser/lib/computers.ts` answers where something is and what it is called. `whereName` gives "this Mac" or the name. A prompt has `hereIn`, which gives "this Mac" or "this computer" and never a name. The texts of the Mac must stay the same, because approved prompts are compared.
+`shared/state/computers.ts` answers where something is and what it is called. `whereName` gives "this Mac" or the name. A prompt has `hereIn`, which gives "this Mac" or "this computer" and never a name. The texts of the Mac must stay the same, because approved prompts are compared.
 
 A form that starts an agent uses `useWhichComputer`, and everything after it follows that computer: the tools, the accounts and the models.
 

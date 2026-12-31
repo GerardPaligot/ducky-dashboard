@@ -18,9 +18,16 @@ export class Refusal extends Error {
   status: number;
   // The task whose text the owner has to confirm first.
   confirm?: string;
-  constructor(status: number, message: string, confirm?: string) {
+  // Those that the owner can choose from.
+  projects?: { id: string; name: string }[];
+  constructor(
+    status: number,
+    message: string,
+    { confirm, projects }: Pick<Refusal, "confirm" | "projects"> = {},
+  ) {
     super(message);
     this.status = status;
     this.confirm = confirm;
+    this.projects = projects;
   }
 }

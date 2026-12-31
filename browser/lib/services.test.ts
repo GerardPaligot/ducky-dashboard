@@ -12,7 +12,7 @@ import {
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { withServices } from "../../shared/services.ts";
 import { noticesFor, usedServices } from "./services.ts";
-import { removedTool, toolsOf } from "./work.ts";
+import { removedTool, toolsOf } from "../../shared/state/work.ts";
 
 const project = (
   id: string,

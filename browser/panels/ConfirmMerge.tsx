@@ -11,9 +11,9 @@ import { onPull, overPull, useClick, useOff } from "../lib/clicking.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useForm, useKept } from "../lib/forms.ts";
-import { unresolvedLabel } from "../lib/labels.ts";
+import { unresolvedLabel } from "../../shared/state/labels.ts";
 import { type Popup } from "../lib/popup.ts";
-import { label, prEntry, type Entry } from "../lib/work.ts";
+import { label, prEntry, type Entry } from "../../shared/state/work.ts";
 import { codeNameAt, prAgents, repositoryOf } from "../../shared/links.ts";
 import {
   mergeOffer,

@@ -32,7 +32,7 @@ import {
   runEntry,
   key,
   branchEntry,
-} from "../lib/work.ts";
+} from "../../shared/state/work.ts";
 import { Reason, Status, ActButton } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 

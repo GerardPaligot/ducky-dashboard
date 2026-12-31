@@ -1,8 +1,12 @@
 import { codeName } from "../../services/index.ts";
 import { Bot, Plus } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
-import { formProblem } from "../lib/computers.ts";
-import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
+import { formProblem } from "../../shared/state/computers.ts";
+import {
+  projectProblem,
+  reusableAgents,
+  type Entry,
+} from "../../shared/state/work.ts";
 import { Reason } from "./ui.tsx";
 import { botsOf } from "../../shared/bots.ts";
 import { canFixFeedback } from "../../shared/launch.ts";

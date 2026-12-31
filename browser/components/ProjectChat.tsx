@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { leadJob, talkOf } from "../../shared/chat.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { onChat, useOff } from "../lib/clicking.ts";
-import { clickOn } from "../lib/clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 import {
   conversationsOf,
   nameOfChat,
@@ -12,7 +12,7 @@ import {
   type CurrentChat,
 } from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { appLink } from "../lib/work.ts";
+import { appLink } from "../../shared/state/work.ts";
 import { type ChatStep } from "../panels/Chat.tsx";
 import { useOpening } from "./AgentLink.tsx";
 import { BotPicture } from "./BotTag.tsx";

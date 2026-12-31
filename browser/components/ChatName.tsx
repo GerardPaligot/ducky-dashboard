@@ -4,9 +4,9 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { nameOfChat, useChatChange, type Conversation } from "../lib/chats.ts";
 import { onChat } from "../lib/clicking.ts";
-import { clickOn } from "../lib/clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type Entry } from "../lib/work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 import { ActButton, Reason } from "./ui.tsx";
 
 export const takeName = "Use the name of the teammate";

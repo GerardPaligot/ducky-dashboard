@@ -35,9 +35,14 @@ import { read } from "../lib/connection.ts";
 import { type ResultField, resultFields } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useTask } from "../lib/task.ts";
-import { type Subject } from "../lib/stage-subject.ts";
-import { completedBy } from "../lib/stage-words.ts";
-import { agentEntry, ago, projectProblem, type Entry } from "../lib/work.ts";
+import { type Subject } from "../../shared/state/stage-subject.ts";
+import { completedBy } from "../../shared/state/stage-words.ts";
+import {
+  agentEntry,
+  ago,
+  projectProblem,
+  type Entry,
+} from "../../shared/state/work.ts";
 import { Message } from "./Answer.tsx";
 import { EvaluationLines, EvaluationProofs } from "./Evaluation.tsx";
 import { Because, OwnWords } from "./FinalChecks.tsx";

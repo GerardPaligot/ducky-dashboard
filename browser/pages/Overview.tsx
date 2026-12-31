@@ -10,7 +10,7 @@ import { Welcome } from "../components/Welcome.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { usesCode } from "../lib/services.ts";
 import { type View } from "../lib/view.ts";
-import { approvedFilter, isApproved } from "../lib/work.ts";
+import { approvedFilter, isApproved } from "../../shared/state/work.ts";
 import { Pulls } from "./PullRequests.tsx";
 
 function Overview() {

@@ -6,7 +6,7 @@ import {
   projectProblem,
   pullLabel,
   type Entry,
-} from "../lib/work.ts";
+} from "../../shared/state/work.ts";
 import { canFixFeedback, worktreeReasons } from "../../shared/launch.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { solvesConflicts } from "../../shared/workflows-conflicts.ts";

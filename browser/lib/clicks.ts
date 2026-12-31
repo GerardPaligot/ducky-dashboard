@@ -8,8 +8,9 @@ import {
 } from "../../shared/schema/snapshot.ts";
 import { type ClickKind, type Kind, type Requests } from "./click-kinds.ts";
 import { checkingWords, lateFirst, wordsFor } from "./click-words.ts";
-import { type LineId, type Overlay } from "./navigation.ts";
-import { type Entry } from "./work.ts";
+import { type Overlay } from "./navigation.ts";
+import { type LineId } from "../../shared/state/stage-line.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 // "checking" when only the real state can tell what happened, and "unsure" when that state
 // came and does not prove it.
@@ -148,10 +149,6 @@ function isAfter({ changed, endedAt }: Click, { asked, refresh }: Snapshot) {
 
 const covers = (click: Click, data: Snapshot) =>
   click.phase === "done" && isAfter(click, data);
-
-// The first click that a work shows.
-export const clickOn = (keys: string[], { clicks }: Pick<Snapshot, "clicks">) =>
-  clicks?.find(({ on }) => on.some((key) => keys.includes(key)));
 
 export type Clicks = ReturnType<typeof createClicks>;
 

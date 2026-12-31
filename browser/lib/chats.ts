@@ -1,4 +1,4 @@
-import { agentProblem } from "./computers.ts";
+import { agentProblem } from "../../shared/state/computers.ts";
 import { hasList } from "../../shared/tasks.ts";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
@@ -16,7 +16,7 @@ import { remote } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
 import { accountWarning, launchedOf } from "./launch.ts";
-import { appLink } from "./work.ts";
+import { appLink } from "../../shared/state/work.ts";
 
 // Why Ducky does not find it, on any device. Undefined when its tool lists it.
 function lostOf(chat: Chat, agent: Agent | undefined) {

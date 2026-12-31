@@ -5,7 +5,7 @@ import { type TeamRequest } from "../../shared/schema/team.ts";
 import { isHeld } from "../lib/client.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { groupsOf, type Question } from "../lib/effects.ts";
-import { factsOf } from "../lib/follow.ts";
+import { factsOf } from "../../shared/state/follow.ts";
 import { AskContext, useTeamSend, type Confirm } from "../lib/team.ts";
 import { TeamEffects } from "./TeamEffects.tsx";
 

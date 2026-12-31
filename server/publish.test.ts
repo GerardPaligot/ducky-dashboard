@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { publicationState, publishPrompt } from "../shared/publish.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { queue } from "../browser/lib/work.ts";
+import { queue } from "../shared/state/work.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 
