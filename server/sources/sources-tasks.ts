@@ -215,9 +215,16 @@ export function createTaskReads(reads: Reads) {
     if (!completes) throw Error("Ducky cannot complete this task");
     return completes;
   };
+  // Runs the command of the owner that marks a task as done, once.
+  async function markTask(id: string) {
+    const { marks } = readsFor(id);
+    if (!marks) throw Error("No command marks this task as done");
+    await marks.run(id);
+  }
   return {
     completing,
     forgetTasks,
+    markTask,
     readOrigin,
     readTaskDetail,
     readTaskPRs,

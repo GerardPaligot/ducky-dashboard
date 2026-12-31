@@ -5,6 +5,7 @@ import {
   CircleDashed,
   CircleX,
   ClipboardCheck,
+  ListChecks,
   Clock,
   Compass,
   Sprout,
@@ -24,6 +25,7 @@ import { AgentPlace, AgentTasks } from "../components/Agents.tsx";
 import { ClickNote } from "../components/ClickNotes.tsx";
 import { AgentBot } from "../components/BotTag.tsx";
 import { MergeButton } from "../components/Merge.tsx";
+import { EndActions } from "../components/TaskEnd.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { RunActions } from "../components/TaskWorkflow.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
@@ -85,21 +87,23 @@ export function Attention({
                       ? ClipboardCheck
                       : entry.kind === "Split"
                         ? Split
-                        : entry.kind === "Roadmap"
-                          ? ListOrdered
-                          : entry.kind === "Lesson"
-                            ? GraduationCap
-                            : entry.kind === "Compass"
-                              ? Compass
-                              : entry.kind === "Tool"
-                                ? PlugZap
-                                : entry.kind === "Computer"
-                                  ? MonitorOff
-                                  : entry.kind === "Garden"
-                                    ? Sprout
-                                    : entry.kind === "Branch"
-                                      ? GitBranch
-                                      : GitPullRequest;
+                        : entry.kind === "End"
+                          ? ListChecks
+                          : entry.kind === "Roadmap"
+                            ? ListOrdered
+                            : entry.kind === "Lesson"
+                              ? GraduationCap
+                              : entry.kind === "Compass"
+                                ? Compass
+                                : entry.kind === "Tool"
+                                  ? PlugZap
+                                  : entry.kind === "Computer"
+                                    ? MonitorOff
+                                    : entry.kind === "Garden"
+                                      ? Sprout
+                                      : entry.kind === "Branch"
+                                        ? GitBranch
+                                        : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -121,6 +125,7 @@ export function Attention({
           {entry.kind === "Agent" && <AgentLink agent={entry.value} />}
           {entry.kind === "PR" && <MergeButton pr={entry.value} />}
           {entry.kind === "Workflow" && <RunActions run={entry.value} />}
+          {entry.kind === "End" && <EndActions end={entry.value} />}
         </div>
       );
     })
@@ -138,6 +143,7 @@ function cardLabel(entry: Entry, data: Snapshot) {
     entry.kind === "Result" ||
     entry.kind === "Roadmap" ||
     entry.kind === "Split" ||
+    entry.kind === "End" ||
     entry.kind === "Lesson" ||
     entry.kind === "Compass" ||
     entry.kind === "Garden"
@@ -228,6 +234,11 @@ export function Board({
                 {entry.kind === "PR" && (
                   <footer>
                     <MergeButton pr={entry.value} />
+                  </footer>
+                )}
+                {entry.kind === "End" && (
+                  <footer>
+                    <EndActions end={entry.value} />
                   </footer>
                 )}
                 {entry.kind === "Workflow" && needsLook(entry.value) && (

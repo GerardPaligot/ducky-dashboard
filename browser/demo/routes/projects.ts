@@ -36,6 +36,7 @@ import { privacySubtasks, shortcuts } from "../data/tasks.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
 import { withChats } from "./chats.ts";
+import { commandsOf } from "./task-commands.ts";
 import { withTalks } from "./talks.ts";
 import { usesTool, withServices } from "../../../shared/services.ts";
 
@@ -232,9 +233,10 @@ function checkTasks(repository: string, all: TaskSource[]) {
 }
 
 const nameOf = (tasks: TaskSource, repository: string) =>
-  hasList({ tasks }) && tasks.id
+  commandsOf(tasks.id)?.name ??
+  (hasList({ tasks }) && tasks.id
     ? search(tasks.id)[0].name
-    : shortName(repository);
+    : shortName(repository));
 
 type LinkRequest = Extract<ProjectRequest, { tasks: unknown }>;
 

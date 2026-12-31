@@ -1,5 +1,5 @@
 import { computerOf, idOf, pathOf } from "../../shared/places.ts";
-import { isWritten } from "../../shared/tasks.ts";
+import { isWritten, taskLabel } from "../../shared/tasks.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -44,6 +44,7 @@ import { Publish } from "../components/Publish.tsx";
 import { Screenshots } from "../components/Screenshots.tsx";
 import { SplitCard } from "../components/SplitCard.tsx";
 import { StartsAfter } from "../components/TaskPlans.tsx";
+import { TaskEndCard } from "../components/TaskEnd.tsx";
 import { TaskHead, TaskScreen } from "../components/TaskScreen.tsx";
 import { Checks, Reason, Status } from "../components/ui.tsx";
 import { conversationsOf } from "../lib/chats.ts";
@@ -69,7 +70,7 @@ import {
   quietDays,
   readyLabel,
 } from "../../shared/attention.ts";
-import { codeOf } from "../../services/index.ts";
+import { codeOf, tasksOf } from "../../services/index.ts";
 import { remoteName } from "../../shared/branches.ts";
 import { codeNameAt, linksTask } from "../../shared/links.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -203,7 +204,10 @@ export function TaskDetails({
         <TaskHead
           label={
             (home ? home + " · " : "") +
-            (isWritten(value.id) ? "Work" : "Task " + value.id)
+            (isWritten(value.id)
+              ? "Work"
+              : "Task " +
+                (tasksOf(value.id).commands ? taskLabel(value.id) : value.id))
           }
           task={entry.value}
         />
@@ -300,6 +304,13 @@ function Inspect({ entry: asked, linked }: Props) {
       <>
         <Dialog.Title>{entry.value.title}</Dialog.Title>
         <SplitCard split={entry.value} source={entry} />
+      </>
+    );
+  if (entry.kind === "End")
+    return (
+      <>
+        <Dialog.Title>{entry.value.title}</Dialog.Title>
+        <TaskEndCard end={entry.value} />
       </>
     );
   if (entry.kind === "Plan") return <PlanDetails plan={entry.value} />;

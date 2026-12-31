@@ -11,6 +11,7 @@ import { type PR } from "../schema/pulls.ts";
 import { type Fix } from "../schema/conflicts.ts";
 import { type Finding } from "../schema/findings.ts";
 import { type ShownSplit } from "../schema/splits.ts";
+import { type ShownTaskEnd } from "../schema/task-ends.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { type Task } from "../schema/tasks.ts";
 import { type Saved } from "./answers.ts";
@@ -100,6 +101,13 @@ export function world(): World {
         : part,
     ),
   };
+  // Its command may have marked the task as done.
+  const [failed] = whole.taskEnds!;
+  const doubtful: ShownTaskEnd = {
+    ...{ ...failed, id: crypto.randomUUID(), title: "Work 904" },
+    ...{ taskId: failed.taskId + "4", url: "https://example.com/904" },
+    state: { kind: "unknown", at, reason: "Look at the task first." },
+  };
   return (made = {
     whole: {
       ...whole,
@@ -112,6 +120,7 @@ export function world(): World {
         { projectId: others[2].id, state: "stopped", waits: 0, at },
       ],
       splits: [...(whole.splits ?? []), held],
+      taskEnds: [...(whole.taskEnds ?? []), doubtful],
     },
     view: (id) => view(whole.projects!.find((p) => p.id === id)!),
   });

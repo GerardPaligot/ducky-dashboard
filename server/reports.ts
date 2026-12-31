@@ -55,6 +55,7 @@ import { ok, type Answer } from "./route.ts";
 import { askedIn, committingOf, openingOf } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { rooted, rootOfWork } from "./located.ts";
+import { type HiddenTitle } from "../shared/lessons.ts";
 
 type Known = {
   projects: Pick<
@@ -344,7 +345,7 @@ export async function problemsIn(
   work: Work,
   project: DuckyProject,
   report: SentReport,
-  titles: string[],
+  titles: HiddenTitle[],
   way: ReportWay,
 ): Promise<Problem[]> {
   const { profile, record, step } = work;
@@ -564,7 +565,7 @@ export async function receiveReport(
     .find((p) => p.id === work?.run.projectId);
   if (!work || !project || !(await isAlive(ducky, work.record))) return over();
   const titles = await titlesFor(ducky, project).catch(() => undefined);
-  if (!titles) return uncheckedTitles();
+  if (!titles) return uncheckedTitles(project);
   const problems = await problemsIn(
     ...([ducky, work, project, value, titles, "alone"] as const),
   );

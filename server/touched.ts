@@ -1,6 +1,7 @@
 // What a change touches, so that only that is read again.
 import { repositoryOf } from "../shared/links.ts";
 import { type Call, type Route } from "./route.ts";
+import { type Stores } from "./storage/index.ts";
 
 export type Touch =
   | { kind: "everything" }
@@ -43,6 +44,27 @@ export interface Records {
   // The project of the run, launch, design or other record with this ID.
   projectOf(id: string): string | undefined;
 }
+
+// Those of the stores of Ducky.
+export const recordsIn = (stores: Stores): Records => ({
+  projects: () => stores.projects.list(),
+  projectOf: (id) =>
+    stores.projects.assignment(id)?.projectId ??
+    [
+      stores.workflows.runs(),
+      stores.designs.latest(),
+      stores.plans.list(),
+      stores.roadmaps.list(),
+      stores.splits.list(),
+      stores.lessons.list(),
+      stores.compass.proposals.list(),
+      stores.compass.tests.list(),
+      stores.garden.looks.list(),
+      stores.garden.cleanups.list(),
+    ]
+      .flatMap((list): { id?: string; projectId?: string }[] => list)
+      .find((record) => record.id === id)?.projectId,
+});
 
 // Projects with the same folder or repository show each other's work.
 function together(found: Project[], all: Project[]): Touch {
