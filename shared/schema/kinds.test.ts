@@ -70,6 +70,33 @@ for (const { id, name, task, pull, own } of kinds)
       assert.equal(hasUse(id, profile.id), uses.includes(profile.id));
   });
 
+// What the guide says too.
+const firstNames: Record<KindId, string> = {
+  implementer: "Executor",
+  architect: "Formalizer",
+  optimizer: "Perf Demon",
+  simplifier: "Deleter",
+  reviewer: "Bug Hunter",
+  tester: "Breaker",
+  designer: "Pixel Peeper",
+  documenter: "Scribe",
+  guardian: "Red Teamer",
+  gardener: "Gardener",
+  challenger: "Gatekeeper",
+  assistant: "Researcher",
+  chief: "Chief of Staff",
+};
+
+test("Each kind has its own first name, which is the name of no other kind", () => {
+  for (const { id, firstName } of kinds) {
+    assert.equal(firstName, firstNames[id]);
+    assert.ok(firstName.length >= 1 && firstName.length <= 60);
+    for (const other of kinds)
+      if (other.id !== id)
+        assert.ok(![other.name, other.firstName].includes(firstName), id);
+  }
+});
+
 test("A use without a pull request is the only one that a task offers", () => {
   for (const { id } of kinds)
     for (const use of usesAt(id, "task"))

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { codeOf } from "../services/index.ts";
 import { withServices } from "../shared/services.ts";
 import { architectureMethod } from "../shared/architecture.ts";
+import { kinds } from "../shared/schema/kinds.ts";
 import { allParts } from "../shared/schema/parts.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
@@ -54,9 +55,9 @@ await proveDemo(async (demo) => {
   await button("New bot").focus();
   await page.keyboard.press("Enter");
   await says("New bot");
-  assert.equal(await name.inputValue(), "Implementer 2");
+  assert.equal(await name.inputValue(), "Executor");
   await field("Kind").selectOption("reviewer");
-  assert.equal(await name.inputValue(), "Reviewer 2");
+  assert.equal(await name.inputValue(), "Bug Hunter");
   const posting = dialog.getByLabel("Post the review on GitHub");
   // Nothing of a new bot goes out before the owner says so.
   assert.equal(await posting.isChecked(), false);
@@ -140,7 +141,7 @@ await proveDemo(async (demo) => {
   // On a large screen too, the Architect is under the Reviewer.
   await page.setViewportSize({ width: 1920, height: 1000 });
   const [reviewer, architect] = await Promise.all(
-    ["Reviewer", "Architect"].map((name) =>
+    ["Bug Hunter", "Formalizer"].map((name) =>
       map.getByRole("group", { name, exact: true }).boundingBox(),
     ),
   );
@@ -151,9 +152,9 @@ await proveDemo(async (demo) => {
   await button("Create all three").click();
   await rows.nth(2).waitFor();
   assert.deepEqual(await rows.locator("b").allInnerTexts(), [
-    "Architect",
-    "Implementer",
-    "Reviewer",
+    "Bug Hunter",
+    "Executor",
+    "Formalizer",
   ]);
   // The method is in the kind, so its bot needs no instructions. The form says in one
   // sentence what each use is.
@@ -213,7 +214,8 @@ await proveDemo(async (demo) => {
     await field("Kind").selectOption({ label: kind });
     // Ducky suggested an Architect, so its name and its picture are taken.
     const taken = kind === "Architect";
-    assert.equal(await name.inputValue(), taken ? "Architect 2" : kind);
+    const { firstName } = kinds.find((k) => k.name === kind);
+    assert.equal(await name.inputValue(), taken ? "Formalizer 2" : firstName);
     assert.equal(
       await dialog.getByRole("radio", { name: picture }).isChecked(),
       !taken,
@@ -230,7 +232,7 @@ await proveDemo(async (demo) => {
   );
   assert.equal(await hint.count(), 0);
   await field("Kind").selectOption({ label: "Tester" });
-  assert.equal(await name.inputValue(), "Tester");
+  assert.equal(await name.inputValue(), "Breaker");
   assert(await dialog.getByRole("radio", { name: "rat" }).isChecked());
   await says(
     "Use the product, try each success criterion and report what fails, without editing code.",
@@ -240,15 +242,15 @@ await proveDemo(async (demo) => {
   await later(page.locator(".toast"), { state: "hidden" });
   await views("test-form", dialog);
   await button("Create bot").click();
-  await rows.getByText("Tester").waitFor();
+  await rows.getByText("Breaker").waitFor();
   // A task without a pull request leaves one bot, so it is chosen.
   await tabs.getByText("Tasks").click();
   await map.getByText("Paste text without its style").click();
   await openMore();
   await newAgent.click();
-  await mate("Implementer").waitFor();
-  assert(await mate("Implementer").isChecked());
-  assert.equal(await mate("Tester").count(), 0);
+  await mate("Executor").waitFor();
+  assert(await mate("Executor").isChecked());
+  assert.equal(await mate("Breaker").count(), 0);
   await setup.getByText(/^Paseo · Codex/).waitFor();
   await button("Cancel").click();
   await page.keyboard.press("Escape");
@@ -609,13 +611,13 @@ await prove(async (tools) => {
   assert.doesNotMatch(kinds, /Reviewer|Tester|Assistant|Chief/);
   await button("Create bot").click();
   await setup.getByText(/^Paseo · Codex/).waitFor();
-  assert(await mate("Implementer").isChecked());
+  assert(await mate("Executor").isChecked());
   // Another device has it too.
   const other = await page.context().browser().newPage();
   await other.route("**/api/**", answer);
   await other.goto(base + "/#projects/" + id);
   await other.locator(".project-tabs").getByText("Team").click();
-  await other.locator(".row.bot").getByText("Implementer").waitFor();
+  await other.locator(".row.bot").getByText("Executor").waitFor();
   await other.close();
 
   // A test and a review of the interface run the code of the pull request, so a fork has

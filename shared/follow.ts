@@ -129,6 +129,7 @@ export function wayOf(
   if (!link) return "plain";
   if (edit.on !== "bots") return link.ownWorkflow ? "plain" : "ask";
   const { request } = edit;
+  if (request.type === "rename") return "ask";
   const linked = (id: string) =>
     link.bots.find((l) => l.id === id && l.as !== "left");
   if (request.type === "save")
@@ -420,6 +421,7 @@ function toTeam(edit: TeamEdit, link: Following, places: Places): TeamEdit {
   const project = teamAt(link.sourceId, places);
   if (edit.on === "bots") {
     const { request } = edit;
+    if (request.type === "rename") throw new Stop(changedMeanwhile);
     if (request.type === "delete")
       return { on: "bots", request: { type: "delete", id: back(request.id) } };
     const bots = request.bots.map((next) => {
@@ -514,6 +516,7 @@ function changeHere(
   if (edit.on !== "bots") link = { ...link, ownWorkflow: true };
   else if (edit.request.type === "delete")
     link = linkedAs(link, edit.request.id, "left");
+  else if (edit.request.type === "rename") throw new Stop(changedMeanwhile);
   else
     for (const bot of edit.request.bots) {
       checkFormat(bot, sourceId, facts);

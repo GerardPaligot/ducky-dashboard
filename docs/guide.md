@@ -10,7 +10,7 @@ Ducky works only on macOS for now. The [README](../README.md#run-it) lists what 
 2. Run `npm run setup`. It checks your Mac first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
 3. Open the address that it prints, which is <http://127.0.0.1:4179/> without another setting. Allow access if macOS asks whether `node` can read your folders.
 4. On **Overview**, choose **Add a project**, then [the folder](#choose-projects) of one of your repositories.
-5. Open a task of the project. Choose **Start** or **New agent**, then **Create a bot**. The form is already filled in. Choose **Create bot**, then **Start Implementer**, which has the name of the bot.
+5. Open a task of the project. Choose **Start** or **New agent**, then **Create a bot**. The form is already filled in. Choose **Create bot**, then **Start Executor**, which has the name of the bot.
 
 Ducky starts with your Mac, and [updates itself](#update-ducky) when you ask. Keep the folder, because the next commands work there.
 
@@ -544,9 +544,38 @@ If an account, model or reasoning level of a bot is not available any more, the 
 
 Ducky stores bots on your Mac, so your paired devices have them too. Two links to the same local project share them. The configurations that you saved in an older version now fill the suggested bots and each new bot of the same kind.
 
+#### The first names
+
+A new bot gets a first name, which you can change before you save. A second bot of the same kind gets the name with a number, such as **Breaker 2**.
+
+| Kind           | First name         |
+| -------------- | ------------------ |
+| Implementer    | **Executor**       |
+| Architect      | **Formalizer**     |
+| Optimizer      | **Perf Demon**     |
+| Simplifier     | **Deleter**        |
+| Reviewer       | **Bug Hunter**     |
+| Tester         | **Breaker**        |
+| Designer       | **Pixel Peeper**   |
+| Documenter     | **Scribe**         |
+| Guardian       | **Red Teamer**     |
+| Challenger     | **Gatekeeper**     |
+| Gardener       | **Gardener**       |
+| Assistant      | **Researcher**     |
+| Chief of Staff | **Chief of Staff** |
+
+A name changes nothing in what a bot does. Where you choose a bot or read what it is, its kind is beside its name when they differ, such as **Breaker · Tester**.
+
+Before, a new bot had the name of its kind. The update changes no name. While a bot still has such a name, such as **Tester** or **Tester 2**, **Team** and [**My team**](#set-up-your-team-once) show **New names for your bots**:
+
+- **Use the new names** first lists each change, such as "Tester → Breaker". A name that you chose is not in the list. A new name that is taken gets a number. The bots keep their history, costs, conversations and pictures, and the agents that already work keep their titles in Orca and Paseo.
+- **Keep my names** changes nothing. Ducky does not ask again in this project, or in My team.
+
+In a project that follows My team, both are about My team. Ducky then asks you to confirm the change in all the projects that follow. A bot that is only in this project, or that has its own version here, keeps its name. You can change it by hand.
+
 #### After the update that brought the kinds
 
-A bot had one job before. The first start of the new version gives each one its kind. It keeps its account, model, reasoning, instructions, picture and choice about the reviews. A bot that still had the first name of its job gets the first name of its kind, unless another bot of the project has that name. A name that you chose does not change. Workflows, planned agents, plans and running work go on as before, and older agents still say what they did.
+A bot had one job before. The first start of the new version gives each one its kind. It keeps its account, model, reasoning, instructions, picture and choice about the reviews. A bot that still had the first name of its job gets the name of its kind, unless another bot of the project has that name. A name that you chose does not change. Workflows, planned agents, plans and running work go on as before, and older agents still say what they did.
 
 - An open conversation keeps its earlier name in Paseo or Orca, for example when **Teammate** is now **Assistant**. Choose [**Use the name of the teammate**](#give-a-conversation-the-name-of-its-teammate) to change it.
 - If a project now has several bots of one kind, **Team** says so once and shows how they differ. Delete those that you do not need, or choose **Keep them all**. Ducky deletes none by itself.
@@ -1793,6 +1822,7 @@ A conversation that Ducky starts has the name of its teammate in Paseo or Orca. 
 
 - If you rename a teammate, its conversations get the new name, but only those that had the earlier one.
 - A name that you gave by hand stays until you choose **Use the name of the teammate**.
+- [**Use the new names**](#the-first-names) does not change the title of a conversation. Choose **Use the name of the teammate** there if you want it.
 - A conversation without a teammate, or whose teammate has left, keeps its name.
 - If the tool refuses, Ducky says so, and nothing else changes.
 

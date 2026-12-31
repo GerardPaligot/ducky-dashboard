@@ -15,7 +15,6 @@ import { setupFor } from "../lib/setup.ts";
 import { isTeam } from "../lib/team.ts";
 import { toolsOf } from "../lib/work.ts";
 import { AgentFields, SetupLine, useAgentChoice } from "./AgentFields.tsx";
-import { detailsOf } from "./BotChoice.tsx";
 import { concurrency, Uses } from "./BotForm.tsx";
 import {
   BotCost,
@@ -26,7 +25,8 @@ import {
 } from "./BotNumbers.tsx";
 import { BotState, setupKey } from "./BotState.tsx";
 import { MergedBots } from "./MergedBots.tsx";
-import { BotPicture, BotTag } from "./BotTag.tsx";
+import { NewNames } from "./NewNames.tsx";
+import { BesideName, BotPicture, BotTag } from "./BotTag.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { Reviewers } from "./Reviewers.tsx";
 import { estimate } from "./TaskCosts.tsx";
@@ -114,6 +114,7 @@ function Bots({
         </div>
       )}
       {standing && <Following {...{ project, standing }} />}
+      <NewNames project={project} />
       <MergedBots project={project} bots={bots} />
       {numbers && bots.length > 0 && (
         <div className="bot-order">
@@ -153,11 +154,7 @@ function Bots({
               <BotPicture picture={bot.picture} />
               <span>
                 <b>{bot.name}</b>
-                {detailsOf(bot).map((kind) => (
-                  <small key={kind} className="block">
-                    {kind}
-                  </small>
-                ))}
+                <BesideName bot={bot} />
                 {standing && <BotStanding id={bot.id} standing={standing} />}
                 {numbers && <BotResult bot={bot} numbers={numbers} />}
                 <BotState key={setupKey(bot)} bot={bot} project={project} />

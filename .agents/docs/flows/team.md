@@ -57,6 +57,8 @@ The steps and the rules of a bot that is gone are deleted. Those of a bot that o
 
 `/api/bots`, `/api/workflows` and `/api/limits` still save what does not follow. `wayOf` in `shared/follow.ts` decides, and `notPlain` in `server/team.ts` refuses the rest, also from a page that was open before the project followed. Deleting a bot that is the project's own version of one of My team also changes its link, so `/api/bots` then does what `here` of `/api/team` does.
 
+The [new first names](bots.md) of a project that follows go only through My team, with the edit `rename` of `all`. `wayOf` answers "ask" for this edit, and `toTeam` and `changeHere` refuse one that names the project. It changes only names, and does not rename the open conversations. A name that only a project that follows has counts as taken, or this project would refuse the change.
+
 ## The start
 
 - Each bot of My team takes the place of a bot of the same kind, which keeps its ID. The owner chooses which one when there are several. The others stay as the project's own.

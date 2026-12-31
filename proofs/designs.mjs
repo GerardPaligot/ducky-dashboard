@@ -494,7 +494,7 @@ await proveDemo(async (demo) => {
   await line.waitFor();
   assert(await focused(toggle));
   assert(await mate("Implementer").isChecked());
-  assert.equal((await people())[0], "Architect writes the design");
+  assert.equal((await people())[0], "Formalizer writes the design");
   assert.equal(await direction.inputValue(), "Read the rules from one file.");
   assert.match(await readPrompt("Design"), /Write one page\./);
   // This project has no workflow, and the design does not need one.
@@ -515,23 +515,23 @@ await proveDemo(async (demo) => {
   await dialog
     .getByText("Shorten the direction, the format of the design or the")
     .waitFor();
-  assert(await button("Start Architect").isDisabled());
+  assert(await button("Start Formalizer").isDisabled());
   await views("too-long");
   await direction.fill(text);
-  await button("Start Architect").click({ trial: true });
+  await button("Start Formalizer").click({ trial: true });
 
   // Both work in one worktree, so another tool for one of them starts nothing.
   await adjust();
-  const setup = dialog.getByRole("group", { name: "Architect writes the" });
+  const setup = dialog.getByRole("group", { name: "Formalizer writes the" });
   await setup.getByLabel("Orchestrator").selectOption("orca");
   await dialog
-    .getByText("Architect uses Orca and Implementer uses Paseo.")
+    .getByText("Formalizer uses Orca and Implementer uses Paseo.")
     .waitFor();
   await dialog.getByText("They need the same tool.").waitFor();
-  assert(await button("Start Architect").isDisabled());
+  assert(await button("Start Formalizer").isDisabled());
   await views("two-tools");
   await setup.getByLabel("Orchestrator").selectOption("paseo");
-  await button("Start Architect").click({ trial: true });
+  await button("Start Formalizer").click({ trial: true });
   await toggle.uncheck();
   assert.equal(await known.inputValue(), "Keep the old rules.");
   await button("Cancel").click();
@@ -540,7 +540,7 @@ await proveDemo(async (demo) => {
 
   // Its form says when the format is too long, and brings the default one back.
   await tabs.getByText("Team").click();
-  await map.getByRole("button", { name: /^Architect/ }).click();
+  await map.getByRole("button", { name: /^Formalizer/ }).click();
   await dialog.getByText("Write one page.").waitFor();
   await button("Change").click();
   assert.match(await format.inputValue(), /^Write one page\./);
@@ -556,7 +556,7 @@ await proveDemo(async (demo) => {
   assert.equal(await button("Use the default format").count(), 0);
   await views("format");
   await button("Save bot").click();
-  await map.getByRole("button", { name: /^Architect/ }).click();
+  await map.getByRole("button", { name: /^Formalizer/ }).click();
   await dialog.getByText("The default format.").waitFor();
   await page.keyboard.press("Escape");
   // Another kind has no format.

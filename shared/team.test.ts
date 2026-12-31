@@ -12,6 +12,7 @@ import {
   fingerprint,
   firstChoice,
   lostSteps,
+  pairs,
   teamAt,
   whatStarts,
 } from "./team.ts";
@@ -193,6 +194,34 @@ test("The summary shows the condition of each reviewer, but not for the one that
   const several = places();
   several.workflows!.rules = [];
   assert.deepEqual(conditionsOf(copied(several)), []);
+});
+
+test("A bot is paired with the one that has the other first name of its kind", () => {
+  const tester = (name: string) => bot(name, "tester");
+  const [night, second, first] = ["Night tester", "Tester 2", "Tester"].map(
+    tester,
+  );
+  const found = pairs(
+    [tester("Breaker"), tester("Breaker 2")],
+    [night, second, first],
+  );
+  assert.deepEqual(
+    [...found],
+    [
+      ["Breaker", "Tester"],
+      ["Breaker 2", "Tester 2"],
+    ],
+  );
+  // Without one, any bot of the kind will do.
+  assert.deepEqual(
+    [...pairs([tester("Breaker")], [night])],
+    [["Breaker", "Night tester"]],
+  );
+  // Two names of the owner are not the same name.
+  assert.deepEqual(
+    [...pairs([tester("Breaker"), tester("Mine")], [night])],
+    [["Breaker", "Night tester"]],
+  );
 });
 
 test("A copy takes neither a bot that is gone nor what the last update asks about the original", () => {

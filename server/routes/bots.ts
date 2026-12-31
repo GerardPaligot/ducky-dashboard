@@ -1,8 +1,9 @@
 import { formatExcess } from "../../shared/bots.ts";
 import { botRequest } from "../../shared/schema/bots.ts";
 import { renameChats } from "../chats.ts";
+import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
-import { notPlain } from "../team.ts";
+import { notPlain, takesBots } from "../team.ts";
 
 export const bots: Routes = (ducky) => [
   {
@@ -23,11 +24,22 @@ export const bots: Routes = (ducky) => [
         bots.keep(request);
         return ok();
       }
+      if (request.type === "keepNames") {
+        if (!takesBots(projects, request.sourceId))
+          return refuse(403, notInDucky);
+        bots.keepNames(request.sourceId);
+        return ok();
+      }
       const answer = notPlain(ducky, { on: "bots", request });
       if (answer) return answer;
       if (request.type === "delete") {
         bots.remove(request.id);
         workflows.removeBot(request.id);
+        return ok();
+      }
+      // An open conversation keeps its title. The page offers the new one there.
+      if (request.type === "rename") {
+        bots.rename(request.names);
         return ok();
       }
       for (const bot of request.bots) {

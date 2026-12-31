@@ -4,9 +4,10 @@ import { botsOf, sameBot } from "../../shared/bots.ts";
 import { formatOf } from "../../shared/designs.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
-import { kindFor, kindOf, kindsWith } from "../../shared/schema/kinds.ts";
+import { kindFor, kindsWith } from "../../shared/schema/kinds.ts";
 import { canPost, type ProfileId } from "../../shared/schema/profiles.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
+import { detailsOf } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { standard, type Setup } from "../lib/setup.ts";
 import { useAgentChoice } from "./AgentFields.tsx";
@@ -123,10 +124,6 @@ export function useBotChoice({
 }
 
 export type BotChoice = ReturnType<typeof useBotChoice>;
-
-// Its kind, unless its name already says it.
-export const detailsOf = ({ name, kind }: Pick<Bot, "name" | "kind">) =>
-  name === kindOf(kind).name ? [] : [kindOf(kind).name];
 
 // One bot among others, for a choice without a setup.
 export const botCard = (

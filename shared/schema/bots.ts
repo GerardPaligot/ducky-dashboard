@@ -94,6 +94,17 @@ export const botRequest = z.discriminatedUnion("type", [
     bots: z.array(fields.refine(fitsKind)).min(1).max(10),
   }),
   z.strictObject({ type: z.literal("delete"), id: z.uuid() }),
+  // New names for bots of one place, all or none. Everything else of a bot stays.
+  z.strictObject({
+    type: z.literal("rename"),
+    sourceId: resourceId,
+    names: z
+      .array(
+        z.strictObject({ id: z.uuid(), from: text, to: fields.shape.name }),
+      )
+      .min(1)
+      .max(1000),
+  }),
   // The owner looked at these after the update, and keeps them. This answers one of the two
   // questions of `mergedBots`.
   z.strictObject({
@@ -101,6 +112,8 @@ export const botRequest = z.discriminatedUnion("type", [
     question: z.enum(["alike", "instructed"]),
     ids: z.array(z.uuid()).min(1).max(1000),
   }),
+  // The owner does not want the new names in this place.
+  z.strictObject({ type: z.literal("keepNames"), sourceId: resourceId }),
 ]);
 
 export type BotRequest = z.infer<typeof botRequest>;

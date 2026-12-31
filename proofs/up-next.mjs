@@ -49,7 +49,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   await button("Start").click();
   await demo.addBot();
-  await button("Start Implementer").click({ trial: true });
+  await button("Start Executor").click({ trial: true });
   await shot("launch");
   await button("Cancel").click();
   await page.keyboard.press("Escape");

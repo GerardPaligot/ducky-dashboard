@@ -26,7 +26,7 @@ await proveDemo(async (demo) => {
   await field("Kind").focus();
   await page.keyboard.type("Des");
   assert.equal(await field("Kind").inputValue(), "designer");
-  assert.equal(await dialog.getByLabel("Name").inputValue(), "Designer 2");
+  assert.equal(await dialog.getByLabel("Name").inputValue(), "Pixel Peeper");
   const uses = dialog.getByRole("list", { name: "What Designer means" });
   const lines = await uses.getByRole("listitem").allInnerTexts();
   assert.deepEqual(
@@ -136,6 +136,6 @@ await proveDemo(async (demo) => {
   await button("Create bot").click();
   // Two projects follow My team, so they get it too.
   await button("Update 2 projects").click();
-  await rows.getByText("Designer", { exact: true }).waitFor();
+  await rows.getByText("Pixel Peeper", { exact: true }).waitFor();
   console.log("a Designer has its form, its place, its button and its answer");
 });

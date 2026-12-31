@@ -314,7 +314,7 @@ await proveDemo(async (demo) => {
   await views("no-bot");
   // The first teammate is an assistant, which the owner can change before saving.
   await button("Create a bot").click();
-  assert.equal(await name.inputValue(), "Assistant");
+  assert.equal(await name.inputValue(), "Researcher");
   assert.equal(await words.inputValue(), assistant.instructions);
   assert(await dialog.getByRole("radio", { name: "duck" }).isChecked());
   const creates = dialog.getByLabel("Can create issues");
@@ -412,7 +412,7 @@ await proveDemo(async (demo) => {
   // Only the first assistant gets instructions.
   await button("New bot").click();
   await field("Kind").selectOption({ label: "Assistant" });
-  assert.equal(await name.inputValue(), "Assistant");
+  assert.equal(await name.inputValue(), "Researcher");
   assert.equal(await words.inputValue(), "");
   await button("Cancel").click();
 
@@ -444,7 +444,7 @@ await proveDemo(async (demo) => {
   await enter(button("Create a bot"));
   assert.equal(await words.inputValue(), assistant.instructions);
   await enter(button("Create bot"));
-  assert(await mate("Assistant").isChecked());
+  assert(await mate("Researcher").isChecked());
   await wide();
   await views("give");
   await narrow();
@@ -466,21 +466,21 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
   await page.evaluate(() => window.onTime());
   await toast("Conversation linked");
-  assert.deepEqual(await groups.allInnerTexts(), ["Assistant"]);
-  await focusOn(helper.face);
+  assert.deepEqual(await groups.allInnerTexts(), ["Researcher"]);
+  await focusOn(talk("Researcher").face);
   await tabs.getByText("Team").click();
-  await session("Compare file formats").getByText("Assistant").waitFor();
-  await helper.choose("Start a new one");
+  await session("Compare file formats").getByText("Researcher").waitFor();
+  await talk("Researcher").choose("Start a new one");
   await says("The earlier conversation stays in Paseo.");
-  assert(await mate("Assistant").isChecked());
+  assert(await mate("Researcher").isChecked());
   assert(await fits(dialog));
   await shot("replace-phone");
   await start.click();
   await toast("Conversation started");
   await tabs.getByText("Team").click();
-  await session("Assistant").waitFor();
+  await session("Researcher").waitFor();
   assert(await fits(map));
-  await session("Assistant").scrollIntoViewIfNeeded();
+  await session("Researcher").scrollIntoViewIfNeeded();
   await shot("agents-phone");
 
   // The words that the owner did not write follow the kind.
@@ -490,7 +490,7 @@ await proveDemo(async (demo) => {
   await button("New bot").click();
   assert.equal(await words.inputValue(), "");
   await field("Kind").selectOption({ label: "Assistant" });
-  assert.equal(await name.inputValue(), "Assistant");
+  assert.equal(await name.inputValue(), "Researcher");
   assert.equal(await words.inputValue(), assistant.instructions);
   await field("Kind").selectOption({ label: "Implementer" });
   assert.equal(await words.inputValue(), "");

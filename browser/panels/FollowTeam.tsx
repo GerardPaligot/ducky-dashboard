@@ -18,9 +18,10 @@ import {
   type FollowStart,
 } from "../../shared/schema/team.ts";
 import { firstChoice, teamAt, teamName } from "../../shared/team.ts";
-import { BotPicture } from "../components/BotTag.tsx";
+import { BesideName, BotPicture } from "../components/BotTag.tsx";
 import { CommenterNote, useFolderCommenter } from "../components/Commenter.tsx";
 import { Differences } from "../components/TeamEffects.tsx";
+import { detailsOf } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { changesOf } from "../lib/effects.ts";
 import { factsOf, folderName } from "../lib/follow.ts";
@@ -212,7 +213,7 @@ function Start({
                   >
                     {same.map((b) => (
                       <option key={b.id} value={b.id}>
-                        {b.name}
+                        {[b.name, ...detailsOf(b)].join(" · ")}
                       </option>
                     ))}
                     <option value="">None, it is a new bot</option>
@@ -301,7 +302,10 @@ function Line({
       <fieldset>
         <legend>
           {bot && <BotPicture picture={bot.picture} />}
-          <b>{name}</b>
+          <span className="named-bot">
+            <b>{name}</b>
+            {bot && <BesideName bot={bot} />}
+          </span>
         </legend>
         <small>{text}</small>
         {children}

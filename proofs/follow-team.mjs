@@ -61,7 +61,9 @@ const several = proveDemo(async (demo) => {
   const which = builder.getByLabel("Which bot is it here?");
   const [first, second] = await which.locator("option").allInnerTexts();
   await which.selectOption({ label: second });
-  await builder.getByText(`Takes the place of ${second}`).waitFor();
+  // The option also says the kind.
+  const [name] = second.split(" · ");
+  await builder.getByText(`Takes the place of ${name}`).waitFor();
   await which.selectOption({ label: first });
   await line(app, "Reader").getByLabel("Keep for this project").check();
   await line(app, "Workflow").getByLabel("Keep for this project").check();

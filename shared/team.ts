@@ -1,6 +1,7 @@
 import { codeOf } from "../services/index.ts";
 // The usual bots and workflow of the owner, and how a project becomes them. The page, the
 // server and the demo share this. `follow.ts` says what the projects take from it.
+import { usualNumber } from "./bot-names.ts";
 import { botsOf } from "./bots.ts";
 import { limitsOf, withLimit } from "./limits.ts";
 import { reviewPlaceOf } from "./local.ts";
@@ -181,7 +182,7 @@ export function replacedBy(from: string, places: Places): Map<string, string> {
 }
 
 // Which bot of the second list each one of the first list becomes: the one that `known`
-// says, else one of the same kind, best with the same name.
+// says, else one of the same kind, best with the same name or the same first name.
 export function pairs(
   first: Bot[],
   second: Bot[],
@@ -204,6 +205,8 @@ export function pairs(
     }
   };
   match((a, b) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase());
+  // One can still have the earlier first name of its kind.
+  match((a, b) => !!usualNumber(a) && usualNumber(a) === usualNumber(b));
   match(() => true);
   return found;
 }

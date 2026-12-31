@@ -13,7 +13,6 @@ import {
 } from "../../shared/roadmaps.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
-import { detailsOf } from "../components/BotChoice.tsx";
 import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
 import {
   reasonLimit,
@@ -25,6 +24,7 @@ import {
 import { reviewPlaceOf } from "../../shared/local.ts";
 import { designerAt, workflowOf } from "../../shared/workflows-bots.ts";
 import { canFollow, whyNoCodeWait } from "../../shared/workflows-steps.ts";
+import { detailsOf } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";

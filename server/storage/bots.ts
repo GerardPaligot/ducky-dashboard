@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { withRenames, type Rename } from "../../shared/bot-names.ts";
 import { deletedBot, keptBots, withBots } from "../../shared/bots.ts";
 import { taskWriters } from "../../shared/launch.ts";
 import {
@@ -36,6 +37,7 @@ export function openBots(path: string) {
       settings TEXT NOT NULL,
       PRIMARY KEY (sourceId, job, side)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS keptNames (sourceId TEXT PRIMARY KEY) STRICT;
   `);
   adoptConfigurations(db, path);
   giveKinds(db, path);
@@ -72,6 +74,23 @@ export function openBots(path: string) {
     keep(request: Pick<KeepRequest, "ids" | "question">) {
       transaction(db, () => keptBots(list(), request).forEach(write));
     },
+    // Saves all of them or none.
+    rename(names: Rename[]) {
+      transaction(db, () =>
+        withRenames(list(), names)
+          .filter((b) => names.some((n) => n.id === b.id))
+          .forEach(write),
+      );
+    },
+    // The owner keeps the earlier names in this place.
+    keepNames(sourceId: string) {
+      db.prepare("INSERT OR IGNORE INTO keptNames VALUES (?)").run(sourceId);
+    },
+    keptNames: () =>
+      db
+        .prepare("SELECT sourceId FROM keptNames ORDER BY rowid")
+        .all()
+        .map((row) => z.string().parse(row.sourceId)),
     remove(id: string) {
       const known = list().find((b) => b.id === id);
       if (known) write(deletedBot(known));

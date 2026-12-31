@@ -119,7 +119,7 @@ await proveDemo(async (demo) => {
   assert.equal(await choice.inputValue(), "ducky");
   assert.deepEqual(await team(), [
     "Drummer commits the work",
-    "Reviewers for this task Listener Tuner review",
+    "Reviewers for this task Listener · Reviewer Tuner · Reviewer review",
     "Drummer fixes the findings",
     "Drummer opens the pull request",
     "You merge",
@@ -169,7 +169,7 @@ await proveDemo(async (demo) => {
   await posted.waitFor();
   assert.deepEqual((await team()).slice(0, 2), [
     "Drummer opens the pull request",
-    "Reviewers for this task Listener Tuner review",
+    "Reviewers for this task Listener · Reviewer Tuner · Reviewer review",
   ]);
   await views("start-github", dialog, choice);
 

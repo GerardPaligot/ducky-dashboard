@@ -46,6 +46,24 @@
   width: 14px;
   height: 14px;
 }
+.beside-name {
+  color: var(--mid);
+  font-size: 12px;
+  font-weight: 400;
+}
+/* A name and its kind wrap as one text, also in a flex box. */
+.named-bot {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.new-names {
+  margin-block: 12px;
+}
+.new-names li {
+  padding-block: 8px;
+  border-top: 1px solid var(--stroke);
+  overflow-wrap: break-word;
+}
 .agent b .bot-tag {
   display: flex;
 }
@@ -186,6 +204,9 @@ h2 .secondary {
 }
 .merged-bots p {
   margin-block: 6px 12px;
+}
+.merged-bots .team-actions {
+  margin-bottom: 0;
 }
 .merged-bots ul {
   margin-block: 12px;

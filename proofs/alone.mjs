@@ -62,7 +62,7 @@ const finished = proveDemo(async (demo) => {
       assert.doesNotMatch(await dialog.innerText(), /GitHub|pull request/i);
       await button("Cancel").click();
     }
-    if (name === "Results") await map.getByText("Clockmaker").first().waitFor();
+    if (name === "Results") await map.getByText("Executor").first().waitFor();
     if (name === "Workflow") {
       const { line } = workflowIn(page);
       await line("Review").open();
@@ -81,7 +81,10 @@ const finished = proveDemo(async (demo) => {
   }
   // Nobody can plan without tasks, so the row does not offer the Chief of Staff.
   const chats = map.getByRole("group", { name: "Conversations" });
-  assert.equal(await chats.getByText("Foreman").count(), 0);
+  assert.equal(
+    await chats.getByText("Chief of Staff", { exact: true }).count(),
+    0,
+  );
   await map.getByRole("button", { name: /^Board/ }).click();
   assert.equal(await map.getByText("Approved").count(), 0);
   await tab("Overview").click();
@@ -219,7 +222,7 @@ const planned = proveDemo(async (demo) => {
     await dialog
       .getByRole("textbox", { name: /^What must/ })
       .fill("Show the seconds too.");
-    await dialog.getByRole("radio", { name: /^Clockmaker/ }).check();
+    await dialog.getByRole("radio", { name: /^Executor/ }).check();
   };
   await starts("Show the seconds");
   await dialog.getByRole("button", { name: /^Start / }).click();
@@ -292,7 +295,7 @@ const designed = proveDemo(async (demo) => {
   await dialog
     .getByRole("textbox", { name: /^What must/ })
     .fill("Show the seconds too.");
-  await dialog.getByRole("radio", { name: /^Clockmaker/ }).check();
+  await dialog.getByRole("radio", { name: /^Executor/ }).check();
   await dialog.getByText("builds from it", { exact: true }).waitFor();
   await dialog.getByRole("button", { name: "Start Planner" }).click();
   await dialog.waitFor({ state: "detached" });

@@ -25,6 +25,7 @@ import { type Bot } from "../../shared/schema/bots.ts";
 import { type Picture } from "../../shared/schema/pictures.ts";
 import { botUse } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
+import { detailsOf } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 
 // Each picture has its own color, a hue in degrees. The theme sets how light it is.
@@ -89,6 +90,14 @@ export const BotTag = ({
     <span>{use ? botUse(bot, use) : bot.name}</span>
   </span>
 );
+
+// The kind of a bot just after its name, where the owner chooses it or reads what it is.
+export const BesideName = ({ bot }: { bot: Pick<Bot, "name" | "kind"> }) =>
+  detailsOf(bot).map((kind) => (
+    <span key={kind} className="beside-name">
+      {" · " + kind}
+    </span>
+  ));
 
 // The teammate of a conversation, or the bot that started an agent. The overview knows
 // both for every project.

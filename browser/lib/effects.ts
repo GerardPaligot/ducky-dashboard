@@ -1,3 +1,4 @@
+import { isRename } from "../../shared/bot-names.ts";
 import { placeOfEdit } from "../../shared/edits.ts";
 import { joined, linkOf, wayOf } from "../../shared/follow.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -35,6 +36,7 @@ function titleOf(edit: TeamEdit, { bots = [] }: Snapshot) {
     return "Change the number of reviewers in all projects?";
   if (edit.on === "workflow") return "Change the workflow in all projects?";
   const { request } = edit;
+  if (request.type === "rename") return "Use the new names in all projects?";
   const id = request.type === "save" ? request.bots[0].id : request.id;
   const known = bots.find((b) => b.id === id);
   return known || request.type === "delete"
@@ -68,7 +70,8 @@ export function questionOf(
   const title = titleOf(edit, data);
   if (way === "here") return { title, request: { type: "here", edit } };
   const question = { title, request: { type: "all", edit, more } } as const;
-  if (placeOfEdit(edit, data) === teamId) return question;
+  // The new first names never go to one project alone.
+  if (isRename(edit) || placeOfEdit(edit, data) === teamId) return question;
   const left = edit.on === "bots" && edit.request.type === "delete";
   return {
     ...question,

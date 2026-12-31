@@ -8,6 +8,7 @@ import { factsOf } from "../lib/follow.ts";
 import { pageHash } from "../lib/navigation.ts";
 import { counted } from "../lib/results.ts";
 import { useAsk } from "../lib/team.ts";
+import { BesideName } from "./BotTag.tsx";
 import { Explain, Over } from "./Explain.tsx";
 import { Differences, ProjectEffect } from "./TeamEffects.tsx";
 
@@ -99,6 +100,7 @@ export function Following({
             <li key={theirs.id} aria-label={theirs.name}>
               <div>
                 <b>{theirs.name}</b>
+                <BesideName bot={theirs} />
                 <small className={link!.held ? "waiting" : undefined}>
                   {link!.held
                     ? `Not here yet. ${link!.held}`
