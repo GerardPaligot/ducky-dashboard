@@ -244,7 +244,7 @@ export function together(
     return new Promise<Inventory>((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new ComputerAway(computer));
-        // Orca of another computer is asked by a command on this Mac, which is not in `open`.
+        // A tool can ask another computer with a command on this Mac, which is not in `open`.
         const [first] = open;
         const answered = reportSlow(
           (question) => computers!.noteSlow(computer, question),
