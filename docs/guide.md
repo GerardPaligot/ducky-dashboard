@@ -1308,7 +1308,7 @@ Open a project, choose **Workflow**, open the line **Final check** and choose a 
 It gives one answer, for one commit, with a reason and with [what it decided](#what-the-chief-of-staff-decides-alone):
 
 - **Merge**: the work is finished. The task shows **Ready to merge** and the reason, and you choose [**Merge**](#merge-a-pull-request).
-- **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **Who fixes a failed CI?** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
+- **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **Who fixes a failed CI?** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. The answer says if a new commit is needed. If none is, such as for the description of the pull request or the answer to a comment, the bot pushes nothing, and the new check reads the same commit when its turn ends. No CI and no reviewer starts again for it. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
 - **Ask a reviewer**: nobody proved a point that can change the answer. Ducky starts one reviewer of the workflow on the last commit, for these points only. It can also be one that [its rule](#skip-a-reviewer-that-the-change-does-not-need) or [the Chief of Staff](#let-the-chief-of-staff-choose-the-reviewers) left out. Without a reviewer that fits, the bot that fixes the findings gets the points, else the one that wrote the code. A new final check follows when that agent ends, also without a commit and without a report. This can happen twice for the same work, and does not count as **Send back**. After that, the check decides, or asks you, and names what nobody checked.
 - **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. The whole reason is under **Its reason, and what each button does**. Nothing happens until you choose.
 
@@ -1333,7 +1333,7 @@ The line **Decisions** of the task has every check with its answer, its reason, 
 - After six final checks in a row without an answer of yours, Ducky asks you instead of starting another one.
 - If CI does not end in a day, the workflow stops and tells you. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. Choose **Resume** to continue.
 - If you talk in the conversation when Ducky needs it, the check waits for the end of that turn, and the task says so.
-- If you stop the agent of the check, Ducky asks you. If it fails or gives no answer, Ducky asks you too, or first [starts it again](#when-an-agent-fails) once. The same is true for the bot that got the work back and pushes nothing. The Chief of Staff can [answer that bot](#let-the-chief-of-staff-answer-a-blocked-agent) before you.
+- If you stop the agent of the check, Ducky asks you. If it fails or gives no answer, Ducky asks you too, or first [starts it again](#when-an-agent-fails) once. The same is true for the bot that got the work back and pushes nothing, if a new commit was needed. The Chief of Staff can [answer that bot](#let-the-chief-of-staff-answer-a-blocked-agent) before you.
 - **Stop the workflow**, the switch of the project and **Start planned agents** also stop the final check.
 
 ### See the proof of each success criterion
@@ -1404,7 +1404,7 @@ Select the row to open its panel, or choose **Talk to the Chief of Staff** on it
 You can also ask it to do something:
 
 - **Send a message** to the author when the final check waits for you, or to an agent that is blocked.
-- **Start a new final check**, with or without a text for it.
+- **Start a new final check**, with or without a text for it. You can also ask for it when the bot that got the work back is blocked and has nothing left to do.
 - **Change its last answer**, after you answered its question. This needs no new check while the commit is the same. If you say that the work can be merged, it answers **Merge**. Ducky refuses it while the [list of the success criteria](#see-the-proof-of-each-success-criterion) has one that does not work, or one not checked without a reason. Then choose **Merge** yourself. Only a list that nobody gave a proof for does not hold it back. Ducky then follows its own [rules](#let-ducky-merge) and **Who merges?**. This answer is not your click: if somebody else wrote something in the task or on the pull request, you still choose **Merge** on the page.
 - **Start again** a step that failed. Its agent gets a message to go on, also after it failed twice. **Resume** alone does not do that.
 - **Resume** the workflow, or **stop** it.
@@ -2005,7 +2005,9 @@ It gives an answer to each question of the agent, with a reason:
 - **Answer the agent**: it decides, and says why.
 - **Ask you**, only for one of the [five reasons](#what-the-chief-of-staff-decides-alone), which are the same as for a final check. It recommends an answer.
 
-If no question is yours, Ducky sends all the answers at once in one message, in the conversation of the agent, and the work goes on from the same step. If one is yours, the message waits. The task is in **Needs you** with only your questions, each with its reason and the recommendation in its field. Below them, you can read the answers of the Chief of Staff, and change them. The message says which answers are from the Chief of Staff and not from you. Then choose **Send to the agent**. With several questions, the button is **Send all the recommendations** until you change a text, so one click answers all of them. This also works from a phone.
+For a bot that got the work back from the [final check](#end-with-a-final-check), it can also say that nothing is left to do. Ducky then starts a new final check of the same commit, and the bot gets no message.
+
+If no question is yours, Ducky sends all the answers at once in one message, in the conversation of the agent, and the work goes on from the same step. If one is yours, the message waits. The task is in **Needs you** with only your questions, each with its reason and the recommendation in its field. Below them, you can read the answers of the Chief of Staff, and change them. The message says which answers are from the Chief of Staff and not from you. Then choose **Send to the agent**. With several questions, the button is **Send all the recommendations** until you change a text, so one click answers all of them. After a final check that sent the work back, **New final check** is beside it: choose it when nothing is left to do, and the agent gets nothing. This also works from a phone.
 
 #### When an agent asks
 
@@ -2019,7 +2021,7 @@ An agent can still wait inside its turn. Ducky never guesses what it waits for:
 
 The line **Decisions** of the task has each time that its agent was blocked: what the agent wrote, each question with its answer, who gave it and why, and what happened next. While the Chief of Staff looks at it, or asks you, it is among the **Agents** of the task, in the list and in the plan.
 
-- After two answers at the same step, the next one asks you. Your own answer starts a new count. The design is one step.
+- After two answers at the same step, the next one asks you. Your own answer starts a new count. The design is one step. After a final check, the same agent can stop again for the same reason and on the same commit. Ducky then asks you again, and the Chief of Staff does not look.
 - If the look fails or gives no answer, Ducky asks you.
 - Where you open the pull requests yourself, an agent that left work is not blocked, also if it wrote a question. The task says **Choose Open PR**, so read its answer first.
 - While Ducky asks you, you can also do the work yourself. The task then goes on without an answer.

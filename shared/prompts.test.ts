@@ -50,7 +50,7 @@ const added = {
 
 // The uses that unblock an agent of a plan.
 const unblocking = {
-  "block-checker": "e23aafd6efe81ced",
+  "block-checker": "9b6f04299caa87b7",
   "block-fixer": "95f3c9f9b3dfc2c3",
 };
 
@@ -119,9 +119,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "59ba4171adfa0451",
-  "Asana project": "e1c6fea04d0293cf",
-  "Asana parent task": "2d073bfd056bb347",
+  "GitHub Issues": "f28e8b9afc0cbb53",
+  "Asana project": "0abddfcbb86edc94",
+  "Asana parent task": "cb541bcefc0e78de",
 };
 
 test("Every message stays the same for each kind of task list", () => {
@@ -142,7 +142,7 @@ test("Every message stays the same for each kind of task list", () => {
 
 // The same messages for Claude, whose skills start with another mark.
 test("Every message stays the same for Claude", () => {
-  assert.equal(digest([...messages(lists[0], "claude")]), "70a0013b75af151a");
+  assert.equal(digest([...messages(lists[0], "claude")]), "0a2a1b31fcde11e0");
 });
 
 // The uses that only read what others did.

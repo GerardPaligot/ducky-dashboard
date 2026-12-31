@@ -20,6 +20,15 @@ There is no second engine. `decide` in `server/workflows-decide.ts` still decide
 10. Ducky tries to read the answer of an agent for 10 minutes, and to start a look or send a message for an hour. That time starts with the first error, so a queue or a Mac that sleeps does not use it. The hour does not count either while Ducky waits for the conversation of the task or tries to start it.
 11. After a restore, `restored` is on each run that is not over. A blocked agent of such a run stops the workflow until Resume. A designer has no Resume, so its question goes to the owner. The setting stays only if the replaced database has the same choice. A project without its own choice does as its team, so `keepAnswers` gives it "You" if the replaced database had one, and `keepTeams` if the replaced database has it in another team or in none.
 
+## Nothing left to do
+
+At the step `final`, a blocked agent can have nothing left to do. `canCheckAgain` in `shared/blocked.ts` says where this counts: not for work that stays on this Mac. The Chief of Staff then sends `nothingLeft` with its reason instead of `answers`, and the owner has the request of the same name, on the page and in the conversation of the task.
+
+- `checkAgain` in `server/blocks.ts` ends the block with `check` and adds the event to the last final check, in one change. So a crash starts one check, and the agent gets nothing.
+- For the Chief of Staff, that event is `outdated` with `unchanged`, which counts for `checkLimit`. For the owner it is `again`, which starts a new count, as `recheck` does.
+- `commit` of a block is the commit of that final check. When the owner already answered the same agent, for the same reason and on the same commit, `wasAnswered` keeps the Chief of Staff and a restart away, also when the owner answered at the final check since. The workflow then asks the owner as without the Chief of Staff.
+- An older release drops these fields, so the format of the database stays the same.
+
 ## How agents are told to ask
 
 A new prompt must tell its agent how to ask. `shared/asking.ts` has the texts.

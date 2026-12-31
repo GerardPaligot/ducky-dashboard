@@ -178,8 +178,14 @@ export function createWorkflows(
     ...([reviewing, final, early] as const),
   );
   const questions = createQuestions(stores, designers, { turnOf, unblock });
-  const { advanceDesign, answerBlocked, asksInTask, mayAsk, noteWaiting } =
-    questions;
+  const {
+    advanceDesign,
+    answerBlocked,
+    asksInTask,
+    mayAsk,
+    noteWaiting,
+    settleBlocked,
+  } = questions;
   const watch = createWatch(services, stores, overview, {
     ...{ branchesFor, endHere, fixesOf, settleMerged },
   });
@@ -703,6 +709,10 @@ export function createWorkflows(
           workAt(stores, id) ? answerBlocked(id, request, talk) : changed(),
         );
       if (!run) return refuse(404, "This workflow is no longer available.");
+      if (type === "nothingLeft")
+        return alone("workflow " + id, async () =>
+          settleBlocked(id, request, talk),
+        );
       if (type === "resume")
         return run.next.local
           ? alone("workflow " + id, async () => {

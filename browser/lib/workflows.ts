@@ -26,6 +26,7 @@ const notices: Record<
   tried: "Marked as done",
   done: "Marked as done",
   recheck: "A new final check starts soon",
+  nothingLeft: "A new final check starts soon",
   rule: "Choice saved",
   review: "The review starts soon",
   place: "Choice saved",

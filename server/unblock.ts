@@ -11,13 +11,19 @@ import {
   isOfOwner,
   longestSaid,
   openBlock,
-  placeOf,
   tailOf,
   timesAnswered,
   turnAnswer,
+  wasAnswered,
   wasRestarted,
 } from "../shared/blocked.ts";
-import { askOf, checkState, fillMissing, lastCheck } from "../shared/final.ts";
+import {
+  askOf,
+  checkState,
+  fillMissing,
+  lastCheck,
+  missingOf,
+} from "../shared/final.ts";
 import { fixOf, isImproving } from "../shared/improvements.ts";
 import { fillWorktree, launchPrompt } from "../shared/launch.ts";
 import { fillLocal, reviewSummary } from "../shared/local.ts";
@@ -26,7 +32,6 @@ import { hasRested } from "../shared/launches.ts";
 import {
   questionLimit,
   type Block,
-  type BlockedStep,
   type BlockEvent,
 } from "../shared/schema/blocks.ts";
 import {
@@ -34,7 +39,7 @@ import {
   type Assignment,
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
-import { type Run, type StepId } from "../shared/schema/workflows.ts";
+import { type Run } from "../shared/schema/workflows.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import {
   fillBlanks,
@@ -42,7 +47,13 @@ import {
   opensItself,
 } from "../shared/workflows-steps.ts";
 import { giveNameKey } from "./branches.ts";
-import { chiefFor, launchAt, whyNotAgain, whyOwner } from "./blocks.ts";
+import {
+  checkAgain,
+  chiefFor,
+  launchAt,
+  whyNotAgain,
+  whyOwner,
+} from "./blocks.ts";
 import { giveKinds } from "./finding-kinds.ts";
 import { improvedPrompt } from "./improvements.ts";
 import { type Planning } from "./launch-planning.ts";
@@ -55,6 +66,19 @@ import { answeredBy, heardBy, silent, toTalk } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createTalking } from "./talking.ts";
 import { hasFailed, isAtWork, stop, wait } from "./turns.ts";
+import {
+  endOf,
+  isTaken,
+  isUnread,
+  isUnsure,
+  placeIn,
+  stillAsked,
+  turnAt,
+  why,
+  type Blocked,
+  type Pull,
+  type Sent,
+} from "./unblock-facts.ts";
 import { addBlock, changeBlock, workAt } from "./works.ts";
 import {
   type Decision,
@@ -88,110 +112,6 @@ const textFor = ({ answer }: Block, sent: Sent, i: number) =>
     ? // One text of the owner answers everything.
       (sent.answers?.[i] ?? sent.text)
     : answer!.answers[i].message;
-
-// The code service, Git or the tool of the project did not say yet where the task is.
-const isUnclear = (
-  { project, pull, unclear, work }: Facts,
-  step: BlockedStep,
-) =>
-  !!project ||
-  [pull, unclear, work].includes("unread") ||
-  (typeof pull === "object" &&
-    pull.state === "OPEN" &&
-    (pull.conflicts === undefined || (step === "conflicts" && !pull.base)));
-
-type Blocked = Pick<Block, "launch" | "step">;
-
-// The question that this agent still waits with, inside its turn.
-const stillAsked = (facts: Facts, block: Block) => {
-  const turn = turnAt(facts, block);
-  return turn.kind === "working" && turn.asks?.id === block.asked!.id;
-};
-
-// Whether this question does not wait any more, so somebody answered it. A tool that says
-// nothing now, or that does not list the agent, leaves this open.
-const isTaken = (facts: Facts, block: Block, { agents }: Catalog) => {
-  const turn = turnAt(facts, block);
-  return (
-    !!block.asked &&
-    turn.kind === "working" &&
-    !turn.unread &&
-    turn.asks?.id !== block.asked.id &&
-    agents.some((a) => a.id === block.agentId)
-  );
-};
-
-type Sent = Extract<BlockEvent, { kind: "sent" }>;
-
-type Pull = Extract<Facts["pull"], object>;
-
-// What became of the blocked agent.
-function turnAt({ reviews, turns }: Facts, { launch, step }: Blocked): Turn {
-  if (step !== "review") return turns[step] ?? { kind: "none" };
-  const { silent, turn } = reviews.find((r) => r.requestId === launch) ?? {};
-  return silent === "unsure"
-    ? { kind: "unsure", rested: true, note: "" }
-    : (turn ?? { kind: "none" });
-}
-
-// The step of the workflow that waits meanwhile.
-const placeIn = (
-  { next }: Run,
-  block: Pick<Block, "design" | "failed" | "step">,
-) => placeOf(block, !!next.local);
-
-// Something did not answer, or needs some time, so nothing is known about the block.
-function isUnread(decision: Decision, facts: Facts, block: Blocked) {
-  const turn = turnAt(facts, block);
-  return (
-    decision.kind === "waiting" &&
-    (isUnclear(facts, block.step) ||
-      turn.kind === "unsure" ||
-      isAtWork(turn) ||
-      ("rested" in turn && !turn.rested))
-  );
-}
-
-// Its tool cannot tell any more how the turn of the blocked agent ended, and the decision
-// comes only from that. It ended well before its block.
-const isUnsure = (
-  decision: Decision,
-  facts: Facts,
-  block: Blocked,
-  place: StepId,
-) =>
-  turnAt(facts, block).kind === "unsure" &&
-  !isUnclear(facts, block.step) &&
-  (decision.kind === "note"
-    ? decision.event.kind === "asked"
-    : decision.kind === "waiting" ||
-      (decision.kind === "stopped" &&
-        !decision.closed &&
-        decision.step === place));
-
-const why = (decision: Decision) =>
-  "reason" in decision
-    ? decision.reason
-    : "note" in decision
-      ? decision.note
-      : decision.kind === "note" && "reason" in decision.event
-        ? decision.event.reason
-        : undefined;
-
-// How a block ends once the decision is about something else.
-const endOf = (
-  decision: Decision,
-  { pull }: Facts,
-  place: StepId,
-): Pick<Extract<BlockEvent, { kind: "over" }>, "how" | "reason"> =>
-  decision.kind === "stopped" ||
-  (decision.kind === "note" && decision.event.kind === "asked") ||
-  (decision.kind === "over" &&
-    typeof pull === "object" &&
-    pull.state === "CLOSED") ||
-  (decision.kind === "waiting" && decision.you && decision.step === place)
-    ? { how: "ended", reason: why(decision) }
-    : { how: "on" };
 
 export function createUnblock(
   services: Services,
@@ -445,12 +365,7 @@ export function createUnblock(
     const { prompt } = final![state.to] ?? final!.author;
     return reporting(
       state.requestId,
-      fillMissing(
-        fill(prompt),
-        state.text === undefined
-          ? { by: "check", text: last.answer!.reason }
-          : { by: state.talk ? "talk" : "owner", text: state.text },
-      ),
+      fillMissing(fill(prompt), missingOf(run, state)),
     );
   }
 
@@ -719,6 +634,10 @@ export function createUnblock(
     if (isAtWork(turn) && !launched?.existingAgentId) return wait(step);
     if (state.kind === "sent")
       return send(run, block, state, facts, catalog, checkedAt);
+    if (state.kind === "settled") {
+      checkAgain(stores, run.id, block, "lead");
+      return wait(step, "A new final check of the same commit follows.");
+    }
     if (timesAnswered(run, block.step, !!run.next.local) >= answerLimit)
       return ask(
         run,
@@ -789,6 +708,14 @@ export function createUnblock(
         ? answer(run, facts, catalog, checkedAt)
         : undefined;
     }
+    const reason = why(decision) ?? "Its agent ended its turn.";
+    const commit = step === "final" ? lastCheck(run)?.head : undefined;
+    // The owner is asked as without the Chief of Staff, and gets no new tries of it.
+    if (
+      !run.again &&
+      wasAnswered(run, { agentId: agent.id, commit, why: reason })
+    )
+      return;
     // One that ended its turn can have asked something, so who can read it goes first.
     const again =
       !onlyYou &&
@@ -831,7 +758,6 @@ export function createUnblock(
       return;
     }
     // Before the start, so that a crash cannot start another one.
-    const reason = why(decision) ?? "Its agent ended its turn.";
     const sent: Sent = {
       ...{ kind: "sent", at: now(), requestId: randomUUID() },
       ...(run.again ? { by: "you", talk: true } : { by: "ducky" }),
@@ -840,7 +766,7 @@ export function createUnblock(
     addBlock(stores, run.id, {
       ...{ id: randomUUID(), step, launch, agentId: agent.id },
       ...{ updatedAt: agent.updatedAt, at: now(), said, why: reason },
-      ...about,
+      ...{ ...about, commit },
       events: onlyYou
         ? [{ kind: "asked", at: now(), reason: onlyYou }]
         : again

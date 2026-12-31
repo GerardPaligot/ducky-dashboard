@@ -8,12 +8,15 @@ import {
   askingBlock,
   blockLaunches,
   blockState,
+  canCheckAgain,
   choiceOf,
   openBlock,
   tailOf,
   timesAnswered,
+  isLooked,
   isOfOwner,
   turnAnswer,
+  wasAnswered,
   withChoice,
 } from "./blocked.ts";
 import {
@@ -24,7 +27,9 @@ import {
   type Answering,
   type Reply,
 } from "./schema/blocks.ts";
+import { type CheckEvent } from "./schema/checks.ts";
 import { teamId } from "./schema/team.ts";
+import { type Run } from "./schema/workflows.ts";
 
 const at = "2026-03-10T10:00:00.000Z";
 const uuid = (n: number) =>
@@ -281,4 +286,42 @@ test("without a question for the owner, all the texts that they send are theirs"
     [0, 1].map((i) => isOfOwner({ answer: mixed }, i, { answers })),
     [false, true],
   );
+});
+
+test("The owner answered an agent only for the same commit and the same reason", () => {
+  const commit = "a".repeat(40);
+  const known = block(1, { step: "final", commit });
+  const next = { agentId: "one", commit, why: "It stopped." };
+  const answered = { ...known, events: [sent("you"), over("again")] };
+  const was = (more: object, one = answered, checks?: Run["checks"]) =>
+    wasAnswered({ blocks: [one], checks }, { ...next, ...more });
+  assert.equal(was({}), true);
+  assert.equal(was({ commit: "b".repeat(40) }), false);
+  assert.equal(was({ commit: undefined }), false);
+  assert.equal(was({ agentId: "two" }), false);
+  assert.equal(was({ why: "It failed." }), false);
+  // At the final check, only what the owner did since counts.
+  const own = (at: string): CheckEvent => ({
+    ...{ kind: "sent", at, to: "author", requestId: uuid(8), text: "Go." },
+  });
+  const write = (at: string, head = commit): Run["checks"] => [
+    {
+      ...{ requestId: uuid(9), head, base: "main", at },
+      events: [own(at)],
+    },
+  ];
+  const later = "2026-03-10T11:00:00.000Z";
+  const asLead = { ...known, events: [sent("lead"), over("again")] };
+  assert.equal(was({}, asLead), false);
+  assert.equal(was({}, asLead, write(later)), true);
+  assert.equal(was({}, asLead, write("2026-03-10T09:00:00.000Z")), false);
+  assert.equal(was({}, asLead, write(later, "b".repeat(40))), false);
+});
+
+test("Nothing left to do counts only at the final check of a pull request", () => {
+  assert.equal(canCheckAgain({ step: "final" }), true);
+  assert.equal(canCheckAgain({ step: "final" }, { stays: true }), false);
+  assert.equal(canCheckAgain({ step: "open" }), false);
+  const settled = block(1, { nothingLeft: { at, reason: "It is done." } });
+  assert.equal(isLooked({ blocks: [settled] }), true);
 });

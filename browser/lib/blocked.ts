@@ -154,6 +154,11 @@ const sentIn = ({ events }: Block) =>
 export function blockLabel(block: Block, stopped: boolean) {
   const state = blockState(block);
   const sent = sentIn(block);
+  if (state.kind === "over" && state.check)
+    return {
+      tone: "passed",
+      label: `${state.check === "you" ? "You" : "The Chief of Staff"} asked for a new final check`,
+    };
   if (state.kind === "asks" && !stopped)
     return { tone: "waiting", label: "Asks you" };
   if (sent && state.kind !== "asks")
@@ -168,6 +173,8 @@ export function blockLabel(block: Block, stopped: boolean) {
   if (stopped || state.kind === "over")
     return { tone: "idle", label: "No answer was sent" };
   if (state.kind === "looking") return { tone: "running", label: lookingNote };
+  if (state.kind === "settled")
+    return { tone: "running", label: "A new final check starts soon" };
   return {
     tone: "running",
     label:
@@ -202,6 +209,8 @@ export function blockEventText(event: BlockEvent, block: Block) {
         ? `You wrote this answer, and Ducky did not send it: “${event.text}”`
         : `You wrote to the agent: “${event.text}”`;
     case "over":
+      if (event.check)
+        return `${event.check === "you" ? "You" : "The Chief of Staff"} said that nothing is left to do, so a new final check of the same commit follows. The agent got nothing.`;
       switch (event.how) {
         case "on":
           return "The task went on.";

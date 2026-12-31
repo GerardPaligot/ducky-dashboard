@@ -116,7 +116,11 @@ export async function ask(
 
 // Each answer, without its reason.
 export const merge = { answer: "merge" } as const;
-export const back = { answer: "back", to: "findings" } as const;
+export const back = {
+  answer: "back",
+  to: "findings",
+  newCommit: true,
+} as const;
 export const question: Short = {
   ...{ answer: "ask", question: "Is this fine?", because: "loss" },
   recommend: { do: "send", message: "Keep the old rows." },
@@ -129,6 +133,7 @@ export const proof: Short = {
 
 type Short = Pick<Verdict, "answer"> & {
   to?: Target;
+  newCommit?: boolean;
   question?: string;
   because?: AskReason;
   recommend?: Recommendation;

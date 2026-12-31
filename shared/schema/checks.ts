@@ -79,6 +79,9 @@ export const verdict = z.discriminatedUnion("answer", [
     answer: z.literal("back"),
     commit: commitId,
     to: target,
+    // Whether the work has to change. Without a new commit, as for the description of the
+    // pull request, another check of the same one follows.
+    newCommit: z.boolean(),
     reason: words,
     decisions,
     // For the owner, once an agent has nothing left to fix. The next check asks it, if it
@@ -122,6 +125,10 @@ const at = z.iso.datetime();
 // Staff, and never the words of the owner.
 export const inTalk = z.literal(true).optional();
 
+// The agent that got the work back changed no code, and another check of the same commit
+// follows. An older release drops it.
+const unchanged = z.literal(true).optional();
+
 // What happened after a check, in order. The last one says where it is.
 export const checkEvent = z.discriminatedUnion("kind", [
   // Ducky asks the owner, whatever the answer was: there was none, or a rule of Ducky
@@ -148,12 +155,14 @@ export const checkEvent = z.discriminatedUnion("kind", [
     // What the owner wrote to the final check.
     text: words.optional(),
     talk: inTalk,
+    unchanged,
   }),
   // The pull request has another commit, so the answer does not count any more. With
   // `reported`, the agent that was asked for a proof ended instead.
   z.object({
     ...{ kind: z.literal("outdated"), at },
     reported: z.literal(true).optional(),
+    unchanged,
   }),
   // Ducky asked the code service for the merge, which can have happened.
   z.object({ kind: z.literal("merging"), at }),
@@ -176,6 +185,8 @@ export const check = z.object({
       at,
       reason: text,
       to: target.optional(),
+      // Only with "back". An answer from before this field expects a commit.
+      newCommit: z.boolean().optional(),
       question: text.optional(),
       // An answer from before Ducky asked for them has none of these.
       because: askReason.optional(),

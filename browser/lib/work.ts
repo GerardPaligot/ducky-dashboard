@@ -8,13 +8,7 @@ import {
   needsReview,
   speaksFor,
 } from "../../shared/designs.ts";
-import {
-  askingBlock,
-  inOneMessage,
-  isOfOwner,
-  placeOf,
-  withChoice,
-} from "../../shared/blocked.ts";
+import { askingBlock, placeOf, withChoice } from "../../shared/blocked.ts";
 import {
   completionOf,
   describeCompletion,
@@ -47,7 +41,6 @@ import {
   progressTone,
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type Block, type BlockEvent } from "../../shared/schema/blocks.ts";
 import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
@@ -57,6 +50,7 @@ import { type CompassHead } from "../../shared/schema/compass.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
 import { compassItem } from "../../shared/compass.ts";
 import { gardenItem } from "../../shared/garden.ts";
+import { withAnswers, withNothingLeft } from "./blocked-answers.ts";
 import { clickOn } from "./clicks.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
@@ -293,33 +287,6 @@ const answered = (run: ShownRun, event: CheckEvent): ShownRun => ({
   seen: undefined,
 });
 
-// The last block, once the owner answered it.
-export function withAnswers(blocks: Block[], answers: string[]): Block[] {
-  const { answer, events, ...block } = blocks.at(-1)!;
-  const replies = answer?.answers ?? [];
-  // One text for several questions stays one.
-  const isEach = replies.length === answers.length;
-  const sent: BlockEvent = {
-    ...{ kind: "sent", at: new Date().toISOString(), by: "you" },
-    text: isEach
-      ? inOneMessage(
-          replies.map(({ question }, i) => ({
-            ...{ question, text: answers[i] },
-            by: isOfOwner({ answer }, i, { answers }) ? undefined : "lead",
-          })),
-        )
-      : answers[0],
-    ...(isEach && { answers }),
-    // The next check sends it.
-    unsent: true,
-    requestId: crypto.randomUUID(),
-  };
-  return [
-    ...blocks.slice(0, -1),
-    { ...block, answer, events: [...events, sent] },
-  ];
-}
-
 // The designs, once Ducky accepted a change of the workflows. An answer can be for a
 // designer.
 export const withDesigner = (
@@ -463,6 +430,8 @@ export function withWorkflow(
           blocks: withAnswers(run.blocks!, request.answers),
         };
       }
+      if (request.type === "nothingLeft")
+        return withNothingLeft(run, request.block, at);
       if (request.type === "dismiss" && isWatching(run))
         return { ...run, seen: true };
       if (request.type === "resume") {

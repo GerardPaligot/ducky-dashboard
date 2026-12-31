@@ -1,4 +1,4 @@
-import { Send } from "lucide-react";
+import { RotateCcw, Send } from "lucide-react";
 import { type ReactNode } from "react";
 import { openBlock, placeOf } from "../../shared/blocked.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
@@ -55,7 +55,7 @@ function Blocked({
   // Whether the bots review this task in Ducky.
   inDucky: boolean;
 }) {
-  const { answer, asked, at, events, said, step, why } = block;
+  const { answer, asked, at, events, nothingLeft, said, step, why } = block;
   const { tone, label } = blockLabel(block, past);
   const place = step === "design" ? step : placeOf(block, inDucky);
   return (
@@ -63,7 +63,7 @@ function Blocked({
       <summary>
         <span className={tone}>{label}</span>
         <span className="muted">
-          {blockedNames[place]} · {ago(answer?.at ?? at)}
+          {blockedNames[place]} · {ago(answer?.at ?? nothingLeft?.at ?? at)}
         </span>
       </summary>
       <p>{why}</p>
@@ -101,6 +101,12 @@ function Blocked({
           </section>
         ),
       )}
+      {nothingLeft && (
+        <p className="words">
+          <small>The Chief of Staff says that nothing is left to do</small>
+          {nothingLeft.reason}
+        </p>
+      )}
       {events.map((event) => (
         <p key={event.kind + event.at} className="next">
           {blockEventText(event, block)}
@@ -116,6 +122,7 @@ export function AgentAnswer({
   id,
   asking: { asks, block },
   change: { act, off },
+  checks,
   written,
   write,
 }: {
@@ -123,6 +130,8 @@ export function AgentAnswer({
   id: string;
   asking: Asking;
   change: ReturnType<typeof useWorkflowChange>;
+  // Whether a new final check can follow instead, without a word to the agent.
+  checks?: boolean;
   // By the place of the question. Undefined as long as a field has what is suggested.
   written: (string | undefined)[];
   write: (text: string | undefined, part: number) => void;
@@ -237,7 +246,23 @@ export function AgentAnswer({
             ? "Send all the recommendations"
             : "Send to the agent"}
         </ActButton>
+        {checks && (
+          <ActButton
+            className="secondary"
+            off={off}
+            onClick={() => act({ type: "nothingLeft", id, block: block.id })}
+          >
+            <RotateCcw />
+            New final check
+          </ActButton>
+        )}
       </div>
+      {checks && (
+        <p className="muted">
+          <b>New final check</b> is for when nothing is left to do. It reads the
+          same commit again, and the agent gets nothing.
+        </p>
+      )}
       <Reason>{off}</Reason>
     </form>
   );

@@ -5,7 +5,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type AnswererChoice, type Reply } from "../shared/schema/blocks.ts";
 import { teamId } from "../shared/schema/team.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
-import { ask as askWith, keyOf } from "./final.fixture.ts";
+import { ask as askWith, checkers, keyOf, mergeable } from "./final.fixture.ts";
 import { leadWorld, step } from "./roadmaps.fixture.ts";
 import { type World } from "./workflows.fixture.ts";
 
@@ -58,7 +58,9 @@ export const looks = (w: Pick<World, "state">) =>
 export const ask = (w: Asked, body?: object, key?: string) =>
   askWith(
     w,
-    body && !("answers" in body) ? { answers: [body] } : body,
+    body && !("answers" in body || "nothingLeft" in body)
+      ? { answers: [body] }
+      : body,
     key ?? keyOf(looks(w).at(-1)!.prompt),
     blockPath,
   );
@@ -139,3 +141,15 @@ export async function looking(...given: Parameters<typeof planned>) {
 }
 
 export type Planned = Awaited<ReturnType<typeof planned>>;
+
+// Its pull request is open, and its final check started.
+export async function sentBack(l: Planned) {
+  const { w } = l;
+  await l.write(1);
+  await l.look();
+  w.end(l.author);
+  w.openPull({ requestId: l.id } as never, mergeable);
+  await l.look();
+  assert.equal(checkers(w).length, 1, JSON.stringify((await l.task()).state));
+  return w;
+}

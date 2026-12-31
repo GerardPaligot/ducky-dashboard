@@ -64,6 +64,12 @@ test("each blocked moment says who answered", () => {
   assert.equal(label(sent("you")), "You answered");
   assert.equal(label(over("changed")), "No answer was sent");
   assert.equal(label(sent("ducky")), "Ducky started it again");
+  const checked: BlockEvent = { kind: "over", at, how: "on", check: "lead" };
+  assert.equal(
+    label(sent("lead"), checked),
+    "The Chief of Staff asked for a new final check",
+  );
+  assert.match(blockEventText(checked, block()), /The agent got nothing\.$/);
 });
 
 test("the task says that Ducky started a failed agent again, without the owner", () => {

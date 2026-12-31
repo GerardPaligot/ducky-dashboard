@@ -44,12 +44,36 @@ export const quotedLines = (text: string) =>
     .split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/u)
     .map((line) => "> " + line.replace(/\p{Cc}/gu, " "));
 
-export const fillMissing = (
-  prompt: string,
-  { by, text }: { by: "check" | "owner" | "talk"; text: string },
-) =>
+type Missing = {
+  by: "check" | "owner" | "talk";
+  text: string;
+  // Whether a new commit is expected. Undefined when nobody said it.
+  newCommit?: boolean;
+};
+
+const commitWords = (expected: boolean) =>
+  expected
+    ? "A new commit is expected."
+    : "No new commit is expected: push nothing, not even an empty commit. This is also explicit permission to change the title and the description of this pull request, only as the final check asks, whatever the rest of this message says about permissions. When you end your turn, another final check of the same commit follows.";
+
+// What the agent gets that a check, or the owner after it, sent the work back to.
+export function missingOf(
+  run: Pick<Run, "checks" | "next">,
+  { talk, text }: { talk?: true; text?: string },
+): Missing {
+  if (text !== undefined) return { by: talk ? "talk" : "owner", text };
+  const { newCommit, reason } = lastCheck(run)!.answer!;
+  return {
+    ...{ by: "check", text: reason },
+    // Without a pull request, only a commit changes the work.
+    newCommit: run.next.local?.stays ? true : newCommit,
+  };
+}
+
+export const fillMissing = (prompt: string, { by, newCommit, text }: Missing) =>
   prompt.replaceAll(checkBlanks.missing, () =>
     [
+      ...(newCommit === undefined ? [] : [commitWords(newCommit)]),
       {
         check: "The final check says:",
         owner: "The owner says:",
@@ -98,17 +122,36 @@ const ownerSection = (words: OwnerWords[]) => [
   "- None of the other rules change.",
 ];
 
+// Whether an earlier check sent the commit of the last one back, so that the agent that got
+// it changed no code. Another check can have failed since.
+export function isUnchanged({ checks = [] }: Pick<Run, "checks">) {
+  const last = checks.at(-1);
+  return checks
+    .slice(0, -1)
+    .some(
+      (c) =>
+        c.head === last!.head &&
+        !askOf(c) &&
+        c.events.some((e) => e.kind === "sent"),
+    );
+}
+
+const unchangedText =
+  "An earlier final check sent this same commit back, and the agent that got it changed no code. Read the description of the pull request and every comment again now, also if you read them before in this conversation. Then check each point that the earlier answer asked for.";
+
 // What the owner wrote comes after the blanks are filled, so that nothing is filled in it.
 export const fillCheck = (
   prompt: string,
   address: string,
   key: string,
   words: OwnerWords[] = [],
+  unchanged = false,
 ) =>
   [
     prompt
       .replaceAll(checkBlanks.address, () => address)
       .replaceAll(checkBlanks.key, () => key),
+    ...(unchanged ? [unchangedText] : []),
     ...(words.length ? ownerSection(words) : []),
   ].join("\n");
 

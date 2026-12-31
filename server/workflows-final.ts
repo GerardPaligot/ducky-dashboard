@@ -6,8 +6,10 @@ import {
   checkState,
   fillCheck,
   fillMissing,
+  isUnchanged,
   lastCheck,
   mayMerge,
+  missingOf,
   ownerWords,
   toTryOf,
 } from "../shared/final.ts";
@@ -23,7 +25,6 @@ import { canPost, type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Run, type WorkflowRequest } from "../shared/schema/workflows.ts";
 import { letsMerge } from "../shared/workflows-deciders.ts";
-import { resumedState } from "../shared/workflows-runs.ts";
 import { currentCheck } from "../shared/workflows-steps.ts";
 import { pullMerged, restoredReason } from "../shared/workflows-words.ts";
 import {
@@ -34,7 +35,7 @@ import {
   waitsFor,
   type Merged,
 } from "./final.ts";
-import { whyNotAgain } from "./blocks.ts";
+import { checkedAgain, whyNotAgain } from "./blocks.ts";
 import { hashOf, newKey } from "./leads.ts";
 import { isNewer } from "./local.ts";
 import { notInDucky, uncheckedTools } from "./messages.ts";
@@ -169,7 +170,7 @@ export function createFinal(
       checks.saveKey(requestId, hashOf(key));
       return talking.message(
         ...([runId, requestId, "check"] as const),
-        fillCheck(prompt, address(), key, ownerWords(run)),
+        fillCheck(prompt, address(), key, ownerWords(run), isUnchanged(run)),
       );
     }
     const state = checkState(last);
@@ -186,12 +187,7 @@ export function createFinal(
     }
     const filled = asks
       ? prompt.replaceAll(checkBlanks.missing, () => pointsText(asks, "fixer"))
-      : fillMissing(
-          prompt,
-          state.kind === "sent" && state.text !== undefined
-            ? { by: state.talk ? "talk" : "owner", text: state.text }
-            : { by: "check", text: last.answer!.reason },
-        );
+      : fillMissing(prompt, missingOf(run, state.kind === "sent" ? state : {}));
     return reporting(runId, requestId, filled, profile);
   }
 
@@ -557,14 +553,6 @@ export function createFinal(
             ...{ kind: "again", at, talk },
             text: request.type === "recheck" ? request.text : undefined,
           };
-    const unsure = run.unsure?.filter((step) => step !== "final");
-    const more = {
-      ...{ state: resumedState("final"), seen: undefined },
-      // CI can run again for the same commit, and has its whole time again.
-      seenHead: undefined,
-      // As with Resume, the owner looked at it.
-      unsure: unsure?.length ? unsure : undefined,
-    };
     // Nobody checks the same commit again. The new answer counts from now, as any other.
     const replaced: Check | undefined =
       request.type === "replace"
@@ -573,7 +561,7 @@ export function createFinal(
             ...{ at, answer: { ...request.answer, at }, events: [] },
           }
         : undefined;
-    return workflows.note(run.id, last, event, more, replaced)
+    return workflows.note(run.id, last, event, checkedAgain(run), replaced)
       ? ok()
       : changed();
   }

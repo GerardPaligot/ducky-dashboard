@@ -186,7 +186,9 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
       `Ducky already did ${checkLimit} final checks, and each time ${
         timesAsked(run)
           ? "a new commit or an answer came. Read what they asked for."
-          : "a new commit came. Look who pushes them."
+          : last!.events.some((e) => e.kind === "outdated" && e.unchanged)
+            ? "something was missing or changed. Read what they asked for."
+            : "a new commit came. Look who pushes them."
       }`,
     );
   if (
@@ -238,6 +240,18 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
       if (askOf(last) && state.text === undefined)
         return note({
           ...{ kind: "outdated", reported: true },
+          at: new Date(now).toISOString(),
+        });
+      // Such as a new description of the pull request. An agent that failed or that somebody
+      // stopped did not finish it.
+      if (
+        last.answer?.newCommit === false &&
+        state.text === undefined &&
+        turn.kind === "done" &&
+        !facts.stays
+      )
+        return note({
+          ...{ kind: "outdated", unchanged: true },
           at: new Date(now).toISOString(),
         });
       return {

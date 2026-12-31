@@ -61,6 +61,7 @@ const workflows: WordsOf<Requests["workflow"]> = {
   resume: resuming,
   done: finishing,
   recheck: asking,
+  nothingLeft: asking,
   review: asking,
   anyway: words("Continuing…", "Goes on", "The workflow does not go on"),
   save: choice,
