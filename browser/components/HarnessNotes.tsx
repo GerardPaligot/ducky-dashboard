@@ -6,7 +6,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { agentSteps } from "../../shared/workflows-runs.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { checkQuery, type Checked } from "../lib/harness.ts";
-import { pluginStates } from "../lib/missingTools.ts";
+import { pluginStates } from "../../shared/state/missingTools.ts";
 import { type AgentChoice } from "./AgentFields.tsx";
 
 type Start = Omit<Checked, "computer" | "sourceId">;

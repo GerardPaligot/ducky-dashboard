@@ -9,7 +9,7 @@ import { linkOf } from "../../shared/follow-sync.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { folderName } from "../lib/follow.ts";
+import { folderName } from "../../shared/state/follow.ts";
 import {
   changedProjects,
   draftOf,

@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { AccountReason } from "../components/Accounts.tsx";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
-import { whereName } from "../lib/computers.ts";
+import { whereName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
   toolEntries,

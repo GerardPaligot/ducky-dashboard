@@ -4,12 +4,10 @@
 // nothing. It never prints a name, an email or a path:
 //
 //   npm run plugins
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { type Orchestrator } from "../server/orchestrators/index.ts";
 import { type FoundSkill } from "../server/orchestrators/tools.ts";
 import { earlier } from "../server/storage/harnesses.ts";
-import { createOrca, orca } from "../services/orca/server.ts";
+import { createOrca } from "../services/orca/server.ts";
 import { createPaseo } from "../services/paseo/server.ts";
 
 const longest = 60_000;
@@ -17,12 +15,7 @@ const names = { claude: "Claude Code", codex: "Codex" };
 
 const orchestrators: [string, Orchestrator][] = [
   ["Paseo", createPaseo()],
-  [
-    "Orca",
-    process.platform === "linux"
-      ? createOrca(orca, join(homedir(), ".config/orca"))
-      : createOrca(),
-  ],
+  ["Orca", createOrca()],
 ];
 
 const late = new Promise<never>((_, reject) => {
