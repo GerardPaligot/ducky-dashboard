@@ -2160,7 +2160,7 @@ To add a project that is only on the other computer, choose the computer in **Ad
 - **Work that started stays where it is.** Its reviews, its fixes and its messages go to the same computer. A conversation stays where it started too.
 - **Each computer has its own limit** of [agents at the same time](#choose-how-many-agents-run-at-the-same-time), which is 3 at first.
 - A task and an agent say **On** and the name of the computer, but only when it is not this Mac.
-- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** [shows the conversation](#open-an-agent-of-another-computer) in the Orca of your Mac.
+- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** [shows the conversation](#open-an-agent-of-another-computer) in the Orca of your Mac, once the two are paired.
 
 You manage the computers only on your Mac. A paired device shows them, and can change **Runs on**.
 
@@ -2168,7 +2168,9 @@ You manage the computers only on your Mac. A paired device shows them, and can c
 
 **Open in Orca** shows the conversation in the Orca of your Mac, in the workspace of the other computer. It works for a chat and for an agent in a terminal, also when the conversation is at rest. It only shows it: nothing starts, and the agent gets no message. If this takes more than 2 seconds, the button says **Still trying…** until Orca answers.
 
-When Orca cannot show it, Ducky says why until you choose **Close**. It also gives the names of the conversation and of the workspace. Look for them in Orca on your Mac, below the name of the computer. You do not need to open Orca on the other computer.
+**Pair the two first.** Pair the Orca of your Mac with this computer. Then open [Settings](http://127.0.0.1:4179/#settings), find the computer under **Computers**, and choose **Used, and opened from here with** its name for Orca. Everything else works without this pairing. Without it, Ducky says to open the agent in Orca on the other computer.
+
+When Orca cannot show it, Ducky says why until you choose **Close**. It also gives the names of the conversation and of the workspace. Look for them in Orca on your Mac, below the name of the computer. You do not need to open a window of Orca on the other computer.
 
 - **Orca is closed** on your Mac, or has no open window. Open it, then try again.
 - **The computer is not paired any more** with the Orca of your Mac. Pair it again there.
