@@ -196,20 +196,6 @@ test("A stopped run changes nothing", async () => {
   assert.equal(f.runs(), 2);
 });
 
-test("A run that waited for the same files does not run them again", async () => {
-  const f = repository();
-  f.has("hold");
-  const first = f.start("test.mjs");
-  await f.started(first);
-  const second = f.other.start("test.mjs");
-  await second.until("Full run: waits");
-  f.hasNot("hold");
-  assert.equal(await first.ended, 0);
-  assert.equal(await second.ended, 0);
-  assert.match(second.output(), nothingRan);
-  assert.equal(f.runs(), 1);
-});
-
 const others = ["build", "format", "lengths", "private", "types"];
 
 // An npm where only `npm test` is the real script. It fails the check that has a file with

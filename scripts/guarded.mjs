@@ -17,11 +17,11 @@ export const limit = Math.min(
 export const duration = (seconds) =>
   seconds < 60 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
 
-// `hold` gets the number of the process that has the place in the queue: the guard before
-// the command starts, and this one again after everything ended. Without `seconds`, the
-// command has no limit. Sets the exit code of this process, and gives how it ended:
-// "ended", "stopped" by a signal, "late", or "lost" when the guard itself was killed.
-export async function guarded({ command, args, env, seconds, hold }) {
+// Without `seconds`, the command has no limit. `ready` gets the number of the guard before
+// the command starts, which only the tests need. Sets the exit code of this process, and
+// gives how it ended: "ended", "stopped" by a signal, "late", or "lost" when the guard
+// itself was killed.
+export async function guarded({ command, args, env, seconds, ready }) {
   const guard = spawn(
     process.execPath,
     [fileURLToPath(new URL("./guard.mjs", import.meta.url))],
@@ -38,7 +38,6 @@ export async function guarded({ command, args, env, seconds, hold }) {
   let last;
   guard.on("message", (message) => {
     last = message;
-    hold(process.pid);
     guard.disconnect();
   });
   const gone = once(guard, "exit");
@@ -49,7 +48,7 @@ export async function guarded({ command, args, env, seconds, hold }) {
     send({ stop: true });
   };
   for (const signal of signals) process.on(signal, stop);
-  await hold(guard.pid);
+  await ready?.(guard.pid);
   send({ start: { command, args, id: randomUUID(), seconds } });
   await gone;
   for (const signal of signals) process.off(signal, stop);
@@ -72,7 +71,7 @@ export async function guarded({ command, args, env, seconds, hold }) {
   return give("ended", code ?? 128 + constants.signals[signal]);
 }
 
-// What the queue and the reuse keep of a run.
+// What the reuse keeps of a run.
 export const resultOf = ({ code, signal, end }) => {
   if (end !== "ended" || signal) return "stopped";
   return code ? "failed" : "passed";

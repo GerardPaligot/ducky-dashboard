@@ -1,6 +1,11 @@
-import { full, option } from "./full.mjs";
 import { known, record } from "./reuse.mjs";
 import { say } from "./say.mjs";
+
+// Takes an option out of the command, because `node --test` does not know it.
+function option(name) {
+  const at = process.argv.indexOf(name);
+  return at > 0 && process.argv.splice(at, 1).length > 0;
+}
 
 const again = option("--again");
 
@@ -16,12 +21,6 @@ function reused(kind) {
 // A full run, if these files did not pass already.
 export async function unlessPassed(kind, run) {
   if (reused(kind)) return;
-  await full(kind, async (hold) => {
-    // The run before can have had the same files.
-    if (reused(kind)) return "reused";
-    const remember = record(kind);
-    const result = await run(hold);
-    remember(result);
-    return result;
-  });
+  const remember = record(kind);
+  remember(await run());
 }

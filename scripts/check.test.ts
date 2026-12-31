@@ -182,7 +182,7 @@ for (const name of [
   "package-lock.json",
   "scripts/check.mjs",
   "scripts/test.mjs",
-  "scripts/queue.mjs",
+  "scripts/guarded.mjs",
   "scripts/guard.mjs",
   "scripts/app.fixture.ts",
   "testing/setup.ts",
@@ -199,6 +199,16 @@ for (const name of [
       new RegExp(`^Every test runs, because ${name} changed`),
     );
   });
+
+test("During a merge, what the default branch got does not count as changed", () => {
+  // The Git of this test knows no difference with the old base.
+  const f = repository({ changed: ["server/plans-late.test.ts"] });
+  f.merging();
+  const { status, stdout } = f.run("check.mjs", []);
+  assert.equal(status, 0);
+  assert.ok(f.ran().includes("test -- server/plans-late.test.ts"));
+  assert.match(stdout, /^1 of 5 test files are near .* since ba5e000\./);
+});
 
 test("Without an answer from Git, every test runs", () => {
   const f = repository({ changed: ["server/plans.ts"] });
