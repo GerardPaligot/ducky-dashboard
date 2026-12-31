@@ -74,6 +74,7 @@ export function createOrca(
   return createOrcaAt({
     run: (args) => run(args),
     disk: diskHere,
+    data: () => folder,
     async records(sql, values) {
       const path = join(folder, database);
       if (!existsSync(path)) return;
@@ -169,12 +170,14 @@ export function orcaOn(
     if (!known) throw new ComputerAway(computer);
     return known.home;
   };
+  const dataThere = () => join(homeThere(), folderThere);
   const place: Place = {
     run: (args) =>
       args[0] === "account" ? command(args) : ask(args, environment),
     disk,
+    data: dataThere,
     async records(sql, values) {
-      const path = join(homeThere(), folderThere, database);
+      const path = join(dataThere(), database);
       try {
         return await query(path, sql, values);
       } catch (error) {
@@ -187,8 +190,13 @@ export function orcaOn(
     there: {
       async settings(provider, account) {
         const home = homeThere();
-        const data = join(home, folderThere);
-        return settingsThere({ disk, query }, home, data, provider, account);
+        return settingsThere(
+          { disk, query },
+          home,
+          dataThere(),
+          provider,
+          account,
+        );
       },
       async open(path) {
         await ask([

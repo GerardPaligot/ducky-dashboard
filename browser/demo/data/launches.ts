@@ -20,7 +20,7 @@ export const assignments: Assignment[] = [
   },
   ...(
     [
-      ["demo-downloads-b", "orca", "claude", "downloads-b", bots[1].id],
+      ["demo-downloads-b", "orca", "antigravity", "downloads-b", bots[1].id],
       ["demo-4", "paseo", "codex", "downloads", bots[0].id],
     ] as const
   ).map(([agentId, orchestrator, provider, workspaceId, botId]) => ({

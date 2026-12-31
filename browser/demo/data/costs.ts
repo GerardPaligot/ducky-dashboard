@@ -33,6 +33,7 @@ export interface Work {
 export const modelOf: Record<Provider, string> = {
   claude: "claude-sonnet-5-6",
   codex: "gpt-6.2-sol",
+  antigravity: "gemini-4-neon",
 };
 
 // As most agents do, it reads much more from the cache than it writes. `size` is how much
@@ -116,6 +117,8 @@ type Context = Pick<AgentCost, "compactions" | "largest">;
 const contexts: Record<string, Context> = {
   // It worked for so long that its conversation was made shorter.
   ["demo-" + asking.id]: { largest: 372_000, compactions: 2 },
+  // Antigravity does not say its compactions.
+  "demo-downloads-b": { largest: 118_000 },
   // An old record, from before Ducky counted the compactions, that is gone.
   "demo-past-review": { largest: 140_000 },
 };
