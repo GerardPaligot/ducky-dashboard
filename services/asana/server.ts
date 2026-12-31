@@ -47,6 +47,7 @@ import {
 } from "./api.ts";
 import { command } from "./command.ts";
 import { asanaTasks, listKey, type AsanaKind } from "./index.ts";
+import { criteriaIn } from "./notes.ts";
 import { openWorkspace } from "./workspace.ts";
 import { wroteTask } from "./writers.ts";
 
@@ -370,6 +371,7 @@ function createTasks({
       return {
         ...toTask(row, home?.repository ? [home.repository] : []),
         digest: digestOf(row.name, row.html_notes, row.notes),
+        criteria: criteriaIn(row),
       };
     },
     async state(id) {

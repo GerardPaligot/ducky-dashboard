@@ -78,6 +78,8 @@ import { createResults } from "./results.ts";
 import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { createScreenshots } from "./screenshots.ts";
+import { createSplits } from "./splits.ts";
+import { findSplit, giveSplitKey, noteOfSplit } from "./splits-answers.ts";
 import { createStarts } from "./starts.ts";
 import { createSlots } from "./slots.ts";
 import { createSizes, measureWith } from "./sizes.ts";
@@ -177,6 +179,9 @@ export function createContext(
       value: (...asked: Parameters<NonNullable<Services["ideaNote"]>>) =>
         noteOfIdea(stores, ...asked),
     },
+    splitNote: {
+      value: (requestId: string) => noteOfSplit(stores, requestId),
+    },
   }) as Services;
   const outside = createOutside({ services, stores });
   const without = () => {
@@ -196,6 +201,7 @@ export function createContext(
     plans,
     projects,
     roadmaps,
+    splits,
     tools,
     workflows,
   } = stores;
@@ -213,7 +219,7 @@ export function createContext(
   }
   services.restoreAnswers(answers.list());
   services.gate.follow(projects.list());
-  services.followWritten(stores.written.list);
+  services.followWritten(stores.written);
   const { elsewhere, isUsed, wasUsed } = usedTools(given, stores);
   const quotaReader = createQuotas(services, stores.quotas, isUsed);
   services.tools = createToolReader(
@@ -254,7 +260,7 @@ export function createContext(
         ...[projects.assignment(id), ...(review ?? []), fix, conflicts],
         ...[final?.check, final?.author, final?.findings, final?.ci],
       ]);
-    const planned = !!createStarts({ plans, roadmaps }).list().length;
+    const planned = !!createStarts({ plans, roadmaps, splits }).list().length;
     const launches =
       pulls.size || planned
         ? projects
@@ -437,6 +443,7 @@ export function createContext(
     overlaps.show,
     images.shown,
     (visible) => roadmapEngine.shown(visible),
+    (visible) => splitEngine.shown(visible),
     (visible) => ({
       lessons: lessonEngine.shown(visible),
       compass: compassEngine.shown(visible),
@@ -482,6 +489,15 @@ export function createContext(
     agents.linkedAgents,
     workflowEngine,
     designEngine,
+    directory,
+  );
+  const splitEngine = createSplits(
+    services,
+    stores,
+    agents.linkedAgents,
+    workflowEngine,
+    roadmapEngine.following,
+    designEngine.start,
     directory,
   );
   const proposing = {
@@ -615,6 +631,7 @@ export function createContext(
         designs.latest(),
         plans.list(),
         roadmaps.list(),
+        splits.list(),
         stores.lessons.list(),
         stores.compass.proposals.list(),
         stores.compass.tests.list(),
@@ -695,6 +712,7 @@ export function createContext(
       bots,
       plans,
       roadmaps,
+      splits,
       workflows,
       designs,
       designEngine.start,
@@ -703,6 +721,7 @@ export function createContext(
       directory,
       fillReview,
       fillEnd,
+      (requestId, prompt) => giveSplitKey(stores, address(), requestId, prompt),
       stores.completions,
     ),
     fillReview,
@@ -717,6 +736,7 @@ export function createContext(
     resultEngine,
     aftermathEngine,
     roadmapEngine,
+    splitEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
     ...{ correctionEngine, gardenEngine },
     quotaReader,
@@ -735,6 +755,7 @@ export function createContext(
     findComparison: bugTestEngine.findComparison,
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
+    findSplit: (key: string) => findSplit(stores, key),
     findCompass: compassEngine.find,
     findGarden: gardenEngine.find,
     findTalk: (key: string) => findTalk(stores, key),

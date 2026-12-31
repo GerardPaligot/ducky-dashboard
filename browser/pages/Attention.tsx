@@ -13,6 +13,7 @@ import {
   GitPullRequest,
   GraduationCap,
   ListOrdered,
+  Split,
   MonitorOff,
   PlugZap,
   Workflow,
@@ -29,6 +30,7 @@ import { Checks, Empty, Status } from "../components/ui.tsx";
 import { clickOn } from "../lib/clicks.ts";
 import { reviewLabel } from "../lib/labels.ts";
 import { type SilentComputer } from "../lib/missingTools.ts";
+import { splitNeed } from "../lib/splits.ts";
 import { type Open } from "../lib/navigation.ts";
 import { assignedTaskIds } from "../../shared/links.ts";
 import {
@@ -108,8 +110,10 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
                       ? compassNeed(entry.value)?.detail
                       : entry.kind === "Garden"
                         ? entry.value.need?.detail
-                        : entry.kind === "Roadmap" &&
-                          roadmapNeed(entry.value)?.detail;
+                        : entry.kind === "Split"
+                          ? splitNeed(entry.value)?.detail
+                          : entry.kind === "Roadmap" &&
+                            roadmapNeed(entry.value)?.detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -139,21 +143,23 @@ export function Attention({
                     ? DraftingCompass
                     : entry.kind === "Result"
                       ? ClipboardCheck
-                      : entry.kind === "Roadmap"
-                        ? ListOrdered
-                        : entry.kind === "Lesson"
-                          ? GraduationCap
-                          : entry.kind === "Compass"
-                            ? Compass
-                            : entry.kind === "Tool"
-                              ? PlugZap
-                              : entry.kind === "Computer"
-                                ? MonitorOff
-                                : entry.kind === "Garden"
-                                  ? Sprout
-                                  : entry.kind === "Branch"
-                                    ? GitBranch
-                                    : GitPullRequest;
+                      : entry.kind === "Split"
+                        ? Split
+                        : entry.kind === "Roadmap"
+                          ? ListOrdered
+                          : entry.kind === "Lesson"
+                            ? GraduationCap
+                            : entry.kind === "Compass"
+                              ? Compass
+                              : entry.kind === "Tool"
+                                ? PlugZap
+                                : entry.kind === "Computer"
+                                  ? MonitorOff
+                                  : entry.kind === "Garden"
+                                    ? Sprout
+                                    : entry.kind === "Branch"
+                                      ? GitBranch
+                                      : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -191,6 +197,7 @@ function cardLabel(entry: Entry, data: Snapshot) {
     entry.kind === "Design" ||
     entry.kind === "Result" ||
     entry.kind === "Roadmap" ||
+    entry.kind === "Split" ||
     entry.kind === "Lesson" ||
     entry.kind === "Compass" ||
     entry.kind === "Garden"

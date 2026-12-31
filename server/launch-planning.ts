@@ -78,6 +78,10 @@ export type Planning = {
   // Completes the prompt just before the start. What it adds is only for the agent, so
   // it is in no record.
   fill?: (prompt: string) => string | Promise<string>;
+  // Only for a start of a split. Ducky wrote its prompt, so nobody compares it.
+  split?: true;
+  // Gives the agent that prepares a split its key.
+  fillSplit?: (requestId: string, prompt: string) => string;
   // Gives the agent of a task the key to say how the task ended, and remembers the task.
   fillEnd?: (
     task: Pick<Completion, "digest" | "id" | "projectId" | "title"> & {
@@ -138,11 +142,13 @@ export type HowDesigned = Pick<
   | "corrects"
   | "early"
   | "fillReview"
+  | "fillSplit"
   | "gate"
   | "planned"
   | "plannedAt"
   | "readyAt"
   | "rules"
+  | "split"
 >;
 
 export const error = (status: number, error: string) => ({

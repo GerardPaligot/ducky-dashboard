@@ -200,6 +200,7 @@ const stores = strict<Stores>("stores", {
   }),
   bots: base.stores.bots,
   roadmaps,
+  splits: strict("splits", { list: () => [], get: () => undefined }),
   plans: strict("plans", { list: () => [], get: () => undefined }),
   workflows: strict("workflows", { run: runOf, moveEarly: () => {} }),
   completions: strict("completions", {

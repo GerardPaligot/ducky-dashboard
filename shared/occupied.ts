@@ -31,6 +31,8 @@ export type Work = Pick<Snapshot, "prs" | "tasks"> & {
   designs?: (Pick<ShownDesign, "id" | "taskId"> & {
     builder: Pick<ShownDesign["builder"], "requestId">;
   })[];
+  // Those that are open, except the ones that only wait for their end.
+  splits?: { id: string; taskId: string }[];
 };
 
 type Facts = Work & {
@@ -128,6 +130,9 @@ export function occupiedBy(taskId: string, facts: Facts): string | undefined {
     )
   )
     return "The design of this task has no approval yet.";
+
+  if (facts.splits?.some((s) => s.taskId === taskId && !own.has(s.id)))
+    return "This task is being split.";
 
   const run = runs.find(
     (r) =>

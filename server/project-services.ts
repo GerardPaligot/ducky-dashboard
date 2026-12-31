@@ -1,3 +1,4 @@
+import { isOpenSplit } from "../shared/splits.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import {
   type ChosenServices,
@@ -96,12 +97,12 @@ export function chosenFor(
 function workOn(
   stores: Pick<
     Stores,
-    "designs" | "plans" | "projects" | "roadmaps" | "workflows"
+    "designs" | "plans" | "projects" | "roadmaps" | "splits" | "workflows"
   >,
   id: string,
   needs: "code" | "tasks",
 ) {
-  const { plans, roadmaps, workflows } = stores;
+  const { plans, roadmaps, splits, workflows } = stores;
   const isFree = ({ next, taskId }: Pick<Run, "next" | "taskId">) =>
     needs === "code" ? !!next.local?.stays : !!taskId && isWritten(taskId);
   return [
@@ -120,6 +121,15 @@ function workOn(
           !(needs === "tasks" && taskId && isWritten(taskId)),
       )
       .map((p) => `the planned agent of “${p.title}”`),
+    ...splits
+      .list()
+      .filter(
+        (s) =>
+          s.projectId === id &&
+          isOpenSplit(s) &&
+          !(needs === "tasks" && isWritten(s.taskId)),
+      )
+      .map((s) => `the split of “${s.title}”`),
     ...undecided(stores)
       .filter(
         (d) =>

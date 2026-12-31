@@ -74,7 +74,8 @@ function pageFromHash(): Page {
 const taskOf = ({ kind, value }: Entry) =>
   kind === "Task"
     ? value.id
-    : kind === "Workflow" || kind === "Design" || kind === "Result"
+    : ["Workflow", "Design", "Result", "Split"].includes(kind) &&
+        "taskId" in value
       ? value.taskId
       : // One that waits needs nobody, and its panel has all its settings.
         kind === "Plan" && value.state.kind !== "waiting"

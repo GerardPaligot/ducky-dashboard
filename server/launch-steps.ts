@@ -71,6 +71,7 @@ async function checkSteps(
   const workflow = followedBy(project, workflows.list());
   const expected = stepsAfter(request, {
     ...{ workflow, tasks, bots: bots.list(), project, comments },
+    partOf: tasks.find((t) => t.id === request.taskId)?.parentId,
     base: branchOf(base),
     // A repair, and the rules of the project, have their pull request first.
     local:

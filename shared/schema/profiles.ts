@@ -552,6 +552,33 @@ export const profiles = [
     shares: false,
   },
   {
+    // It works before anybody splits or builds a big task.
+    id: "task-researcher",
+    label: "Research of a task",
+    use: "Research a big task",
+    description:
+      "Read the task and the code, and say what the split of the task needs to know. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    fork: "reads",
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
+    id: "task-splitter",
+    label: "Split of a task",
+    use: "Split a big task",
+    description:
+      "Propose the sub tasks of a big task, or say why it must stay whole. Do not edit code.",
+    requiresPR: false,
+    edits: false,
+    fork: "reads",
+    pushes: false,
+    review: false,
+    shares: false,
+  },
+  {
     // No bot has it any more. Older launches and plans do, and so does the message of a
     // plan of the project.
     id: "custom",

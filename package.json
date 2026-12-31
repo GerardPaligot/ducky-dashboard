@@ -1,6 +1,7 @@
 {
   "name": "ducky",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "repository": "github:GerardPaligot/ducky-dashboard",
   "scripts": {
     "start": "tsx --env-file-if-exists=.env server/index.ts",

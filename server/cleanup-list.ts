@@ -53,6 +53,7 @@ export type Ducky = Pick<
   | "progress"
   | "projects"
   | "roadmaps"
+  | "splits"
   | "services"
   | "workflows"
 >;

@@ -303,6 +303,7 @@ export function createSlots(
     projects,
     quotas,
     roadmaps,
+    splits,
     workflows,
   }: Pick<
     Stores,
@@ -318,6 +319,7 @@ export function createSlots(
     | "projects"
     | "quotas"
     | "roadmaps"
+    | "splits"
     | "workflows"
   >,
   // Why this tool cannot start now.
@@ -327,7 +329,7 @@ export function createSlots(
   // Whether `missing` is about the account of the start.
   lacksAccount: (ref: ToolRef, where: Where) => boolean = () => false,
 ) {
-  const starts = createStarts({ plans, roadmaps });
+  const starts = createStarts({ plans, roadmaps, splits });
   const works = () => worksOf({ designs, projects, workflows });
   const isUndecided = (work: string) => {
     const design = designs.ofWork(work);
@@ -551,9 +553,8 @@ export function createSlots(
     return asLauncher(chiefOf(bots.list(), sourceId ?? "", final)) ?? build;
   }
 
-  // The plans, the steps of the roadmaps, the designs, the agents of the week, the tests on
-  // known bugs and the runs that waited for a place, the longest first. `count` leaves out
-  // the starts that still wait for their account or their tool.
+  // Everything that waited for a place, the longest first. `count` leaves out the starts that
+  // still wait for their account or their tool.
   function waiting(
     runs: Run[],
     catalog: Catalog,

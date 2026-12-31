@@ -31,6 +31,7 @@ import { type RoadmapRequest } from "../../shared/schema/roadmaps.ts";
 import { type Action } from "../../shared/schema/runs.ts";
 import { type PauseRequest } from "../../shared/schema/services.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type SplitRequest } from "../../shared/schema/splits.ts";
 import { type StandInRequest } from "../../shared/schema/stand-ins.ts";
 import { type StarRequest } from "../../shared/schema/stars.ts";
 import { type TalkStart } from "../../shared/schema/talks.ts";
@@ -70,6 +71,7 @@ export type Requests = {
   workflow: WorkflowRequest;
   result: CompletionRequest;
   roadmap: RoadmapRequest;
+  split: SplitRequest;
   publish: PublishRequest;
   finished: FinishedRequest;
   written: { id: string };
@@ -200,7 +202,7 @@ const always = () => true;
 
 const changesWorkflow: WorkflowRequest["type"][] = [
   ...(["save", "merging", "answering", "approving", "guard"] as const),
-  ...(["place", "rule", "stacking", "tried", "replaced"] as const),
+  ...(["place", "rule", "refining", "stacking", "tried", "replaced"] as const),
 ];
 
 // One line for each kind. A new action adds its own, and its words in `click-words.ts`.
@@ -270,6 +272,22 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     }),
   },
   roadmap: { path: "/api/roadmaps" },
+  split: {
+    path: "/api/splits",
+    missed: readForm,
+    happened: ({ splits = [] }, request) => {
+      if (request.type === "start")
+        return splits.some(
+          (s) => s.build.launchId === request.launch.requestId,
+        );
+      const known = splits.find((s) => s.id === request.id);
+      return (
+        request.type === "approve" &&
+        known?.state.kind === "running" &&
+        known.state.approved === request.version
+      );
+    },
+  },
   publish: { path: "/api/publish", doubt: publishDoubt },
   finished: { path: "/api/finished" },
   written: { path: "/api/written/done" },

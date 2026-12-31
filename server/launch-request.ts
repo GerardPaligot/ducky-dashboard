@@ -8,6 +8,7 @@ import { applyUses } from "../shared/lessons.ts";
 import { lacksSkill } from "../shared/skills.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { canPost, profileOf, profiles } from "../shared/schema/profiles.ts";
+import { preparesSplit } from "../shared/splitting.ts";
 import { talkJob } from "../shared/talks.ts";
 import { error, type Launching, type Planning } from "./launch-planning.ts";
 
@@ -117,6 +118,8 @@ export function refuseRequest(
     return error(400, "Only the workflow of a task starts this.");
   if ((profile === talkJob) !== !!talk)
     return error(400, "Start this conversation from its task.");
+  if (preparesSplit(profile) && !(planning.split && taskId))
+    return error(400, "Turn on “Refine first” when you start this task.");
   // Only the design engine knows who starts first.
   if (request.designer || (request.design && !planning.design))
     return error(400, "Start a design from the form of a task.");

@@ -10,7 +10,7 @@ export const pausedNote = "Planned starts are paused on the Agents page.";
 // Only Ducky or a task starts these.
 const never: ProfileId[] = [
   ...["final-checker", "block-checker", "result-checker"],
-  "task-lead",
+  ...["task-lead", "task-researcher", "task-splitter"],
 ] as ProfileId[];
 
 // A use that can push needs a person who starts it.

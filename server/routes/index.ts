@@ -46,6 +46,8 @@ export { runs } from "./runs.ts";
 export { screenshots } from "./screenshots.ts";
 export { setups } from "./setups.ts";
 export { snapshot } from "./snapshot.ts";
+export { split } from "./split.ts";
+export { splits } from "./splits.ts";
 export { stacks } from "./stacks.ts";
 export { standIns } from "./stand-ins.ts";
 export { stars } from "./stars.ts";

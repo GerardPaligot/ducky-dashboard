@@ -30,7 +30,8 @@ export function showCompletions(
     completions,
     designs,
     projects,
-  }: Pick<Stores, "completions" | "designs" | "projects">,
+    splits,
+  }: Pick<Stores, "completions" | "designs" | "projects" | "splits">,
   { agents }: Pick<Catalog, "agents">,
   visible: Pick<DuckyProject, "id">[],
   tasks: Task[],
@@ -43,6 +44,9 @@ export function showCompletions(
   const newest = new Map<string, Assignment>();
   const launches = projects.allAssignments();
   const launched = new Set(launches.map((a) => a.requestId));
+  const ofSplits = new Set(
+    splits.list().map((s) => s.propose?.launch.requestId),
+  );
   for (const a of launches) {
     if (!a.taskId || a.profile === talkJob || a.existingAgentId) continue;
     const last = newest.get(a.taskId);
@@ -78,7 +82,11 @@ export function showCompletions(
       .map((c): ShownCompletion => {
         if (isOver(c)) return withoutTexts(c);
         const comment = commentOf(c);
-        return comment && !isWritten(c) ? { ...c, comment } : c;
+        return {
+          ...c,
+          ...(comment && !isWritten(c) && { comment }),
+          ...(ofSplits.has(c.id) && { split: true as const }),
+        };
       }),
   ];
 }

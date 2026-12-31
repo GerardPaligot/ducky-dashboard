@@ -64,6 +64,9 @@ export interface Services extends Sources {
     task: { projectId: string; taskId: string },
     digest: string,
   ) => string | undefined;
+  // What was found before a task was refined, for who begins the work. The context adds it for
+  // the same reason.
+  splitNote?: (requestId: string) => string | undefined;
   // Why only a click of the owner merges the work of these tasks. The context adds it.
   whyClick?: (taskIds: string[]) => Promise<string | undefined>;
 }

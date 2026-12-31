@@ -4,7 +4,7 @@ Keep the local port private. The live dashboard shows work data and can control 
 
 ## Install Ducky
 
-Ducky works only on macOS for now. The [README](../README.md#run-it) lists what it needs.
+Ducky works only on macOS for now. The [README](../README.md#install-it) lists what it needs.
 
 1. Download the project, and open a terminal in its folder.
 2. Run `npm run setup`. It checks your Mac first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
@@ -791,6 +791,32 @@ To change the format of the designs of a project:
 3. Choose **Save bot**. The new format applies to the next designs. If it is too long for the prompt, the form says by how much and does not save it. **Use the default format** brings the first one back.
 
 In a run without a project, a bot does not write a file. **Write the design** then answers in its conversation.
+
+### Split a big task into sub tasks
+
+A task with many success criteria often gives one huge pull request that nobody can review. Ducky can first split it into 2 to 5 sub tasks. You approve the split once. Then each sub task gets its own agent, its own review and its own pull request, and the next one starts after the merge. The sub tasks exist only in Ducky: your task list gets no new task. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/letters/tasks), with **Send a letter by post** and **Keep the old letters in folders**.
+
+**When to split.** Split a task with many criteria, or one that touches several areas of the product. Do not split one change that only works as a whole. The Architect can also say that one task is enough.
+
+1. Open the task, choose **Start** and the bot that writes the code, as for any task.
+2. Turn on **Refine first**. It is already on if the task has 20 success criteria or more, and the form says how many. You can turn it off for this task. A task with open subtasks, an agent that already exists and a later start do not have it. If the project has no **Assistant** or no **Architect**, choose **Create a bot**.
+3. Choose **Start**. The **Assistant** reads the task and the code, and changes nothing. If something can only be answered by you, the task is in **Needs you** with **Questions about the task**: three at most, each with choices and a recommendation.
+4. The **Architect** writes the sub tasks. The task is then in **Needs you** with **Split to approve**. Open it to read the goal, the criteria and what is not included in each one. The numbers say which criteria of the whole task each one is about.
+5. Change what you want: **Move up**, **Move down**, **Change**, **Join with the next** and **Remove**. In **Change**, you can also ask for a design before the code of one sub task, if the project has a bot for it. If no sub task has a criterion any more, the page names it. **Ask for another split** sends your words to the Architect.
+6. Choose **Approve**. The first sub task starts. **Do not split** starts the whole task with one agent instead, which gets what the Assistant found. If the Architect says that one task is enough, nothing starts before you choose **Start as one task**.
+
+The task then shows how many are done, such as **2 of 4 done**, and a line for each sub task with its agent, its pull request and its time. Select one to see its own steps, or **What it does** for its text. The [workflow](#let-the-bots-continue-the-work-of-each-other) and the one who merges are the same as for the whole task. Two sub tasks run at the same time only if the Architect says why they change different code.
+
+- **A sub task that did not start** can still change, also while others work. The agents of the others that did not start get the new text too. One that started keeps its text.
+- **If one needs you**, choose **Try again** or **Leave out**. The next ones go on without the one that you leave out.
+- **If one needs no change**, choose **Done** on its result. The next one can then start.
+- **If the task changes in your list**, nothing new starts before you choose **Go on as planned**. The sub tasks keep their text.
+- **Stop** starts nothing new. An agent at work ends its turn, and nothing follows it. The pull requests that are open stay open.
+- **At the end**, Ducky compares the merged work with the criteria of the whole task, as for a [task that needs no pull request](#complete-a-task-that-needs-no-pull-request). If something is missing, it asks you, and no agent starts again by itself. The pull request of a sub task never closes your task.
+
+A sub task counts in [the agents at the same time](#choose-how-many-agents-run-at-the-same-time), and waits for an account like other work.
+
+**To stop the suggestion in a project**, open **Workflow**, then the line **Code**, and choose **Only when you turn it on**. **Refine first** is then off for each task until you turn it on.
 
 ### Start each task with a design
 
@@ -2908,7 +2934,7 @@ When a finished or idle agent has uncommitted changes or commits that are not on
 2. For a new pull request, choose whether to **Open as a draft**. Ducky remembers the choice for this project.
 3. Choose **Send**. The agent runs the checks of the project, commits its own work, pushes its branch and opens or updates the pull request. If a check fails, it stops without pushing. Ducky itself makes no commit and writes nothing to GitHub. For a name from the rule of your project, it only sets in the Git settings of the repository where a push of this branch goes.
 
-The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
+The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. For a [sub task](#split-a-big-task-into-sub-tasks) of an issue, the line is `Part of #12`, which does not close it. A sub task of a task in Asana, or of one that you wrote in Ducky, gets no line. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
 
 If the instructions of your project, such as its `AGENTS.md`, say to wait for CI after a push, the agent waits for the result. If CI fails, the message allows the agent to push a fix to the same branch, as often as these instructions say. The same is true when an agent fixes conflicts, feedback or findings. In any other project, nothing changes.
 

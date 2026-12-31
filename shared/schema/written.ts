@@ -28,6 +28,8 @@ export type WrittenRequest = z.infer<typeof writtenRequest>;
 export const written = writtenRequest.omit({ idea: true }).extend({
   // The main checkout of its project.
   sourceId: resourceId,
+  // The task that it is a part of, for a sub task of a split. No list shows it.
+  parent: taskId.optional(),
   createdAt: z.iso.datetime(),
   // When the owner or the default branch ended it.
   doneAt: z.iso.datetime().optional(),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { criteriaOf } from "../../shared/criteria.ts";
 import { health, type Health } from "../../shared/schema/health.ts";
 import { standing } from "../../shared/schema/outside.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -151,6 +152,7 @@ function create({ gate, read, watched }: Tools) {
       return {
         ...toTask(partsOf(id).repository, row),
         digest: JSON.stringify([row.title, row.text]),
+        criteria: criteriaOf(row.text),
       };
     },
     async state(id) {

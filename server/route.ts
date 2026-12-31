@@ -9,6 +9,7 @@ import {
   type JudgeKey,
   type Lead,
   type ReviewKey,
+  type SplitKey,
   type TalkKey,
 } from "./access.ts";
 import { type Context } from "./context.ts";
@@ -76,6 +77,8 @@ export interface Call {
   judge?: JudgeKey;
   // The findings that the caller compares. Only for its own route.
   compare?: CompareKey;
+  // The split that the caller prepares. Only for its own route.
+  split?: SplitKey;
   userAgent?: string;
   // Keeps the caller signed in with this token.
   remember(token: string): void;
