@@ -3,7 +3,7 @@
 import { botsOf, namesake, nameTaken, plain } from "./bots.ts";
 import { type Bot, type BotRequest } from "./schema/bots.ts";
 import { kindOf } from "./schema/kinds.ts";
-import { teamId, type Following, type TeamEdit } from "./schema/team.ts";
+import { isTeamId, type Following, type TeamEdit } from "./schema/team.ts";
 import { type Places } from "./team.ts";
 
 type RenameRequest = Extract<BotRequest, { type: "rename" }>;
@@ -36,10 +36,10 @@ export function usualNumber({ name, kind }: Pick<Bot, "name" | "kind">) {
   return numberOf(name, of.name) ?? numberOf(name, of.firstName);
 }
 
-// Where the owner answers for the bots of this place. A project that follows My team gets
+// Where the owner answers for the bots of this place. A project that follows a team gets
 // its names from there.
 export const offerPlace = (sourceId: string, follows: Following[] = []) =>
-  follows.some((f) => f.sourceId === sourceId) ? teamId : sourceId;
+  follows.find((f) => f.sourceId === sourceId)?.team ?? sourceId;
 
 // The bots of a place that still have the earlier first name of their kind, with the new one.
 export function newNames(
@@ -48,9 +48,9 @@ export function newNames(
   isHere: (sourceId: string) => boolean,
 ): Rename[] {
   const own = botsOf(bots, sourceId);
-  // A name that only one project has would refuse the change of My team there.
-  const apart = (sourceId === teamId ? follows : [])
-    .filter((f) => isHere(f.sourceId))
+  // A name that only one project has would refuse the change of its team there.
+  const apart = (isTeamId(sourceId) ? follows : [])
+    .filter((f) => f.team === sourceId && isHere(f.sourceId))
     .flatMap((f) =>
       botsOf(bots, f.sourceId).filter(
         (b) => !f.bots.some((l) => l.id === b.id && !l.as),

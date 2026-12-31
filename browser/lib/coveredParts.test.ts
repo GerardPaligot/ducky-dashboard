@@ -1,7 +1,9 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { firstStart, outcomeOf, type Facts } from "../../shared/follow.ts";
+import { outcomeOf } from "../../shared/follow.ts";
+import { firstStart } from "../../shared/follow-start.ts";
+import { type Facts } from "../../shared/follow-sync.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type KindId } from "../../shared/schema/kinds.ts";
 import { teamId, type TeamRequest } from "../../shared/schema/team.ts";
@@ -84,7 +86,11 @@ test("The click in My team also changes the projects that follow it", () => {
     workflows: { saved: [workflow(reader, sage, trimmer, scribe)] },
   } as Places;
   const places = change(
-    { type: "follow", projects: [firstStart(app, start)] },
+    {
+      type: "follow",
+      team: teamId,
+      projects: [firstStart(app, teamId, start)],
+    },
     start,
   );
   const reviewers = (sourceId: string) => {

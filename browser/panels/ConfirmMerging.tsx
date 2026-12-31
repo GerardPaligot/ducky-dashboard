@@ -20,7 +20,10 @@ function ConfirmMerging({ project }: Props) {
   // Without a Chief of Staff, nobody could answer.
   const offers =
     !!chiefOf(data.bots, sourceId) &&
-    answererOf(data.workflows?.answering, sourceId) !== "lead";
+    answererOf(
+      { answering: data.workflows?.answering, follows: data.follows },
+      sourceId,
+    ) !== "lead";
   const { act } = useWorkflowChange({
     done: () => finish(),
     again: { kind: "merging", ...{ project } },
@@ -69,7 +72,7 @@ function ConfirmMerging({ project }: Props) {
           onClick={() =>
             act({
               ...{ type: "merging", sourceId, by: "lead" },
-              // Without it, the project keeps its choice, which can be the one of My team.
+              // Without it, the project keeps its choice, which can be the one of its team.
               ...(offers && answers && { answering: "lead" }),
             })
           }

@@ -59,8 +59,8 @@ export function setAnswerer(
   );
 }
 
-// For a new project. A choice that is there stays.
-const setFirstAnswerer = (db: DatabaseSync, sourceId: string) =>
+// For a project whose owner chose nothing. A choice that is there stays.
+export const setFirstAnswerer = (db: DatabaseSync, sourceId: string) =>
   void db
     .prepare("INSERT INTO answering VALUES (?,?) ON CONFLICT DO NOTHING")
     .run(

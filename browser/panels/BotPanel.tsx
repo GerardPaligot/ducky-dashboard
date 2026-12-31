@@ -3,7 +3,7 @@ import { hasCode, hasList } from "../../shared/tasks.ts";
 import { tasksIn } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
-import { Pencil, Trash2 } from "lucide-react";
+import { Copy, Pencil, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { concurrency, Uses } from "../components/BotForm.tsx";
 import { BotSummary } from "../components/BotNumbers.tsx";
@@ -144,7 +144,7 @@ function Details({
   const standing = inTeam ? undefined : standingOf(data, bot.sourceId);
   const known = standing?.bots.find((b) => b.bot?.id === bot.id);
   const request = { type: "delete", id: bot.id } as const;
-  // The question about My team then says all of it.
+  // The question about its team then says all of it.
   const asks = wayOf({ on: "bots", request }, data, factsOf(data)) === "ask";
   const [deleting, setDeleting] = useState(asked && !asks);
   const stays = !inTeam && !hasCode(project);
@@ -204,6 +204,16 @@ function Details({
           <Pencil />
           Change
         </button>
+        {inTeam && data.teams?.some((t) => t.id !== project.sourceId) && (
+          <button
+            className="secondary"
+            disabled={change.isPending}
+            onClick={() => show({ kind: "copyBot", project, bot })}
+          >
+            <Copy />
+            Copy to another team
+          </button>
+        )}
         {!deleting && (
           <button
             className="secondary failed"

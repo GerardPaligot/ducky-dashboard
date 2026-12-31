@@ -1,6 +1,7 @@
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { blockPath, openBlock } from "../shared/blocked.ts";
+import { answererOf, blockPath, openBlock } from "../shared/blocked.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type AnswererChoice, type Reply } from "../shared/schema/blocks.ts";
 import { teamId } from "../shared/schema/team.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
@@ -33,6 +34,19 @@ export const setAnswerer = async (
   const { status, body } = await w.post("workflows", request);
   assert.equal(status, 200, JSON.stringify(body));
 };
+
+// Who answers in a project now.
+export const answersOf = (
+  { follows, workflows }: Pick<Snapshot, "follows" | "workflows">,
+  sourceId: string,
+) => answererOf({ answering: workflows?.answering, follows }, sourceId);
+
+// This project does as My team, and has no bot or workflow of it.
+export async function asMyTeam(w: Pick<World, "post" | "root" | "sql">) {
+  const link = { sourceId: w.root, bots: [], ownWorkflow: true };
+  w.sql("INSERT INTO follows VALUES (?,?)", w.root, JSON.stringify(link));
+  await setAnswerer(w, "team");
+}
 
 type Asked = Pick<World, "page" | "state">;
 

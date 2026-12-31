@@ -32,8 +32,8 @@ await proveDemo(async (demo) => {
     await blockedLine.open();
   };
 
-  // A project does as My team until the owner changes it, and My team says You.
-  await workflowOf("recipes");
+  // A project does as its team until the owner changes it, and My team says You.
+  await workflowOf("poems");
   await setting.is("Same as My team");
   assert.deepEqual(await setting.group.getByRole("button").allInnerTexts(), [
     ...["Same as My team", "You", "Chief of Staff"],
@@ -46,7 +46,7 @@ await proveDemo(async (demo) => {
     await keyboard.press("Enter");
     await dialog
       .getByRole("heading", {
-        name: "Let the Chief of Staff answer in recipes?",
+        name: "Let the Chief of Staff answer in poems?",
       })
       .waitFor();
   };

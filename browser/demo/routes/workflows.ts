@@ -18,7 +18,7 @@ import {
   type LocalFinding,
   type TaskReview,
 } from "../../../shared/schema/local.ts";
-import { teamId } from "../../../shared/schema/team.ts";
+import { isTeamId } from "../../../shared/schema/team.ts";
 import {
   type ProjectStart,
   type ShownRun,
@@ -50,9 +50,11 @@ function check(request: WorkflowRequest) {
   const { workflows } = read();
   if (
     request.type === "answering" &&
-    request.sourceId === teamId &&
+    isTeamId(request.sourceId) &&
     request.by === "lead" &&
-    reachOfTeam(read()).ids.some((id) => !request.named?.includes(id))
+    reachOfTeam(read(), request.sourceId).ids.some(
+      (id) => !request.named?.includes(id),
+    )
   )
     throw new Refusal(409, "The page did not name each project that changes.");
   // The page offers nothing else here that the server refuses.
@@ -454,7 +456,7 @@ export const workflows: Route[] = [
       if (designer) return answerDesigner(designer, value.answers);
       change((old) => ({
         ...old,
-        workflows: withWorkflow(old.workflows, value),
+        workflows: withWorkflow(old.workflows, value, old.follows),
       }));
       if (value.type === "review") {
         const { id, requestId } = value;

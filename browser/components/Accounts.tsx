@@ -4,7 +4,7 @@ import { accountFor } from "../../shared/launch.ts";
 import { accountChoices } from "../../shared/schema/accounts.ts";
 import { type AccountRef } from "../../shared/schema/quotas.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { teamId } from "../../shared/schema/team.ts";
+import { isTeamId } from "../../shared/schema/team.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
@@ -15,7 +15,7 @@ import { read } from "../lib/connection.ts";
 import { providerOf, toolName } from "../../shared/tool-names.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 
-// Where the default account comes from: a checkout, or wherever a run starts. My team and
+// Where the default account comes from: a checkout, or wherever a run starts. A team and
 // a folder that is not in Ducky have none.
 export type Place =
   | { project: string }
@@ -24,7 +24,7 @@ export type Place =
   | Record<string, never>;
 
 export const placeOf = (sourceId: string): Place =>
-  sourceId === teamId ? {} : { project: sourceId };
+  isTeamId(sourceId) ? {} : { project: sourceId };
 
 const readAccounts = (
   orchestrator: OrchestratorId,

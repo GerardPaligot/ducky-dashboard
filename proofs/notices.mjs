@@ -11,6 +11,7 @@ import { workflowIn } from "./lib/workflow.mjs";
 await prove(async ({ page, base, map, dialog, button }) => {
   const synthetic = await answerOverview(page);
   Object.assign(synthetic, {
+    teams: [{ id: teamId, name: "My team" }],
     ...{ bots: [bot(teamId, "Writer")], limits: { running: 3, projects: [] } },
     workflows: {
       runs: [],

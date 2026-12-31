@@ -8,7 +8,7 @@ import {
   workflowRequest,
   type ProjectStart,
 } from "../../shared/schema/workflows.ts";
-import { teamId } from "../../shared/schema/team.ts";
+import { isTeamId } from "../../shared/schema/team.ts";
 import { workflowOf } from "../../shared/workflows-bots.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { noDefaultBranch, startBranch } from "../orchestrators/index.ts";
@@ -111,7 +111,7 @@ export const workflows: Routes = (ducky) => [
         if (
           chooses === "lead" &&
           workflows.placeOf(sourceId).chooses !== "lead" &&
-          sourceId !== teamId &&
+          !isTeamId(sourceId) &&
           !chiefOf(ducky.bots.list(), sourceId, final)
         )
           return refuse(409, noChooser);

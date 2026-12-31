@@ -256,7 +256,7 @@ const Found = ({
   </span>
 );
 
-// What only this project adds stays apart from the instructions of My team.
+// What only this project adds stays apart from the instructions of its team.
 function withoutMore(instructions: string, more: string) {
   const end = "\n\n" + more;
   return !more.trim()

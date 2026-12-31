@@ -139,20 +139,39 @@ test("An answer from before the list of answers is still read", () => {
   assert.deepEqual(blockSchema.parse(now), now);
 });
 
-test("A project does as My team, until it has its own choice", () => {
-  const project = "a";
-  const by = (all?: Answering[]) => answererOf(all, project);
-  assert.equal(by(), "you");
-  const team = withChoice([], teamId, "lead");
-  assert.equal(by(team), "lead");
-  assert.equal(choiceOf(team, project), undefined);
-  const own = withChoice(team, project, "you");
-  assert.equal(by(own), "you");
-  assert.equal(by(withChoice(own, project, "team")), "lead");
-  // Its own choice stays when My team changes.
-  const kept = withChoice(withChoice(team, project, "lead"), teamId, "you");
-  assert.equal(by(kept), "lead");
-});
+for (const team of [
+  teamId,
+  "team-00000000-0000-4000-8000-000000000001",
+] as const)
+  test(`A project does as its team, until it has its own choice: ${team}`, () => {
+    const project = "a";
+    const follows = [{ sourceId: project, team, bots: [] }];
+    const choose = (
+      answering: Answering[],
+      ...choice: [string, "you" | "lead" | "team"]
+    ) => withChoice({ answering, follows }, ...choice);
+    const by = (answering?: Answering[], others = follows) =>
+      answererOf({ answering, follows: others }, project);
+    assert.equal(by(), "you");
+    const lead = choose([], team, "lead");
+    assert.equal(by(lead), "lead");
+    assert.equal(choiceOf(lead, project), undefined);
+    // Only its own team counts.
+    assert.equal(by(lead, []), "you");
+    assert.equal(by(choose([], "team-other", "lead")), "you");
+    const own = choose(lead, project, "you");
+    assert.equal(by(own), "you");
+    // An older release knows only the first team, so it needs a row for the others.
+    const same = choose(own, project, "team");
+    assert.equal(by(same), "lead");
+    assert.deepEqual(
+      same.filter((a) => a.sourceId === project),
+      team === teamId ? [] : [{ sourceId: project, by: "you", first: true }],
+    );
+    // Its own choice stays when its team changes.
+    const kept = choose(choose(lead, project, "lead"), team, "you");
+    assert.equal(by(kept), "lead");
+  });
 
 test("Only a workflow that goes on asks the owner", () => {
   const blocks = [block(1, { events: [asked] })];

@@ -12,7 +12,7 @@ import { hasUse } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { teamId } from "../../shared/schema/team.ts";
+import { isTeamId } from "../../shared/schema/team.ts";
 import {
   author,
   type TriggerId,
@@ -82,7 +82,7 @@ const listed = new Intl.ListFormat("en");
 // The workflow of a project as the page shows and saves it.
 export function setupOf(project: DuckyProject, data: Snapshot) {
   const { sourceId } = project;
-  const inTeam = sourceId === teamId;
+  const inTeam = isTeamId(sourceId);
   const bots = botsOf(data.bots, sourceId);
   const saved = workflowOf(data.workflows?.saved, sourceId);
   const reviewers = botsAt("review", saved, bots);
@@ -95,7 +95,7 @@ export function setupOf(project: DuckyProject, data: Snapshot) {
     ...{ bots, inTeam, reviewers, saved, stays },
     inDucky: stays || place.in === "ducky",
     corrects: place.corrects ?? "all",
-    // Without a Chief of Staff, all of them start. Each project that follows My team has its own.
+    // Without a Chief of Staff, all of them start. Each project that follows a team has its own.
     chooses:
       inTeam || chiefOf(data.bots, sourceId, saved.final)
         ? (place.chooses ?? "all")
@@ -240,7 +240,7 @@ export function workflowLines(
 
   function blocked(): WorkflowLine {
     const by = inTeam
-      ? (choiceOf(data.workflows?.answering, teamId) ?? "you")
+      ? (choiceOf(data.workflows?.answering, sourceId) ?? "you")
       : answererIn(data, sourceId).by;
     return {
       ...{ id: "blocked", title: "Blocked agent" },
@@ -285,7 +285,7 @@ export function workflowLines(
 // How far the cleanups of the Gardener are.
 function garden(project: DuckyProject, data: Snapshot): WorkflowLine {
   const line = { id: "garden", title: gardenTitle } as const;
-  return project.sourceId === teamId
+  return isTeamId(project.sourceId)
     ? { ...line, mark: "on", says: inEach }
     : { ...line, ...gardenLineOf(project, data) };
 }
@@ -293,7 +293,7 @@ function garden(project: DuckyProject, data: Snapshot): WorkflowLine {
 // How far the principles and the goals are.
 function compass(project: DuckyProject, data: Snapshot): WorkflowLine {
   const line = { id: "compass", title: compassTitle } as const;
-  if (project.sourceId === teamId) return { ...line, mark: "on", says: inEach };
+  if (isTeamId(project.sourceId)) return { ...line, mark: "on", says: inEach };
   return {
     ...line,
     ...compassLineOf(
@@ -307,7 +307,7 @@ function compass(project: DuckyProject, data: Snapshot): WorkflowLine {
 // How far the rules from the reviews are.
 function lessons(project: DuckyProject, data: Snapshot): WorkflowLine {
   const line = { id: "lessons", title: "Rules from the reviews" } as const;
-  if (project.sourceId === teamId) return { ...line, mark: "on", says: inEach };
+  if (isTeamId(project.sourceId)) return { ...line, mark: "on", says: inEach };
   const lesson = data.lessons?.list.find((l) => l.projectId === project.id);
   switch (lesson?.state.kind) {
     case "waiting":

@@ -1,26 +1,35 @@
-import { RefreshCw, Undo2, Unlink } from "lucide-react";
+import { RefreshCw, Undo2, Unlink, Users } from "lucide-react";
+import { choiceOf } from "../../shared/blocked.ts";
 import { standing } from "../../shared/follow.ts";
+import { linkOf } from "../../shared/follow-sync.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { teamName } from "../../shared/team.ts";
+import { type TeamRef } from "../../shared/schema/team.ts";
+import { teamNameOf, teamsWithBots } from "../../shared/team.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { factsOf } from "../lib/follow.ts";
-import { pageHash } from "../lib/navigation.ts";
+import { teamHash } from "../lib/navigation.ts";
 import { counted } from "../lib/results.ts";
 import { useAsk } from "../lib/team.ts";
 import { BesideName } from "./BotTag.tsx";
 import { Explain, Over } from "./Explain.tsx";
 import { Differences, ProjectEffect } from "./TeamEffects.tsx";
 
-// Absent for a project that does not follow My team.
+// Absent for a project that follows no team.
 export const standingOf = (data: Snapshot, sourceId: string) =>
   standing(sourceId, data, factsOf(data));
 
 export type Standing = NonNullable<ReturnType<typeof standingOf>>;
 
-// Gives every project what it misses.
-export function UpdateButton({ name }: { name: "Update" | "Try again" }) {
-  const { report } = useDucky();
+// Gives every project of a team what it misses.
+export function UpdateButton({
+  name,
+  team,
+}: {
+  name: "Update" | "Try again";
+  team: TeamRef;
+}) {
+  const { data, report } = useDucky();
   const { ask, busy } = useAsk();
   return (
     <button
@@ -28,8 +37,8 @@ export function UpdateButton({ name }: { name: "Update" | "Try again" }) {
       disabled={busy}
       onClick={() =>
         ask({
-          title: "Update the projects that follow My team?",
-          request: { type: "update" },
+          title: `Update the projects that follow ${teamNameOf(data, team)}?`,
+          request: { type: "update", team },
           done: () => report("The projects are up to date where they can be"),
         })
       }
@@ -46,50 +55,57 @@ export function FollowAgain({
   bot,
 }: {
   sourceId: string;
-  // The one of My team. Absent for the workflow.
+  // The one of its team. Absent for the workflow.
   bot?: { id: string; name: string };
 }) {
-  const { report } = useDucky();
+  const { data, report } = useDucky();
   const { ask, busy } = useAsk();
+  const team = teamNameOf(data, linkOf(data, sourceId)?.team ?? "");
   const what = bot?.name ?? "the workflow";
   return (
     <button
       className="secondary"
-      aria-label={`Use My team again for ${what}`}
+      aria-label={`Use ${team} again for ${what}`}
       disabled={busy}
       onClick={() =>
         ask({
-          title: `Use My team again for ${what}?`,
+          title: `Use ${team} again for ${what}?`,
           request: { type: "set", sourceId, bot: bot?.id, as: "team" },
-          action: "Use My team again",
-          done: () => report(`${bot?.name ?? "The workflow"} follows My team`),
+          action: `Use ${team} again`,
+          done: () => report(`${bot?.name ?? "The workflow"} follows ${team}`),
         })
       }
     >
       <Undo2 />
-      Use My team again
+      Use {team} again
     </button>
   );
 }
 
-// What a project that follows does not take from My team, or misses. The list of its bots
+// What a project that follows does not take from its team, or misses. The list of its bots
 // says it for each one.
 export function Following({
   project: { name, sourceId },
-  standing: { behind, bots, stuck },
+  standing: { behind, bots, link, stuck },
 }: {
   project: DuckyProject;
   standing: Standing;
 }) {
-  const { report } = useDucky();
+  const { data, report, show } = useDucky();
   const { ask, busy } = useAsk();
+  const { team } = link;
+  const teamName = teamNameOf(data, team);
+  // Only the team said it, so it ends with the team.
+  const { answering } = data.workflows ?? {};
+  const answers =
+    !choiceOf(answering, sourceId) && choiceOf(answering, team) === "lead";
   const missing = bots.filter((b) => !b.bot && b.link);
   const held = bots.some((b) => b.link?.held);
   return (
     <section className="panel following" aria-label={teamName}>
       <p>
         This project follows{" "}
-        <a className="inline-link" href={pageHash("My team")}>
+        <a className="inline-link" href={teamHash(team)}>
           {teamName}
         </a>
         . A change there also changes this project.
@@ -147,15 +163,25 @@ export function Following({
         </div>
       )}
       <div className="team-actions">
-        {behind && <UpdateButton name="Update" />}
-        {held && <UpdateButton name="Try again" />}
+        {behind && <UpdateButton name="Update" team={team} />}
+        {held && <UpdateButton name="Try again" team={team} />}
+        {teamsWithBots(data).some((t) => t.id !== team) && (
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => show({ kind: "followTeam", sourceIds: [sourceId] })}
+          >
+            <Users />
+            Choose another team
+          </button>
+        )}
         <button
           className="secondary"
           disabled={busy}
           onClick={() =>
             ask({
               title: `Stop following ${teamName}?`,
-              text: `${name} keeps the bots and the workflow that it has now. A change of ${teamName} does not change it any more.`,
+              text: `${name} keeps the bots and the workflow that it has now. A change of ${teamName} does not change it any more.${answers ? " You then answer its blocked agents." : ""}`,
               request: { type: "stop", sourceId },
               action: "Stop following",
               done: () =>
@@ -177,13 +203,15 @@ const listed = new Intl.ListFormat("en");
 export function BotStanding({
   id,
   full,
-  standing: { alone, bots },
+  standing: { alone, bots, link },
 }: {
   id: string;
   // With the values that are different, and not only their names.
   full?: true;
   standing: Standing;
 }) {
+  const { data } = useDucky();
+  const teamName = teamNameOf(data, link.team);
   const known = bots.find((b) => b.bot?.id === id);
   const { as, held, more } = known?.link ?? {};
   const { differences = [] } = known ?? {};
@@ -224,6 +252,8 @@ export function WorkflowStanding({
   sourceId: string;
   standing: Standing;
 }) {
+  const { data } = useDucky();
+  const teamName = teamNameOf(data, link.team);
   return (
     <section className="workflow-standing" aria-label={teamName}>
       <b>{link.ownWorkflow ? "Changed here" : `Follows ${teamName}`}</b>
@@ -248,7 +278,7 @@ export function WorkflowStanding({
       ) : (
         <>
           <Explain of="following" />
-          <a className="secondary" href={pageHash(teamName)}>
+          <a className="secondary" href={teamHash(link.team)}>
             Open {teamName}
           </a>
         </>

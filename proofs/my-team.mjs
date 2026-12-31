@@ -11,13 +11,14 @@ const sentence = /the projects that follow My team change too/;
 const everywhere = proveDemo(async (demo) => {
   const { page, map, dialog, button, field, shot, narrow, wide, fits } = demo;
   const parts = teamOf(demo);
-  const { answer, bot, bots, effect, followers, others, question, closed } =
-    parts;
-  const { openTab, toast } = parts;
+  const { answer, bot, bots, effect, followers, all, question, closed } = parts;
+  const { openTab, openTeam, toast } = parts;
   const areas = areaViewsOf(demo);
   const views = viewsOf({ ...demo, dialog: question });
-  await button("My team").click();
-  assert.equal(new URL(page.url()).hash, "#my-team");
+  await button("Teams").click();
+  await all.getByText("Android (Browser, Improve the layout").waitFor();
+  await openTeam();
+  assert.equal(new URL(page.url()).hash, "#teams/my-team");
   await map.getByText(sentence).waitFor();
   assert.deepEqual(await bots.locator("b").allInnerTexts(), [
     ...["Builder", "Reader", "Keeper", "Judge", "Sage", "Helper"],
@@ -25,7 +26,7 @@ const everywhere = proveDemo(async (demo) => {
   await areas("page", map, map.getByText(sentence));
   // What belongs to a project is not there, and nothing says that it is a copy.
   for (const text of [
-    ...["Who merges?", "Agents at the same time", "Use as my team"],
+    ...["Who merges?", "Agents at the same time", "Use as a team"],
     ...["Ducky suggests these three", /\bcop(y|ies|ied)\b/i],
   ])
     assert.equal(await map.getByText(text).count(), 0, text);
@@ -43,7 +44,6 @@ const everywhere = proveDemo(async (demo) => {
   ])
     await songs.getByText(text).waitFor();
   await poems.getByText("The same bots and the same workflow").waitFor();
-  await others.getByText("Android (Browser, Improve the layout").waitFor();
   await areas("projects", map, songs);
   await narrow();
   await touchable(map.locator(".team-projects :is(button, label)"));
@@ -65,7 +65,7 @@ const everywhere = proveDemo(async (demo) => {
     0,
   );
   await dialog.getByLabel("Name").fill("Builder");
-  await dialog.getByText("Another bot of My team is called").waitFor();
+  await dialog.getByText("Another bot of this team is called").waitFor();
   assert(await button("Save bot").isDisabled());
 
   // The question names what changes and what stays. A cancel loses no word.
@@ -73,7 +73,9 @@ const everywhere = proveDemo(async (demo) => {
   const words = dialog.getByLabel("Instructions of this bot");
   await words.fill("Read the tests first.");
   await button("Save bot").click();
-  await question.getByText("Change Reader in all projects?").waitFor();
+  await question
+    .getByText("Change Reader in all the projects of My team?")
+    .waitFor();
   const change = effect("Poems");
   await change.getByText("Name: Reader → First reader").waitFor();
   await change.getByText("Instructions", { exact: true }).waitFor();
@@ -97,7 +99,7 @@ const everywhere = proveDemo(async (demo) => {
   await bot("Listener").waitFor();
 
   // A bot that goes away also leaves the steps of the projects.
-  await button("My team").click();
+  await openTeam();
   await bot("Judge").click();
   await button("Delete").click();
   await effect("Poems").getByText("Judge goes away.").waitFor();
@@ -114,7 +116,9 @@ const everywhere = proveDemo(async (demo) => {
   await field("Kind").selectOption("tester");
   await dialog.getByLabel("Name").fill("Night tester");
   await button("Create bot").click();
-  await question.getByText("Add Night tester to all projects?").waitFor();
+  await question
+    .getByText("Add Night tester to all the projects of My team?")
+    .waitFor();
   await effect("Poems and Songs").getByText("Night tester is added.").waitFor();
   await answer("Update 2 projects").click();
   await bot("Night tester").waitFor();
@@ -170,14 +174,14 @@ const everywhere = proveDemo(async (demo) => {
 // Chief of Staff asks, and names them.
 const answers = proveDemo(async (demo) => {
   const { page, map, dialog, button } = demo;
-  const { openTab, toast } = teamOf(demo);
+  const { openTab, openTeam, toast } = teamOf(demo);
   const areas = areaViewsOf(demo);
   const views = viewsOf(demo);
   const blocked = workflowIn(page).line("Blocked agent");
   const setting = blocked.choice("Who answers a blocked agent?");
   const box = blocked.at;
   const said = (text) => toast.getByText(text).waitFor();
-  await button("My team").click();
+  await openTeam();
   await blocked.stateIs("You");
   await blocked.open();
   await setting.is("You");
@@ -195,16 +199,13 @@ const answers = proveDemo(async (demo) => {
   const texts = (await reach.innerText()).split("\n").filter(Boolean);
   const under = (title, next) =>
     texts.slice(texts.indexOf(title) + 1, next && texts.indexOf(next));
-  const [changed, bare, off, own] = [
+  const [changed, bare] = [
     "The Chief of Staff then answers in",
     "No change without a Chief of Staff",
-    "No change until the workflow is on",
-    "No change, because you chose there",
   ];
-  assert.deepEqual(under(changed, bare), ["Recipes", "Poems", "Clock"]);
-  assert.deepEqual(under(bare, off), ["Notes", "Songs"]);
-  assert.match(under(off, own).join(), /^Android/);
-  assert.deepEqual(under(own), ["Plants"]);
+  // Only its own projects are there, and not those without a team.
+  assert.deepEqual(under(changed, bare), ["Poems"]);
+  assert.deepEqual(under(bare), ["Songs"]);
   await views("answers-confirm");
   await button("Cancel").click();
   await dialog.waitFor({ state: "detached" });
@@ -229,9 +230,10 @@ const answers = proveDemo(async (demo) => {
   await blocked.stateIs("You");
   await box.getByText("This project has no Chief of Staff.").waitFor();
   await areas("answers-bare", box);
-  await openTab("browser", "workflow");
+  await openTab("invoices", "workflow");
   await blocked.open();
-  await box.getByText("The workflow is off here").waitFor();
+  await setting.is("Same as Client work");
+  await blocked.stateIs("You");
 
   // You in a project stops it there at once. The way back to My team asks.
   await openTab("poems", "workflow");
@@ -250,7 +252,7 @@ const answers = proveDemo(async (demo) => {
   await openTab("plants", "workflow");
   await blocked.open();
   await setting.is("Chief of Staff");
-  await button("My team").click();
+  await openTeam();
   await blocked.open();
   await setting.value("You").click();
   await said("You answer from now on");
@@ -260,6 +262,14 @@ const answers = proveDemo(async (demo) => {
   await setting.is("Chief of Staff");
   await openTab("recipes", "workflow");
   await blocked.open();
+  // Without a team, there is nothing to do the same as.
+  await setting.is("You");
+  assert.deepEqual(await setting.group.getByRole("button").allInnerTexts(), [
+    ...["You", "Chief of Staff"],
+  ]);
+  await openTab("poems", "workflow");
+  await blocked.open();
+  await setting.value("Same as My team").click();
   await box.getByText("My team says You.").waitFor();
 });
 
@@ -315,7 +325,9 @@ const exceptions = proveDemo(async (demo) => {
   await change("Sage");
   await text.fill("Write long sentences.");
   await button("Save bot").click();
-  await question.getByText("Change Sage in all projects?").waitFor();
+  await question
+    .getByText("Change Sage in all the projects of My team?")
+    .waitFor();
   await effect("Poems and Songs").getByText("Sage changes.").waitFor();
   await question.getByText("Only here.").waitFor();
   await views("where");
@@ -325,7 +337,7 @@ const exceptions = proveDemo(async (demo) => {
   assert.equal(await more.inputValue(), "Songs rhyme.");
   await more.fill("Songs are short.");
   await button("Save bot").click();
-  await answer("In all projects").click();
+  await answer("In all the projects of My team").click();
   await closed();
   await bot("Sage").click();
   assert.equal(
@@ -398,7 +410,9 @@ const exceptions = proveDemo(async (demo) => {
   await standing.getByRole("link", { name: "Open My team" }).waitFor();
   await pull.open();
   await opening.value("You open it").click();
-  await question.getByText("Change the workflow in all projects?").waitFor();
+  await question
+    .getByText("Change the workflow in all the projects of My team?")
+    .waitFor();
   await answer("Only here").click();
   const work = standing.getByText("Changed here");
   await work.waitFor();
@@ -435,7 +449,7 @@ const exceptions = proveDemo(async (demo) => {
   await line("Review").open();
   await line("Review").bot("Rhymer").click();
   await question.getByText("so My team cannot have this change").waitFor();
-  assert.equal(await answer("In all projects").count(), 0);
+  assert.equal(await answer("In all the projects of My team").count(), 0);
   await views("refused");
   await answer("Only here").click();
   await work.waitFor();
@@ -449,7 +463,7 @@ const exceptions = proveDemo(async (demo) => {
   await toast.getByText("does not follow My team any more").waitFor();
   await following.waitFor({ state: "hidden" });
   assert.equal(await bots.count(), count);
-  await button("Follow My team").waitFor();
+  await button("Choose a team").waitFor();
 });
 
 // A bot whose tool a project does not have waits, and arrives when the owner tries again.
@@ -496,7 +510,7 @@ const fromProject = proveDemo(async (demo) => {
   const parts = teamOf(demo);
   const { answer, bot, bots, effect, followers, openTab, question, closed } =
     parts;
-  const { toast } = parts;
+  const { openTeam, toast } = parts;
   const views = viewsOf(demo);
   const says = (text) => dialog.getByText(text).first().waitFor();
   const never = (text) =>
@@ -505,7 +519,10 @@ const fromProject = proveDemo(async (demo) => {
 
   // The bots of a project replace those of My team, also where the projects follow.
   await openTab("recipes");
-  await button("Use as my team").click();
+  await button("Use as a team").click();
+  // Its project follows no team and each team has bots, so the first choice is a new one.
+  await dialog.getByLabel("Name of the team").waitFor();
+  await demo.field("Team").selectOption("My team");
   await says("Recipes does not change, and does not follow My team before");
   await says("My team already has bots. These ones replace them: Builder,");
   const text = picked("Stopwatch").getByLabel("Instructions");
@@ -523,8 +540,10 @@ const fromProject = proveDemo(async (demo) => {
   await picked("Untangler").getByRole("checkbox").uncheck();
   await says(/“Conflicts” loses Untangler, becomes empty/);
   await text.fill("Look at the slow pages.");
-  await button("Replace my team").click();
-  await question.getByText("Replace My team in all projects?").waitFor();
+  await button("Replace My team").click();
+  await question
+    .getByText("Replace the bots in all the projects of My team?")
+    .waitFor();
   // A bot takes the place of one of its kind, and the others go away.
   await effect("Poems").getByText("Name: Keeper → Stopwatch").waitFor();
   await effect("Poems").getByText("Helper goes away.").waitFor();
@@ -533,7 +552,7 @@ const fromProject = proveDemo(async (demo) => {
   await answer("Cancel").click();
   await question.waitFor({ state: "hidden" });
   assert.equal(await text.inputValue(), "Look at the slow pages.");
-  await button("Replace my team").click();
+  await button("Replace My team").click();
   const update = question.getByRole("button", { name: /^Update/ });
   await update.click();
   // Only Ducky knows that the account of one is signed out, so it asks again.
@@ -553,8 +572,8 @@ const fromProject = proveDemo(async (demo) => {
   await says("Look only at what makes a page slow.");
   await page.keyboard.press("Escape");
 
-  // Without a bot, the page says how to start, and still lists the projects.
-  await button("My team").click();
+  // Without a bot, the page says how to start, and still lists its projects.
+  await openTeam();
   while (await bots.count()) {
     const count = await bots.count();
     await bots.first().click();
@@ -563,21 +582,26 @@ const fromProject = proveDemo(async (demo) => {
     await closed();
     assert.equal(await bots.count(), count - 1);
   }
-  await map.getByText("Set up your usual bots").waitFor();
+  await map
+    .getByText("Set up the bots and the workflow of this team")
+    .waitFor();
   assert.equal(await followers.count(), 2);
   assert.equal(await map.getByRole("checkbox").count(), 0);
   await areaViewsOf(demo)("empty", map);
   await openTab("notes");
   await map.getByText("Ducky suggests these three").waitFor();
+  // The other team is the only one that is left to follow.
+  await button("Follow Client work").first().waitFor();
   assert.equal(await button("Follow My team").count(), 0);
 });
 
 // The keyboard is enough to change a bot everywhere, to keep one here and to come back.
 const keyboard = proveDemo(async (demo) => {
   const { page, map, dialog, button } = demo;
-  const { answer, bot, openTab, question, closed } = teamOf(demo);
-  await button("My team").focus();
+  const { answer, bot, card, openTab, question, closed } = teamOf(demo);
+  await button("Teams").focus();
   await page.keyboard.press("Enter");
+  await press(card("My team"));
   await press(bot("Reader"));
   await press(button("Change"));
   const name = dialog.getByLabel("Name");
@@ -609,7 +633,7 @@ const keyboard = proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   await press(button("Stop following"), { go: "Shift+Tab" });
   await press(answer("Stop following"));
-  await map.getByRole("button", { name: "Follow My team" }).waitFor();
+  await map.getByRole("button", { name: "Choose a team" }).waitFor();
 });
 
 await Promise.all([

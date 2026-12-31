@@ -1,7 +1,9 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstStart, outcomeOf, type Facts } from "./follow.ts";
+import { outcomeOf } from "./follow.ts";
+import { firstStart } from "./follow-start.ts";
+import { type Facts } from "./follow-sync.ts";
 import { placeDifferences } from "./local.ts";
 import { type ReviewPlace } from "./schema/local.ts";
 import { teamId, type TeamRequest } from "./schema/team.ts";
@@ -74,7 +76,7 @@ test("The choice of My team goes to a project that follows it", () => {
     },
   );
   const followed = done(
-    { type: "follow", projects: [firstStart(app, team)] },
+    { type: "follow", team: teamId, projects: [firstStart(app, teamId, team)] },
     team,
   );
   assert.equal(teamAt(app, followed).place.corrects, undefined);

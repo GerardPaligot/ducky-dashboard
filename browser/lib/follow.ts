@@ -1,4 +1,4 @@
-import { type Facts } from "../../shared/follow.ts";
+import { type Facts } from "../../shared/follow-sync.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {

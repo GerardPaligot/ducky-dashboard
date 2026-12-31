@@ -1,4 +1,4 @@
-import { choiceOf } from "../../../shared/blocked.ts";
+import { withFirst } from "../../../shared/blocked.ts";
 import { forOverview } from "../../../shared/history.ts";
 import { repositoryOf, taskPRs } from "../../../shared/links.ts";
 import {
@@ -161,22 +161,6 @@ let others = [pantry, tools];
 
 export const checkouts = () => [...read().sources!, ...others];
 
-// The owner answers a blocked agent of a new project, until they choose something else.
-function withFirst({ sources, workflows }: Snapshot, sourceId: string) {
-  const answering = workflows?.answering ?? [];
-  return !workflows ||
-    sources!.some((p) => p.id === sourceId) ||
-    choiceOf(answering, sourceId)
-    ? workflows
-    : {
-        ...workflows,
-        answering: [
-          ...answering,
-          { sourceId, by: "you" as const, first: true as const },
-        ],
-      };
-}
-
 // Puts a folder in Ducky, and in the tools that miss it.
 function add({ sourceId, orchestrators }: ProjectRequest) {
   const source: SourceProject = checkouts().find((p) => p.id === sourceId) ?? {
@@ -189,8 +173,8 @@ function add({ sourceId, orchestrators }: ProjectRequest) {
   };
   others = others.filter((p) => p.id !== sourceId);
   change((old) => ({
-    ...old,
-    workflows: withFirst(old, sourceId),
+    // The owner answers a blocked agent of a project without a team.
+    ...withFirst(old, sourceId),
     sources: [
       ...old.sources!.filter((p) => p.id !== sourceId),
       {
@@ -205,7 +189,7 @@ function add({ sourceId, orchestrators }: ProjectRequest) {
 }
 
 // Its links, bots and workflow stay, so they are back when its folder is added again.
-// Its stars do not, and it does not follow My team any more.
+// Its stars do not, and it does not follow its team any more.
 function remove(sourceId: string) {
   others.push(...read().sources!.filter((p) => p.id === sourceId));
   change((old) => ({

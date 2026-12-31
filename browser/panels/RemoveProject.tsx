@@ -7,13 +7,15 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSaved } from "../lib/saved.ts";
-import { linkOf } from "../../shared/follow.ts";
+import { linkOf } from "../../shared/follow-sync.ts";
+import { teamNameOf } from "../../shared/team.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
 
 type Props = { source: Pick<SourceProject, "id" | "name"> };
 
 function RemoveProject({ source: { id, name } }: Props) {
   const { close, data, finish } = useDucky();
+  const team = linkOf(data, id)?.team;
   const saved = useSaved();
   const act = useClick();
   const form = useForm();
@@ -56,8 +58,8 @@ function RemoveProject({ source: { id, name } }: Props) {
       <p>
         Add the folder again to get its links, bots, workflow and history back,
         but not its stars.
-        {linkOf(data, id) &&
-          " It does not follow My team any more, until you choose it again."}
+        {team &&
+          ` It does not follow ${teamNameOf(data, team)} any more, until you choose it again.`}
       </p>
       <Reason>{off}</Reason>
       <div className="flex justify-end gap-2">

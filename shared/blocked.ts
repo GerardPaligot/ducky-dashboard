@@ -16,7 +16,8 @@ import {
 import { type Bot } from "./schema/bots.ts";
 import { reasonLimit, type AskReason } from "./schema/checks.ts";
 import { hasUse } from "./schema/kinds.ts";
-import { teamId } from "./schema/team.ts";
+import { isTeamId, teamId, type Following } from "./schema/team.ts";
+import { type Snapshot } from "./schema/snapshot.ts";
 import { type Run, type StepId } from "./schema/workflows.ts";
 
 // After this many answers at one step, the next one goes to the owner.
@@ -377,18 +378,53 @@ export const withUnsent = (
     ),
   }));
 
-// What the owner chose for a checkout or for My team. Undefined when a checkout does as My
-// team.
+// What the owner chose for a checkout or for a team. Undefined when they chose nothing there.
 export const choiceOf = (
   all: Answering[] | undefined,
   sourceId: string,
-): Answering["by"] | undefined => all?.find((a) => a.sourceId === sourceId)?.by;
+): Answering["by"] | undefined =>
+  all?.find((a) => a.sourceId === sourceId && !a.first)?.by;
 
-// Who answers there now. The owner, until they chose something else.
-export const answererOf = (all: Answering[] | undefined, sourceId: string) =>
-  choiceOf(all, sourceId) ?? choiceOf(all, teamId) ?? "you";
+type Answers = { answering?: Answering[]; follows?: Following[] };
 
-// The choice of a new project ends when it follows My team, because the owner did not make it.
+const teamOf = (follows: Following[] | undefined, sourceId: string) =>
+  follows?.find((f) => f.sourceId === sourceId)?.team;
+
+// Who answers there now: the choice of the checkout, else the one of its team. The owner,
+// until they chose something else.
+export function answererOf({ answering, follows }: Answers, sourceId: string) {
+  const team = teamOf(follows, sourceId);
+  return (
+    choiceOf(answering, sourceId) ??
+    (team && choiceOf(answering, team)) ??
+    "you"
+  );
+}
+
+const firstRow = (sourceId: string): Answering => ({
+  ...{ sourceId, by: "you", first: true },
+});
+
+// A project without a choice of its own does as its team. An older release does not know the
+// other teams, and gives it the choice of the first one without this row.
+export function withFirst<
+  T extends { workflows?: Partial<Snapshot["workflows"]> },
+>(places: T, sourceId: string): T {
+  const { workflows } = places;
+  const { answering = [] } = workflows ?? {};
+  return answering.some((a) => a.sourceId === sourceId)
+    ? places
+    : {
+        ...places,
+        workflows: {
+          ...(workflows ?? { saved: [], runs: [] }),
+          answering: [...answering, firstRow(sourceId)],
+        },
+      };
+}
+
+// The row of `withFirst` goes away in a project that follows the first team, because an older
+// release then does as that team too. The owner did not make this choice.
 export function withoutFirst<
   T extends { workflows?: { answering?: Answering[] } },
 >(places: T, sourceId: string): T {
@@ -405,15 +441,28 @@ export function withoutFirst<
     : places;
 }
 
-// The choices after another one, on the server and on the page.
-export const withChoice = (
-  all: Answering[] = [],
+// The row after a choice, on the server and on the page. Undefined for none.
+export const rowAfter = (
+  follows: Following[] | undefined,
   sourceId: string,
   by: AnswererChoice,
-): Answering[] => [
-  ...all.filter((a) => a.sourceId !== sourceId),
-  ...(by === "team" ? [] : [{ sourceId, by }]),
-];
+): Answering | undefined =>
+  by !== "team"
+    ? { sourceId, by }
+    : teamOf(follows, sourceId) === teamId || isTeamId(sourceId)
+      ? undefined
+      : firstRow(sourceId);
+
+// The choices after another one.
+export const withChoice = (
+  { answering = [], follows }: Answers,
+  sourceId: string,
+  by: AnswererChoice,
+): Answering[] => {
+  const row = rowAfter(follows, sourceId, by);
+  const others = answering.filter((a) => a.sourceId !== sourceId);
+  return row ? [...others, row] : others;
+};
 
 // Who looks at a blocked agent: the one of the final check, or the first one of the
 // project.

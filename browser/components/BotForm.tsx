@@ -13,7 +13,8 @@ import {
   hasSteps,
   withSteps,
 } from "../../shared/designs.ts";
-import { botDifferences, joined, linkOf } from "../../shared/follow.ts";
+import { botDifferences } from "../../shared/follow-differences.ts";
+import { joined, linkOf } from "../../shared/follow-sync.ts";
 import { nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import {
@@ -33,7 +34,7 @@ import {
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { talkJob } from "../../shared/talks.ts";
-import { teamName } from "../../shared/team.ts";
+import { teamNameOf } from "../../shared/team.ts";
 import { reviewsInterface, testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -105,7 +106,7 @@ export const Uses = ({
 
 type Look = Pick<Bot, "name" | "picture" | "instructions">;
 
-// The bot of My team that this one follows, and what its project adds.
+// The bot of a team that this one follows, and what its project adds.
 export function followedBy(bot: Bot, data: Snapshot) {
   const link = linkOf(data, bot.sourceId)?.bots.find(
     (l) => l.id === bot.id && !l.as,
@@ -133,6 +134,8 @@ export function BotForm({
   const { bots = [] } = data;
   const { sourceId } = project;
   const inTeam = isTeam(project);
+  const team = linkOf(data, sourceId)?.team;
+  const teamName = team && teamNameOf(data, team);
   const tools = toolsOf(data, sourceId);
   // One that stops answering later does not move the form.
   const [opening] = useState(() => firstOrchestrator(tools));
@@ -393,8 +396,8 @@ export function BotForm({
             " A change applies to the next starts. It changes no running agent and no planned agent."}
           {!bot &&
             !inTeam &&
-            linkOf(data, sourceId) &&
-            ` This bot is only in this project. For one in all projects, create it in ${teamName}.`}
+            teamName &&
+            ` This bot is only in this project. For one in all the projects of ${teamName}, create it there.`}
         </p>
         {change.error && (
           <p role="alert" className="failed">

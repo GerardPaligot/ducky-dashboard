@@ -29,7 +29,7 @@ This is the order on GitHub: code, pull request, review, fix. A project or a tas
 
 ## What a reviewer does
 
-`review` of a workflow is a list of bot IDs, so one bot does one review. `uses` has the use of a reviewer that does not do the usual one of its kind, by its ID. `reviewUse` in `shared/workflows-bots.ts` reads it. A workflow without such a choice has no `uses`, so an older release still reads it. A project that follows [My team](team.md) gets `uses` with the IDs of its own bots.
+`review` of a workflow is a list of bot IDs, so one bot does one review. `uses` has the use of a reviewer that does not do the usual one of its kind, by its ID. `reviewUse` in `shared/workflows-bots.ts` reads it. A workflow without such a choice has no `uses`, so an older release still reads it. A project that follows [a team](team.md) gets `uses` with the IDs of its own bots.
 
 ## When a reviewer is needed
 

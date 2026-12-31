@@ -27,7 +27,7 @@ await proveDemo(async (demo) => {
     "Reviews",
     "Worktrees",
     "Agents",
-    "My team",
+    "Teams",
     "Devices",
     "Settings",
     "Updates",

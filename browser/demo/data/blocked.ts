@@ -11,7 +11,7 @@ import { chief, project, source, spaceQuestion, stepOf } from "./roadmaps.ts";
 
 // Two agents of the plan of the plants that ended their turn too early. The Chief of Staff
 // answered the first one. The second one has three questions, and one is for the owner. The
-// other projects do as My team, which nobody changed.
+// other projects do as their team, which nobody changed.
 export const answering: Answering = { sourceId: source.id, by: "lead" };
 
 const run = (

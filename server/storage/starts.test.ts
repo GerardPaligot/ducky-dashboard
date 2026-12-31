@@ -27,6 +27,8 @@ import {
   answer as answerBlocked,
   looking,
   planned,
+  answersOf,
+  asMyTeam,
   setAnswerer,
 } from "../unblock.fixture.ts";
 import assert from "node:assert/strict";
@@ -42,7 +44,6 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
-import { answererOf } from "../../shared/blocked.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import { talkPath } from "../../shared/talks.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -650,10 +651,9 @@ for (const [name, change, after] of [
 
 test("After a restore, no project gets back the answers that the owner took away since the copy", async (t) => {
   const w = await checking(t);
-  await setAnswerer(w, "team");
+  await asMyTeam(w);
   await setAnswerer(w, "lead", teamId);
-  const by = async () =>
-    answererOf((await w.read()).workflows!.answering, w.root);
+  const by = async () => answersOf(await w.read(), w.root);
   assert.equal(await by(), "lead");
   backUp(w.dbPath, copy);
   // Only this project does something else than My team now.

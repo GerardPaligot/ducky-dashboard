@@ -24,7 +24,7 @@ Each use has a `review` property. It says if the use is a review, and if it can 
 - `shared/designs.ts`: the [design](designs.md). Only the kind that writes one has a `format`.
 - `shared/chat.ts`: the rules of the [conversations of a project](chat.md), and the instructions of the first Assistant and of the [Chief of Staff](roadmaps.md).
 
-1. A bot belongs to a checkout (`sourceId`), not to a Ducky project. Two projects of the same checkout share their bots. The bots of [My team](team.md) have an ID of their own there. A project that follows it has its own rows and IDs, so everything below is the same for them.
+1. A bot belongs to a checkout (`sourceId`), not to a Ducky project. Two projects of the same checkout share their bots. The bots of [a team](team.md) have the ID of the team there. A project that follows one has its own rows and IDs, so everything below is the same for them.
 2. `useBotChoice` in `browser/components/BotChoice.tsx` copies the bot when the owner picks it. If the bot changes or goes away meanwhile, the form says so and waits. It never takes the new version by itself.
 3. The launch carries the ID and the instructions of the bot, so the prompt can be rebuilt. `botProblem` in `shared/bots.ts` refuses a bot that changed since, its format included. The model, account and tool can differ, because the form lets the owner change them once.
 4. A planned agent keeps what was approved. The server does not compare it with the bot again.

@@ -3,13 +3,13 @@ import { hasCode } from "../shared/tasks.ts";
 import { pausedReason } from "../shared/services.ts";
 import { isDeepStrictEqual } from "node:util";
 import { checkState, lastCheck } from "../shared/final.ts";
-import { chiefOf, choiceOf, noChief } from "../shared/blocked.ts";
+import { chiefOf, choiceOf, noChief, rowAfter } from "../shared/blocked.ts";
 import { fixOf, isImproving } from "../shared/improvements.ts";
 import { type WorkEdit } from "../shared/edits.ts";
 import { type Check } from "../shared/schema/checks.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { teamId } from "../shared/schema/team.ts";
+import { isTeamId } from "../shared/schema/team.ts";
 import {
   stepId,
   type Run,
@@ -95,7 +95,7 @@ export function createWorkflows(
   designers: Pick<DesignEngine, "follow" | "isWritten" | "leave">,
   does?: Outside,
 ) {
-  const { bots, checks, designs, projects, workflows } = stores;
+  const { bots, checks, designs, projects, team, workflows } = stores;
 
   // When the default branch or the limit of the code service last held back each
   // workflow. That time does not count as a wait that lasts too long.
@@ -529,11 +529,13 @@ export function createWorkflows(
     return ok();
   }
 
-  // Whether a project without a choice of its own gets answers when My team says so.
-  function wouldAnswer(sourceId: string) {
+  // Whether a project of this team gets answers when the team says so, because it has no
+  // choice of its own.
+  function wouldAnswer(sourceId: string, of: string) {
     const { final, on } = workflowOf(workflows.list(), sourceId);
     return (
       on &&
+      team.follows().some((f) => f.sourceId === sourceId && f.team === of) &&
       !choiceOf(checks.answering(), sourceId) &&
       !!chiefOf(bots.list(), sourceId, final)
     );
@@ -544,11 +546,21 @@ export function createWorkflows(
     by,
     named = [],
   }: Omit<Extract<WorkflowRequest, { type: "answering" }>, "type">) {
-    const isTeam = sourceId === teamId;
-    if (isTeam ? by === "team" : !projects.enabled().has(sourceId))
+    const isTeam = isTeamId(sourceId);
+    if (
+      isTeam
+        ? by === "team" || !team.teams().some((t) => t.id === sourceId)
+        : !projects.enabled().has(sourceId)
+    )
       return refuse(403, notInDucky);
+    const follows = team.follows();
+    if (by === "team" && !follows.some((f) => f.sourceId === sourceId))
+      return refuse(
+        409,
+        "This project follows no team. Choose who answers in this project.",
+      );
     const { final } = workflowOf(workflows.list(), sourceId);
-    // The projects of My team without one stay with the owner.
+    // The projects of a team without one stay with the owner.
     if (by === "lead" && !isTeam && !chiefOf(bots.list(), sourceId, final))
       return refuse(409, noChief);
     // One of them can have got its Chief of Staff on another device since.
@@ -556,7 +568,11 @@ export function createWorkflows(
       isTeam && by === "lead"
         ? projects
             .list()
-            .find((p) => !named.includes(p.sourceId) && wouldAnswer(p.sourceId))
+            .find(
+              (p) =>
+                !named.includes(p.sourceId) &&
+                wouldAnswer(p.sourceId, sourceId),
+            )
         : undefined;
     if (unnamed)
       return refuse(
@@ -564,6 +580,8 @@ export function createWorkflows(
         `The Chief of Staff would now answer in ${unnamed.name} too. Check the list, then choose again.`,
       );
     checks.setAnswerer(sourceId, by);
+    if (rowAfter(follows, sourceId, by)?.first)
+      checks.setFirstAnswerer(sourceId);
     return ok();
   }
 

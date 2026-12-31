@@ -1,9 +1,9 @@
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { answererOf } from "../shared/blocked.ts";
 import { mergingOf } from "../shared/final.ts";
-import { firstStart, outcomeOf } from "../shared/follow.ts";
+import { outcomeOf } from "../shared/follow.ts";
+import { firstStart } from "../shared/follow-start.ts";
 import { type AnswererChoice } from "../shared/schema/blocks.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { teamId } from "../shared/schema/team.ts";
@@ -17,7 +17,7 @@ import {
   send,
   teamWorld,
 } from "./team.fixture.ts";
-import { setAnswerer } from "./unblock.fixture.ts";
+import { answersOf, setAnswerer } from "./unblock.fixture.ts";
 import { uuid, world, type World } from "./workflows.fixture.ts";
 
 // A new project, after My team chose who answers a blocked agent. `before` is what the page
@@ -43,17 +43,19 @@ const withChief = (w: World, sourceId: string) =>
     ],
   });
 
-// A project that an older release added.
+// A project that an older release added. Ducky looks for it when it starts.
 const fromBefore = (w: World, sourceId: string) =>
-  w.sql("DELETE FROM answering WHERE sourceId = ?", sourceId);
+  w.restart(
+    () => void w.sql("DELETE FROM answering WHERE sourceId = ?", sourceId),
+  );
 
 // The choice that is saved for a project, and what counts there.
 async function answers(w: World, sourceId: string) {
-  const { answering } = (await w.read()).workflows!;
-  const { sourceId: _, ...row } = answering?.find(
+  const now = await w.read();
+  const { sourceId: _, ...row } = now.workflows!.answering?.find(
     (a) => a.sourceId === sourceId,
   ) ?? { sourceId };
-  return [row, answererOf(answering, sourceId)];
+  return [row, answersOf(now, sourceId)];
 }
 
 const first = [{ by: "you", first: true }, "you"];
@@ -62,7 +64,8 @@ const first = [{ by: "you", first: true }, "you"];
 function sentBy(before: Snapshot, sourceId: string) {
   const request = {
     type: "follow" as const,
-    projects: [firstStart(sourceId, before)],
+    team: teamId,
+    projects: [firstStart(sourceId, teamId, before)],
   };
   const facts = { ...factsOf(before), isHere: () => true };
   const outcome = outcomeOf(request, before, facts);
@@ -74,9 +77,10 @@ test("In a new installation, nothing important happens without the owner", async
   const w = await world(t);
   const { sourceId } = await w.addProject();
   for (const place of [sourceId, teamId]) {
-    const { workflows } = await w.read();
+    const now = await w.read();
+    const { workflows } = now;
     assert.equal(mergingOf(workflows?.merging, place).by, "you");
-    assert.equal(answererOf(workflows?.answering, place), "you");
+    assert.equal(answersOf(now, place), "you");
     const workflow = workflowOf(workflows?.saved, place);
     assert.deepEqual([workflow.on, workflow.openPR], [false, false]);
   }
@@ -136,16 +140,28 @@ for (const by of ["you", "lead"] as const)
     assert.deepEqual(await answers(w, sourceId), [{ by }, by]);
   });
 
-test("A project from before the update keeps its choice, and gets none", async (t) => {
+test("A project from before the update keeps its answer, and is on the owner once it stops", async (t) => {
   const { w } = await added(t, "lead");
-  fromBefore(w, w.root);
-  assert.deepEqual(await answers(w, w.root), [{}, "lead"]);
+  // It follows nothing, and the older release did there as My team says.
+  await fromBefore(w, w.root);
+  assert.deepEqual(await answers(w, w.root), [{ by: "lead" }, "lead"]);
   await follow(w, w.root);
+  await setAnswerer(w, "team");
+  assert.deepEqual(await answers(w, w.root), [{}, "lead"]);
+  // One that follows needs no row.
+  await w.restart();
   assert.deepEqual(await answers(w, w.root), [{}, "lead"]);
   await post(w, "team", { type: "stop", sourceId: w.root });
+  assert.deepEqual(await answers(w, w.root), first);
   await setAnswerer(w, "you");
   await follow(w, w.root);
   assert.deepEqual(await answers(w, w.root), [{ by: "you" }, "you"]);
+});
+
+test("A project from before the update is on the owner when My team does not say otherwise", async (t) => {
+  const { w } = await added(t);
+  await fromBefore(w, w.root);
+  assert.deepEqual(await answers(w, w.root), first);
 });
 
 test("A project that is added again keeps what it has", async (t) => {
@@ -158,10 +174,9 @@ test("A project that is added again keeps what it has", async (t) => {
   await setAnswerer(w, "lead", sourceId);
   await again(sourceId);
   assert.deepEqual(await answers(w, sourceId), [{ by: "lead" }, "lead"]);
-  // One from before the update has no choice, and gets none.
-  fromBefore(w, w.root);
+  await fromBefore(w, w.root);
   await again(w.root);
-  assert.deepEqual(await answers(w, w.root), [{}, "lead"]);
+  assert.deepEqual(await answers(w, w.root), [{ by: "lead" }, "lead"]);
 });
 
 test("While My team has no choice, a new project has the owner, following or not", async (t) => {

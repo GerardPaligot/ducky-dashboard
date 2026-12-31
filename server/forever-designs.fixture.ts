@@ -115,6 +115,7 @@ const known = base.stores;
 export const stores = strict<Stores>("stores", {
   ...{ workflows: known.workflows, projects: known.projects },
   ...{ bots: known.bots, plans: known.plans, limits: known.limits },
+  team: known.team,
   ...{ quotas: known.quotas, roadmaps: known.roadmaps },
   ...{ lessons: known.lessons, bugTests: known.bugTests },
   ...{ garden: known.garden, branches: known.branches },

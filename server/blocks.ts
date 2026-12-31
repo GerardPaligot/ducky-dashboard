@@ -59,7 +59,7 @@ export function launchAt(
 
 type Rules = Pick<
   Stores,
-  "bots" | "checks" | "projects" | "roadmaps" | "workflows"
+  "bots" | "checks" | "projects" | "roadmaps" | "team" | "workflows"
 >;
 
 const projectOf = ({ projects }: Pick<Stores, "projects">, run: Run) =>
@@ -96,7 +96,11 @@ export function chiefFor(
 // before each start and each message.
 export function whyOwner(stores: Rules, run: Run): string | undefined {
   const sourceId = projectOf(stores, run)?.sourceId;
-  if (!sourceId || answererOf(stores.checks.answering(), sourceId) !== "lead")
+  const answers = {
+    answering: stores.checks.answering(),
+    follows: stores.team.follows(),
+  };
+  if (!sourceId || answererOf(answers, sourceId) !== "lead")
     return "You answer the blocked agents of this project.";
   if (!workflowOf(stores.workflows.list(), sourceId).on)
     return "The workflow of this project is off, so the Chief of Staff answers no agent.";

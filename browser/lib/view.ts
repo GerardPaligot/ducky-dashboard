@@ -17,6 +17,8 @@ export interface View<Name extends string> {
   hidden?(data: Snapshot): boolean;
   // Shows the filter next to the title.
   filter?: boolean;
+  // What is on screen, on a page that also shows one of its items.
+  title?(data: Snapshot): string | undefined;
   // Comes back when the page is loaded again.
   hasAddress?: boolean;
   Content(): ReactNode;

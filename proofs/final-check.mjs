@@ -136,14 +136,14 @@ await proveDemo(async (demo) => {
   await confirm.waitFor();
   assert.equal(await answers.count(), 0);
   await button("Cancel").click();
-  // Without the box, the project still does as My team.
-  await answerer.value("Same as My team").click();
+  // Without the box, the answers stay as they are.
+  await answerer.value("You").click();
   await merges.value("Chief of Staff").click();
   await answers.uncheck();
   await confirm.click();
   await dialog.waitFor({ state: "detached" });
   await merges.is("Chief of Staff");
-  await answerer.is("Same as My team");
+  await answerer.is("You");
   await merges.value("You").click();
   await said("You merge from now on");
 

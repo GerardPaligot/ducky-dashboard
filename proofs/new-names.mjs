@@ -106,7 +106,7 @@ const inProject = proveDemo(async (demo) => {
   );
 });
 
-// In My team, the projects that follow get the names too.
+// In a team, the projects that follow get the names too.
 const everywhere = proveDemo(async (demo) => {
   const { page, map, dialog, button } = demo;
   const parts = partsOf(demo);
@@ -120,7 +120,7 @@ const everywhere = proveDemo(async (demo) => {
   assert.deepEqual(await nameOf(missing), ["Judge", " · Chief of Staff"]);
   await views("missing", following);
   await openTab("notes");
-  await button("Follow My team").first().click();
+  await button("Choose a team").first().click();
   const legends = start("Notes").locator("legend");
   assert.deepEqual(
     [
@@ -134,7 +134,7 @@ const everywhere = proveDemo(async (demo) => {
   await button("Cancel").click();
   await closed();
 
-  await button("My team").click();
+  await parts.openTeam();
   await bot("Builder").waitFor();
   assert.equal(await panel.count(), 0);
   await bot("Builder").click();
@@ -153,7 +153,9 @@ const everywhere = proveDemo(async (demo) => {
   await list.getByText("Implementer → Executor").waitFor();
   await confirm.click();
   await question
-    .getByRole("heading", { name: "Use the new names in all projects?" })
+    .getByRole("heading", {
+      name: "Use the new names in all the projects of My team?",
+    })
     .waitFor();
   await effect("Poems").getByText("Name: Implementer → Executor").waitFor();
   await question.getByText("Songs keeps its own").waitFor();

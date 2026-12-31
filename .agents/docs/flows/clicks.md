@@ -37,7 +37,7 @@ They have something left to show after the click:
 - The proposals: the next proposal.
 - The worktrees: each step of a removal, and its result.
 - Add project and Services: what Ducky found.
-- Bots and My team: a question about the other projects.
+- Bots and teams: a question about the other projects.
 - A text from outside: the owner must read it, and it can change meanwhile.
 - A missing tool: the result of the check, and what waits for it.
 - An update: its progress.

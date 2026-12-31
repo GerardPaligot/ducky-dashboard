@@ -6,7 +6,7 @@ import { chiefOf, choiceOf } from "../../shared/blocked.ts";
 import { mergerNames, mergingOf } from "../../shared/final.ts";
 import { guarded, guardLimit } from "../../shared/schema/checks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { teamId } from "../../shared/schema/team.ts";
+import { linkOf } from "../../shared/follow-sync.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { Choose } from "./Choose.tsx";
@@ -29,9 +29,9 @@ export function WhoMerges({
   const { sourceId } = project;
   const form = "merges " + sourceId;
   const { by } = mergingOf(data.workflows?.merging, sourceId);
-  // The owner already chose who answers, here or in My team, whatever the choice was.
-  const decided = [sourceId, teamId].some((id) =>
-    choiceOf(data.workflows?.answering, id),
+  // The owner already chose who answers, here or in its team, whatever the choice was.
+  const decided = [sourceId, linkOf(data, sourceId)?.team].some(
+    (id) => id && choiceOf(data.workflows?.answering, id),
   );
   const hasAnswers = data.workflows?.history?.some(
     (h) => h.sourceId === sourceId,

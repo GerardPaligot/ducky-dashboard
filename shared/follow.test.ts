@@ -2,156 +2,46 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { botsOf } from "./bots.ts";
-import {
-  firstStart,
-  joined,
-  linkOf,
-  outcomeOf,
-  relinked,
-  standing,
-  wayOf,
-  type Facts,
-  type Outcome,
-} from "./follow.ts";
-import { type Bot } from "./schema/bots.ts";
-import { type KindId } from "./schema/kinds.ts";
+import { relinked, standing, wayOf } from "./follow.ts";
+import { firstStart } from "./follow-start.ts";
+import { joined, linkOf, type Facts } from "./follow-sync.ts";
 import {
   teamId,
   type Following,
   type TeamEdit,
   type TeamRequest,
 } from "./schema/team.ts";
-import { author, type Workflow } from "./schema/workflows.ts";
+import { author } from "./schema/workflows.ts";
 import { folderRepository } from "../services/none/index.ts";
-import { teamAt, withWork, type Places } from "./team.ts";
+import { teamAt, type Places } from "./team.ts";
 
-const [app, site, far] = ["/ducky-test/app", "/ducky-test/site", "/far"];
-
-const id = (n: number) =>
-  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-
-const bot = (
-  n: number,
-  sourceId: string,
-  name: string,
-  kind: KindId,
-  more: Partial<Bot> = {},
-): Bot => ({
-  ...{ id: id(n), name, kind, sourceId, picture: "cat", comments: false },
-  settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
-  ...{ instructions: "Be brief.", ...more },
-});
-
-const facts: Facts = {
-  isHere: (sourceId) => sourceId !== far,
-  nameOf: (sourceId) => sourceId.split("/").at(-1)!,
-  repositoryOf: () => "example/app",
-  unusable: () => undefined,
-};
-
-const [writer, reader, judge] = [1, 2, 3].map(id);
-
-// My team with three bots, a project with its own ones, and an empty one.
-function first(): Places {
-  const team: Workflow = {
-    ...{ sourceId: teamId, on: true, openPR: true, review: [reader] },
-    ...{ fix: author, final: judge, ci: writer, conflicts: writer },
-  };
-  return withWork(
-    {
-      bots: [
-        bot(1, teamId, "Writer", "implementer"),
-        bot(2, teamId, "Reader", "reviewer", { comments: true }),
-        bot(3, teamId, "Judge", "chief"),
-        bot(11, app, "Old writer", "implementer"),
-        bot(12, app, "Cat", "reviewer", { instructions: "Look twice." }),
-        bot(13, app, "Dog", "reviewer"),
-        bot(14, app, "Rat", "tester"),
-      ],
-    },
-    {
-      workflow: team,
-      reviewers: 4,
-      rules: [],
-      place: { sourceId: teamId, in: "ducky", summary: false },
-    },
-  );
-}
-
-function done(
-  request: TeamRequest,
-  places: Places,
-  more: Partial<Facts> = {},
-): Outcome {
-  const outcome = outcomeOf(request, places, { ...facts, ...more });
-  assert.ok(!("problem" in outcome), JSON.stringify(outcome));
-  return outcome;
-}
-
-const refused = (
-  request: TeamRequest,
-  places: Places,
-  problem: RegExp,
-  more: Partial<Facts> = {},
-) => {
-  const outcome = outcomeOf(request, places, { ...facts, ...more });
-  assert.ok("problem" in outcome, "It was accepted.");
-  assert.match(outcome.problem, problem);
-  return outcome.status;
-};
-
-// Both projects follow.
-const followed = (places = first()) =>
-  done(
-    {
-      type: "follow",
-      projects: [app, site].map((sourceId) => firstStart(sourceId, places)),
-    },
-    places,
-  ).after;
-
-const names = (places: Places, sourceId: string) =>
-  botsOf(places.bots, sourceId).map((b) => b.name);
-
-const named = (places: Places, sourceId: string, name: string) =>
-  botsOf(places.bots, sourceId).find((b) => b.name === name)!;
-
-// The names of the bots at each step.
-function steps(places: Places, sourceId: string) {
-  const { bots, workflow, ...rest } = teamAt(sourceId, places);
-  const nameOf = (worker?: string) =>
-    bots.find((b) => b.id === worker)?.name ?? worker;
-  const { ci, conflicts, final, fix, on, openPR, review } = workflow;
-  return {
-    ...{ on, openPR, review: review?.map(nameOf), reviewers: rest.reviewers },
-    ...{ fix: nameOf(fix), final: nameOf(final), ci: nameOf(ci) },
-    ...{ conflicts: nameOf(conflicts), in: rest.place.in },
-    rules: rest.rules.map((r) => [nameOf(r.botId), r.lines]),
-  };
-}
-
-const save = (...bots: Bot[]): TeamEdit => ({
-  on: "bots",
-  request: { type: "save", bots },
-});
-
-const remove = (id: string): TeamEdit => ({
-  on: "bots",
-  request: { type: "delete", id },
-});
-
-const all = (edit: TeamEdit, more?: string): TeamRequest => ({
-  ...{ type: "all", edit },
-  ...(more !== undefined && { more }),
-});
-
-const theirs = (places: Places, id: string) =>
-  places.bots!.find((b) => b.id === id)!;
+import {
+  all,
+  app,
+  bot,
+  done,
+  facts,
+  far,
+  first,
+  followed,
+  id,
+  judge,
+  named,
+  names,
+  reader,
+  refused,
+  remove,
+  save,
+  site,
+  steps,
+  theirs,
+  writer,
+} from "./follow.fixture.ts";
 
 test("A project starts with the bots and the workflow of My team, and its bots keep their IDs", () => {
   const places = first();
   assert.deepEqual(
-    firstStart(app, places).bots.map((b) => b.id),
+    firstStart(app, teamId, places).bots.map((b) => b.id),
     [id(11), id(12), undefined],
   );
   const after = followed(places);
@@ -169,7 +59,11 @@ test("A project starts with the bots and the workflow of My team, and its bots k
     assert.deepEqual(steps(after, sourceId), expected);
   // The same request again changes nothing, also when its answer was lost.
   const again = done(
-    { type: "follow", projects: [firstStart(site, first())] },
+    {
+      type: "follow",
+      team: teamId,
+      projects: [firstStart(site, teamId, first())],
+    },
     after,
   );
   assert.equal(again.asks, false);
@@ -427,7 +321,7 @@ test("A setup that cannot be used stays as it was, and says why", () => {
   assert.ok(!names(added, app).includes("Mouse"));
   assert.ok(names(added, site).includes("Mouse"));
   // Both come once it works again.
-  const update = done({ type: "update" }, added);
+  const update = done({ type: "update", team: teamId }, added);
   assert.equal(update.asks, true);
   assert.ok(names(update.after, app).includes("Mouse"));
   assert.ok(linkOf(update.after, app)!.bots.every((l) => !l.held));
@@ -445,7 +339,7 @@ test("A name that a project already has is refused with the name of the project"
   refused(
     all(save({ ...theirs(places, judge), name: "Reader" })),
     places,
-    /^Another bot of My team is called Reader/,
+    /^Another bot of this team is called Reader/,
   );
 });
 
@@ -470,7 +364,7 @@ test("The bots of a project become My team, and the others keep the IDs of their
   const edit: TeamEdit = {
     on: "copy",
     request: {
-      from: app,
+      ...{ from: app, to: teamId },
       bots: ["Writer", "Reader", "Rat"].map((name, i) => {
         const { id: from, ...own } = named(places, app, name);
         const { instructions, settings } = own;
@@ -535,7 +429,7 @@ test("What an older release changed waits for the owner, and nothing is lost", (
   const { behind } = standing(app, old, facts)!;
   assert.deepEqual(behind!.bots[0].what, [{ what: "Instructions" }]);
   assert.equal(standing(app, places, facts)!.behind, undefined);
-  const { after } = done({ type: "update" }, old);
+  const { after } = done({ type: "update", team: teamId }, old);
   assert.equal(named(after, app, "Reader").instructions, "Older.");
   // It replaced all of My team, so no bot is the one that the project followed.
   const replaced: Places = {
@@ -545,7 +439,7 @@ test("What an older release changed waits for the owner, and nothing is lost", (
       bot(21, teamId, "Fresh", "optimizer"),
     ],
   };
-  const kept = done({ type: "update" }, replaced).after;
+  const kept = done({ type: "update", team: teamId }, replaced).after;
   assert.ok(names(kept, app).includes("Reader"));
   assert.ok(names(kept, app).includes("Fresh"));
 });
@@ -572,7 +466,14 @@ test("Ducky never merges in an empty project because it starts to follow", () =>
     since: "2026-01-01T00:00:00.000Z",
   }));
   const start = (sourceId: string) =>
-    done({ type: "follow", projects: [firstStart(sourceId, places)] }, places);
+    done(
+      {
+        type: "follow",
+        team: teamId,
+        projects: [firstStart(sourceId, teamId, places)],
+      },
+      places,
+    );
   const empty = start(site);
   assert.deepEqual(empty.after.workflows!.merging![1], {
     ...{ sourceId: site, by: "you", guarded: ["deploy/"] },
@@ -669,7 +570,11 @@ test("The preview says whose condition changes, and which choices go back to the
 
   const empty = first();
   empty.workflows!.merging = [{ sourceId: site, by: "lead", guarded: [] }];
-  const start = { type: "follow", projects: [firstStart(site, empty)] };
+  const start = {
+    type: "follow",
+    team: teamId,
+    projects: [firstStart(site, teamId, empty)],
+  };
   const [effect] = done(start as TeamRequest, empty).projects;
   assert.equal(effect.resets, true);
 });
@@ -752,7 +657,10 @@ test("A bot that is the project's own stays its own when it becomes My team", ()
   places = done({ type: "here", edit: save(own) }, places).after;
   const { id: from, instructions, name, settings } = own;
   const bots = [{ from, id: reader, instructions, name, settings }];
-  const edit = { on: "copy", request: { from: app, bots } } as const;
+  const edit = {
+    on: "copy",
+    request: { from: app, to: teamId, bots },
+  } as const;
   const { after } = done(
     all({ ...edit, request: { ...edit.request, bots: [...bots] } }),
     places,
@@ -797,7 +705,7 @@ test("A new bot whose name is taken waits, and the owner can leave it out there"
     ...after,
     bots: after.bots!.map((b) => (b.id === own.id ? own : b)),
   };
-  const update = done({ type: "update" }, free, {
+  const update = done({ type: "update", team: teamId }, free, {
     unusable: (_, __, held) => (held ? { why: held } : undefined),
   });
   assert.equal(names(update.after, app).includes("rat"), true);
@@ -831,7 +739,8 @@ test("The preview says that the Chief of Staff starts to answer blocked agents",
   places.workflows!.answering = [{ sourceId: app, by: "lead" }];
   const request = {
     type: "follow",
-    projects: [firstStart(app, places)],
+    team: teamId,
+    projects: [firstStart(app, teamId, places)],
   } as const;
   const { after, projects } = done(
     { ...request, projects: [...request.projects] },
@@ -873,7 +782,8 @@ test("A project without a code service hears nothing of GitHub or of a pull requ
   ];
   const request: TeamRequest = {
     type: "follow",
-    projects: [firstStart(app, start)],
+    team: teamId,
+    projects: [firstStart(app, teamId, start)],
   };
   const whatOf = (more?: Partial<Facts>) => {
     const { projects } = done(request, start, more);

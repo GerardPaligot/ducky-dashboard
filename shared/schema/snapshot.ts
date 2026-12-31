@@ -35,7 +35,7 @@ import { pointsLeft } from "./points.ts";
 import { publication } from "./publish.ts";
 import { pr } from "./pulls.ts";
 import { task } from "./tasks.ts";
-import { following } from "./team.ts";
+import { following, team } from "./team.ts";
 import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
 import { stepTimes } from "./step-times.ts";
@@ -92,7 +92,7 @@ export const snapshot = z.object({
   findings: z.array(finding).optional(),
   // One at most for each pull request.
   fixes: z.array(fix).optional(),
-  // The checkouts that follow My team. Only the overview has them.
+  // The checkouts that follow a team, each with its team. Only the overview has them.
   follows: z.array(following).optional(),
   // The places whose owner keeps the earlier names of the bots. Only the overview has them.
   keptNames: z.array(text).optional(),
@@ -163,6 +163,8 @@ export const snapshot = z.object({
   // refresh could not read completely is missing.
   taskLists: z.record(text, z.array(text)).optional(),
   tasks: z.array(task),
+  // Only the overview has them. Their bots and workflows are with those of the projects.
+  teams: z.array(team).optional(),
   // Only the overview has them.
   times: stepTimes.optional(),
   // The linked projects that are not in `projects`.

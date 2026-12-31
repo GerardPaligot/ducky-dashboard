@@ -1,4 +1,4 @@
-// The parts of the page that are about My team, and the question about it.
+// The parts of the page that are about a team, and the question about it.
 export const teamOf = ({ page, map, dialog }) => {
   const question = page.getByRole("alertdialog");
   const named = (name) => page.getByText(name, { exact: true });
@@ -13,13 +13,27 @@ export const teamOf = ({ page, map, dialog }) => {
     bots: map.locator(".row.bot"),
     bot: (name) => map.locator(".row.bot").filter({ has: named(name) }),
     followers: list("Projects that follow").getByRole("listitem"),
-    others: list("Projects that do not follow").getByRole("listitem"),
+    all: list("All projects").getByRole("listitem"),
     following: map.getByRole("region", { name: "My team", exact: true }),
     // One project of the form that makes projects follow, and one of its bots.
     start: (name) => dialog.getByRole("region", { name, exact: true }),
     // The kind of the bot can be after its name.
     line: (area, name) =>
       area.getByRole("group", { name: new RegExp(`^${name}( · |$)`) }),
+    // The card of a team, in the list of them.
+    card: (name) => map.locator(".team-card").filter({ has: named(name) }),
+    // Opens the page of a team as a click does.
+    async openTeam(name = "My team") {
+      await page
+        .getByRole("button", { name: "Teams", exact: true })
+        .first()
+        .click();
+      await map
+        .locator(".team-card")
+        .filter({ has: named(name) })
+        .click();
+      await map.getByRole("heading", { level: 1, name }).waitFor();
+    },
     toast: page.locator(".toast"),
     // While the question is open, nothing below it has a role.
     async closed() {

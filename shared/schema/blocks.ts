@@ -124,19 +124,20 @@ export const block = z.object({
 
 export type Block = z.infer<typeof block>;
 
-// Who answers a blocked agent: the choice of a checkout, or the one of My team. Not a part
-// of its workflow, as who merges.
+// Who answers a blocked agent: the choice of a checkout, or the one of a team. Not a part
+// of its workflow, as who merges. Every checkout in Ducky has one, except when it follows
+// the first team and does as that one: for an older release, no record means just that.
 export const answering = z.object({
   sourceId: resourceId,
   by: z.enum(["you", "lead"]),
-  // Ducky wrote it for a new project, and the owner chose nothing yet. An older release reads
-  // it without this.
+  // Ducky wrote it, and the owner chose nothing for this checkout: it does as its team, or
+  // the owner answers without a team. An older release reads it without this, as the owner.
   first: z.literal(true).optional(),
 });
 
 export type Answering = z.infer<typeof answering>;
 
-// With `team`, a checkout does as My team.
+// With `team`, a checkout does as its team.
 export const answererChoice = z.enum(["team", ...answering.shape.by.options]);
 
 export type AnswererChoice = z.infer<typeof answererChoice>;

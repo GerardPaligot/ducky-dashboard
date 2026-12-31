@@ -374,11 +374,12 @@ const rights = ["merging", "answering", "approving"] as const;
 function settleRights(db: DatabaseSync, theirs?: DatabaseSync) {
   for (const table of rights) settleRight(db, table, theirs);
   keepAnswers(db, theirs);
+  keepTeams(db, theirs);
   takeApprovers(db, theirs);
 }
 
-// A checkout does as My team without a choice of its own, so one that the owner undid since the
-// copy, or one that is only in the replaced database, must not give the right back.
+// A checkout does as the first team without a row of its own, so one that the owner undid
+// since the copy, or one that is only in the replaced database, must not give the right back.
 function keepAnswers(db: DatabaseSync, theirs?: DatabaseSync) {
   if (!has(db, "answering") || !theirs || !has(theirs, "answering")) return;
   for (const { sourceId } of theirs
@@ -387,6 +388,29 @@ function keepAnswers(db: DatabaseSync, theirs?: DatabaseSync) {
     db.prepare(
       "INSERT INTO answering VALUES (?1, json_object('sourceId', ?1, 'by', 'you')) ON CONFLICT DO NOTHING",
     ).run(sourceId);
+}
+
+// A team can say that the Chief of Staff answers, and the owner can have given a project another
+// team since the copy, or none. So the owner answers where the replaced database does not name
+// the same team.
+function keepTeams(db: DatabaseSync, theirs?: DatabaseSync) {
+  if (!has(db, "teamFollows") || !has(db, "answering")) return;
+  const teamsIn = (from: DatabaseSync) =>
+    from
+      .prepare(
+        "SELECT sourceId, record ->> '$.team' AS team FROM teamFollows ORDER BY rowid",
+      )
+      .all();
+  const known = new Map(
+    theirs && has(theirs, "teamFollows")
+      ? teamsIn(theirs).map((row) => [row.sourceId, row.team])
+      : [],
+  );
+  for (const { sourceId, team } of teamsIn(db))
+    if (known.get(sourceId) !== team)
+      db.prepare(
+        "INSERT OR REPLACE INTO answering VALUES (?1, json_object('sourceId', ?1, 'by', 'you'))",
+      ).run(sourceId);
 }
 
 // Without a choice, the Chief of Staff approves the designs. So the owner approves them where
@@ -423,7 +447,8 @@ function settleRight(
           .map((row) => row.record)
       : [];
   db.prepare(
-    `UPDATE ${table} SET record=json_remove(json_set(record, '$.by', 'you'), '$.since')
+    // With `first`, a project would do as its team again.
+    `UPDATE ${table} SET record=json_remove(json_set(record, '$.by', 'you'), '$.since', '$.first')
       WHERE record NOT IN (SELECT value FROM json_each(?))`,
   ).run(JSON.stringify(same));
 }

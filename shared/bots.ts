@@ -9,7 +9,7 @@ import {
   type LaunchRequest,
 } from "./schema/launch.ts";
 import { hasUse, usesOf, type KindId } from "./schema/kinds.ts";
-import { teamId } from "./schema/team.ts";
+import { isTeamId } from "./schema/team.ts";
 import { withServices } from "./services.ts";
 
 export const botsOf = (bots: Bot[] = [], sourceId?: string) =>
@@ -27,7 +27,7 @@ export const namesake = (
   );
 
 export const nameTaken = ({ name, sourceId }: Pick<Bot, "name" | "sourceId">) =>
-  `Another bot of ${sourceId === teamId ? "My team" : "this project"} is called ${name.trim()}. Choose another name.`;
+  `Another bot of ${isTeamId(sourceId) ? "this team" : "this project"} is called ${name.trim()}. Choose another name.`;
 
 // A bot after the owner answered one of the questions of `mergedBots` about it.
 function answered(

@@ -24,13 +24,13 @@ type Asked = {
 const reveal = (el: HTMLElement | null) =>
   el?.scrollIntoView({ block: "center" });
 
-type Sure = Extract<TeamRequest, { type: "here" | "more" | "stop" }>;
+type Sure = Exclude<TeamRequest, { seen?: string }>;
 
 // These have nothing to confirm.
 const isSure = (request: TeamRequest): request is Sure =>
-  ["here", "more", "stop"].includes(request.type);
+  !["all", "follow", "set", "update"].includes(request.type);
 
-// Asks what the owner decides about My team, over the page or over the dialog on screen.
+// Asks what the owner decides about a team, over the page or over the dialog on screen.
 export function TeamQuestions({ children }: { children: ReactNode }) {
   const { data } = useDucky();
   const [asked, setAsked] = useState<Asked>();
