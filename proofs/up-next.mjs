@@ -25,8 +25,8 @@ await proveDemo(async (demo) => {
       ["Update tracker blocking rules", "Overdue by 2 days · Unblocks 1 task"],
       ["Paste text without its style", "Due tomorrow"],
       ["Support headings and lists", "Unblocks 1 task"],
-      ["Share a plant with a friend", "Next in its project"],
-      ["Keep a list of seeds", "Next in its project"],
+      ["Sign in with an email address", "Next in its project"],
+      ["Keep the recipes on two phones", "Next in its project"],
     ],
   );
   // It is ready, but one of its subtasks is open.
