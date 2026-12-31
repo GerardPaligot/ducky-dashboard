@@ -5,8 +5,19 @@ import { areaViewsOf, contrast, useTheme, viewsOf } from "./lib/views.mjs";
 
 // How long each step works or waits, in a plan, in the list of the tasks and in the card.
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, now, narrow, wide, fits, rows, requests } =
-    demo;
+  const {
+    page,
+    base,
+    map,
+    dialog,
+    now,
+    narrow,
+    wide,
+    fits,
+    rows,
+    shot,
+    requests,
+  } = demo;
   const { area, enter } = partsOf(demo);
   const areaViews = areaViewsOf(demo);
   const cardViews = viewsOf(demo);
@@ -105,12 +116,30 @@ await proveDemo(async (demo) => {
   await areaViews("plan", map, weather);
   await areaViews("plan-late", map, late);
   await areaViews("plan-end", map, step("tools in the shed"));
+  // The same on a phone in the light theme, which these views do not have.
+  const lightPhone = async (title, at) => {
+    await narrow();
+    await useTheme(page, "light");
+    await at.first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+    assert(await fits(map), title);
+    await shot(title + "-phone-light");
+    await useTheme(page, "dark");
+    await wide();
+  };
+  await lightPhone("plan", weather);
+  await lightPhone("plan-late", late);
 
   // A phone has no bar in a row, and the same words.
   await narrow();
   assert(await timeOf(weather).isVisible());
   assert.equal(await plan.locator(".time-bar:visible").count(), 0);
   assert.equal(await seen(weather), "44 min · usually 20 min–1 h");
+  const explain = plan.getByRole("button", { name: "About the usual time" });
+  assert(await explain.isVisible());
+  assert.equal(
+    await plan.getByText("Agents", { exact: true }).isVisible(),
+    false,
+  );
   await wide();
 
   // A late step needs nobody.
@@ -146,6 +175,11 @@ await proveDemo(async (demo) => {
     "Weevil. Test the change: 9 min so far.",
   );
   assert.equal(await card.locator(".explain").count(), 1);
+  // The bars start at the same place, whatever the names.
+  const starts = await card
+    .locator(".time-bar")
+    .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().left));
+  assert.equal(new Set(starts).size, 1);
   await narrow();
   assert.equal(await card.locator(".time-bar:visible").count(), 2);
   assert(await fits(dialog));
@@ -159,6 +193,12 @@ await proveDemo(async (demo) => {
   await cardViews("card-late");
   await page.keyboard.press("Escape");
 
+  // A card about a pull request says the same as the row.
+  await enter(step("Ready to merge").locator(".task-title"));
+  assert.equal(await card.innerText(), "Waiting for you for 25 min");
+  await cardViews("card-pull");
+  await page.keyboard.press("Escape");
+
   // The plan is not needed: the list of the tasks has the same.
   await project("recipes");
   const times = rows.locator(".step-time");
@@ -166,4 +206,5 @@ await proveDemo(async (demo) => {
   assert((await rows.locator(".time-bar:visible").count()) > 0);
   assert.equal(await rows.getByText(/^usually/).count(), 0);
   await areaViews("tasks", map, times);
+  await lightPhone("tasks", times);
 });

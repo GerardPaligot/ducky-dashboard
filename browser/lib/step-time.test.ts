@@ -13,6 +13,8 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Working } from "../../shared/schema/step-times.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { pullMerged } from "../../shared/workflows-words.ts";
+import { waitsSince } from "./needs.ts";
+import { runEntry } from "./work.ts";
 import {
   scaleOf,
   spokenText,
@@ -337,6 +339,39 @@ const cases: [
     undefined,
     step({ kind: "held", reason }, true),
   ],
+  [
+    "a step tried again, beside its stopped workflow",
+    {
+      runs: [run({ state: { kind: "stopped", step: "code", reason } })],
+      waits: [{ runId, for: "you", since: at(2) }],
+    },
+    [7, false],
+    step({ kind: "waiting" }, false, at(7)),
+  ],
+  [
+    "a step whose ready workflow cannot be merged yet",
+    {
+      runs: [run({ state: { kind: "ready", at: at(1) } })],
+      waits: [{ runId, for: "you", since: at(2) }],
+    },
+    [2, false],
+    step({ kind: "ready" }, false, at(7)),
+  ],
+  [
+    "a step whose ready workflow can be merged",
+    {
+      runs: [run({ state: { kind: "ready", at: at(1) } })],
+      waits: [{ runId, for: "you", since: at(2) }],
+    },
+    [2, true],
+    step({ kind: "ready" }, true, at(7)),
+  ],
+  [
+    "a step that the owner says is done on this Mac",
+    {},
+    [7, true],
+    step({ kind: "ready", here: true } as StepState, false, at(7)),
+  ],
   ["a step to merge", {}, [7, true], step({ kind: "ready" }, true, at(7))],
   [
     "a step that cannot be merged yet",
@@ -373,6 +408,21 @@ for (const [name, known, expected, subject = about] of cases)
       expected && [at(expected[0]), expected[1]],
     );
   });
+
+test("The list Needs you says the same as the row", () => {
+  const ready = run({ state: { kind: "ready", at: at(1) } });
+  // Its CI ran again after it was ready.
+  const known = data({
+    runs: [ready],
+    waits: [{ runId, for: "you", since: at(2) }],
+  });
+  const since = (value: ShownRun, from: Snapshot) =>
+    waitsSince({ entry: runEntry(value), reason: "", tone: "waiting" }, from);
+  assert.equal(since(ready, known), waitOf(about, known)?.since);
+  assert.equal(since(ready, data({ runs: [ready] })), at(1));
+  const asks = run({ blocks: [block] });
+  assert.equal(since(asks, data({ runs: [asks] })), at(6));
+});
 
 test("A plan that does not run says nothing of its steps", () => {
   const stopped = step({ kind: "waiting" });

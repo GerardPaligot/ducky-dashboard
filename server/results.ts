@@ -34,17 +34,12 @@ import {
   type About,
 } from "../shared/results.ts";
 import { gapOf } from "../shared/testing.ts";
+import { noWork } from "../shared/step-times.ts";
 import { type createCosts } from "./costs.ts";
 import { stampOf } from "./findings.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
-import {
-  isUnasked,
-  noWork,
-  toSave,
-  toSaved,
-  type Known,
-} from "./results-findings.ts";
+import { isUnasked, toSave, toSaved, type Known } from "./results-findings.ts";
 import { leftOutOf, none, unstartedIn } from "./results-unstarted.ts";
 import { inBatches, quietly } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";

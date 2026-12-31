@@ -1,12 +1,17 @@
 // How long each step at work takes, for the overview. The history of the steps stays here:
 // the page gets only the limits of their usual time.
-import { chainsOf, usualOf, workingIn } from "../shared/step-times.ts";
+import { agentIdOf } from "../shared/launches.ts";
+import {
+  chainsOf,
+  mostSteps,
+  usualOf,
+  workingIn,
+} from "../shared/step-times.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type StepTimes, type UsualTime } from "../shared/schema/step-times.ts";
 import { type Run } from "../shared/schema/workflows.ts";
-import { noWork } from "./results-findings.ts";
 import { type Stores } from "./storage/index.ts";
 
 export function showTimes(
@@ -24,9 +29,24 @@ export function showTimes(
   },
   now: number,
 ): StepTimes {
-  const ends = results.ends();
-  const questions = Map.groupBy(results.questions(), (q) => q.requestId);
   const chains = chainsOf(assignments);
+  const useOf = ([{ profile, projectId }]: Assignment[]) =>
+    projectId + " " + profile;
+  const byUse = Map.groupBy(chains, useOf);
+  // Only what the steps at work need is read, because the history grows.
+  const busy = new Set(
+    agents.flatMap((a) =>
+      a.status === "running" || a.status === "waiting" ? a.id : [],
+    ),
+  );
+  const uses = new Set(
+    chains.filter(([first]) => busy.has(agentIdOf(first)!)).map(useOf),
+  );
+  const ids = [...uses].flatMap((use) =>
+    byUse.get(use)!.flatMap((chain) => chain.map((a) => a.requestId)),
+  );
+  const ends = results.ends(ids);
+  const questions = Map.groupBy(results.questions(ids), (q) => q.requestId);
   const endOf = ({ requestId }: Assignment) => {
     const end = ends.get(requestId);
     return end && Date.parse(end.at);
@@ -56,23 +76,22 @@ export function showTimes(
   }
 
   const known = new Map<string, UsualTime | undefined>();
-  function usualFor({ profile, projectId }: Assignment) {
-    const key = projectId + " " + profile;
-    if (!known.has(key))
+  function usualFor(launch: Assignment) {
+    const use = useOf([launch]);
+    if (!known.has(use))
       known.set(
-        key,
+        use,
         usualOf(
-          chains
+          byUse
+            .get(use)!
             .flatMap((chain) => {
-              const [first] = chain;
               const last = chain.at(-1)!;
-              return first.projectId === projectId &&
-                first.profile === profile &&
-                ends.get(last.requestId)?.outcome === "finished"
+              return ends.get(last.requestId)?.outcome === "finished"
                 ? [{ chain, end: endOf(last)! }]
                 : [];
             })
             .sort((a, b) => b.end - a.end)
+            .slice(0, mostSteps)
             .map(({ chain, end }) =>
               Math.max(
                 0,
@@ -81,13 +100,15 @@ export function showTimes(
             ),
         ),
       );
-    return known.get(key);
+    return known.get(use);
   }
 
-  const moves = new Map(workflows.lastMoves().map((m) => [m.runId, m]));
+  const moves = new Map(
+    workflows.lastMoves(runs.map((r) => r.id)).map((m) => [m.runId, m]),
+  );
   return {
     working: workingIn({
-      ...{ agents, assignments, errors, askedOf, usualFor, skips: noWork },
+      ...{ agents, chains, errors, askedOf, usualFor },
       runIds: new Set(runs.map((run) => run.id)),
       // One that failed or was stopped can go on.
       isEnded: (id) => ends.get(id)?.outcome === "finished",

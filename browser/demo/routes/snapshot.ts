@@ -1,6 +1,4 @@
 import { visibleActivity } from "../../../shared/attention.ts";
-import { bugTestUses } from "../../../shared/bug-tests.ts";
-import { chatJobs } from "../../../shared/chat.ts";
 import { endedAgents } from "../../../shared/completions.ts";
 import { fixesOf } from "../../../shared/conflicts.ts";
 import {
@@ -19,8 +17,7 @@ import { type Side } from "../../../shared/schema/overlaps.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { type StepTimes } from "../../../shared/schema/step-times.ts";
 import { olderProblem, reviewsSecurity } from "../../../shared/security.ts";
-import { workingIn } from "../../../shared/step-times.ts";
-import { talkJob } from "../../../shared/talks.ts";
+import { chainsOf, workingIn } from "../../../shared/step-times.ts";
 import { taskRepository } from "../../../shared/tasks.ts";
 import { whyUnavailable } from "../../../shared/unavailable.ts";
 import { followedAs } from "../../../shared/workflows-runs.ts";
@@ -87,12 +84,12 @@ function timesIn(data: Snapshot, agents: Agent[]): StepTimes {
   const runs = data.workflows?.runs ?? [];
   return {
     working: workingIn({
-      ...{ agents, assignments: data.assignments ?? [], errors: data.errors },
+      ...{ agents, errors: data.errors },
+      chains: chainsOf(data.assignments ?? []),
       runIds: new Set(runs.map((run) => run.id)),
       isEnded: () => false,
       askedOf: () => ({ asked: 0 }),
       usualFor: ({ profile, projectId }) => usualTimes[projectId]?.[profile],
-      skips: [...chatJobs, talkJob, ...bugTestUses],
     }),
     waits: waits.filter((w) =>
       runs.some((run) => run.id === w.runId && run.state.kind === "waiting"),

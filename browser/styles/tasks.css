@@ -263,9 +263,6 @@ small.task-state.idle {
     grid-template-columns: 1fr;
     gap: 0;
   }
-  .project-task.cols {
-    display: none;
-  }
   .project-task .task-actions button {
     min-height: 40px;
   }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { Fragment, type CSSProperties } from "react";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
@@ -14,16 +14,7 @@ import {
   type WorkTime,
 } from "../lib/step-time.ts";
 import { Explain } from "./Explain.tsx";
-
-// The clock, read again each time. A sum of the ticks would be wrong after a sleep.
-export function useNow() {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 10_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
+import { useNow } from "./useNow.ts";
 
 const part = (ms: number, scale: number) =>
   Math.min(100, (ms / scale) * 100) + "%";
@@ -57,7 +48,7 @@ function Time({
   time: StepTime;
   scale: number;
   now: number;
-  // Who works, when several do.
+  // Who works, when several do. Only a screen reader gets it here.
   name?: string;
 }) {
   if (time.kind === "wait")
@@ -72,11 +63,6 @@ function Time({
       <span className="sr-only">
         {(name ? name + ". " : "") + spokenText(time, profileOf(use).use)}
       </span>
-      {name && (
-        <span className="time-name" aria-hidden>
-          {name}
-        </span>
-      )}
       <Bar time={time} scale={scale} />
       <b aria-hidden>{lengthText(ms)}</b>
       {usual && (
@@ -108,19 +94,23 @@ export function CardTimes({ about }: { about: About }) {
     data.bots?.find((b) => b.id === botId)?.name ?? profileOf(use).use;
   return (
     <div className="card-times">
-      {times.map((time) => (
-        <div key={time.kind === "work" ? time.id : time.kind}>
-          <Time
-            {...{ time, now, scale: scaleOf([about], data) }}
-            name={
-              time.kind === "work" && works.length > 1
-                ? nameOf(time)
-                : undefined
-            }
-          />
-          {time === works[0] && <Explain of="usual" />}
-        </div>
-      ))}
+      {times.map((time) => {
+        const name =
+          time.kind === "work" && works.length > 1 ? nameOf(time) : undefined;
+        return (
+          <Fragment key={time.kind === "work" ? time.id : time.kind}>
+            {name && (
+              <span className="time-name" aria-hidden>
+                {name}
+              </span>
+            )}
+            <div>
+              <Time {...{ time, now, name, scale: scaleOf([about], data) }} />
+              {time === works[0] && <Explain of="usual" />}
+            </div>
+          </Fragment>
+        );
+      })}
     </div>
   );
 }

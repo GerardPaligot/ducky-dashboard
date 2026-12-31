@@ -265,9 +265,8 @@ await proveDemo(async (demo) => {
     await atWork.focus();
     await page.keyboard.press("Tab");
     await focused(atWork.getByRole("button", { name: "Stop the plan" }));
-    await page.keyboard.press("Tab");
-    // A phone has no icon that explains the time.
-    if (size === "wide") await page.keyboard.press("Tab");
+    // The icon that explains the time comes before the line.
+    for (let i = 0; i < 2; i++) await page.keyboard.press("Tab");
     await focused(line);
     await shot("folded-focus-" + size);
     await page.keyboard.press("Enter");

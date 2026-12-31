@@ -77,12 +77,12 @@ test("A step at work is the one that its first launch began", () => {
   });
   const working = workingIn({
     agents: [agent("a"), agent("alone")],
-    assignments: [
+    chains: chainsOf([
       launch("answer", undefined, "block-fixer", 20, { existingAgentId: "a" }),
       launch("start", "a", "auto", 1, { botId: "bot" }),
       launch("only", "alone", "block-fixer", 2),
-    ],
-    ...{ errors: {}, runIds: new Set(["start"]), skips: [] },
+    ]),
+    ...{ errors: {}, runIds: new Set(["start"]) },
     isEnded: (id) => id === "start",
     askedOf: () => ({ asked: 0 }),
     usualFor: () => undefined,
@@ -104,8 +104,8 @@ test("An agent that waits says since when, unless its task does", () => {
           ...more,
         },
       ],
-      assignments: [launch("start", "a", "auto", 1)],
-      ...{ errors: {}, runIds: new Set(), skips: [] },
+      chains: chainsOf([launch("start", "a", "auto", 1)]),
+      ...{ errors: {}, runIds: new Set() },
       isEnded: () => false,
       askedOf: () => ({ asked: 0, openSince }),
       usualFor: () => undefined,
@@ -119,22 +119,20 @@ test("An agent that waits says since when, unless its task does", () => {
 });
 
 test("A conversation is no step", () => {
-  const [agents, assignments] = [
-    [
-      {
-        ...{ id: "a", orchestrator: "paseo", canStop: true, canOpen: true },
-        ...{ title: "Talk", provider: "codex", status: "running" },
-        updatedAt: at(1),
-      } satisfies Agent,
-    ],
-    [launch("start", "a", "project-lead", 1)],
-  ];
-  const working = (skips: ProfileId[]) =>
+  const working = (use: ProfileId) =>
     workingIn({
-      ...{ agents, assignments, errors: {}, runIds: new Set(), skips },
+      agents: [
+        {
+          ...{ id: "a", orchestrator: "paseo", canStop: true, canOpen: true },
+          ...{ title: "Talk", provider: "codex", status: "running" },
+          updatedAt: at(1),
+        },
+      ],
+      chains: chainsOf([launch("start", "a", use, 1)]),
+      ...{ errors: {}, runIds: new Set() },
       isEnded: () => false,
       askedOf: () => ({ asked: 0 }),
       usualFor: () => undefined,
     }).length;
-  assert.deepEqual([working([]), working(["project-lead"])], [1, 0]);
+  assert.deepEqual([working("auto"), working("project-lead")], [1, 0]);
 });

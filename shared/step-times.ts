@@ -1,11 +1,17 @@
 // How long a step works, and what is usual for it. The server, the page and the demo share
 // these rules.
+import { bugTestUses } from "./bug-tests.ts";
+import { chatJobs } from "./chat.ts";
 import { agentIdOf } from "./launches.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Assignment } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { type UsualTime, type Working } from "./schema/step-times.ts";
+import { talkJob } from "./talks.ts";
+
+// Conversations are no step of the work, and a test on known bugs is no work at all.
+export const noWork: ProfileId[] = [...chatJobs, talkJob, ...bugTestUses];
 
 export const mostSteps = 50;
 export const leastSteps = 20;
@@ -49,39 +55,35 @@ export function chainsOf(assignments: Assignment[]): Assignment[][] {
 // The steps that an agent works on now, or whose agent waits inside its turn.
 export function workingIn({
   agents,
-  assignments,
+  chains,
   errors,
   runIds,
   isEnded,
   askedOf,
   usualFor,
-  skips,
 }: {
   agents: Agent[];
-  assignments: Assignment[];
+  // From `chainsOf`.
+  chains: Assignment[][];
   errors: Snapshot["errors"];
   runIds: Set<string>;
   isEnded: (id: string) => boolean;
   // `openSince` is when the question that still waits began.
   askedOf: (chain: Assignment[]) => { asked: number; openSince?: string };
   usualFor: (first: Assignment) => UsualTime | undefined;
-  // The uses that are no work.
-  skips: ProfileId[];
 }): Working[] {
   // The last chain of each agent, because a later one takes the place of the others.
-  const chains = new Map(
-    chainsOf(assignments).map((chain) => [agentIdOf(chain[0]), chain]),
-  );
+  const lasts = new Map(chains.map((chain) => [agentIdOf(chain[0]), chain]));
   return agents.flatMap((agent): Working[] => {
     const { asksInTask, id, orchestrator, status, updatedAt } = agent;
     const waits = status === "waiting";
     // Nobody knows if an agent still works when its tool does not answer.
     if ((!waits && status !== "running") || errors[orchestrator]) return [];
-    const chain = chains.get(id);
+    const chain = lasts.get(id);
     const last = chain?.at(-1);
     if (!chain || last?.status !== "started") return [];
     const [first] = chain;
-    if (skips.includes(first.profile) || isEnded(last.requestId)) return [];
+    if (noWork.includes(first.profile) || isEnded(last.requestId)) return [];
     // The task says who answers.
     if (waits && asksInTask) return [];
     const { asked, openSince } = askedOf(chain);

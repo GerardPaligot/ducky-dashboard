@@ -90,6 +90,7 @@ const timed: Now["kind"][] = [
   "run",
   "plan",
   "agent",
+  "pull",
   "agents",
 ];
 

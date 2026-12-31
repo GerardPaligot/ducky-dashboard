@@ -1,12 +1,6 @@
 import { askingBlock } from "../../shared/blocked.ts";
 import { completionOf, describeCompletion } from "../../shared/completions.ts";
-import {
-  asksOwner,
-  designItem,
-  isOpen,
-  needsReview,
-} from "../../shared/designs.ts";
-import { planItem } from "../../shared/plans.ts";
+import { asksOwner, isOpen, needsReview } from "../../shared/designs.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import {
   type ShownRoadmap,
@@ -16,9 +10,18 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type UsualTime } from "../../shared/schema/step-times.ts";
 import { isLate } from "../../shared/step-times.ts";
 import { askedByDesigner } from "./blocked.ts";
+import { waitsSince } from "./needs.ts";
 import { timeText } from "./results.ts";
 import { isLanded } from "./stage-subject.ts";
-import { designOf, runOf } from "./work.ts";
+import {
+  designEntry,
+  designOf,
+  planEntry,
+  resultEntry,
+  runEntry,
+  runOf,
+  type Entry,
+} from "./work.ts";
 
 // What a row or a card says about the time of the present step. `data` is always the
 // overview, because only it has the times.
@@ -72,16 +75,26 @@ export function worksOf(about: About, data: Snapshot, now: number): WorkTime[] {
     .sort((a, b) => share(b) - share(a) || b.ms - a.ms);
 }
 
-// Since when it waits, by the first reason that applies.
+// Since when it waits, by the first reason that applies. For the owner, the list Needs you
+// says the same.
 export function waitOf(about: About, data: Snapshot): WaitTime | undefined {
   const { step: place, taskId, workId } = about;
-  const { activity = [], completions, plans, times, workflows } = data;
+  const { completions, plans, times, workflows } = data;
   const wait = (since: string | undefined, you: boolean) =>
     since ? ({ kind: "wait", since, you } as const) : undefined;
-  const saidAt = (item: string) => activity.find((a) => a.item === item)?.at;
+  const forOwner = (entry: Entry) =>
+    wait(waitsSince({ entry, reason: "", tone: "waiting" }, data), true);
 
   const asked = workingOn(about, data).flatMap((w) => w.waitsSince ?? []);
   if (asked.length) return wait(asked.sort()[0], true);
+
+  const plan = place?.plan.state;
+  const step = plan?.kind === "running" ? place?.step : undefined;
+  const state = step?.state;
+  // It did not start, or not again, so the earlier work on its task does not count. One that
+  // never changed waits since the approval.
+  if (plan?.kind === "running" && state?.kind === "waiting")
+    return wait(state.queue?.since ?? step?.stateAt ?? plan.at, false);
 
   const drawn = taskId ? designOf(taskId, data) : undefined;
   const design = drawn && isOpen(drawn) ? drawn : undefined;
@@ -91,38 +104,29 @@ export function waitOf(about: About, data: Snapshot): WaitTime | undefined {
   // An open design took the place of the earlier workflow.
   const run =
     last && !last.dismissed && !isLanded(last) && !design ? last : undefined;
-  const asking =
-    (run && askingBlock(run)) ?? (design && askedByDesigner(design));
-  if (asking) return wait(asking.block.at, true);
+  if (run && askingBlock(run)) return forOwner(runEntry(run));
+  if (design && askedByDesigner(design)) return forOwner(designEntry(design));
 
   const result = taskId ? completionOf(completions, taskId) : undefined;
   if (result && describeCompletion(result).needsYou)
-    return wait(result.events.at(-1)?.at ?? result.createdAt, true);
+    return forOwner(resultEntry(result));
 
   if (design && (asksOwner(design) || needsReview(design)))
-    return wait(saidAt(designItem(design.id)), true);
+    return forOwner(designEntry(design));
 
+  // A pull request that is open can still wait for something else than the owner, such as
+  // an approval. Without a code service, the owner says that the step is done.
+  const isYours = state?.kind !== "ready" || place?.needsYou || !!state.here;
   const held = run && times?.waits.find((w) => w.runId === run.id);
-  if (held) return wait(held.since, held.for === "you");
+  if (held) return wait(held.since, held.for === "you" && isYours);
 
-  if (place?.plan.state.kind === "running") {
-    const { needsYou, step } = place;
-    const { state, stateAt } = step;
-    switch (state.kind) {
-      case "waiting":
-        // A step that never changed waits since the approval.
-        return wait(
-          state.queue?.since ?? stateAt ?? place.plan.state.at,
-          false,
-        );
-      case "stopped":
-      case "unconfirmed":
-      case "held":
-        return wait(stateAt, true);
-      case "ready":
-        return wait(stateAt, needsYou);
-    }
-  }
+  if (
+    state?.kind === "stopped" ||
+    state?.kind === "unconfirmed" ||
+    state?.kind === "held" ||
+    state?.kind === "ready"
+  )
+    return wait(step?.stateAt, isYours);
 
   if (design?.queue) return wait(design.queue.since, false);
 
@@ -130,10 +134,9 @@ export function waitOf(about: About, data: Snapshot): WaitTime | undefined {
     ? plans?.list.find((p) => p.request.taskId === taskId)
     : undefined;
   if (!planned) return;
-  const { createdAt, id, state } = planned;
-  return state.kind === "waiting"
-    ? wait(state.queue?.since ?? createdAt, false)
-    : wait(saidAt(planItem(id)), true);
+  return planned.state.kind === "waiting"
+    ? wait(planned.state.queue?.since ?? planned.createdAt, false)
+    : forOwner(planEntry(planned));
 }
 
 // For the card: what waits for the owner, and each one that works.
