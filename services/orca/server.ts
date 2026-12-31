@@ -20,6 +20,7 @@ import {
 } from "../../server/orchestrators/index.ts";
 import { together } from "../../server/orchestrators/together.ts";
 import { createOrcaAt } from "./at.ts";
+import { settingsThere } from "./settings.ts";
 
 // `environment` is this Mac, or the ID of a pairing with the Orca of another computer.
 export async function orca(
@@ -93,11 +94,13 @@ const database = "agent-session-domain.db";
 // The usual folder of Orca on Linux.
 const folderThere = ".config/orca";
 
-async function accountOn(run: Run, provider: Provider) {
-  const found = await askAccount(run, provider).catch((error) => {
+const unnamed = "Signed-in account";
+
+async function accountOn(run: Run, provider: Provider, settings?: string) {
+  const found = await askAccount(run, provider, settings).catch((error) => {
     if (isAway(error)) throw error;
   });
-  return found || "Signed-in account";
+  return found || unnamed;
 }
 
 const environments = z.object({
@@ -146,13 +149,21 @@ export function orcaOn(
       409,
       `Orca cannot show this ${what} from here. Open it in Orca on ${name}.`,
     );
+  const homeThere = () => {
+    const known = there();
+    if (!known) throw new ComputerAway(computer);
+    return known.home;
+  };
+  const settings = (provider: Provider) => {
+    const home = homeThere();
+    const data = join(home, folderThere);
+    return settingsThere({ disk, query }, home, data, provider);
+  };
   return createOrcaAt({
     run: (args) => ask(args, environment),
     disk,
     async records(sql, values) {
-      const known = there();
-      if (!known) throw new ComputerAway(computer);
-      const path = join(known.home, folderThere, database);
+      const path = join(homeThere(), folderThere, database);
       try {
         return await query(path, sql, values);
       } catch (error) {
@@ -163,7 +174,14 @@ export function orcaOn(
       }
     },
     there: {
-      account: (provider) => accountOn(run, provider),
+      // Its name and its skills come from the same folder.
+      async account(provider) {
+        const place = await settings(provider).catch((error) => {
+          if (isAway(error)) throw error;
+        });
+        return place ? accountOn(run, provider, place.settings) : unnamed;
+      },
+      settings: async (provider) => settings(provider),
       async open(path) {
         await ask([
           ...["open", "--new-window", "path:" + path],

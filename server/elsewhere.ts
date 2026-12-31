@@ -57,16 +57,21 @@ export async function lacksSkills(
     skillOf(profile, provider),
     way?.kind === "launcher" ? way.skill : undefined,
   ].filter((name) => name !== undefined);
-  const reason = await services.tools
-    .lacking(
+  try {
+    const reason = await services.tools.lacking(
       { orchestrator, provider, account },
       { computer, profile, root, skills, sourceId },
-    )
-    .catch(
-      () =>
-        `Ducky could not check the skills of ${toolName(request)} on ${nameIn(services, computer)}.`,
     );
-  return reason
-    ? { status: planned ? 502 : 409, body: { error: reason } }
-    : undefined;
+    return reason
+      ? { status: planned ? 502 : 409, body: { error: reason } }
+      : undefined;
+  } catch {
+    // Says nothing about the skills, so a plan does not keep it as a problem of its step.
+    return {
+      status: 502,
+      body: {
+        error: `Ducky could not check the skills of ${toolName(request)} on ${nameIn(services, computer)}.`,
+      },
+    };
+  }
 }

@@ -11,6 +11,7 @@ import { goneTool, setToolNames, toolName } from "../shared/tool-names.ts";
 import {
   OpenedTerminal,
   WithoutChat,
+  type FoundSkill,
   type FoundTool,
   type NoChat,
 } from "./orchestrators/tools.ts";
@@ -157,14 +158,26 @@ export function createToolReader(
       { provider, account, root, names },
       computer,
     );
-    const absent = names.filter((_, i) => found[i] === "missing");
+    const those = (state: FoundSkill) =>
+      names.filter((_, i) => found[i] === state);
+    const absent = those("missing");
+    const off = those("off");
     if (found.includes("unknown"))
       failures?.note(
         `${orchestratorNames[orchestrator]} · nobody can tell if ${toolName(ref)} has a skill on another computer`,
       );
-    const reason = absent.length
-      ? `${toolName(ref)} does not have the skill ${absent.join(" and ")} on ${nameOf(computer)}. Install it there.`
-      : undefined;
+    const lacks = `${toolName(ref)} does not have the skill`;
+    const reason =
+      [
+        absent.length &&
+          `${lacks} ${absent.join(" and ")} on ${nameOf(computer)}. Install it there.`,
+        ...off.map(
+          (skill) =>
+            `${lacks} ${skill} on ${nameOf(computer)}, because the plugin ${skill.split(":")[0]} is turned off. Turn it on there.`,
+        ),
+      ]
+        .filter(Boolean)
+        .join(" ") || undefined;
     skills.set(key, { at: Date.now(), reason });
     return reason;
   }

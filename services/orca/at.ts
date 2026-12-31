@@ -10,7 +10,7 @@ import {
   type Provider,
 } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
-import { hasSkills } from "../../server/computers/skills.ts";
+import { skillsIn } from "../../server/computers/skills.ts";
 import { hasFormat } from "../../server/records.ts";
 import { NotStarted, Refusal } from "../../server/refusal.ts";
 import {
@@ -42,6 +42,11 @@ export interface Place {
   there?: {
     // The account that a tool uses there, as its command names it.
     account(provider: Provider): Promise<string>;
+    // The home there, and the folder of the settings that Orca gives this tool, when it is
+    // not the usual one. Undefined when nobody can tell which one it is.
+    settings(
+      provider: Provider,
+    ): Promise<{ home: string; settings?: string } | undefined>;
     open(path: string): Promise<void>;
     openFile(): Promise<void>;
   };
@@ -141,15 +146,6 @@ const active = {
   unlisted: true as const,
 };
 
-const installed = z.object({
-  skills: z.array(
-    z.object({ name: z.string(), providers: z.array(z.string()) }),
-  ),
-});
-
-// What Orca calls the skills that several tools read.
-const sharedSkills = "agent-skills";
-
 // Several agents, which Ducky cannot follow.
 const teams = "claude-agent-teams";
 
@@ -245,6 +241,11 @@ export function createOrcaAt(place: Place): Orchestrator {
     // Nobody can choose another one, so there is nothing to check.
     if (account === active.id) return { ...(await start()), account };
     const name = toolName({ orchestrator: "orca", provider });
+    // Orca reads and changes the accounts of its own computer only, which is this Mac.
+    if (there)
+      throw new NotStarted(
+        `Ducky cannot choose a ${name} account in Orca on another computer, so it started nothing.`,
+      );
     const turn = (turns.get(provider) ?? Promise.resolve()).then(async () => {
       const before = await readAccounts(provider).catch(() => {
         throw new NotStarted(
@@ -433,17 +434,11 @@ export function createOrcaAt(place: Place): Orchestrator {
         .map(({ id, name }) => ({ id, name }));
     },
     ...(there && {
-      async skills({ names, provider }: SkillsAsked) {
-        const { skills } = installed.parse(await run(["skills", "installed"]));
-        const own = skills.filter(({ providers }) =>
-          [provider, sharedSkills].some((id) => providers.includes(id)),
-        );
-        return names.map((name): FoundSkill => {
-          if (!hasSkills(provider)) return "unknown";
-          // Orca lists the skill of a plugin without the name of the plugin.
-          const [id] = name.split(":").slice(-1);
-          return own.some((skill) => skill.name === id) ? "there" : "missing";
-        });
+      async skills({ names, provider, root }: SkillsAsked) {
+        const place = await there.settings(provider);
+        return place
+          ? skillsIn(disk, { provider, root, ...place }, names)
+          : names.map((): FoundSkill => "unknown");
       },
     }),
     accounts: async (provider): Promise<Account[]> => {
