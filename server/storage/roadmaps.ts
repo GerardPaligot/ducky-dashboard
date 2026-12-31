@@ -5,7 +5,7 @@ import {
   type Roadmap,
   type Step,
 } from "../../shared/schema/roadmaps.ts";
-import { isOver } from "../../shared/roadmaps.ts";
+import { isOver, topicOf } from "../../shared/roadmaps.ts";
 import { raiseForLaunch, raiseForWaits } from "./format.ts";
 
 const toRoadmap = (row: Record<string, unknown>) =>
@@ -66,12 +66,15 @@ export function openRoadmaps(path: string) {
       throw error;
     }
   }
-  // A project has at most one of each.
+  // The plans of a project that the owner approved, and those that wait for an answer or
+  // got one. Without those that the owner took off the page.
   const of = (projectId: string) => {
-    const mine = list().filter((r) => r.projectId === projectId);
+    const mine = list().filter(
+      (r) => r.projectId === projectId && !r.dismissed,
+    );
     return {
-      approved: mine.find((r) => !isAnswer(r)),
-      proposed: mine.find(isAnswer),
+      approved: mine.filter((r) => !isAnswer(r)),
+      answers: mine.filter(isAnswer),
     };
   };
   return {
@@ -80,9 +83,18 @@ export function openRoadmaps(path: string) {
     of,
     save,
     remove,
-    propose: (value: Roadmap) => put(value, [of(value.projectId).proposed?.id]),
-    // Also ends the earlier plan of the project.
-    approve: (value: Roadmap) => put(value, [of(value.projectId).approved?.id]),
+    // `replaces` is the earlier answer for the same plan.
+    propose: (value: Roadmap, replaces?: string) => put(value, [replaces]),
+    // `revised` is the version that it takes the place of.
+    approve: (value: Roadmap, revised?: string) => put(value, [revised]),
+    // Every version of the plan. Reads and writes without a wait in between.
+    rename(id: string, name: string) {
+      const known = get(id);
+      if (!known) return;
+      const { approved, answers } = of(known.projectId);
+      for (const r of [...approved, ...answers])
+        if (topicOf(r) === topicOf(known)) save({ ...r, name });
+    },
     // Reads and writes without a wait in between, so no other change is lost.
     changeStep(id: string, launchId: string, change: Partial<Step>) {
       const known = get(id);

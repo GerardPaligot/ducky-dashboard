@@ -1,10 +1,13 @@
 import { earlyDepth } from "../shared/early.ts";
 import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
 import { type Condition, type PlanState } from "../shared/schema/plans.ts";
+import { type Until } from "../shared/schema/roadmaps.ts";
+import { type WalkStep } from "../shared/schema/splits.ts";
 import { type Task } from "../shared/schema/tasks.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type StepCondition } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
+import { createBetween, type Awaited } from "./roadmaps-between.ts";
 import { createWalks } from "./walks.ts";
 import { type Located } from "./linked.ts";
 
@@ -32,6 +35,7 @@ export function createStepCheck(
   ) => Promise<{ verdict: Verdict }>,
 ) {
   const walks = createWalks(stores);
+  const { awaited, whyLost } = createBetween({ ...stores, workflows });
   // Whether every step before this one is done. A step that needs the owner never stops
   // the ones that wait for it. They start once the owner solved it.
   return async function checkBefore(
@@ -42,12 +46,36 @@ export function createStepCheck(
     const walk = walks.get(roadmap);
     const steps = withoutLeft(walk?.steps ?? []);
     const own = steps.find((s) => s.key === step);
-    const after = own?.after ?? [];
+    // A wait for another plan can be lost. Its plan loses the others at the same moment.
+    const projectId = walk?.projectId ?? "";
+    const between = (own?.afterPlans ?? []).map((wait) => ({
+      ...{ wait, until: wait.until, ...awaited(projectId, wait) },
+    }));
+    const lost = between.filter((b) => b.kind === "lost");
+    if (lost.length)
+      return {
+        ...{ kind: "stopped", lost: true },
+        reason: whyLost(
+          projectId,
+          lost.map((b) => b.wait),
+        ),
+      };
+    const after: {
+      until: Until;
+      before?: WalkStep;
+      from?: Awaited["roadmap"];
+    }[] = [
+      ...between.map(({ roadmap, step, until }) => ({
+        ...{ until, before: step, from: roadmap },
+      })),
+      ...(own?.after ?? []).map(({ step: key, until }) => ({
+        ...{ until, before: steps.find((s) => s.key === key) },
+      })),
+    ];
     const merges: number[] = [];
     const early: EarlierStep[] = [];
     let held: Verdict | undefined;
-    for (const { step: key, until } of after) {
-      const before = steps.find((s) => s.key === key);
+    for (const { before, from, until } of after) {
       if (!before) return stop("A step that it waits for is not in the plan.");
       const { finished, launch, pull, state, taskId, title } = before;
       if (until === "finished" && finished) continue;
@@ -71,8 +99,10 @@ export function createStepCheck(
         else held ??= wait();
         continue;
       }
-      // The owner said that this part needs no change.
-      if (walk?.split && state.kind === "done" && !pull) continue;
+      // The owner said that this part needs no change. A plan that ended checks nothing
+      // more, so a step of it without a pull request has nothing to include.
+      const isFinal = walk?.split || (from && from.state.kind !== "running");
+      if (isFinal && state.kind === "done" && !pull) continue;
       // The owner merges such work, or says that it is done, and nothing names its commit.
       if (until === "merged" && run?.next.local?.stays && run.local?.done)
         continue;

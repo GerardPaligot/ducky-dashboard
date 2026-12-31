@@ -2,16 +2,21 @@ import { botsOf } from "../bots.ts";
 import { leadJob, talkOf } from "../chat.ts";
 import {
   circle,
+  counted,
   hasStarted,
   inOrder,
+  isMet,
   isOver,
+  nameOf,
   stepLabel,
   type StepLabel,
+  topicOf,
 } from "../roadmaps.ts";
 import { type Agent } from "../schema/agents.ts";
 import { type PR } from "../schema/pulls.ts";
 import {
   type After,
+  type AfterPlans,
   type ShownRoadmap,
   type ShownStep,
   until,
@@ -25,8 +30,6 @@ import { designerOf } from "./designs.ts";
 
 const listed = (parts: string[]) => new Intl.ListFormat("en").format(parts);
 
-const counted = (count: number) => (count === 1 ? "1 step" : `${count} steps`);
-
 // Nobody reads a sentence with more names than this.
 const nameLimit = 5;
 
@@ -39,6 +42,12 @@ export const revisedBy = ({ state }: ShownRoadmap, data: Snapshot) =>
     ? data.roadmaps?.find((r) => r.id === state.revises)
     : undefined;
 
+// A plan that nobody named keeps the title of before a project had several.
+export const withName = (
+  { name }: Pick<ShownRoadmap, "name">,
+  title: string,
+) => (name ? `${name} · ${title}` : title);
+
 const titles: Record<ShownRoadmap["state"]["kind"], [string, tone: string]> = {
   proposed: ["Plan to approve", "waiting"],
   refused: ["Refused plan", "idle"],
@@ -47,12 +56,17 @@ const titles: Record<ShownRoadmap["state"]["kind"], [string, tone: string]> = {
   done: ["Finished plan", "passed"],
 };
 
-export function planTitle(plan: ShownRoadmap, data: Snapshot) {
-  const [title, tone] = titles[plan.state.kind];
+export function planLabel(plan: ShownRoadmap, data: Snapshot) {
+  const [label, tone] = titles[plan.state.kind];
   return {
-    title: revisedBy(plan, data) ? "New version of the plan" : title,
+    label: revisedBy(plan, data) ? "New version of the plan" : label,
     tone,
   };
+}
+
+export function planTitle(plan: ShownRoadmap, data: Snapshot) {
+  const { label, tone } = planLabel(plan, data);
+  return { title: withName(plan, label), tone };
 }
 
 export const doneOf = ({ steps }: ShownRoadmap) =>
@@ -176,6 +190,63 @@ const manyEvents: typeof events = {
   merged: (name) => `the work of ${name} is merged`,
 };
 
+type Wait = AfterPlans[number];
+
+export type Between = { plan: ShownRoadmap; step: ShownStep };
+
+// The step of another plan that a wait names, as far as the page has it.
+export function stepAt(
+  wait: Pick<Wait, "plan" | "step">,
+  projectId: string,
+  { roadmaps = [] }: Snapshot,
+): Between | undefined {
+  const versions = roadmaps.filter(
+    (r) =>
+      r.projectId === projectId &&
+      r.state.kind !== "proposed" &&
+      r.state.kind !== "refused" &&
+      topicOf(r) === wait.plan,
+  );
+  const plan =
+    versions.find((r) => r.state.kind === "running") ?? versions.at(0);
+  const step = plan?.steps.find((s) => s.key === wait.step);
+  return plan && step && { plan, step };
+}
+
+// “Load faster” (Speed)
+export const nameBetween = (
+  wait: Pick<Wait, "plan" | "step">,
+  projectId: string,
+  data: Snapshot,
+) => {
+  const found = stepAt(wait, projectId, data);
+  return found
+    ? `“${found.step.title}” (${nameOf(found.plan)})`
+    : "a step of a plan that is gone";
+};
+
+// The steps of the other plans that run, which a step of this one can wait for.
+export const otherSteps = (
+  plan: ShownRoadmap,
+  { roadmaps = [] }: Snapshot,
+): Between[] =>
+  roadmaps
+    .filter(
+      (r) =>
+        r.projectId === plan.projectId &&
+        r.state.kind === "running" &&
+        topicOf(r) !== topicOf(plan),
+    )
+    .flatMap((r) => r.steps.map((step) => ({ plan: r, step })));
+
+// What a step still waits for in other plans.
+export const openWaits = (
+  { afterPlans = [] }: Pick<ShownStep, "afterPlans">,
+  projectId: string,
+  data: Snapshot,
+) =>
+  afterPlans.filter((w) => !isMet(w, stepAt(w, projectId, data)?.step, true));
+
 export function waitsUntil(after: After, names: Names) {
   if (after.length <= nameLimit)
     return listed(after.map((a) => events[a.until](names(a.step))));
@@ -191,8 +262,22 @@ export function waitsUntil(after: After, names: Names) {
   );
 }
 
-export const startsWhen = (after: After, names: Names) =>
-  after.length ? `Starts when ${waitsUntil(after, names)}` : "Starts at once";
+export const startsWhen = (after: After, names: Names, others?: string) =>
+  after.length || others
+    ? `Starts when ${listed([...(after.length ? [waitsUntil(after, names)] : []), ...(others ? [others] : [])])}`
+    : "Starts at once";
+
+// The same for the steps of other plans: “the work of “Load faster” (Speed) is merged”.
+export const waitsBetween = (
+  { afterPlans = [] }: Pick<ShownStep, "afterPlans">,
+  projectId: string,
+  data: Snapshot,
+) =>
+  afterPlans.length
+    ? listed(
+        afterPlans.map((w) => events[w.until](nameBetween(w, projectId, data))),
+      )
+    : undefined;
 
 // What a row says about one step, and about several.
 const rows: Record<Until, [string, string]> = {
@@ -201,26 +286,31 @@ const rows: Record<Until, [string, string]> = {
   merged: ["is merged", "are merged"],
 };
 
-const isMet = ({ step, until }: After[number], steps: ShownStep[]) => {
-  const before = steps.find((s) => s.key === step);
-  return (
-    !!before &&
-    (isOver(before.state) || (until === "finished" && !!before.finished))
-  );
-};
-
 // What a step still waits for, in the few words of its row.
 export function afterSteps(
   { after }: Pick<ShownStep, "after">,
   steps: ShownStep[],
   names: Names,
+  // The steps of other plans that it still waits for, each with its name.
+  between: { name: string; until: Until }[] = [],
 ) {
-  const left = after.filter((a) => !isMet(a, steps));
+  const left = [
+    ...after
+      .filter(
+        (a) =>
+          !isMet(
+            a,
+            steps.find((s) => s.key === a.step),
+          ),
+      )
+      .map((a) => ({ name: names(a.step), until: a.until })),
+    ...between,
+  ];
   const parts = until.options.toReversed().flatMap((event) => {
     const own = left.filter((a) => a.until === event);
     return own.length
       ? [
-          `${listed(own.map((a) => names(a.step)))} ${rows[event][own.length > 1 ? 1 : 0]}`,
+          `${listed(own.map((a) => a.name))} ${rows[event][own.length > 1 ? 1 : 0]}`,
         ]
       : [];
   });

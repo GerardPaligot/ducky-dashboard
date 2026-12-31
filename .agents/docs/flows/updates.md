@@ -47,6 +47,17 @@ When the two differ, the status has `other`, and the offer is the first version 
 7. `restore` in `server/storage/backups.ts` first compares the copy with the database that it replaces, in `server/storage/starts.ts`. See the [workflows](workflows.md) and the [plans](plans.md). If the release does not start on the copy either, the first database comes back with `tried`. It then takes only the records of what the attempt asked for.
 8. During the step `restart`, `server/observe.ts` saves and sends no news, because the version may not stay. After an update that went back, `wentBack` in `update.json` makes it send one message to every device. It also speaks for the workflows that the restore stopped.
 
+## The plans after a return
+
+An older release does not know what a newer one started or left open in a plan. So each return changes the current database while Ducky is stopped. `server/storage/starts-return.ts` has all of it, and `activate` in `deploy/release.mjs` only calls it.
+
+1. `pauseForReturn` turns the planned starts off, with a reason, when a plan runs. It reads only the state in the record, so a record of a later release cannot make it fail. A pause that is there already stays. It runs in a rollback and after an update that failed.
+2. `fitOnePlan` runs only in a rollback to a release that does not have this file, because that one knows one plan for each project. It removes the proposals, puts the plans that run first, and stops each step that waited for another plan, with a reason.
+3. If the pause fails, the copy from before the update is used when it is new, because a restore that cannot compare pauses by itself. Without one, the message says to check the planned starts.
+4. `restart` and `restore` are no return, and do not pause.
+
+**Known limit.** The script of the live release does the work. So when the first update to the release with this file fails, the script of the one before returns, without a pause. The new release started nothing until then, because the server holds every start during the step `restart`.
+
 ## A failure
 
 - `during` in `update.json` has the step that failed, and the page names it. The server gives it when macOS did not start the job, or when the script died before the end. The script writes it otherwise.

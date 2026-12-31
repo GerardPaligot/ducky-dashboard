@@ -60,7 +60,7 @@ import { type Task } from "../schema/tasks.ts";
 import { isTeamId } from "../schema/team.ts";
 import { orchestratorId, type OrchestratorId } from "../schema/tools.ts";
 import { type ShownRun, type WorkflowRequest } from "../schema/workflows.ts";
-import { isOver, needsOwner as stepNeedsOwner } from "../roadmaps.ts";
+import { isOver, needsOwner as stepNeedsOwner, titleOf } from "../roadmaps.ts";
 import { toolOff, usesTool, agentsOff, hasAgents } from "../services.ts";
 import { inProject, shortName, hasEveryPull, isWritten } from "../tasks.ts";
 import { handlesConflicts } from "../workflows-conflicts.ts";
@@ -571,8 +571,7 @@ export function branchEntry(value: Health): Entry {
   };
 }
 
-export const roadmapTitle = ({ steps }: ShownRoadmap) =>
-  steps.length === 1 ? "Plan with 1 step" : `Plan with ${steps.length} steps`;
+export const roadmapTitle = (plan: ShownRoadmap) => titleOf(plan);
 
 // Why a plan needs the owner. A workflow already says it for its own step.
 export function roadmapNeed({ state, steps }: ShownRoadmap) {

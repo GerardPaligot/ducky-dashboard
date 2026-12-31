@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
 import { firstOf, launchPrompt, unreadCommenter } from "../shared/launch.ts";
 import { occupiedBy } from "../shared/occupied.ts";
-import { inOrder, stepUse } from "../shared/roadmaps.ts";
+import { hasStarted, inOrder, stepUse } from "../shared/roadmaps.ts";
 import { rulesOf } from "../shared/rules.ts";
 import { takingSplits } from "../shared/splits.ts";
 import { taskIds } from "../shared/links.ts";
@@ -44,6 +44,8 @@ import {
 } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { readOthers } from "./others.ts";
+import { createBetween } from "./roadmaps-between.ts";
+import { changedBy, readRunning } from "./roadmaps-files.ts";
 import {
   apart,
   digest,
@@ -240,6 +242,9 @@ export function createPreparing(
 ) {
   const { bots, plans, projects, roadmaps, splits, workflows } = stores;
 
+  const between = createBetween(stores);
+  const { awaited, losesOf, othersOf } = between;
+
   const checkedAt = new Map<string, number>();
 
   // Everything that the launch form also checks. A failed read is no answer.
@@ -328,13 +333,15 @@ export function createPreparing(
     if (
       roadmaps
         .list()
-        .some((r) =>
-          r.steps.some(
-            (s) =>
-              s.taskId === taskId &&
-              s.state.kind === "unconfirmed" &&
-              !own.has(s.launch.requestId),
-          ),
+        .some(
+          (r) =>
+            !r.dismissed &&
+            r.steps.some(
+              (s) =>
+                s.taskId === taskId &&
+                s.state.kind === "unconfirmed" &&
+                !own.has(s.launch.requestId),
+            ),
         )
     )
       return "Ducky does not know if an earlier step started an agent on this task.";
@@ -367,11 +374,18 @@ export function createPreparing(
   ): Promise<Step> {
     const { catalog, project } = ground;
     const { key, taskId, botId, direction, reason, after } = wanted;
+    const { afterPlans = [], files } = wanted;
     const { task, problem: taskProblem } = await readTask(taskId, project);
-    // Of the steps whose code it waits for, also in the plan that this one changes.
-    const below = after.flatMap(({ step, until }) =>
-      until === "code" ? (keys.find((k) => k.key === step) ?? []) : [],
-    );
+    // Of the steps whose code it waits for, also in the plan that this one changes and in
+    // the others.
+    const below = [
+      ...after.flatMap(({ step, until }) =>
+        until === "code" ? (keys.find((k) => k.key === step) ?? []) : [],
+      ),
+      ...afterPlans.flatMap((w) =>
+        w.until === "code" ? (awaited(project.id, w).step ?? []) : [],
+      ),
+    ];
     // One that is not in the plan yet goes where the project runs, as this one.
     const before = below.find((b) => "launch" in b) as Step | undefined;
     const bot = botsOf(bots.list(), project.sourceId).find(
@@ -398,7 +412,7 @@ export function createPreparing(
             ground,
             {
               known: known?.launch,
-              update: after.some((a) => a.until === "code"),
+              update: [...after, ...afterPlans].some((a) => a.until === "code"),
               without: wanted.without,
             },
           )
@@ -421,6 +435,9 @@ export function createPreparing(
       whyMerged(task, below);
     const step: Step = {
       ...{ key, taskId, botId, direction, reason, after, launch, problem },
+      // An empty list is no list, or the version would change.
+      afterPlans: afterPlans.length ? afterPlans : undefined,
+      files,
       // Kept for when the project has an Architect again.
       without: wanted.without,
       title: task?.title ?? known?.title ?? taskId,
@@ -539,21 +556,31 @@ export function createPreparing(
     };
   }
 
-  const versionOf = ({ message, steps }: Roadmap, fixed: Step[]) =>
-    digest([
+  const versionOf = (value: Roadmap, fixed: Step[]) => {
+    const { message, steps } = value;
+    const loses = losesOf(value, [...fixed, ...steps]);
+    return digest([
       steps.map(
-        ({ since: _, changes: __, state: ___, stateAt: ____, ...step }) => step,
+        ({
+          since: _,
+          changes: __,
+          state: ___,
+          stateAt: ____,
+          changedBy: _____,
+          ...step
+        }) => step,
       ),
       message && [message.launch, message.problem],
       fixed.map((s) => s.launch.requestId),
+      // Only when there are some, or a proposal from before this would change.
+      ...(loses.length ? [loses.map((s) => s.launchId)] : []),
     ]);
-
-  const revisedBy = ({ projectId, state }: Roadmap) => {
-    const { approved } = roadmaps.of(projectId);
-    return state.kind === "proposed" && approved?.id === state.revises
-      ? approved
-      : undefined;
   };
+
+  const revisedBy = ({ projectId, state }: Roadmap) =>
+    state.kind === "proposed" && state.revises
+      ? roadmaps.of(projectId).approved.find((r) => r.id === state.revises)
+      : undefined;
 
   // Also a step that the owner tried again, unless the owner then stopped the plan.
   const fixedIn = (value?: Roadmap) =>
@@ -604,27 +631,51 @@ export function createPreparing(
         ),
       );
     });
-    // What started since the proposal can make it impossible.
+    const waiting = [
+      ...fixed.filter((s) => s.state.kind === "waiting"),
+      ...othersOf(value).plans.flatMap((r) =>
+        r.steps.filter((s) => !hasStarted(s.state) && s.state.kind !== "left"),
+      ),
+    ];
+    const tasks = [...left, ...waiting].map((s) => s.taskId);
+    const message =
+      wanted.message &&
+      (await prepareMessage(wanted.message, ground, tasks, value.message));
+    const { unread, work } = left.some((s) => s.files)
+      ? await readRunning(
+          ...([services, stores, project, ground.seen] as const),
+          ground.assignments,
+          [...left, ...fixed].map((s) => s.taskId),
+        )
+      : { unread: false, work: [] };
+    // What started since the proposal can make it impossible, and so can another plan.
+    // Nothing below waits.
     const wrong = misshaped(
       ...([left, fixed, bots.list()] as const),
-      notEarlyIn(project, stores),
+      ...([notEarlyIn(project, stores), othersOf(value)] as const),
     );
     const problemOf = (key: string) =>
       wrong.find((p) => (p.step ?? left.at(-1)?.key) === key)?.problem;
-    const waiting = fixed.filter((s) => s.state.kind === "waiting");
-    const tasks = [...left, ...waiting].map((s) => s.taskId);
     const next: Roadmap = schema.parse({
       ...value,
       steps: inOrder(left.map((s) => steps.get(s.key)!)).map((s) => ({
         ...s,
         problem: s.problem ?? problemOf(s.key),
+        changedBy: changedBy(s.files, work),
       })),
-      message:
-        wanted.message &&
-        (await prepareMessage(wanted.message, ground, tasks, value.message)),
+      filesUnread: unread || undefined,
+      message,
     });
     return { ...next, version: versionOf(next, fixed) };
   }
+
+  // The files that running work changed are no part of the version.
+  const saysMore = (...values: [Roadmap, Roadmap]) => {
+    const [before, now] = values.map(({ filesUnread, steps }) =>
+      digest([filesUnread, steps.map((s) => s.changedBy)]),
+    );
+    return before !== now;
+  };
 
   // Compares a proposal with what is true now, and keeps the new version.
   async function renew(value: Roadmap, catalog: Catalog) {
@@ -636,14 +687,18 @@ export function createPreparing(
     if (now?.version === value.version && now.state.kind === "proposed") {
       // All of it started from the plan that it changes.
       if (!next.steps.length && !next.message) roadmaps.remove(value.id);
-      else if (next.version !== value.version) roadmaps.save(next);
+      else if (next.version !== value.version || saysMore(value, next))
+        roadmaps.save(next);
     }
     return next;
   }
 
   const isDue = (id: string) =>
     Date.now() - (checkedAt.get(id) ?? 0) >= checkedEvery;
-  return { checkedAt, fixedIn, isDue, prepare, renew, revisedBy, versionOf };
+  return {
+    ...{ between, checkedAt, fixedIn, isDue },
+    ...{ prepare, renew, revisedBy, versionOf },
+  };
 }
 
 export type Preparing = ReturnType<typeof createPreparing>;

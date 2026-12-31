@@ -2,56 +2,10 @@ import assert from "node:assert/strict";
 import { roadmapRequest } from "../shared/schema/roadmaps.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
-import { noteIn, toast } from "./lib/clicks.mjs";
-import { later, openLine, pairedDevice } from "./lib/page.mjs";
-import { partsOf } from "./lib/project.mjs";
+import { noteIn } from "./lib/clicks.mjs";
+import { later, pairedDevice } from "./lib/page.mjs";
+import { planTools } from "./lib/plans.mjs";
 import { answerProject } from "./lib/server.mjs";
-import { useTheme } from "./lib/views.mjs";
-
-const planTools = (demo) => {
-  const { page, map, dialog, tabs, narrow, wide, fits, shot } = demo;
-  const { area: card, enter, focused } = partsOf(demo);
-  return {
-    card,
-    toApprove: card("Plan to approve"),
-    atWork: card("Plan at work"),
-    // The numbered steps that are not over, not the lists in them.
-    stepsOf: (plan) => plan.locator(".panel > ol > li"),
-    foldOf: (plan) => plan.locator(".panel > details"),
-    // The panel of the task of a step, at its line about the plan.
-    async lineOf(step) {
-      await enter(step.locator(".task-title"));
-      return openLine(dialog, "Plan");
-    },
-    // The first tab, once it is there. It has the small card of a plan.
-    async overview() {
-      await enter(tabs.getByRole("button", { name: "Overview" }));
-      await card("Ready to start").waitFor();
-    },
-    openPlan: map.getByRole("button", { name: "Open the plan" }),
-    // The numbers that the owner sees, which are also those in the texts.
-    numbersIn: async (place) =>
-      (await place.getByText(/^Step \d+\./).allTextContents()).map((text) =>
-        Number(/^Step (\d+)\./.exec(text)[1]),
-      ),
-    says: (text) => dialog.getByText(text).first().waitFor(),
-    toast: (text) => toast(page, text),
-    enter,
-    focused,
-    async views(title, area, top = area) {
-      await top.scrollIntoViewIfNeeded();
-      await shot(title + "-dark");
-      await useTheme(page, "light");
-      await shot(title + "-light");
-      await useTheme(page, "dark");
-      await narrow();
-      await top.scrollIntoViewIfNeeded();
-      assert(await fits(area), title);
-      await shot(title + "-phone");
-      await wide();
-    },
-  };
-};
 
 // Reads, changes, approves, refuses and stops a plan, once on a computer and once on a
 // phone. The demo starts no agent.
@@ -263,8 +217,10 @@ await proveDemo(async (demo) => {
     const open = [6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
     assert.deepEqual(await numbersIn(stepsOf(atWork)), open);
     await atWork.focus();
-    await page.keyboard.press("Tab");
-    await focused(atWork.getByRole("button", { name: "Stop the plan" }));
+    for (const name of ["Rename the plan", "Stop the plan"]) {
+      await page.keyboard.press("Tab");
+      await focused(atWork.getByRole("button", { name }));
+    }
     // The icon that explains the time comes before the line.
     for (let i = 0; i < 2; i++) await page.keyboard.press("Tab");
     await focused(line);
@@ -309,75 +265,6 @@ await proveDemo(async (demo) => {
       await numbersIn(foldOf(finished)),
       Array.from({ length: 20 }, (_, i) => i + 1),
     );
-
-    // A step that needs the owner. Only what waits for it is held.
-    await project("recipes");
-    const stuck = stepsOf(atWork).nth(2);
-    await stuck.getByText("Needs you").waitFor();
-    await stuck.getByText("Choose a Claude account").waitFor();
-    // Its pull request is open, and the owner cannot merge it yet.
-    const unmerged = stepsOf(atWork).first();
-    await unmerged
-      .getByText("Not ready to merge · Needs an approval")
-      .waitFor();
-    assert.equal(await unmerged.locator(".task-actions").count(), 0);
-    assert(await fits(map));
-    await atWork.scrollIntoViewIfNeeded();
-    await shot("stuck-" + size);
-    // The task has the rest of its step: it did not start, and its reviewer has a condition.
-    const last = stepsOf(atWork).last();
-    const rest = await lineOf(last);
-    for (const text of [
-      "Step 4 of 4",
-      "Stopwatch reviews only when more than documentation changed.",
-      "No step waits for it.",
-    ])
-      await rest.getByText(text, { exact: true }).waitFor();
-    await rest.getByText(/step 3 \(“List the amounts in a table”\)/).waitFor();
-    assert(await fits(dialog));
-    await shot("line-plan-" + size);
-    await page.keyboard.press("Escape");
-    await focused(last.locator(".task-title"));
-    // The one that failed can be tried again there too.
-    const failed = await lineOf(stuck);
-    await failed
-      .getByRole("heading", { name: "Waiting for this step" })
-      .waitFor();
-    await failed
-      .getByRole("button", {
-        name: "Step 4 · Show the steps in large letters Waiting",
-      })
-      .waitFor();
-    for (const label of ["Try again", "Leave out"])
-      await failed.getByRole("button", { name: label }).waitFor();
-    assert(await fits(dialog));
-    await shot("line-plan-stuck-" + size);
-    await enter(failed.getByRole("button", { name: /^Open the plan/ }));
-    await dialog.waitFor({ state: "hidden" });
-    // The plan is already there, so the focus goes back to the row.
-    await focused(stuck.locator(".task-title"));
-    const name = "List the amounts in a table";
-    await enter(inPlan(atWork, "Try again: " + name));
-    await says("This starts a new agent with the prompt that you approved.");
-    await shot("retry-" + size);
-    await enter(dialog.getByRole("button", { name: "Try again" }));
-    await toast("Ducky starts this step again");
-    await stuck.getByText("At work").waitFor();
-    await project("recipes");
-    await enter(inPlan(atWork, "Leave out: " + name));
-    await says(
-      "These steps then start without its work, once the rest that they wait for is done:",
-    );
-    await dialog.getByText("Show the steps in large letters").waitFor();
-    assert(await fits(dialog));
-    await shot("leave-" + size);
-    await enter(button("Leave it out"));
-    await toast("Step left out");
-    // Only that one is folded. The other still needs the owner.
-    await atWork.getByText("1 step left out", { exact: true }).waitFor();
-    assert.deepEqual(await numbersIn(stepsOf(atWork)), [1, 2, 4]);
-    await stepsOf(atWork).nth(1).getByText("Needs you").waitFor();
-    await stepsOf(atWork).last().getByText("At work").waitFor();
     await wide();
   }
 });
@@ -661,10 +548,10 @@ await prove(async (proof) => {
   await views("long", map, atWork);
   await views("long-end", map, stepsOf(atWork).last());
 
-  // The keyboard reaches everything, from the folded line, after the stop and an icon, to
-  // the last button.
+  // The keyboard reaches everything, from the folded line, after the name, the stop and an icon,
+  // to the last button.
   await atWork.focus();
-  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
   await line.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Space");
   await fold.getByText("Left out", { exact: true }).waitFor();
@@ -757,7 +644,7 @@ await prove(async (proof) => {
     await page.goto(`${base}/#projects/${projectId}/tasks`);
     await atWork.waitFor();
   };
-  const heading = map.getByRole("heading", { name: /^Not in the plan/ });
+  const heading = map.getByRole("heading", { name: /^Not in a plan/ });
   const count = () => heading.locator("code").innerText();
   const row = rows.filter({ hasText: part.title });
   const under = row.getByText("Under Example task", { exact: true });
@@ -781,9 +668,7 @@ await prove(async (proof) => {
 
     const everything = ["123", "900", "456", "789"];
     await visit(planOf(everything));
-    await map
-      .getByText("Every task is in the plan.", { exact: true })
-      .waitFor();
+    await map.getByText("Every task is in a plan.", { exact: true }).waitFor();
     assert.equal(await stepsOf(atWork).count(), 4);
     assert.equal(await count(), "0");
     assert(await fits(map));

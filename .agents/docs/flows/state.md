@@ -29,6 +29,7 @@ A list gives `queue` once to `stageOf`, in `queued`, and asks for `short`, which
 - `needs`: `count` is the number of the panel. An item of several projects is there once, with all of them in `projects`. `outside` has what no project has, and it is not in the count. A pull request of a project that only waits for a review is in neither, as in the [panel](needs.md).
 - `work`: `listed` is false for a project whose page nobody opened, so Ducky never read its list. Its tasks are then only those of the owner.
 - `state` has the label, the tone and the text of the card. `path` and `next` are absent when Ducky would have to guess.
+- `plan` is the step of the task in a plan. Its `id` is the one of the version that runs, and `name` is "Plan" for a plan without a name.
 - `waits.you` says who the step waits for: the owner, or something else.
 
 ## The refusals

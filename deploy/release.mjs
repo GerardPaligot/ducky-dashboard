@@ -50,6 +50,7 @@ import {
   updateLabel,
   writeProgress,
 } from "../server/storage/release.ts";
+import { fitOnePlan, pauseForReturn } from "../server/storage/starts-return.ts";
 import { openSettings, settingsFile } from "../server/storage/settings.ts";
 import {
   gatewayNote,
@@ -483,6 +484,13 @@ async function activate(commit, service, isRollback) {
   if (good) point("previous", good);
   let note;
   try {
+    if (isRollback) {
+      await stop();
+      pauseForReturn(db);
+      // A release without this file knows one plan for each project.
+      const own = "server/storage/starts-return.ts";
+      if (!existsSync(join(releases, commit, own))) fitOnePlan(db);
+    }
     note = await (mayUseCopy ? startAgain : start)(commit, service);
   } catch (error) {
     if (!good) throw error;
@@ -492,16 +500,27 @@ async function activate(commit, service, isRollback) {
         ? error.message
         : `${short(commit)} does not start.`;
     let used;
+    let unpaused;
     try {
       await stop();
-      // A start on a database that it cannot read only takes time.
-      used = await (copyIsNew && outgrown(db, good)
+      // After a rollback that failed, the pause is there already.
+      if (!isRollback)
+        try {
+          pauseForReturn(db);
+        } catch {
+          unpaused = true;
+        }
+      // A start on a database that it cannot read only takes time. A copy that cannot be
+      // compared with a broken database pauses by itself.
+      used = await (copyIsNew && (unpaused || outgrown(db, good))
         ? startOn(releaseCopy(good), good, service)
         : startAgain(good, service));
     } catch (second) {
       if (!(second instanceof Problem)) throw second;
       throw new Problem(`${why} ${second.message}`, facts);
     }
+    if (unpaused && !used)
+      used = "Ducky could not pause the planned starts. Check them now.";
     if (older) point("previous", older);
     throw new Problem(
       [

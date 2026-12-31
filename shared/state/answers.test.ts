@@ -246,3 +246,25 @@ test("The report of a task is the last one of its workflow, without what is priv
   assert.equal(answer.report?.id, list[1].id);
   assert.equal(answer.report?.content.checked?.[0].what, "Day 3");
 });
+
+test("The work of a plan says its name, which is Plan without one", () => {
+  const roadmap = whole.roadmaps!.find((r) =>
+    got(workAnswer(saved)).projects.some((p) =>
+      p.tasks.some((t) => t.plan?.id === r.id),
+    ),
+  )!;
+  const namesOf = (name?: string) => {
+    const roadmaps = whole.roadmaps!.map((r) =>
+      r.id === roadmap.id ? { ...r, name } : r,
+    );
+    const next = { ...whole, roadmaps };
+    const items = workShape
+      .parse(got(workAnswer(savedOf({ view, whole: next }, small))))
+      .projects.flatMap((p) => p.tasks);
+    return new Set(
+      items.flatMap((t) => (t.plan?.id === roadmap.id ? [t.plan.name] : [])),
+    );
+  };
+  assert.deepEqual([...namesOf("Speed")], ["Speed"]);
+  assert.deepEqual([...namesOf()], ["Plan"]);
+});

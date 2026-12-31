@@ -7,12 +7,22 @@ import {
   planTitle,
   roadmapsOf,
 } from "../../shared/state/steps.ts";
+import { planLines } from "../../shared/state/plans-between.ts";
 import { roadmapEntry } from "../../shared/state/work.ts";
+import { PlanLines } from "./PlanLines.tsx";
 import { PlanProgress } from "./PlanProgress.tsx";
 
-// Where the plan of a project is. The tab of the tasks has all of it.
+// Where the plans of a project are. The tab of the tasks has all of them.
 export function PlanCard({ project }: { project: DuckyProject }) {
   const { data, open } = useDucky();
+  const lines = planLines(project.id, data);
+  if (lines.length > 1)
+    return (
+      <PlanLines
+        lines={lines}
+        choose={({ plans: [plan] }) => open(roadmapEntry(plan))}
+      />
+    );
   const plan = mainPlan(roadmapsOf(project.id, data));
   if (!plan) return null;
   const { title } = planTitle(plan, data);

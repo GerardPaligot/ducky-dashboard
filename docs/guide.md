@@ -1919,7 +1919,7 @@ An answer in these conversations is not in **Needs you** and sends no notificati
 
 ## Let a Chief of Staff propose a plan
 
-A Chief of Staff is a teammate that knows the state of a project. Ask it what to do next, and it proposes a plan: which tasks, by which teammate, in which order and why. You approve the plan once. Ducky then starts every step. You merge, unless you [let Ducky merge](#let-ducky-merge) in this project. Try it in the demo, with [a plan to approve](http://127.0.0.1:4179/?demo#projects/browser/tasks), [one that runs](http://127.0.0.1:4179/?demo#projects/plants/tasks) and [one with a step that needs you](http://127.0.0.1:4179/?demo#projects/recipes/tasks).
+A Chief of Staff is a teammate that knows the state of a project. Ask it what to do next, and it proposes a plan: which tasks, by which teammate, in which order and why. You approve the plan once. Ducky then starts every step. You merge, unless you [let Ducky merge](#let-ducky-merge) in this project. Try it in the demo, with [a plan to approve](http://127.0.0.1:4179/?demo#projects/browser/tasks), [one that runs](http://127.0.0.1:4179/?demo#projects/plants/tasks) and [several at the same time](http://127.0.0.1:4179/?demo#projects/recipes/tasks).
 
 ### Create the Chief of Staff
 
@@ -1928,7 +1928,7 @@ A Chief of Staff is a teammate that knows the state of a project. Ask it what to
 
 A project has at most one conversation of this kind. The key ends when you unlink or replace the conversation.
 
-With its key, the Chief of Staff reads what Ducky knows about the project: its tasks and what blocks them, its teammates, agents, pull requests, workflows and plans. For a step of the plan that needs you, it also reads the last answer of the agent, also when [**Who answers a blocked agent?**](#let-the-chief-of-staff-answer-a-blocked-agent) is **You**. It reads what happened each time that an agent was blocked too. It also reads when Ducky read each source, and what is missing. In this conversation, it can then send a plan, and nothing else. It does not create tasks. Ask the [Assistant](#start-with-an-assistant) for that.
+With its key, the Chief of Staff reads what Ducky knows about the project: its tasks and what blocks them, its teammates, agents, pull requests, workflows and plans. For a step of a plan that needs you, it also reads the last answer of the agent, also when [**Who answers a blocked agent?**](#let-the-chief-of-staff-answer-a-blocked-agent) is **You**. It reads what happened each time that an agent was blocked too. It also reads when Ducky read each source, and what is missing. In this conversation, it can then send a plan, and nothing else. It does not create tasks. Ask the [Assistant](#start-with-an-assistant) for that.
 
 ### An example, from the question to the last merge
 
@@ -1959,7 +1959,7 @@ The card of the full plan is at the top of the tab **Tasks** of the project. A p
 - **Refuse** starts nothing. The Chief of Staff can read the reason that you write.
 - If a task, a teammate or the workflow changed since the proposal, the card says so. Ducky refuses an approval of the older version, so you see the new one first.
 - Two clicks, or two devices, never start a step twice.
-- Each project has its own plan, and one that runs never prevents you from approving the plan of another project. Their steps share the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). A project has one running plan at a time.
+- Each project has its own plan, and one that runs never prevents you from approving the plan of another project. Their steps share the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). A project can also have [several plans](#run-several-plans-at-the-same-time).
 
 #### What a step can wait for
 
@@ -1980,6 +1980,27 @@ You cannot choose it everywhere. A choice that is off says why when you point at
 - A step that started this way is itself waited for until its merge. So three tasks in a row do not all start early.
 
 If the code of two steps conflicts, or if the other step needs you, the step waits and says why.
+
+### Run several plans at the same time
+
+A project can have up to five plans, one for each topic, such as **Speed** and **Search**. This counts the plans that run and the new ones that wait for you. You approve, change, stop and dismiss each one alone.
+
+- **A new plan or a new version?** Ask for a new plan for a separate topic. Ask for a change of the plan that runs for more work on the same topic. The Chief of Staff knows both, and the card says **New version of the plan** for a change. A new version changes only the steps that did not start.
+- **On the page**, the tab **Tasks** has one line for each plan, with its name, how many steps are done and its state. The first one that needs you is open. Select a line to open it. The tab **Overview** has the same lines. With one plan, you see only its card.
+- **The name** comes from the Chief of Staff. The pencil next to the title of a plan changes it. You can do this while the plan runs, or before you approve it.
+- **A task is in one plan only.** If two plans that wait for you have the same task, you can approve one of them. Ducky refuses the other one and names the plan that has the task.
+- **The agents are shared.** The steps of all plans are in one queue for the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). The step that waited longest starts first. A plan that needs you does not hold back the others, except the steps that wait for it.
+
+A step can wait for a step of another plan that runs. Its row then names both, such as **After “Show the steps in large letters” (Speed) is merged**. **Change** adds or removes such a wait, with **Wait for another plan**.
+
+If you stop the other plan, leave out that step, or approve a version without it, the wait can never end. The step then needs you at once, and you choose:
+
+- **Go on without it**: the step starts once the rest that it waits for is done.
+- **Leave out**: the step is given up.
+
+Ducky names these steps before you stop a plan, leave out a step or approve a new version. A step whose wait already ended is not affected.
+
+A plan to approve can say **May change the same files as** another task. Open it to see which steps. This compares a guess of the Chief of Staff with the other plans and with what the running agents changed. It never prevents an approval. The card also says which steps have no guess, and if Ducky could not read all the running work.
 
 ### Follow a plan, or stop it
 
@@ -2003,7 +2024,7 @@ A step also needs you if its agent does not end in 4 hours, or if Ducky cannot c
 
 The steps that are over are in one line at the top, such as **12 steps done**. Select it to see their rows. A step keeps its number, and one that needs you is never in this line.
 
-Below the plan, **Not in the plan** lists the other tasks of the project. A task of the plan is not in this list before its step is over. When the plan is finished or stopped, the list has all the tasks again.
+Below the plans, **Not in a plan** lists the other tasks of the project. A task of a plan is not in this list before its step is over. When the plan is finished or stopped, the list has all the tasks again.
 
 - The steps follow the rules of [planned agents](#plan-an-agent-for-later). A step also waits, and says so, when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). **Start planned agents** also pauses the plan. If GitHub, Asana, Paseo or Orca does not answer, the plan waits.
 - A step that waits stops after 14 days, and then needs you. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, but the time that it waits for a place does. These 14 days start again each time a step of its plan is over, so a long plan can take more time.
@@ -2311,7 +2332,9 @@ You lose what changed in Ducky since that copy, such as project links and paired
 
 ### Workflows and planned agents after a return or a restore
 
-A failed update, a return to the previous version and a restore can all replace the database with an older copy. If they keep the current database, nothing changes for your workflows and planned agents.
+A failed update, a return to the previous version and a restore can all replace the database with an older copy. If they keep the current database, nothing changes for your workflows.
+
+If a plan runs when Ducky goes back to another version, also after a failed update, Ducky turns **Start planned agents** off. **Agents** says why. Check your plans, then turn it on again. A version from before [several plans](#run-several-plans-at-the-same-time) knows only one plan for each project. A return to it removes the plans that wait for your approval, and stops each step that waited for another plan. The plans that run stay, but a new version from the Chief of Staff changes only the first one.
 
 With a copy, Ducky first compares it with the database that it replaces. That one knows every step that Ducky asked for, so no step starts twice:
 

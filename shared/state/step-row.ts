@@ -18,7 +18,13 @@ import { type ShownRoadmap, type ShownStep } from "../schema/roadmaps.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { finalAnswer } from "../workflows-runs.ts";
 import { runLabel } from "../workflows-words.ts";
-import { agentOfStep, afterSteps, type Names } from "./steps.ts";
+import {
+  agentOfStep,
+  afterSteps,
+  type Names,
+  nameBetween,
+  openWaits,
+} from "./steps.ts";
 import {
   agentEntry,
   designEntry,
@@ -68,7 +74,14 @@ export function nowOfStep(
         text: isAtRest(plan)
           ? "Not started"
           : // The steps before it can be over while something else holds it back.
-            (state.note ?? afterSteps(step, plan.steps, names)),
+            (state.note ??
+            afterSteps(
+              ...([step, plan.steps, names] as const),
+              openWaits(step, plan.projectId, data).map((w) => ({
+                name: nameBetween(w, plan.projectId, data),
+                until: w.until,
+              })),
+            )),
       };
     case "stopped":
     case "unconfirmed":
@@ -117,7 +130,9 @@ export type StepAction =
   | { kind: "answer"; entry?: Entry }
   // `missing` when there is none to read, so the owner decides how to go on.
   | { kind: "design"; missing: boolean }
-  | { kind: "retry" };
+  | { kind: "retry" }
+  // What it waited for in another plan can no longer happen.
+  | { kind: "lost" };
 
 // What the owner can do about a step now. One that needs nothing has no action.
 export function actionOfStep(
@@ -153,7 +168,8 @@ export function actionOfStep(
     if (agent?.status === "waiting" && progressOf(agent).kind === "answer")
       return { kind: "answer", entry: agentEntry(agent) };
   }
-  return plan.state.kind === "running" ? { kind: "retry" } : undefined;
+  if (plan.state.kind !== "running") return;
+  return { kind: state.kind === "stopped" && state.lost ? "lost" : "retry" };
 }
 
 // The screen of a step. When no list has its task, it is the one of its work.

@@ -88,6 +88,9 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 | `-follow.ts`          | An approved plan, step by step                                            |
 | `-decide.ts`          | What a step that started becomes                                          |
 | `-answers.ts`         | What the lead proposes, and what the owner answers                        |
+| `-target.ts`          | Which plan a proposal is for                                              |
+| `-between.ts`         | The waits and the conflicts between the plans of a project                |
+| `-files.ts`           | Which running work changed the files that a step may change               |
 
 | `server/splits….ts` | What it has                                                   |
 | ------------------- | ------------------------------------------------------------- |

@@ -21,6 +21,10 @@ function noticeOf({ type }: RoadmapRequest, paused?: boolean) {
       return "Ducky starts this step again";
     case "leave":
       return "Step left out";
+    case "without":
+      return "The step goes on without the other plan";
+    case "rename":
+      return "Plan renamed";
     case "dismiss":
       return "Plan removed from this page";
   }

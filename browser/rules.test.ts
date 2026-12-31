@@ -134,7 +134,7 @@ const looking = `
   lib/chats.ts lib/click-kinds.ts lib/effects.ts lib/health.ts lib/workflowLines.ts
   lib/workflows.ts
   panels/Chat.tsx panels/ConfirmRoadmap.tsx panels/ConfirmSplit.tsx panels/EditRoadmap.tsx
-  panels/Garden.tsx panels/Idea.tsx
+  panels/Garden.tsx panels/Idea.tsx panels/RenameRoadmap.tsx
 `
   .trim()
   .split(/\s+/)

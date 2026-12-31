@@ -27,6 +27,7 @@ const allowed: Record<string, string> = {
   "server/storage/projects.ts": "opens the database",
   "server/storage/release.ts": "reads the release of Ducky",
   "server/storage/settings.ts": "reads the settings of Ducky",
+  "server/storage/starts-return.ts": "opens the database",
   "server/updates.ts": "reads the release of Ducky",
   "server/ways.ts": "marks an old database",
 };

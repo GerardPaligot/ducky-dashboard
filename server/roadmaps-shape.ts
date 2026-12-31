@@ -1,6 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { firstOf } from "../shared/launch.ts";
-import { circle, isOver, stepUse } from "../shared/roadmaps.ts";
+import {
+  circle,
+  isOver,
+  joinedSteps,
+  nameOf,
+  stepUse,
+  topicOf,
+} from "../shared/roadmaps.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import {
   approvedLaunch,
@@ -17,6 +24,7 @@ import { tasksOf } from "../services/index.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { whyNoCodeWait } from "../shared/workflows-steps.ts";
 import { twoTools } from "../shared/workflows-bots.ts";
+import { type Others, unstarted } from "./roadmaps-between.ts";
 import { type Stores } from "./storage/index.ts";
 
 export type Problem = { step?: string; problem: string };
@@ -58,13 +66,15 @@ export const withNewIds = (value: ApprovedLaunch): ApprovedLaunch =>
   );
 
 // What a step asks for now. The same teammate keeps doing the same.
-export const wantedOf = (
-  { key, taskId, botId, direction, reason, after, launch, without }: Step,
-  teammate = botId,
-): ProposedStep => ({
-  ...{ key, taskId, botId, direction, reason, after, without },
-  use: teammate === botId ? launch.profile : undefined,
-});
+export const wantedOf = (step: Step, teammate = step.botId): ProposedStep => {
+  const { key, taskId, botId, direction, reason, after, launch } = step;
+  const { afterPlans, files, without } = step;
+  return {
+    ...{ key, taskId, botId, direction, reason, after, without },
+    ...{ afterPlans, files },
+    use: teammate === botId ? launch.profile : undefined,
+  };
+};
 
 // Whether a step goes on with a use that its teammate had before bots got a kind. No other
 // step can get it.
@@ -126,11 +136,12 @@ export function misshaped(
   steps: ProposedStep[],
   fixed: Pick<
     Step,
-    "key" | "after" | "botId" | "launch" | "state" | "taskId"
+    "key" | "after" | "afterPlans" | "botId" | "launch" | "state" | "taskId"
   >[],
   bots: Bot[],
   // Why no step of this project can wait for code that is not merged yet.
   notEarly?: string,
+  others?: Others,
 ): Problem[] {
   const count =
     steps.length + fixed.filter(({ state }) => !isOver(state)).length;
@@ -144,31 +155,74 @@ export function misshaped(
   const problems: Problem[] = [];
   const add = (step: string | undefined, problem: string) =>
     problems.push({ step, problem });
-  const workOf = (key: string) => {
-    const known = fixed.find((s) => s.key === key);
+  const fixedAt = (key: string) => fixed.find((s) => s.key === key);
+  const workOf = (key: string, known = fixedAt(key)) => {
     if (known) return profileOf(known.launch.profile);
     const step = steps.find((s) => s.key === key);
     const bot = bots.find((b) => b.id === step?.botId);
     const use = bot && stepUse(bot.kind, step?.use);
     return use && profileOf(use);
   };
-  const whyNotCode = (key: string, before: string) => {
+  const whyNotCode = (key: string, before: string, known = fixedAt(before)) => {
     if (notEarly) return notEarly;
-    if (workOf(before)?.edits === false)
+    if (workOf(before, known)?.edits === false)
       return `It waits for the code of “${before}”, whose teammate writes no code.`;
     // Nothing would bring the merged code into its worktree later.
     if (workOf(key)?.edits === false)
       return `Its teammate writes no code, so it cannot start from the code of “${before}”. Wait for the merge instead.`;
-    const known = fixed.find((s) => s.key === before);
     if (known && !known.launch.workflow?.local)
       return `The bots do not review “${before}” in Ducky, so Ducky does not know when its code is ready. Wait for the merge instead.`;
   };
+  const noMerge = (step: string) =>
+    `It waits for the merge of “${step}”, whose teammate writes no code.`;
+  // Why it cannot wait for these steps of other plans.
+  function checkOthers({ afterPlans = [], key, taskId }: ProposedStep) {
+    if (!others) return;
+    const { awaited, plans, revised, topic } = others;
+    for (const wait of afterPlans) {
+      const { plan, step, until } = wait;
+      if (plan === topic) {
+        add(key, `“${step}” is in this same plan. Name it in "after" instead.`);
+        continue;
+      }
+      const { kind, step: known } = awaited(wait);
+      const other = plans.find((r) => topicOf(r) === plan);
+      if (kind === "lost" || !known)
+        add(
+          key,
+          other
+            ? `It waits for “${step}”, which is not a step of the plan “${nameOf(other)}”, or was left out.`
+            : `It waits for “${step}” in a plan that does not run.`,
+        );
+      else if (until === "merged" && workOf(step, known)?.edits === false)
+        add(key, noMerge(step));
+      else if (until === "code") {
+        const problem = whyNotCode(key, step, known);
+        if (problem) add(key, problem);
+      }
+    }
+    const before = revised?.steps.find((s) => s.key === key);
+    if (
+      before &&
+      before.taskId !== taskId &&
+      plans.some((r) =>
+        unstarted(r).some((s) =>
+          s.afterPlans?.some((a) => a.plan === topic && a.step === key),
+        ),
+      )
+    )
+      add(
+        key,
+        "A step of another plan waits for this one. Keep its task, or give the new step another key.",
+      );
+  }
   // One that the owner tried again still waits.
   const waiting = [
     ...steps,
     ...fixed.filter((s) => s.state.kind === "waiting"),
   ];
-  steps.forEach(({ key, after, taskId }, place) => {
+  steps.forEach((step, place) => {
+    const { key, after, taskId } = step;
     if (steps.findIndex((s) => s.key === key) !== place)
       add(key, "Two steps have this key.");
     if (fixed.some((s) => s.key === key))
@@ -182,15 +236,13 @@ export function misshaped(
       else if (![...steps, ...fixed].some((s) => s.key === step))
         add(key, `It waits for “${step}”, which is not a step of the plan.`);
       else if (until === "merged" && work && !work.edits)
-        add(
-          key,
-          `It waits for the merge of “${step}”, whose teammate writes no code.`,
-        );
+        add(key, noMerge(step));
       else if (until === "code") {
         const problem = whyNotCode(key, step);
         if (problem) add(key, problem);
       }
     }
+    checkOthers(step);
     for (const other of [
       // The owner left it out, so another one can do its task.
       ...fixed.filter((s) => s.state.kind !== "left"),
@@ -220,11 +272,25 @@ export function misshaped(
             );
     }
   });
-  const loop = circle(waiting);
+  const loop = circle(
+    joinedSteps(
+      others?.topic ?? "",
+      waiting,
+      (others?.plans ?? []).map((r) => ({
+        ...{ topic: topicOf(r), steps: unstarted(r) },
+      })),
+    ),
+  );
+  // A step of another plan has the ID of its plan in front of its key.
+  const named = (key: string) => {
+    const [step, topic] = key.split("/").reverse();
+    const plan = others?.plans.find((r) => topicOf(r) === topic);
+    return plan ? `${step} (plan “${nameOf(plan)}”)` : step;
+  };
   if (loop && loop.length > 1)
     add(
       loop.find((key) => steps.some((s) => s.key === key)),
-      `These steps wait for each other: ${[...loop, loop[0]].join(" → ")}.`,
+      `These steps wait for each other: ${[...loop, loop[0]].map(named).join(" → ")}.`,
     );
   return problems;
 }

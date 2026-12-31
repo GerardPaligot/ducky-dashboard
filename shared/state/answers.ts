@@ -18,6 +18,7 @@ import { type ShownRun } from "../schema/workflows.ts";
 import { author } from "../schema/workflows.ts";
 import { isOpen } from "../designs.ts";
 import { progressLabel, progressTone } from "../progress.ts";
+import { nameOf } from "../roadmaps.ts";
 import { inProject, taskName } from "../tasks.ts";
 import { stepNames } from "../workflows-words.ts";
 import { approverOf, designSteps } from "./design-steps.ts";
@@ -272,7 +273,8 @@ function workItem(subject: Subject): WorkItem {
     next: path && nextOf(path),
     waits: wait && { since: wait.since, you: wait.you },
     plan: step && {
-      ...{ id: step.plan.id, step: step.number, of: step.plan.steps.length },
+      ...{ id: step.plan.id, name: nameOf(step.plan), step: step.number },
+      of: step.plan.steps.length,
     },
     workflowId: run?.id,
     pulls: prs.map(({ number, url }) => ({ number, url })),
