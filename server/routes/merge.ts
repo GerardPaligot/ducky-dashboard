@@ -1,5 +1,6 @@
 import { mergeRequest } from "../../shared/schema/merges.ts";
 import { pullUrl } from "../../shared/schema/pulls.ts";
+import { repositoryOf } from "../../shared/links.ts";
 import { pausedReason } from "../../shared/services.ts";
 import { afterAnswer } from "../checks.ts";
 import { merge as send, offerMerge } from "../merge.ts";
@@ -52,7 +53,15 @@ export const merge: Routes = ({
         if (paused) return paused;
         await send(services, merges, request, { by: "owner" });
         // In the background, because it takes long.
-        worktreeCheck.changed(afterAnswer);
+        // Only the projects of its repository can have its worktrees.
+        const repository = repositoryOf(request.url);
+        worktreeCheck.changed(
+          projects
+            .list()
+            .filter((p) => p.repository.toLowerCase() === repository)
+            .map((p) => p.sourceId),
+          afterAnswer,
+        );
         return ok();
       },
     },

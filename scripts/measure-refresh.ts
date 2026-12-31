@@ -188,7 +188,16 @@ const reviews = () =>
     ducky as { reviewRequests?: { tick(): Promise<void> } }
   ).reviewRequests?.tick();
 const opened = world.projects[0].id;
-const show = () => main().show(true);
+// A refresh as a page gets it in time. `show(true)` would be a click on Refresh, which
+// reads everything again.
+const poll = async <T>(view: {
+  next(): Promise<unknown>;
+  show(): Promise<T>;
+}) => {
+  await view.next();
+  return view.show();
+};
+const show = () => poll(main());
 const first = await round(show);
 console.log(
   `${projectTotal} projects, history ${history}, load ${loadavg()
@@ -237,7 +246,7 @@ console.log(" ", totals(done.at(-1)!.counts));
 await series("tasks at work, without news", pause);
 console.log(" ", totals(done.at(-1)!.counts));
 const atWork = done;
-const openProject = () => ducky.projectView(opened).show(true);
+const openProject = () => poll(ducky.projectView(opened));
 await openProject();
 await series("open project, with new lists", stale, openProject);
 console.log(" ", totals(done.at(-1)!.counts));
@@ -297,7 +306,7 @@ for (let i = 0; i < 3; i++) {
   later(3600);
   // All that the last change asked for is read.
   await main().next();
-  const { value } = await main().show(true);
+  const { value } = await show();
   const pr = value.prs.find((p) => p.url.includes(`/app${i}/`))!;
   if (!pr) continue;
   ducky.services.settleMerge(
@@ -307,7 +316,10 @@ for (let i = 0; i < 3; i++) {
   ducky.changed(
     ducky.touchOf({ path: "/api/merge" }, { value: { url: pr.url } }),
   );
-  ducky.worktreeCheck.changed(afterAnswer);
+  // The route of a merge checks the worktrees of its repository. Before, of every project.
+  const check = ducky.worktreeCheck.changed as (...args: unknown[]) => void;
+  const sources = world.projects.slice(i, i + 1).map((p) => p.root);
+  check(...(check.length ? [sources, afterAnswer] : [afterAnswer]));
   const after = await round(() => main().show());
   merges.push(after);
   const { prs } = after.value as typeof value;
@@ -330,7 +342,7 @@ console.log(
 let running = true;
 const probes: number[] = [];
 const refreshing = main()
-  .show(true)
+  .next()
   .then(() => (running = false));
 while (running) {
   const asked = performance.now();
@@ -350,7 +362,7 @@ hourly = new Map();
 for (let tick = 0; tick < 240; tick++) {
   later(15);
   await reviews();
-  await Promise.all([main().show(true), openProject()]);
+  await Promise.all([show(), openProject()]);
   await ducky.compared();
 }
 console.log(

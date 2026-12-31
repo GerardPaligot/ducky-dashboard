@@ -89,7 +89,7 @@ export function createWorkflows(
   // Where an agent on this Mac reaches Ducky.
   address: () => string,
   // Ducky merged a pull request by itself.
-  merged: () => void,
+  merged: (projectId: string) => void,
   talks: Talks,
   lastSeen: Parameters<typeof createCompletions>[2]["lastSeen"],
   designers: Pick<DesignEngine, "follow" | "isWritten" | "leave">,

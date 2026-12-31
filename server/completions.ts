@@ -394,7 +394,7 @@ export function createCompletions(
   }: {
     address: () => string;
     // Ducky completed a task by itself.
-    completed: () => void;
+    completed: (projectId: string) => void;
     // An agent as its tool last listed it, and when. It costs no new list.
     lastSeen: (id: string) => { agent: Agent; at: number } | undefined;
     launchFor: (
@@ -859,7 +859,7 @@ export function createCompletions(
       await services.closeTask(taskId);
       if (complete(completions.get(id)!, by, written)) {
         services.settleClosing(taskId, true);
-        if (by === "ducky") completed();
+        if (by === "ducky") completed(value.projectId);
       }
     } catch {
       hold(completions.get(id)!, {

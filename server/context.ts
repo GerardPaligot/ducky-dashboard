@@ -93,7 +93,7 @@ import { createUnclear } from "./unclear.ts";
 import { createChecks } from "./computers/check.ts";
 import { createClones } from "./computers/clone.ts";
 import { workThere } from "./computers/held.ts";
-import { type ComputerId } from "../shared/places.ts";
+import { computerOf, type ComputerId } from "../shared/places.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { usedTools } from "./used-tools.ts";
 import { createWorkflows } from "./workflows.ts";
@@ -138,11 +138,25 @@ export function createContext(
   // outside that the owner did not confirm. The inner one sees the whole prompt, and hands
   // over each key as a file, so no tool gets a key. Everything here gets the guarded tool.
   const keyFiles = openKeyFiles(given.dbPath, given.computers);
-  given.computers?.listen("changed", (_, link) => {
+  given.computers?.listen("changed", (computer, link) => {
     if (link.state().kind !== "ready") return;
     removeStrays(keyFiles, link).catch(() => {});
-    // What it has can be read again.
-    worktreeCheck.changed(afterAnswer);
+    // What it has for the projects at work can be read again.
+    const atWork = new Set(
+      work
+        .peek()
+        ?.held?.filter((h) => h.agents.length + h.prs.length + h.tasks.length)
+        .map((h) => h.projectId),
+    );
+    worktreeCheck.changed(
+      projects
+        .list()
+        .filter(
+          (p) => atWork.has(p.id) && computerOf(p.sourceId) === computer.id,
+        )
+        .map((p) => p.sourceId),
+      afterAnswer,
+    );
   });
   const guardedTools = new WeakMap<object, GuardedTool>();
   const services: Services = Object.create(given, {
@@ -435,7 +449,14 @@ export function createContext(
     (id) => readProject(id),
     address,
     // In the background, because it takes long.
-    () => worktreeCheck.changed(afterAnswer),
+    (projectId) =>
+      worktreeCheck.changed(
+        projects
+          .list()
+          .filter((p) => p.id === projectId)
+          .map((p) => p.sourceId),
+        afterAnswer,
+      ),
     talks,
     (id) => {
       for (const { agents, at } of lastSeen.values()) {

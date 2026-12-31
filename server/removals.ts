@@ -36,7 +36,7 @@ const halt = (run: WorktreeRun, reason: string): WorktreeRun => ({
 // open.
 export function createRemover(
   store: Stores["removals"],
-  check: Pick<WorktreeChecks, "changed" | "forget" | "sizeOf">,
+  check: Pick<WorktreeChecks, "changed" | "forget" | "sizeOf" | "sourcesOf">,
   remove: (worktree: WorktreeRemoval) => Promise<Removed>,
   // `changed` hears of each removal, because the agents there are gone.
   {
@@ -54,7 +54,11 @@ export function createRemover(
   };
   if (run && isRemoving(run)) save(halt(run, stopped));
 
+  // The projects of the worktrees of the last run, which have to be checked again.
+  const touched = new Set<string>();
+
   async function work({ results, ...rest }: WorktreeRun) {
+    touched.clear();
     const set = (index: number, change: Partial<WorktreeResult>) => {
       results = results.with(index, { ...results[index], ...change });
       save({ ...rest, results });
@@ -68,6 +72,7 @@ export function createRemover(
       }
       try {
         set(index, { state: "removing" });
+        for (const id of check.sourcesOf(worktree.id)) touched.add(id);
         // The size is forgotten with the worktree.
         const freed =
           worktree.group === "missing" ? undefined : check.sizeOf(worktree.id);
@@ -80,7 +85,7 @@ export function createRemover(
         changed(worktree);
       }
     }
-    check.changed();
+    check.changed([...touched]);
   }
 
   return {
@@ -98,7 +103,7 @@ export function createRemover(
         // Ducky could not write its record, or it closed. The next start then says what
         // was left.
         if (run) run = halt(run, stopped);
-        check.changed();
+        check.changed([...touched]);
       });
       return run;
     },

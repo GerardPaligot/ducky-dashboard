@@ -10,7 +10,10 @@ import { type Stores } from "./storage/index.ts";
 // What only a look at the agents and their folders says of the projects.
 export type Catalogued = Pick<Known, "projects" | "sources" | "unavailable">;
 
-export type LastWorktrees = { list: WorktreeList; at: number };
+export type LastWorktrees = {
+  list: WorktreeList;
+  at: (sourceId: string) => number | undefined;
+};
 
 // A new read without news does not change the version for this long.
 const coarse = 600_000;
@@ -69,16 +72,22 @@ export function createKnown(
             ]
           : [];
       }),
-      counts: shown.map((project) => ({
-        projectId: project.id,
-        pulls: pullsOf(project),
-        worktrees: checked && {
-          count: checked.list.worktrees.filter(
-            (w) => w.project === project.name,
-          ).length,
-          readAt: iso(checked.at),
-        },
-      })),
+      counts: shown.map((project) => {
+        const at = checked?.at(project.sourceId);
+        return {
+          projectId: project.id,
+          pulls: pullsOf(project),
+          worktrees:
+            checked && at !== undefined
+              ? {
+                  count: checked.list.worktrees.filter(
+                    (w) => w.project === project.name,
+                  ).length,
+                  readAt: iso(at),
+                }
+              : undefined,
+        };
+      }),
       health: [
         ...new Set(shown.map((p) => p.repository.toLowerCase())),
       ].flatMap((repository) => health.get(repository)?.value ?? []),
