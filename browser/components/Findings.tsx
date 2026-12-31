@@ -1,4 +1,4 @@
-import { agentProblem } from "../lib/computers.ts";
+import { agentProblem } from "../../shared/state/computers.ts";
 import { mayUseActive } from "./Accounts.tsx";
 import { codeName, toolOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +14,7 @@ import {
   projectProblem,
   pullLabel,
   type Entry,
-} from "../lib/work.ts";
+} from "../../shared/state/work.ts";
 import {
   canFixFeedback,
   launchPrompt,

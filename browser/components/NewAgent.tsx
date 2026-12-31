@@ -21,7 +21,7 @@ import { LaunchNotes } from "./LaunchNotes.tsx";
 import { LaunchTitle } from "./LaunchTitle.tsx";
 import { type Choices } from "../lib/launch.ts";
 import { designerOf, initialInstructions } from "../lib/new-agent.ts";
-import { waitsInForm } from "../lib/outside.ts";
+import { waitsInForm } from "../../shared/state/outside.ts";
 import { useNextSteps } from "./NextSteps.tsx";
 import { OutsideNotice, ReadInForm } from "./Outside.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
@@ -39,7 +39,7 @@ import { useWhichComputer } from "./WhichComputer.tsx";
 import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { repairProblem } from "../lib/health.ts";
-import { lessonProblem } from "../lib/lessons.ts";
+import { lessonProblem } from "../../shared/state/lessons.ts";
 import { type Awaited } from "../lib/plans.ts";
 import { useTask } from "../lib/task.ts";
 import { mostUseful, usesHere, withoutDesign } from "../lib/uses.ts";
@@ -48,7 +48,7 @@ import {
   linkedTasks,
   sourceProblem,
   type Entry,
-} from "../lib/work.ts";
+} from "../../shared/state/work.ts";
 import { criteriaOf } from "../../shared/criteria.ts";
 import { redOf, repairUses } from "../../shared/health.ts";
 import {

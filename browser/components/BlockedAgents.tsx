@@ -12,9 +12,9 @@ import {
   blocksOf,
   isPast,
   type Asking,
-} from "../lib/blocked.ts";
+} from "../../shared/state/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { ago, offIn } from "../lib/work.ts";
+import { ago, offIn } from "../../shared/state/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { Message } from "./Answer.tsx";
 import { Because, OwnWords } from "./FinalChecks.tsx";

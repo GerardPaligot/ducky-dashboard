@@ -7,9 +7,7 @@ import { learnerOf } from "../../shared/lessons.ts";
 import { limitsOf } from "../../shared/limits.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
 import { chooserNames } from "../../shared/reviewer-choice.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
 import { hasUse } from "../../shared/schema/kinds.ts";
-import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { isTeamId } from "../../shared/schema/team.ts";
@@ -32,45 +30,14 @@ import {
   workflowOf,
 } from "../../shared/workflows-bots.ts";
 import { authorName } from "../../shared/workflows-words.ts";
-import { answererIn, answererNames } from "./blocked.ts";
-import { compassLineOf, compassTitle } from "./compass.ts";
-import { gardenLineOf, gardenTitle } from "./garden.ts";
-import { writerOf } from "./lessons.ts";
-import { counted } from "./results.ts";
+import { answererIn, answererNames } from "../../shared/state/blocked.ts";
+import { compassLineOf, compassTitle } from "../../shared/state/compass.ts";
+import { gardenLineOf, gardenTitle } from "../../shared/state/garden.ts";
+import { writerOf } from "../../shared/state/lessons.ts";
+import { type WorkflowLine } from "../../shared/state/setup-line.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 
 // The lines of the workflow of a project, and what each one says while it is closed.
-
-export type Mark = "on" | "off" | "you";
-
-export type WorkflowLineId =
-  | "design"
-  | "code"
-  | "pull"
-  | "review"
-  | "fix"
-  | "final"
-  | "merge"
-  | "conflicts"
-  | "blocked"
-  | "lessons"
-  | "garden"
-  | "compass";
-
-export type WorkflowLine = {
-  id: WorkflowLineId;
-  title: string;
-  mark: Mark;
-  // Who does it, or a few words.
-  bots?: Bot[];
-  says?: string;
-  // What it does, when that is not the usual.
-  only?: string;
-  // Why the step does not work, or only in part, and what solves it: another line, the bots
-  // of the project, or to remove what does not fit any more. An open line shows it.
-  note?: { text: string; go?: "review" | "final" | "team"; remove?: true };
-  // What a bot must do here, when the project has none that can.
-  missing?: ProfileId[];
-};
 
 export const inEach = "In each project";
 const nobody = "Nobody";

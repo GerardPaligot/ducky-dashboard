@@ -56,6 +56,7 @@ export { tasks } from "./tasks.ts";
 export { team } from "./team.ts";
 export { tools } from "./tools.ts";
 export { updates } from "./updates.ts";
+export { work } from "./work.ts";
 export { workflows } from "./workflows.ts";
 export { worktrees } from "./worktrees.ts";
 export { written } from "./written.ts";

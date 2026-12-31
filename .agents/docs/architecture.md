@@ -10,23 +10,24 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 
 A feature has its own file in each folder that it needs. A list gets one line, in alphabetical order, so that two features rarely change the same place. When two new names stand next to each other, Git reports a conflict. Keep both lines.
 
-| Part                         | Its own file                                                                                                                                     | Its line                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| Shape of its data            | `shared/schema/<topic>.ts`                                                                                                                       | Only for a field of the snapshot, in `shared/schema/snapshot.ts` |
-| Routes                       | `server/routes/<feature>.ts`                                                                                                                     | `server/routes/index.ts`                                         |
-| Work on the server           | `server/<feature>.ts`                                                                                                                            |                                                                  |
-| Read from a service          | `services/<service>/<topic>.ts`                                                                                                                  | Its role in `server/sources/roles.ts`, and `createSources`       |
-| Table                        | `server/storage/<topic>.ts`                                                                                                                      | `server/storage/index.ts`                                        |
-| Page                         | `browser/pages/<Name>.tsx`, with a `View`                                                                                                        | `browser/pages/index.ts`, in the order of the menu               |
-| Dialog                       | `browser/panels/<Name>.tsx`, with a `Popup`: its form, which calls `act`. Only one that stays open owns its request                              | `browser/panels/index.ts`                                        |
-| Card or line of a task       | A component in `browser/components/`, and its words in `browser/lib/stage-words.ts` for a card, or `browser/lib/stage-line-<line>.ts` for a line | See [the screen of a task](flows/task-screen.md)                 |
-| Style                        | `browser/styles/<topic>.css`                                                                                                                     | `browser/styles/index.css`                                       |
-| Answers of the demo          | `browser/demo/routes/<feature>.ts`, for the same addresses, and `browser/demo/data/<topic>.ts`                                                   | `browser/demo/routes/index.ts`                                   |
-| Tests                        | `<name>.test.ts` beside the code                                                                                                                 |                                                                  |
-| Proof                        | `proofs/<topic>.mjs`                                                                                                                             |                                                                  |
-| How it works, if not obvious | `flows/<feature>.md` in this folder                                                                                                              |                                                                  |
+| Part                         | Its own file                                                                                                                                       | Its line                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Shape of its data            | `shared/schema/<topic>.ts`                                                                                                                         | Only for a field of the snapshot, in `shared/schema/snapshot.ts` |
+| Routes                       | `server/routes/<feature>.ts`                                                                                                                       | `server/routes/index.ts`                                         |
+| Work on the server           | `server/<feature>.ts`                                                                                                                              |                                                                  |
+| Read from a service          | `services/<service>/<topic>.ts`                                                                                                                    | Its role in `server/sources/roles.ts`, and `createSources`       |
+| Table                        | `server/storage/<topic>.ts`                                                                                                                        | `server/storage/index.ts`                                        |
+| Page                         | `browser/pages/<Name>.tsx`, with a `View`                                                                                                          | `browser/pages/index.ts`, in the order of the menu               |
+| Dialog                       | `browser/panels/<Name>.tsx`, with a `Popup`: its form, which calls `act`. Only one that stays open owns its request                                | `browser/panels/index.ts`                                        |
+| Card or line of a task       | A component in `browser/components/`, and its words in `shared/state/stage-words.ts` for a card, or `shared/state/stage-line-<line>.ts` for a line | See [the screen of a task](flows/task-screen.md)                 |
+| Style                        | `browser/styles/<topic>.css`                                                                                                                       | `browser/styles/index.css`                                       |
+| Answers of the demo          | `browser/demo/routes/<feature>.ts`, for the same addresses, and `browser/demo/data/<topic>.ts`                                                     | `browser/demo/routes/index.ts`                                   |
+| Tests                        | `<name>.test.ts` beside the code                                                                                                                   |                                                                  |
+| Proof                        | `proofs/<topic>.mjs`                                                                                                                               |                                                                  |
+| How it works, if not obvious | `flows/<feature>.md` in this folder                                                                                                                |                                                                  |
 
 - `server/access.ts` checks each request before its route runs. A route that says nothing about `access` gets the strict rules: this Mac or a paired device, and the page token for a change. The agent that [leads a project](flows/roadmaps.md), the one of a [final check](flows/workflows.md#the-final-check), the one that [chooses the reviewers](flows/workflows.md#who-chooses-the-reviewers), the one that [looks at a blocked agent](flows/unblock.md), the one that [reads a design](flows/designs.md#without-a-click), the one that [learns from the reviews](flows/lessons.md), the [Gardener](flows/garden.md), those of the [principles and goals](flows/compass.md), the [conversation of a task](flows/talks.md), the agent of a [task without a pull request](flows/completions.md), the two that [prepare a split](flows/splits.md), those of a [review in Ducky](flows/reviews.md), those of a [test on known bugs](flows/bug-tests.md), the bot that [names its branch](flows/publish.md#the-name-of-the-branch) with `POST /api/branch` and each bot that sends a [report](flows/workflows.md#the-reports) have a key for their own routes. `server/access.test.ts` tries every route of the list.
+- A rule about what needs the owner or about the state of a task goes in `shared/state/`, never in a component. The page and the [answers about the work](flows/state.md) both run it, and nothing there takes from `browser/`, `server/` or React. `browser/rules.test.ts` refuses a rule in the page. When a component really has to use one of its names, add the file to the list there, with the reason. The test also counts how often each file looks at a state. When one more only chooses a text, a button or a field, correct its number.
 - `browser/lib/connection.ts` makes every request of the page: `read` for data, `send` for a change. In the demo, `browser/demo/server.ts` answers instead of the server, so a page or a dialog does not need to know.
 - `browser/App.tsx` holds the layout, the navigation and the dialog on screen. `useDucky` in `browser/lib/ducky.ts` gives them to the pages and dialogs. The address alone holds the tab of a project, the task over it and the line to open there, and `projectRoute` in `browser/lib/navigation.ts` reads it. Do not keep a copy in a component.
 - Import from the file that defines something. No other file exports it again.
@@ -124,16 +125,16 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 | `-overview.ts`               | The read of all the projects                           |
 | `-projects.ts`               | The read of one project                                |
 
-| `browser/lib/stage….ts` | What it has                                          |
-| ----------------------- | ---------------------------------------------------- |
-| `stage.ts`              | `stageOf`, everything that the screen of a task says |
-| `-subject.ts`           | What is known about one piece of work                |
-| `-now.ts`               | The card, and what else needs the owner              |
-| `-words.ts`             | The words of the card                                |
-| `-path.ts`              | The path                                             |
-| `-lines.ts`             | Which lines show, and their order                    |
-| `-line.ts`              | What a line is                                       |
-| `-line-<line>.ts`       | The words of one line, such as `-line-agents.ts`     |
+| `shared/state/stage….ts` | What it has                                          |
+| ------------------------ | ---------------------------------------------------- |
+| `stage.ts`               | `stageOf`, everything that the screen of a task says |
+| `-subject.ts`            | What is known about one piece of work                |
+| `-now.ts`                | The card, and what else needs the owner              |
+| `-words.ts`              | The words of the card                                |
+| `-path.ts`               | The path                                             |
+| `-lines.ts`              | Which lines show, and their order                    |
+| `-line.ts`               | What a line is                                       |
+| `-line-<line>.ts`        | The words of one line, such as `-line-agents.ts`     |
 
 ## The services
 
@@ -169,7 +170,7 @@ Ducky uses a service for a role. The three roles are **agents**, **tasks** and *
 2. `server/sources/sources.ts` asks the other roles for tasks and pull requests. Each service keeps its own caches. It reads only [what the projects use](flows/services.md).
 3. `server/connections.ts` links agents to tasks and pull requests.
 4. `snapshot` in `shared/schema/snapshot.ts` validates the result. The page parses it with the same schema.
-5. `queue` in `browser/lib/work.ts` decides [what needs the owner](flows/needs.md).
+5. `queue` in `shared/state/work.ts` decides [what needs the owner](flows/needs.md).
 
 Every page, phone and minute check shares one refresh:
 

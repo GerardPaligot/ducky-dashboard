@@ -8,7 +8,7 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type Entry } from "../lib/work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 export const canPublish = ({ status, unsent }: Agent) =>
   !!unsent && ["idle", "done"].includes(status);

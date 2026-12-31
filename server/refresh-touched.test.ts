@@ -116,3 +116,104 @@ test("A decision never gets the page from before the restart", async (t) => {
   await w.end("read");
   assert.equal((await decision).value, "read");
 });
+
+test("Asking for what is there starts nothing", async (t) => {
+  const w = world(t);
+  assert.equal(w.shared.last(), undefined);
+  assert.equal(w.asked.length, 0);
+  await w.opened();
+  // The page went away, and its last timer with it.
+  t.mock.timers.tick(14_000);
+  await w.end("second");
+  t.mock.timers.tick(60_000);
+  await setImmediate();
+  const builds = w.asked.length;
+  w.changes.add(of("app"));
+  for (let i = 0; i < 100; i++) w.shared.last();
+  t.mock.timers.tick(600_000);
+  await setImmediate();
+  assert.equal(w.asked.length, builds);
+  assert.equal(w.shared.last()!.behind, true);
+});
+
+test("What is there is the newest result, also one that no page is shown", async (t) => {
+  const w = world(t);
+  await w.opened();
+  const first = w.shared.last()!;
+  assert.deepEqual(first, {
+    ...{ text: '"first"', at: 1_000_000 },
+    ...{ behind: false, failing: false },
+  });
+  t.mock.timers.tick(14_000);
+  assert.equal(w.asked.length, 2);
+  // The page is closed, so nothing is read again on top of the second one.
+  t.mock.timers.tick(41_000);
+  w.changes.add(of("app"));
+  await w.end("full");
+  assert.deepEqual(w.shared.last(), {
+    ...{ text: '"full"', at: 1_055_000 },
+    ...{ behind: true, failing: false },
+  });
+});
+
+test("The age of a touched result is that of the full refresh before it", async (t) => {
+  const w = world(t);
+  await w.opened();
+  t.mock.timers.tick(5_000);
+  w.changes.add(of("app"));
+  await w.end("touched");
+  assert.deepEqual(w.shared.last(), {
+    ...{ text: '"touched"', at: 1_000_000 },
+    ...{ behind: false, failing: false },
+  });
+  // The full refresh that follows ends while another touched one runs.
+  t.mock.timers.tick(1_000);
+  w.changes.add(of("app"));
+  const [full, touched] = [w.asked.length - 2, w.asked.length - 1];
+  assert.deepEqual([w.asked[full], w.asked[touched]], [undefined, of("app")]);
+  await w.end("full", full);
+  await w.end("newest", touched);
+  const { at, text } = w.shared.last()!;
+  assert.deepEqual([text, at], ['"newest"', 1_000_000]);
+});
+
+test("What is there says that it is from before the restart", async (t) => {
+  let reads = 0;
+  const saved = { value: "saved", text: '"saved"', at: 999_000 };
+  const w = world(t, { saved: () => (reads++, saved) });
+  const last = { text: '"saved"', at: 999_000, failing: false };
+  assert.deepEqual(w.shared.last(), {
+    ...{ ...last, behind: false, restarted: true },
+  });
+  w.changes.add();
+  assert.deepEqual(w.shared.last(), {
+    ...{ ...last, behind: true, restarted: true },
+  });
+  assert.deepEqual([reads, w.asked.length], [1, 0]);
+  // A page never gets it after a change.
+  const page = w.shared.show();
+  await w.end("read");
+  assert.equal((await page).value, "read");
+  assert.equal(w.shared.last()!.restarted, undefined);
+});
+
+test("What is there says that the last refresh failed", async (t) => {
+  t.mock.method(process.stderr, "write", () => true);
+  let fail = false;
+  const shared = share(
+    async () => {
+      if (fail) throw Error("Away");
+      return "first";
+    },
+    createChanges(),
+    { kept: true },
+  );
+  t.after(() => shared.close());
+  await shared.show();
+  fail = true;
+  await shared.show(true).catch(() => {});
+  assert.deepEqual(
+    [shared.last()!.text, shared.last()!.failing],
+    ['"first"', true],
+  );
+});

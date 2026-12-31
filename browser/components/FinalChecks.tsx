@@ -25,7 +25,7 @@ import {
 import { useCopy } from "../lib/copy.ts";
 import { type Draft } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { ago, type Entry, offIn } from "../lib/work.ts";
+import { ago, type Entry, offIn } from "../../shared/state/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { MergeButton, MergeNote } from "./Merge.tsx";
 import { ProofResult } from "./ProofList.tsx";

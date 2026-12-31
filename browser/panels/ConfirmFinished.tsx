@@ -1,4 +1,4 @@
-import { agentProblem } from "../lib/computers.ts";
+import { agentProblem } from "../../shared/state/computers.ts";
 import { FormNote } from "../components/ClickNotes.tsx";
 import { ActButton } from "../components/ui.tsx";
 import { codeName } from "../../services/index.ts";
@@ -9,7 +9,7 @@ import { useFinish } from "../components/Progress.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { withAgent, type Popup } from "../lib/popup.ts";
 import { Reason } from "../components/ui.tsx";
-import { type Entry } from "../lib/work.ts";
+import { type Entry } from "../../shared/state/work.ts";
 
 // The agent when the form opened, and the panel to return to.
 type Props = { agent: Agent; source: Entry };

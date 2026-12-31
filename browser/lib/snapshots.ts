@@ -1,21 +1,21 @@
-import { splitEntry } from "./splits.ts";
+import { splitEntry } from "../../shared/state/splits.ts";
 import { codeOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
 import { gardenItem } from "../../shared/garden.ts";
-import { healthOf } from "../../shared/health.ts";
 import { withPaths } from "../../shared/history.ts";
 import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
 import { clicks, useClicks } from "./clicking.ts";
-import { clickOn } from "./clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 import { read, readSnapshot, Refused, setChecking } from "./connection.ts";
 import { Unreachable } from "./connection.ts";
-import { designerOf } from "./designs.ts";
-import { overviewOf, projectView } from "./held.ts";
-import { useHistory, withHistory } from "./history.ts";
+import { designerOf } from "../../shared/state/designs.ts";
+import { projectView } from "../../shared/state/held.ts";
+import { pageOf, pullsIn, withHistory } from "../../shared/state/page.ts";
+import { useHistory } from "./history.ts";
 import { isGone, useTask } from "./task.ts";
 import {
   agentEntry,
@@ -30,11 +30,18 @@ import {
   runEntry,
   taskEntry,
   type Entry,
-} from "./work.ts";
-import { compassEntry, compassNeed } from "./compass.ts";
-import { gardenEntry, gardenHead, gardenHeads } from "./garden.ts";
-import { lessonEntry } from "./lessonsWork.ts";
-import { computerEntries, toolEntries } from "./missingTools.ts";
+} from "../../shared/state/work.ts";
+import { compassEntry, compassNeed } from "../../shared/state/compass.ts";
+import {
+  gardenEntry,
+  gardenHead,
+  gardenHeads,
+} from "../../shared/state/garden.ts";
+import { lessonEntry } from "../../shared/state/lessonsWork.ts";
+import {
+  computerEntries,
+  toolEntries,
+} from "../../shared/state/missingTools.ts";
 import { learn, receive, withLatest } from "./replace.ts";
 
 const empty: Snapshot = {
@@ -223,62 +230,7 @@ export function useSnapshots(
       ? undefined
       : info.data && withLatest({ ...empty, tasks: [info.data.task] }).tasks[0];
   const task = own ?? alone;
-  const health = healthOf(project?.repository, data);
-  // Only the overview knows every agent of a worktree or a pull request.
-  const known: Snapshot = {
-    ...listed,
-    // Without a health, the page would look as if the branch passed.
-    errors:
-      projectId && !health && data.errors.health
-        ? { ...listed.errors, health: data.errors.health }
-        : listed.errors,
-    // Not one of the list on the page, like any task that only an agent brings.
-    tasks: alone
-      ? [
-          ...listed.tasks.filter((t) => t.id !== alone.id),
-          { ...alone, linkedOnly: true },
-        ]
-      : listed.tasks,
-    ...overviewOf(data, listed.tasks, projectId),
-    // Each of the two answers can be the older one.
-    clicks: [
-      ...(data.clicks ?? []),
-      ...(listed.clicks ?? []).filter(
-        (c) => !data.clicks?.some(({ id }) => id === c.id),
-      ),
-    ],
-    // Its workflows come from the overview, so their launches do too.
-    ...(projectId && {
-      assignments: [
-        ...(listed.assignments ?? []),
-        ...(data.assignments ?? []).filter(
-          (a) =>
-            a.projectId === projectId &&
-            !listed.assignments?.some((b) => b.requestId === a.requestId),
-        ),
-      ],
-    }),
-    agents: listed.agents.map((a) => {
-      const latest = data.agents.find((b) => b.id === a.id);
-      if (!latest) return a;
-      // Read together, so that they agree.
-      const { asksInTask, status, unread, updatedAt } = latest;
-      const { progress, unpushed, unsent, cleared, chat, talk } = latest;
-      return {
-        ...a,
-        asksInTask,
-        status,
-        unread,
-        updatedAt,
-        progress,
-        unpushed,
-        unsent,
-        cleared,
-        chat,
-        talk,
-      };
-    }),
-  };
+  const known = pageOf(data, listed, projectId, alone);
   const tasks = known.tasks.filter((t) => !t.linkedOnly);
   const checked: Snapshot =
     task && (info.isError || info.data?.partial)
@@ -334,10 +286,7 @@ export function useSnapshots(
     // Why the open task cannot be shown.
     missing: whyMissing(!project && !!live.data, detail.error ?? info.error),
     // Every pull request, because a project can lack some of a stack.
-    pulls: [
-      ...shown.prs,
-      ...data.prs.filter((p) => !shown.prs.some((x) => x.url === p.url)),
-    ],
+    pulls: pullsIn(shown, data),
     // Whether the history of what is open is still read.
     reading,
     // Why it could not be read, when nothing of it is here.

@@ -20,8 +20,8 @@ import { advance } from "../demo/routes/roadmaps.ts";
 import { demoMode } from "../lib/connection.ts";
 import { onRoadmap } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type LineId } from "../lib/navigation.ts";
-import { workersOf } from "../lib/planned.ts";
+import { type LineId } from "../../shared/state/stage-line.ts";
+import { workersOf } from "../../shared/state/planned.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
 import {
   actionOfStep,
@@ -31,7 +31,7 @@ import {
   nowOfStep,
   pullsOfStep,
   type StepAction as Action,
-} from "../lib/step-row.ts";
+} from "../../shared/state/step-row.ts";
 import {
   agentsAtWork,
   approvalProblem,
@@ -45,9 +45,15 @@ import {
   revisedBy,
   roadmapsOf,
   type Names,
-} from "../lib/steps.ts";
-import { scaleOf } from "../lib/step-time.ts";
-import { age, agentEntry, offIn, taskEntry, type Entry } from "../lib/work.ts";
+} from "../../shared/state/steps.ts";
+import { scaleOf } from "../../shared/state/step-time.ts";
+import {
+  age,
+  agentEntry,
+  offIn,
+  taskEntry,
+  type Entry,
+} from "../../shared/state/work.ts";
 import { ClickNote, ClickState } from "./ClickNotes.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { MergeButton } from "./Merge.tsx";

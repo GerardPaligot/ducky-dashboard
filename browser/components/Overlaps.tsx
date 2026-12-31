@@ -12,8 +12,14 @@ import {
   overlapLabel,
   overlapsOf,
   type Seen,
-} from "../lib/overlaps.ts";
-import { ago, key, label, prEntry, type Entry } from "../lib/work.ts";
+} from "../../shared/state/overlaps.ts";
+import {
+  ago,
+  key,
+  label,
+  prEntry,
+  type Entry,
+} from "../../shared/state/work.ts";
 
 // Says with how many other tasks the work of an item conflicts. It is never a reason to
 // need the owner.
