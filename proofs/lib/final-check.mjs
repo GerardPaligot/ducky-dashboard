@@ -45,5 +45,6 @@ export async function answerCheck({ page, base }, more) {
   });
   const address = `${base}/#projects/${projectId}/tasks/123`;
   await page.goto(address);
-  return { address, at, check, id, posts, run, server, workflows };
+  const [project] = scoped.projects;
+  return { address, at, check, id, posts, project, run, server, workflows };
 }

@@ -156,6 +156,8 @@ export const checkEvent = z.discriminatedUnion("kind", [
     text: words.optional(),
     talk: inTalk,
     unchanged,
+    // Ducky starts it, because a review in Ducky changed after the check.
+    newer: z.literal(true).optional(),
   }),
   // The pull request has another commit, so the answer does not count any more. With
   // `reported`, the agent that was asked for a proof ended instead.

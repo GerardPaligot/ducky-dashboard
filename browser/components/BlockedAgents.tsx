@@ -13,7 +13,8 @@ import {
   isPast,
   type Asking,
 } from "../lib/blocked.ts";
-import { ago } from "../lib/work.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { ago, offIn } from "../lib/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { Message } from "./Answer.tsx";
 import { Because, OwnWords } from "./FinalChecks.tsx";
@@ -130,12 +131,14 @@ export function AgentAnswer({
   id: string;
   asking: Asking;
   change: ReturnType<typeof useWorkflowChange>;
-  // Whether a new final check can follow instead, without a word to the agent.
-  checks?: boolean;
+  // The project, if a new final check can follow instead, without a word to the agent.
+  checks?: string;
   // By the place of the question. Undefined as long as a field has what is suggested.
   written: (string | undefined)[];
   write: (text: string | undefined, part: number) => void;
 }) {
+  const { data } = useDucky();
+  const unable = offIn(checks, data);
   const { message = "", question, questions, reason, yours } = asks;
   const own = questions.flatMap((q, i) => (q.by === "you" ? [i] : []));
   const others = questions.flatMap((q, i) => (q.by === "lead" ? [i] : []));
@@ -249,6 +252,7 @@ export function AgentAnswer({
         {checks && (
           <ActButton
             className="secondary"
+            disabled={!!unable}
             off={off}
             onClick={() => act({ type: "nothingLeft", id, block: block.id })}
           >
@@ -257,13 +261,14 @@ export function AgentAnswer({
           </ActButton>
         )}
       </div>
+      <Reason>{off}</Reason>
+      <Reason projectId={checks}>{unable}</Reason>
       {checks && (
-        <p className="muted">
+        <small className="help">
           <b>New final check</b> is for when nothing is left to do. It reads the
           same commit again, and the agent gets nothing.
-        </p>
+        </small>
       )}
-      <Reason>{off}</Reason>
     </form>
   );
 }

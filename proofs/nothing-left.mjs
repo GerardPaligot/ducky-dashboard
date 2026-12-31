@@ -19,7 +19,7 @@ await prove(async (tools) => {
     answer: { kind: "back", at, to: "findings", newCommit: true, reason },
     events: [sent],
   });
-  const { posts, run, server } = known;
+  const { posts, project, run, server } = known;
   const question = "Is the description right now?";
   const block = {
     ...{
@@ -49,6 +49,22 @@ await prove(async (tools) => {
   await button("Send to the agent").waitFor();
   await now.getByText("is for when nothing is left to do").waitFor();
   await views("nothing-left");
+  // Without an agent tool, no new check can start.
+  const { services } = project;
+  project.services = { ...services, agents: { tools: [] } };
+  await page.reload();
+  const noTool = now
+    .locator("form")
+    .getByText("This project has no agent tool");
+  await noTool.waitFor();
+  assert(await button("New final check").isDisabled());
+  assert(await button("Send to the agent").isEnabled());
+  await views("nothing-left-no-tool");
+  project.services = services;
+  await page.reload();
+  await noTool.waitFor({
+    state: "detached",
+  });
   server.answer = (route) => {
     block.events = [{ kind: "over", at, how: "on", check: "you" }];
     run.checks[0].events.push({ kind: "again", at, unchanged: true });

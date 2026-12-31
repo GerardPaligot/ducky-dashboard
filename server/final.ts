@@ -218,7 +218,10 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
       return { kind: "wait", agent: true };
   // Its answer knows nothing of that.
   if (newer && (decided || state.kind === "merging"))
-    return note({ kind: "again", at: new Date(now).toISOString() });
+    return note({
+      ...{ kind: "again", newer: true },
+      at: new Date(now).toISOString(),
+    });
   switch (state.kind) {
     case "checking": {
       const reason =

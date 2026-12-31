@@ -54,7 +54,7 @@ type Missing = {
 const commitWords = (expected: boolean) =>
   expected
     ? "A new commit is expected."
-    : "No new commit is expected: push nothing, not even an empty commit. This is also explicit permission to change the title and the description of this pull request, only as the final check asks, whatever the rest of this message says about permissions. When you end your turn, another final check of the same commit follows.";
+    : "No new commit is expected: push nothing, not even an empty commit. When you end your turn, another final check of the same commit follows.";
 
 // What the agent gets that a check, or the owner after it, sent the work back to.
 export function missingOf(

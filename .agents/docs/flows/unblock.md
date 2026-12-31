@@ -52,7 +52,7 @@ An agent can wait inside its turn. `waitsWith` in `server/workflows-agents.ts` a
 - Only Paseo has `asking`: it knows a question of Claude from a permission by its name, reads its parts in the log of the tools, and takes an answer with `reply`. It answers "unreadable" for a question of Codex, and for one that it cannot match. Orca has neither, so the note of the task says what to do and where.
 - The block has `asked`, with the ID and the questions of the tool. The Chief of Staff gives one answer for each, no more and no less. `isUnchanged` compares the ID, not the time of the agent.
 - Its launch record has no `previousUpdate`, because the tool takes only one answer for each question. If the same question still waits after `takesFor`, the owner is asked.
-- The block is over once the tool says that this question does not wait any more, also while the turn goes on: `isTaken` in `server/unblock.ts`. So a permission that the agent needs later is news again.
+- The block is over once the tool says that this question does not wait any more, also while the turn goes on: `isTaken` in `server/unblock-facts.ts`. So a permission that the agent needs later is news again.
 - `waitsWith` asks the tool once for each agent of a list, because each question starts its CLI.
 - Such an agent takes no place in `server/slots.ts` until its answer goes out. Else it could keep away who answers it.
 - `asksInTask` keeps the news away while the task handles the question of the agent. It is a mark of the agent, and [`decide`](progress.md) gives it the label **In a workflow**.

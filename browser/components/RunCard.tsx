@@ -80,7 +80,9 @@ function Asked(props: Props) {
       <>
         <AgentAnswer
           {...{ id: run.id, asking, change, written, write }}
-          checks={canCheckAgain(asking.block, local)}
+          checks={
+            canCheckAgain(asking.block, local) ? run.projectId : undefined
+          }
         />
         {local?.unanswered && <Unanswered {...props} besides />}
       </>

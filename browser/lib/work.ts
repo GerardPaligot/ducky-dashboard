@@ -41,7 +41,6 @@ import {
   progressTone,
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Health } from "../../shared/schema/health.ts";
@@ -50,7 +49,7 @@ import { type CompassHead } from "../../shared/schema/compass.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
 import { compassItem } from "../../shared/compass.ts";
 import { gardenItem } from "../../shared/garden.ts";
-import { withAnswers, withNothingLeft } from "./blocked-answers.ts";
+import { answered, withAnswers, withNothingLeft } from "./blocked-answers.ts";
 import { clickOn } from "./clicks.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
@@ -276,16 +275,6 @@ export const urgentRuns = (data: Snapshot) =>
         lacksProject(run)) &&
       !(run.taskId && designing(run.taskId, data)),
   );
-
-// What the owner answered to the last final check, and what goes on then.
-const answered = (run: ShownRun, event: CheckEvent): ShownRun => ({
-  ...run,
-  checks: run.checks?.map((c, i, all) =>
-    i === all.length - 1 ? { ...c, events: [...c.events, event] } : c,
-  ),
-  state: resumedState("final"),
-  seen: undefined,
-});
 
 // The designs, once Ducky accepted a change of the workflows. An answer can be for a
 // designer.

@@ -676,7 +676,7 @@ test("The answer “Merge” from before a late review does not count, and anoth
   await w.observe();
   assert.equal(await w.at(), "ready");
   await start(w, request);
-  assert.equal(await lastState(w), "again");
+  assert.match(JSON.stringify((await w.run()).checks), /"again".*"newer":true/);
   // Ducky may merge from now on.
   await setMerger(w, "lead");
   await w.observe();

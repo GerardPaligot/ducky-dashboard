@@ -304,10 +304,10 @@ test("The owner answered an agent only for the same commit and the same reason",
   const own = (at: string): CheckEvent => ({
     ...{ kind: "sent", at, to: "author", requestId: uuid(8), text: "Go." },
   });
-  const write = (at: string, head = commit): Run["checks"] => [
+  const write = (at: string, head = commit, event = own(at)): Run["checks"] => [
     {
       ...{ requestId: uuid(9), head, base: "main", at },
-      events: [own(at)],
+      events: [event],
     },
   ];
   const later = "2026-03-10T11:00:00.000Z";
@@ -316,6 +316,13 @@ test("The owner answered an agent only for the same commit and the same reason",
   assert.equal(was({}, asLead, write(later)), true);
   assert.equal(was({}, asLead, write("2026-03-10T09:00:00.000Z")), false);
   assert.equal(was({}, asLead, write(later, "b".repeat(40))), false);
+  // Ducky starts a new check too, after a failure or another review.
+  const again = { kind: "again", at: later } as const;
+  const after = (more: object) =>
+    was({}, asLead, write(later, commit, { ...again, ...more }));
+  assert.equal(after({}), true);
+  assert.equal(after({ failed: "It failed." }), false);
+  assert.equal(after({ newer: true }), false);
 });
 
 test("Nothing left to do counts only at the final check of a pull request", () => {

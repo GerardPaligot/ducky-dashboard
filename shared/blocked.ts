@@ -351,7 +351,7 @@ export const wasAnswered = (
             events.some(
               (e) =>
                 ((e.kind === "sent" && e.text !== undefined) ||
-                  (e.kind === "again" && e.failed === undefined)) &&
+                  (e.kind === "again" && e.failed === undefined && !e.newer)) &&
                 Date.parse(e.at) >= Date.parse(b.at),
             ),
         )),

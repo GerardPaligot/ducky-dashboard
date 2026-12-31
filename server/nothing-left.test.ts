@@ -54,6 +54,11 @@ test("Work that needs no commit has a new check of the same commit", async (t) =
     w.state.sent[0].prompt,
     /push nothing, not even an empty commit.*\nThe final check says:\n> The description names another file\./,
   );
+  // The permission is in the prompt that the owner approved, not in what the check says.
+  assert.match(
+    w.state.sent[0].prompt,
+    /that no new commit is expected, it is also permission to change the title/,
+  );
   await w.observe();
   assert.equal(checkers(w).length, 1);
   w.end(w.agent(w.request.requestId));
@@ -260,6 +265,15 @@ test("Only the words of a check about a pull request need no commit", () => {
   assert.equal(kind(runOf(checkOf(sentTo))), "outdated");
   assert.equal(kind(runOf(checkOf(own))), "asked");
   assert.equal(kind(runOf(checkOf(sentTo)), { stays: true }), "asked");
+  // The owner did not ask for the check that follows another review.
+  const merges = checkOf();
+  merges.answer = { kind: "merge", at, reason: "It is done." };
+  const newer = next(runOf(merges), { newer: true });
+  assert.deepEqual(newer, {
+    kind: "again",
+    newer: true,
+    at: "2026-03-10T10:00:00.000Z",
+  });
   const unchanged = checkOf({ kind: "outdated", at, unchanged: true });
   const six = Array.from({ length: 6 }, () => unchanged);
   const asked = next(runOf(...six));

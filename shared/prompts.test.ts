@@ -25,7 +25,7 @@ const before: Record<string, string> = {
   "conflict-fixer": "2661f2cf1f34764f",
   custom: "ece999da9807b661",
   "final-checker": "86b76d00427c13e0",
-  "final-fixer": "9d8484cf1f782cfc",
+  "final-fixer": "9ba1c1375b321cc9",
   "findings-fixer": "0f23c738a6873be7",
   investigator: "43c5a74ef22df23a",
   opinion: "405c845dba278927",
@@ -119,9 +119,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing`.
 const everything = {
-  "GitHub Issues": "f28e8b9afc0cbb53",
-  "Asana project": "0abddfcbb86edc94",
-  "Asana parent task": "cb541bcefc0e78de",
+  "GitHub Issues": "8c6d4049aec4799d",
+  "Asana project": "64135e3d6fc2dd13",
+  "Asana parent task": "a4013af7d063979e",
 };
 
 test("Every message stays the same for each kind of task list", () => {
@@ -142,7 +142,7 @@ test("Every message stays the same for each kind of task list", () => {
 
 // The same messages for Claude, whose skills start with another mark.
 test("Every message stays the same for Claude", () => {
-  assert.equal(digest([...messages(lists[0], "claude")]), "0a2a1b31fcde11e0");
+  assert.equal(digest([...messages(lists[0], "claude")]), "3d0475582d3bac91");
 });
 
 // The uses that only read what others did.

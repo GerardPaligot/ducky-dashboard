@@ -162,6 +162,36 @@ test("a task that asks needs the owner until the answer is on its way", () => {
   assert.deepEqual(same, run());
 });
 
+test("a new final check of the same commit shows before the server answers", () => {
+  const check = {
+    ...{ requestId: id, head: "a".repeat(40), base: "main", at },
+    events: [],
+  };
+  const known = run({
+    ...{ blocks: [{ ...asks, step: "final" }], checks: [check, check] },
+    ...{ state: { kind: "waiting", step: "final", you: true }, seen: true },
+  });
+  const after = (block: string) =>
+    withWorkflow(
+      { saved: [], runs: [known] },
+      { type: "nothingLeft", id, block },
+    ).runs[0];
+  const { blocks, checks, seen, state } = after(id);
+  assert.ok(state.kind === "waiting" && state.step === "final" && !state.you);
+  assert.equal(seen, undefined);
+  const events = [...blocks![0].events, ...checks![1].events];
+  assert.deepEqual(
+    events.map(({ at: _, ...event }) => event),
+    [
+      { kind: "over", how: "on", check: "you" },
+      { kind: "again", unchanged: true },
+    ],
+  );
+  assert.deepEqual(checks![0], check);
+  // Another page answered a later one.
+  assert.deepEqual(after(id.replace(/1$/, "2")), known);
+});
+
 test("the task says that the Chief of Staff looks, without the owner", () => {
   const looking = run({
     blocks: [block()],
