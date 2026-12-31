@@ -71,9 +71,14 @@ export function cached<T>(
   partial: (value: T) => boolean = () => false,
   // How many seconds the last good answer is enough with `late`, also when it expired.
   rest: (value: T, readAt: number) => number = () => 0,
+  // Told when a read starts.
+  started?: () => void,
 ) {
   // The last read. It can still run, or have failed.
-  let last: { value: Promise<T>; expires: number; at: number } | undefined;
+  // `early` is from when it can join a call that is made anyway.
+  let last:
+    | { value: Promise<T>; expires: number; early: number; at: number }
+    | undefined;
   let good: { value: T; readAt: number } | undefined;
   let failures = 0;
   let problem: unknown;
@@ -93,22 +98,29 @@ export function cached<T>(
   function read() {
     if (last && !due()) return last.value;
     const readAt = Date.now();
-    const entry = { value: load(), expires: Infinity, at: readAt };
+    const entry = {
+      value: load(),
+      expires: Infinity,
+      early: Infinity,
+      at: readAt,
+    };
     last = entry;
+    started?.();
     entry.value.then(
       (value) => {
         // It started before a change.
         if (last !== entry) return;
         lacking = partial(value) ? lacking + 1 : 0;
         const lasts = typeof seconds === "function" ? seconds(value) : seconds;
-        entry.expires =
-          readAt +
+        const ms =
           1000 *
-            (lacking > 1
-              ? Math.min(lasts, lackingSeconds)
-              : lacking
-                ? failureSeconds
-                : lasts);
+          (lacking > 1
+            ? Math.min(lasts, lackingSeconds)
+            : lacking
+              ? failureSeconds
+              : lasts);
+        entry.expires = readAt + ms;
+        entry.early = readAt + ms / 2;
         // One failed part must not hide what the complete answer had.
         if (lacking === 1 && good && !outdated && !renewed) {
           failures++;
@@ -135,7 +147,10 @@ export function cached<T>(
     );
     return entry.value;
   }
+  // When a caller last wanted it.
+  let askedAt = -Infinity;
   async function get(late?: Late): Promise<T> {
+    askedAt = Date.now();
     const since = clicked()?.since;
     // What was read before the click on Refresh counts as expired.
     if (since !== undefined && last && last.at < since) last = undefined;
@@ -178,6 +193,13 @@ export function cached<T>(
     renewed = true;
   }
   return Object.assign(get, {
+    // Reads it before its caller asks again, when that one still does.
+    ahead() {
+      if (!good || isEnough() || Date.now() - askedAt >= wantedFor) return;
+      if (last && !due() && Date.now() < last.early) return;
+      last = undefined;
+      read().catch(() => {});
+    },
     // The next call starts a new read. A page that follows an action does not wait for
     // it, and others do.
     outdate,
@@ -212,14 +234,42 @@ export function cached<T>(
   });
 }
 
+// A page and the refresh of the tasks at work ask again within this.
+const wantedFor = 90_000;
+
+// The caches whose answers share a call for each repository: a read of one also starts
+// the others of that repository that are due, or past half of their time. So they come
+// to be due together.
+export function together(groupOf: (key: string) => string) {
+  const caches: Map<string, { ahead: () => void }>[] = [];
+  let starting = false;
+  return {
+    caches,
+    start(key: string) {
+      if (starting) return;
+      starting = true;
+      const group = groupOf(key);
+      try {
+        for (const entries of caches)
+          for (const [other, one] of [...entries])
+            if (groupOf(other) === group) one.ahead();
+      } finally {
+        starting = false;
+      }
+    },
+  };
+}
+
 export function byKey<T>(
   load: (key: string) => Promise<T>,
   seconds: Seconds<T>,
   partial?: (value: T) => boolean,
   limit = 32,
   rest?: (key: string, value: T, readAt: number) => number,
+  shared?: ReturnType<typeof together>,
 ) {
   const entries = new Map<string, ReturnType<typeof cached<T>>>();
+  shared?.caches.push(entries);
   function entry(key: string) {
     const get =
       entries.get(key) ??
@@ -228,6 +278,7 @@ export function byKey<T>(
         seconds,
         partial,
         rest && ((...good) => rest(key, ...good)),
+        shared && (() => shared.start(key)),
       );
     // The one that was not used for the longest time goes first.
     entries.delete(key);

@@ -5,6 +5,7 @@ import { type Task } from "../../shared/schema/tasks.ts";
 import {
   byKey,
   cached,
+  together,
   keeps,
   quietly,
   type Late,
@@ -28,7 +29,7 @@ import { createClosings, issueDigest } from "./closings.ts";
 import { createFindings, readThreads } from "./findings.ts";
 import { createHealth, healthReader } from "./health.ts";
 import {
-  findIssue,
+  createFindIssue,
   isMine,
   issueAnswer,
   issueNotThere,
@@ -71,6 +72,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
   // Every read about a repository goes through one of these two.
   const readCode = gate.forCode(read, repositoryIn);
   const readIssue = gate.forIssues(read, repositoryIn);
+  const findIssue = createFindIssue(readIssue);
   const readGitHub: Read = async (...command) => {
     if (!gate.reads("github")) throw new Paused("code");
     return read(...command);
@@ -154,7 +156,8 @@ function create({ gate, linked, pace, read, watched }: Tools) {
               : 300,
           ),
   );
-  const branches = createBranches(readCode, pace);
+  const readOutcomes = createOutcomes(readCode, pace);
+  const branches = createBranches(readCode, readOutcomes.openLists, pace);
   const findings = createFindings(
     watched("findings", (repository: string, number: number) =>
       readThreads(readCode, repository, number),
@@ -186,7 +189,6 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     ),
     300,
   );
-  const readOutcomes = createOutcomes(readCode, pace);
 
   const isStillOpen = (found: Listed | undefined) =>
     !!found && stillOpen(found.task.id, found.task.completed);
@@ -195,7 +197,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       "linked",
       linked(async (id): Promise<Listed | undefined> => {
         const [row, login] = await Promise.all([
-          findIssue(readIssue, id),
+          findIssue(id),
           me().catch(() => undefined),
         ]);
         if (!row) return;
@@ -213,6 +215,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
         : gate.holdsIssue(homeOf(id))
           ? Infinity
           : pace.rest(homeOf(id), readAt),
+    together(homeOf),
   );
   const anyIssue: Linked = {
     due: beside.due,
@@ -294,7 +297,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     },
     async detail(id) {
       const [issue, login] = await Promise.all([
-        findIssue(readIssue, id),
+        findIssue(id),
         me().catch(() => undefined),
       ]);
       if (!issue) throw issueNotThere();
@@ -304,7 +307,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       };
     },
     async state(id) {
-      const issue = await findIssue(readIssue, id);
+      const issue = await findIssue(id);
       return (
         issue && {
           title: issue.title,
@@ -348,6 +351,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     undefined,
     1024,
     (key, _, readAt) => pace.rest(key.split("#", 1)[0], readAt, "pulls"),
+    together((key) => key.split("#", 1)[0]),
   );
 
   const code: CodeReads = {

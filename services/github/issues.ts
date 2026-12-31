@@ -2,7 +2,8 @@ import { z } from "zod";
 import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { shortName } from "../../shared/tasks.ts";
 import { Refusal } from "../../server/refusal.ts";
-import { graphql, nodesOf } from "./api.ts";
+import { graphql, nodesOf, notFoundAnswer } from "./api.ts";
+import { gathered } from "../../server/sources/cache.ts";
 import {
   isOpenTo,
   isRepository,
@@ -239,38 +240,57 @@ export async function requireIssues(read: Read, repository: string) {
 
 const alone = z.object({
   data: z.object({
-    repository: z.object({
-      hasIssuesEnabled: z.boolean(),
-      visibility: z.string().nullish(),
-      issue: node.extend({ body: z.string().nullish() }).nullable(),
-    }),
+    repository: z
+      .object({
+        hasIssuesEnabled: z.boolean(),
+        visibility: z.string().nullish(),
+      })
+      .catchall(node.extend({ body: z.string().nullish() }).nullable()),
   }),
 });
 
-// With what the list says, also about the author, in one request. Undefined when the issue
-// does not exist, moved, or is hidden from this account.
-export async function findIssue(
-  read: Read,
-  id: string,
-): Promise<(Row & { body?: string | null }) | undefined> {
-  const [repository, number] = id.split("#");
-  if (!isRepository(repository) || !/^\d+$/.test(number ?? ""))
-    throw Error("Invalid issue");
-  const readAt = Date.now();
-  const answer = await graphql(
-    read,
-    repository,
-    `repository(owner: $owner, name: $name) { hasIssuesEnabled visibility issue(number: ${number}) { body ${nodeFields} } }`,
-    "Issue",
-  ).catch((error: unknown) => {
-    if (!turnedOff(error) && !notResolved(error)) throw error;
-  });
-  if (answer === undefined) return;
-  const found = alone.parse(answer).data.repository;
-  if (!found.issue || !found.hasIssuesEnabled || !isAt(found.issue.url, id))
-    return;
-  const { body, ...row } = found.issue;
-  return { ...rowOf(row, found.visibility), body, readAt };
+// With what the list says, also about the author. Undefined when the issue does not
+// exist, moved, or is hidden from this account. The ones that are wanted together
+// share a request.
+export function createFindIssue(read: Read) {
+  const ask = gathered(async (repository: string, numbers: string[]) => {
+    const readAt = Date.now();
+    const parts = numbers.map(
+      (number, i) => `i${i}: issue(number: ${number}) { body ${nodeFields} }`,
+    );
+    const answer = await graphql(
+      read,
+      repository,
+      `repository(owner: $owner, name: $name) { hasIssuesEnabled visibility ${parts.join(" ")} }`,
+      "Issue",
+    )
+      .catch(notFoundAnswer)
+      .catch((error: unknown) => {
+        if (!turnedOff(error) && !notResolved(error)) throw error;
+      });
+    const found =
+      answer === undefined ? undefined : alone.parse(answer).data.repository;
+    return (number) => {
+      const issue = found?.["i" + numbers.indexOf(number)];
+      return found?.hasIssuesEnabled && issue
+        ? { issue, visibility: found.visibility, readAt }
+        : undefined;
+    };
+  }, 20);
+  return async (
+    id: string,
+  ): Promise<(Row & { body?: string | null }) | undefined> => {
+    const [repository, number] = id.split("#");
+    if (!isRepository(repository) || !/^\d+$/.test(number ?? ""))
+      throw Error("Invalid issue");
+    const found = await ask(repository, number);
+    if (!found) return;
+    const { issue, visibility, readAt } = found;
+    if (typeof issue !== "object" || !("url" in issue) || !isAt(issue.url, id))
+      return;
+    const { body, ...row } = issue;
+    return { ...rowOf(row, visibility), body, readAt };
+  };
 }
 
 export const readLogin = async (read: Read) =>

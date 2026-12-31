@@ -15,6 +15,7 @@ import { historyReads, historyWorld } from "../server/history.fixture.ts";
 import { realAuthor } from "../server/real-git.fixture.ts";
 import { createSources } from "../server/sources/sources.ts";
 import { folder } from "../testing/folder.ts";
+import { pointsOf } from "../services/github/github.fixture.ts";
 
 const toolWait = 150;
 const readWait = 500;
@@ -87,7 +88,15 @@ const sources = createSources((command, args, heard) => {
   if (command === "gh") {
     const query = /query (\w+)/.exec(args.join(" "))?.[1];
     const name = query ?? args.slice(0, 2).join(" ");
-    hourly?.set(name, (hourly.get(name) ?? 0) + 1);
+    if (hourly) {
+      const sum = hourly.get(name) ?? { requests: 0, points: 0, items: 0 };
+      hourly.set(name, sum);
+      const asked = args.find((arg) => arg.startsWith("query=query "));
+      sum.requests++;
+      // A command of `gh` for one list is one query of one point.
+      sum.points += asked ? pointsOf(args) : 1;
+      sum.items += asked?.match(/\b[a-z]+\d+: /g)?.length ?? 1;
+    }
   }
   return timed(part, async () => {
     if (slow) await wait(readWait);
@@ -101,7 +110,8 @@ const tool = world.tool((args) => {
   });
 });
 // The GitHub requests of the simulated hour, by the name of their query.
-let hourly: Map<string, number> | undefined;
+type Sum = { requests: number; points: number; items: number };
+let hourly: Map<string, Sum> | undefined;
 // The time to read the workflows and their launches, which blocks the server.
 let reading = 0;
 let inRead = false;
@@ -198,6 +208,40 @@ const poll = async <T>(view: {
   return view.show();
 };
 const show = () => poll(main());
+const openProject = () => poll(ducky.projectView(opened));
+// One hour with a page on one project, which asks every 15 seconds.
+async function oneHour() {
+  slow = false;
+  hourly = new Map();
+  for (let tick = 0; tick < 240; tick++) {
+    later(15);
+    await reviews();
+    await Promise.all([show(), openProject()]);
+    await ducky.compared();
+  }
+  const sums = [...hourly].sort(([, a], [, b]) => b.requests - a.requests);
+  const all = (key: keyof Sum) => sums.reduce((n, [, sum]) => n + sum[key], 0);
+  console.log(
+    `GitHub in one hour: ${all("requests")} requests, ${all("points")} points:`,
+    sums
+      .map(
+        ([name, sum]) =>
+          `${name} ${sum.requests} requests ${sum.points} points ${sum.items} items`,
+      )
+      .join(", "),
+  );
+  hourly = undefined;
+  slow = true;
+}
+
+// Only the simulated hour, which takes less time than the rest.
+if (process.argv.includes("--hour")) {
+  slow = false;
+  await show();
+  await poll(ducky.projectView(opened));
+  await oneHour();
+  process.exit(0);
+}
 const first = await round(show);
 console.log(
   `${projectTotal} projects, history ${history}, load ${loadavg()
@@ -246,7 +290,6 @@ console.log(" ", totals(done.at(-1)!.counts));
 await series("tasks at work, without news", pause);
 console.log(" ", totals(done.at(-1)!.counts));
 const atWork = done;
-const openProject = () => poll(ducky.projectView(opened));
 await openProject();
 await series("open project, with new lists", stale, openProject);
 console.log(" ", totals(done.at(-1)!.counts));
@@ -356,25 +399,7 @@ console.log(
 );
 
 // The first page after a restart.
-// One hour with a page on one project, which asks every 15 seconds.
-slow = false;
-hourly = new Map();
-for (let tick = 0; tick < 240; tick++) {
-  later(15);
-  await reviews();
-  await Promise.all([show(), openProject()]);
-  await ducky.compared();
-}
-console.log(
-  `GitHub requests in one hour: ${[...hourly.values()].reduce((a, b) => a + b, 0)}:`,
-  [...hourly]
-    .sort(([, a], [, b]) => b - a)
-    .map(([name, count]) => `${count}× ${name}`)
-    .join(", "),
-);
-hourly = undefined;
-slow = true;
-
+await oneHour();
 ducky.close();
 ducky = open();
 const restarted = await round(() => main().show());

@@ -1,3 +1,4 @@
+import { branchesAnswer } from "../services/github/github.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { asPage, paseoProviders } from "./fixture.ts";
 import { link } from "./prepared.fixture.ts";
@@ -120,21 +121,17 @@ export function fixture(followed?: string, pushed = false) {
     async run(command: string, args: string[]) {
       github.calls.push([command, ...args]);
       if (github.down) throw Error("secret");
-      const value = (name: string) =>
-        args.find((a) => a.startsWith(name + "="))!.slice(name.length + 1);
-      const oid = value("commit");
-      return {
-        data: {
-          repository: {
-            pullRequests: {
-              nodes: github.pulls
-                .filter((p) => p.branch === value("branch"))
-                .map(({ branch: _, ...pull }) => pull),
-            },
-            object: github.commits.has(oid) ? { oid } : null,
-          },
-        },
-      };
+      return branchesAnswer(
+        args,
+        (branch) =>
+          github.pulls
+            .filter((p) => p.branch === branch)
+            .map(({ branch: _, ...pull }) => ({
+              ...pull,
+              url: "https://github.com/example/app/pull/" + pull.number,
+            })),
+        (oid) => github.commits.has(oid),
+      );
     },
   };
   const rename = (tool: OrchestratorId, args: string[]) => {

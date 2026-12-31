@@ -2867,7 +2867,6 @@ A task is at work while a workflow, a design, a plan or a completion about it is
 - **The other projects** show what Ducky read last. **Up next** says how old a list is after one hour. **Pull requests**, **Reviews** and **Worktrees** ask project by project when you open them or choose **Refresh**, and say when each project was read.
 - **Needs you** keeps the plans, lessons, principles and cleanups to decide of every project, because Ducky has them in its database.
 - **A decision** of Ducky, such as a start or a merge, reads its own project again first.
-- **The pull request of an agent's branch** is saved once Ducky found it. Ducky looks again when the agent goes on, when you choose **Refresh**, or after an hour. So one that you open yourself can take up to an hour to appear.
 
 In a project that is not open, you get no notification about new tasks, about your pull requests without a task at work, or about its main branch, also when it has a task at work. So a merge by Ducky can break a main branch without a notice, until the next merge there needs it. A broken branch that Ducky knows stays in **Needs you**, with its age after one hour, until a read finds it repaired. Open the project to read it.
 

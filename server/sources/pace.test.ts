@@ -2,6 +2,7 @@ import "../../testing/setup.ts";
 import "../fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
 import { hub } from "../../services/github/hub.fixture.ts";
 import { createSources } from "./sources.ts";
 import { guard } from "./guard.ts";
@@ -210,4 +211,29 @@ test("An action reads again whatever the level is", async (t) => {
   github.open(app, "new", "c".repeat(40));
   const { prs } = await sources.readProjectSources({ tracker: "github" }, app);
   assert.equal(prs.length, 6);
+});
+
+test("The branches of a repository share one call, also when they are asked apart, and a new pull request of one shows within a minute", async (t) => {
+  const { github, pass, sources } = world(t);
+  const commit = "a".repeat(40);
+  // A page shows the last answer while the next one is read.
+  const later = () => {};
+  const one = () => sources.readBranchPRs(app, "work", later);
+  const two = () => sources.readBranch(app, "topic-0", commit, later);
+  const asked = () => github.uses.filter((u) => u.question === "Branch").length;
+  assert.deepEqual(await Promise.all([one(), two()]), [
+    [],
+    { prNumber: 200, pushed: true },
+  ]);
+  github.open(app, "work", commit);
+  const before = asked();
+  for (let i = 0; i < 4; i++) {
+    pass(15);
+    await one();
+    await setImmediate();
+    await two();
+    await setImmediate();
+  }
+  assert.equal(asked() - before, 1);
+  assert.equal((await one()).length, 1);
 });
