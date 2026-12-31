@@ -59,11 +59,17 @@ export function findOn(
     const found = known.find((a) => a.id === id);
     if (found) return { answer: { state, name: found.name }, account: found };
   }
-  const of = bots?.find((b) => b.id === bot)?.name;
+  const own = bots?.find((b) => b.id === bot)?.name;
+  const of = own ? " of " + own : "";
+  // Paseo says it only for Claude.
+  const isUnknown =
+    ref.orchestrator === "paseo" && ref.provider !== "claude" && !!ref.account;
   return {
     answer: {
       state: "missing",
-      problem: `The ${toolName(ref)} account${of ? " of " + of : ""} is not on ${name}. Sign in to it there, or allow another one in Settings, under Computers.`,
+      problem: isUnknown
+        ? `Paseo does not say whose the ${toolName(ref)} account${of} is, so Ducky cannot find it on ${name}. Allow one in Settings, under Computers.`
+        : `The ${toolName(ref)} account${of} is not on ${name}. Sign in to it there, or allow another one in Settings, under Computers.`,
     },
   };
 }

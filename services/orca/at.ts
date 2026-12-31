@@ -240,6 +240,7 @@ export function createOrcaAt(
 
   const readAccounts = async (provider: Provider) =>
     describeAccounts(
+      provider,
       accountState.parse(await run(["account", "list", "--agent", provider])),
     );
 

@@ -1,5 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import { type ComputerId } from "../../shared/places.ts";
+import { lacksAccount } from "../../shared/schema/accounts.ts";
 import { type BotSettings } from "../../shared/schema/bots.ts";
 import {
   setupAnswer,
@@ -20,10 +21,6 @@ const lineOf = ({ name, problem, state }: SetupAnswer) =>
     // These always have a problem.
     ...{ missing: "", signedOut: "", unread: "", noTool: "" },
   }[state];
-
-// The name of the account helps only when the account is what is wrong.
-const isAboutAccount = ({ state }: SetupAnswer) =>
-  state === "missing" || state === "signedOut" || state === "unread";
 
 // Whether each of these computers can start agents with this setup.
 export function SetupsThere({
@@ -58,7 +55,7 @@ export function SetupsThere({
     })),
   });
   return computers.map((computer, i) => {
-    const { data: found, error } = answers[i];
+    const { data: found, error, refetch } = answers[i];
     return (
       <small
         key={computer}
@@ -69,13 +66,26 @@ export function SetupsThere({
       >
         <AccountReason
           wanted={
-            found && isAboutAccount(found)
+            found && lacksAccount(found.state)
               ? { orchestrator, provider, account }
               : undefined
           }
         >
           {nameOf(data, computer)}:{" "}
           {found ? lineOf(found) : (error?.message ?? "Checking…")}
+          {!found && error && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="inline-action"
+                aria-label={"Retry " + nameOf(data, computer)}
+                onClick={() => void refetch()}
+              >
+                Retry
+              </button>
+            </>
+          )}
         </AccountReason>
       </small>
     );

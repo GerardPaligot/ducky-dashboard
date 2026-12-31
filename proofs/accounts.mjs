@@ -459,6 +459,8 @@ await prove(async (demo) => {
             },
       });
     }
+    if (url.pathname === "/api/setups" && server.silent)
+      return route.fulfill({ status: 502, json: { error: "No answer." } });
     if (url.pathname === "/api/setups")
       return route.fulfill({ json: { state: "missing", problem } });
     if (url.pathname === "/api/changes")
@@ -563,7 +565,10 @@ await prove(async (demo) => {
   server.plans = [
     plan({
       ...{ kind: "waiting", note: problem },
-      queue: { since: "2026-01-01T00:00:00Z", tool: { ...ref, computer } },
+      queue: {
+        since: "2026-01-01T00:00:00Z",
+        tool: { ...ref, computer, bot: coder.id },
+      },
     }),
   ];
   await page.goto("about:blank");
@@ -573,12 +578,32 @@ await prove(async (demo) => {
     .getByRole("heading", { name: "Codex account on Studio" })
     .waitFor();
   await dialog.getByText(mine).waitFor();
-  await dialog.getByRole("link", { name: "Settings" }).waitFor();
+  await dialog.getByRole("link", { name: "Open Settings" }).waitFor();
+  assert.equal(await dialog.getByText(/another account/).count(), 0);
   await views("card");
   await button("Check again").click();
   await button("Check again").waitFor();
   await dialog.getByText(problem).waitFor();
-  assert.deepEqual(server.posts.at(-1), ["/api/tools", { ...ref, computer }]);
+  assert.deepEqual(server.posts.at(-1), [
+    "/api/tools",
+    { ...ref, computer, bot: coder.id },
+  ]);
+  // So does the plan that waits, for its task, in the list and in its own panel.
+  const goesOn = "It goes on by itself once the account can be used there.";
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects/" + id + "/tasks/42");
+  await dialog.getByText(goesOn).waitFor();
+  await dialog.getByText(mine).waitFor();
+  await demo.shot("waiting-plan");
+  await page.goto("about:blank");
+  await page.goto(base + "/#overview");
+  await map.getByText(goesOn).waitFor();
+  await map.getByText(mine).waitFor();
+  await demo.shot("waiting-plans");
+  await page.goto(base + "/#open/Plan%3A" + request.requestId);
+  await dialog.getByText(goesOn).waitFor();
+  await dialog.getByText(mine).waitFor();
+  await views("waiting-plan-open");
 
   // The bot says it too.
   server.there = many;
@@ -587,6 +612,19 @@ await prove(async (demo) => {
   const row = map.locator(".row.bot").filter({ hasText: "Coder" });
   await row.getByText(problem).waitFor();
   await row.getByText(mine).waitFor();
+  // A check that failed can be done again.
+  server.silent = true;
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects/" + id + "/team");
+  await row.click();
+  await button("Change").click();
+  const again = dialog.getByRole("button", { name: "Retry Studio" });
+  await again.waitFor();
+  await demo.shot("retry-there");
+  server.silent = false;
+  await again.click();
+  await dialog.getByText("Studio: " + problem).waitFor();
+  assert.equal(await again.count(), 0);
 });
 console.log(
   "no account of another computer takes the place of the one of a bot",

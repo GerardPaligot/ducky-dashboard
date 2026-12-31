@@ -3,6 +3,7 @@ import { isRename } from "../shared/bot-names.ts";
 import { editProblem, placeOfEdit } from "../shared/edits.ts";
 import { outcomeOf, wayOf } from "../shared/follow.ts";
 import { linkOf, type Facts } from "../shared/follow-sync.ts";
+import { lacksAccount } from "../shared/schema/accounts.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type LaunchModel } from "../shared/schema/launch.ts";
 import {
@@ -76,6 +77,15 @@ function once<T>() {
   };
 }
 
+// For one request about several bots.
+export function readsOnce(services: Context["services"]): Reads {
+  const lists = once<unknown>();
+  return keptReads(
+    services,
+    <T>(key: string, read: () => Promise<T>) => lists(key, read) as Promise<T>,
+  );
+}
+
 type Problem = ReturnType<Facts["unusable"]>;
 
 // Why this bot could not start on the computer where the project runs. One that does not answer
@@ -93,7 +103,7 @@ export async function problemThere(
     ...([services, settings, computer, how] as const),
   );
   if (!problem) return;
-  const account = !["same", "allowed", "usual", "noTool"].includes(state);
+  const account = lacksAccount(state);
   return {
     why: account
       ? problem
@@ -107,11 +117,7 @@ export async function problemThere(
 // the teams cannot wait for a tool, so they learn what is not known yet, and start again.
 function checkSetups(ducky: Context) {
   const { directory, projects, services } = ducky;
-  const lists = once<unknown>();
-  const reads = keptReads(
-    services,
-    <T>(key: string, read: () => Promise<T>) => lists(key, read) as Promise<T>,
-  );
+  const reads = readsOnce(services);
   const known = new Map<string, Problem>();
   const asked = new Map<string, [string, Bot]>();
   const tools = once<Catalog>();

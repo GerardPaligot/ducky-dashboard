@@ -77,7 +77,7 @@ export function findThere(
   return { state: own.length ? "signedOut" : "missing" };
 }
 
-// How the lists of accounts are read. A start asks each time, and a page can share them.
+// How the lists of accounts and models are read. A start asks each time, and a page can share them.
 export interface Reads {
   // Null when this Mac could not be read.
   here(
@@ -89,6 +89,10 @@ export interface Reads {
     provider: Provider,
     computer: ComputerId,
   ): ReturnType<ReadAccounts>;
+  models(
+    orchestrator: ToolReads,
+    ...asked: Parameters<ToolReads["models"]>
+  ): ReturnType<ToolReads["models"]>;
 }
 
 export const readsOf = ({ tools }: Pick<Services, "tools">): Reads => ({
@@ -96,6 +100,7 @@ export const readsOf = ({ tools }: Pick<Services, "tools">): Reads => ({
     orchestrator.accounts(provider).catch(() => null),
   there: (orchestrator, provider, computer) =>
     readAccounts(tools, orchestrator, provider, computer),
+  models: (orchestrator, ...asked) => orchestrator.models(...asked),
 });
 
 type Keep = <T>(key: string, read: () => Promise<T>) => Promise<T>;
@@ -112,6 +117,10 @@ export function keptReads(
     there: (...asked) =>
       keep(JSON.stringify([asked[0].id, ...asked.slice(1)]), () =>
         reads.there(...asked),
+      ),
+    models: (...asked) =>
+      keep(JSON.stringify(["models", asked[0].id, ...asked.slice(1)]), () =>
+        reads.models(...asked),
       ),
   };
 }
@@ -147,6 +156,21 @@ type How = {
 const find = ({ orchestrators }: Asked, { orchestrator }: ToolRef) =>
   orchestrators.find((o) => o.id === orchestrator)!;
 
+const unreadIn = (tool: string, where: string): FoundThere => ({
+  state: "unread",
+  problem: `Ducky could not read the ${tool} accounts ${where}. Nothing was started.`,
+});
+
+// What a list that could not be read there says.
+const failedThere = (
+  { status, body }: Exclude<Awaited<ReturnType<ReadAccounts>>, KnownAccount[]>,
+  tool: string,
+  name: string,
+): FoundThere =>
+  status === 409
+    ? { state: "noTool", problem: body.error }
+    : unreadIn(tool, "on " + name);
+
 // The one there for an account of this Mac. It never gives another one in silence.
 export async function accountThere(
   services: Asked,
@@ -164,26 +188,29 @@ export async function accountThere(
     reads.here(asked, provider),
     reads.there(asked, provider, computer),
   ]);
+  // Without its tool, the account of this Mac does not matter.
   if (!Array.isArray(there) && there.status === 409)
-    return { state: "noTool", problem: there.body.error };
-  const unreadIn = (where: string): FoundThere => ({
-    state: "unread",
-    problem: `Ducky could not read the ${tool} accounts ${where}. Nothing was started.`,
-  });
+    return failedThere(there, tool, name);
   const mine = here?.find((a) => a.id === account);
-  if (!here || mine?.unread) return unreadIn("of this Mac");
+  if (!here || mine?.unread) return unreadIn(tool, "of this Mac");
   if (!mine)
     return {
       state: "missing",
       problem: `The ${tool} account${of} is not on this Mac any more. Choose another one.`,
     };
-  if (!Array.isArray(there)) return unreadIn("on " + name);
+  if (!Array.isArray(there)) return failedThere(there, tool, name);
   const found = findThere(
     ...([mine, there] as const),
     services.standIns?.get({ ...ref, computer, account }),
   );
   if ("account" in found) return found;
-  if (found.state === "unread") return unreadIn("on " + name);
+  if (found.state === "unread") return unreadIn(tool, "on " + name);
+  // A sign-in there would change nothing.
+  if (!mine.owner && !mine.unlisted)
+    return {
+      state: found.state,
+      problem: `${orchestratorNames[orchestrator]} does not say whose the ${tool} account${of} is, so Ducky cannot find it on ${name}. Allow one in Settings, under Computers.`,
+    };
   const what =
     found.state === "missing"
       ? `is not on ${name}`
@@ -206,12 +233,7 @@ async function ownThere(
   const { provider } = ref;
   const there = await reads.there(find(services, ref), provider, computer);
   if (!Array.isArray(there))
-    return there.status === 409
-      ? { state: "noTool", problem: there.body.error }
-      : {
-          state: "unread",
-          problem: `Ducky could not read the ${tool} accounts on ${nameIn(services, computer)}. Nothing was started.`,
-        };
+    return failedThere(there, tool, nameIn(services, computer));
   const id = account ? idOf(account) : usualThere(there, provider);
   const found = there.find((a) => a.id === id);
   if (found && canUse(found)) return { state: "usual", account: found };
@@ -262,8 +284,14 @@ export async function setupThere(
   const ref = { orchestrator, provider };
   const found = await anyThere(services, ref, account, computer, how);
   if (!("account" in found)) return found;
+  const { reads = readsOf(services) } = how;
+  const asked = find(services, ref);
   const wrong = await validateModel(
-    ...([find(services, ref), { ...settings, computer }] as const),
+    {
+      id: orchestrator,
+      models: (...about) => reads.models(asked, ...about),
+    },
+    { ...settings, computer },
     found.account.id,
   );
   return {

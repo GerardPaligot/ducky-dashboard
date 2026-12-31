@@ -12,6 +12,7 @@ import { adapters } from "../adapters.ts";
 import { program } from "../git.ts";
 import { waits } from "../sources/cache.ts";
 import { notInstalled } from "../orchestrators/index.ts";
+import { Refusal } from "../refusal.ts";
 import { type Adapter } from "../sources/roles.ts";
 import { ComputerAway, isAway } from "./away.ts";
 import { type Computers } from "./index.ts";
@@ -108,15 +109,19 @@ export function createChecks(
     try {
       const rest = await Promise.all(
         checksOf(saved, link).map(async ({ run, help, ...item }) => {
-          const ok = await run().then(
-            () => true,
+          const problem = await run().then(
+            () => undefined,
             (error) => {
               if (isAway(error) || link.state().kind !== "ready")
                 throw new ComputerAway(saved.id);
-              return false;
+              // Some know better what is wrong.
+              return error instanceof Refusal ? error.message : help;
             },
           );
-          return { ...item, ok, ...(!ok && { help }) };
+          return {
+            ...{ ...item, ok: problem === undefined },
+            ...(problem !== undefined && { help: problem }),
+          };
         }),
       );
       return [...first, ...rest];

@@ -18,7 +18,7 @@ function MissingToolDialog({ asked }: Props) {
   // The work of every project, also from the page of one of them.
   const now = toolEntries(data).find((e) => e.value.id === asked.id)?.value;
   const { detail, items, title } = now ?? asked;
-  const { computer: _, account, ...tool } = asked.tool;
+  const { account, orchestrator, provider } = asked.tool;
   const isBack = !now || (checking.isSuccess && !checking.data);
   return (
     <>
@@ -29,18 +29,18 @@ function MissingToolDialog({ asked }: Props) {
         </p>
       ) : (
         <p className="waiting" role="status">
-          <AccountReason wanted={account ? { ...tool, account } : undefined}>
+          <AccountReason
+            wanted={account ? { orchestrator, provider, account } : undefined}
+          >
             {checking.data ?? detail}
           </AccountReason>
         </p>
       )}
       {account && !isBack && (
         <p>
-          You can allow another account of that computer in{" "}
           <a className="inline-link" href={pageHash("Settings")}>
-            Settings
+            Open Settings
           </a>
-          , under Computers.
         </p>
       )}
       <h3>What waits</h3>

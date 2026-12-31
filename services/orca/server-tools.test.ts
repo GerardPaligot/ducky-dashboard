@@ -392,7 +392,9 @@ test("Orca says whose each account is, by its email and its organization", async
     },
   };
   const f = createOrca(async (args) => answers[args.at(-1)!]);
-  const [one, two] = ["one", "two"].map((o) => ownerOf("me@example.com", o));
+  const [one, two] = ["one", "two"].map((o) =>
+    ownerOf("claude", "me@example.com", o),
+  );
   const read = async (provider: string) =>
     (await f.accounts(provider)).map((a) => [a.id, a.owner, !!a.usual]);
   assert.deepEqual(await read("claude"), [
@@ -405,6 +407,10 @@ test("Orca says whose each account is, by its email and its organization", async
     ["c", one, false],
   ]);
   assert.deepEqual(await read("antigravity"), [
-    ["system", ownerOf("me@example.com"), true],
+    ["system", ownerOf("antigravity", "me@example.com"), true],
   ]);
+  // Two of them could be of two organizations.
+  const known = answers.claude as { accounts: object[] };
+  known.accounts = [{ id: "a", email: "me@example.com" }];
+  assert.deepEqual((await read("claude")).at(-1), ["a", undefined, true]);
 });

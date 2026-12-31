@@ -195,7 +195,10 @@ for (const how of ["sign-in", "allowed"] as const)
     f.state.accounts = others;
     const request = await planned(f);
     await look(f);
-    const card = { ...ref, computer: f.computer, detail: missing() };
+    const card = {
+      ...{ ...ref, computer: f.computer, detail: missing() },
+      bot: request.bot!.id,
+    };
     assert.deepEqual(await cards(f), [card]);
     // Each look keeps the card, also just after Ducky asked again.
     for (let minutes = 0; minutes < 12; minutes++) {
@@ -280,20 +283,39 @@ test("A tool that is missing there is a missing tool, not a missing account", as
   assert.equal((await stateOf(f, request))!.kind, "waiting");
 });
 
+test("A plan whose accounts cannot be read there has no card, and tries again at the next look", async (t) => {
+  const f = await far(t);
+  const request = await planned(f);
+  f.state.unread = true;
+  await look(f);
+  await look(f);
+  assert.deepEqual(await cards(f), []);
+  const state = (await stateOf(f, request))!;
+  assert.ok(state.kind === "waiting", JSON.stringify(state));
+  assert.match(state.note!, /^Ducky could not read the Codex accounts/);
+  const told = (await f.w.read()).activity!;
+  assert.ok(!told.some((a) => a.kind === "tool-missing"));
+  assert.deepEqual(f.state.started, []);
+  f.state.unread = false;
+  await look(f);
+  assert.deepEqual(f.state.used, ["far-id"]);
+});
+
 test("The owner can check the account of a card again", async (t) => {
   const f = await far(t);
   f.state.accounts = others;
   await planned(f);
   await look(f);
+  const [{ detail, ...tool }] = await cards(f);
+  assert.equal(detail, missing());
   const check = async () => {
-    const asked = { orchestrator: "paseo", provider: "codex" };
-    const { body } = await f.w.post("tools", {
-      ...{ ...asked, account: "codex", computer: f.computer },
-    });
+    const { body } = await f.w.post("tools", tool);
     return body.tools.find((tool: { id: string }) => tool.id === "codex")
       .problem;
   };
-  assert.match(await check(), /^The Codex account is not on The Linux/);
+  // The answer still says which bot it is, also the second time.
+  assert.equal(await check(), missing());
+  assert.equal(await check(), missing());
   f.state.accounts = right;
   assert.equal(await check(), undefined);
   await look(f);

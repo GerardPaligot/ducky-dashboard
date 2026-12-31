@@ -99,7 +99,10 @@ const environments = z.object({
   environments: z.array(z.object({ id: z.string().min(1), name: z.string() })),
 });
 const reached = z.object({
-  runtime: z.object({ reachable: z.literal(true) }),
+  runtime: z.object({
+    reachable: z.literal(true),
+    runtimeId: z.string().min(1),
+  }),
 });
 const repos = z.object({
   repos: z.array(
@@ -119,7 +122,18 @@ export const orcaElsewhere = (ask: typeof orca = orca): Elsewhere => ({
     what: "Orca",
     help: (name) =>
       `The Orca of ${name} does not answer. Open it there, and check its pairing in Orca on this Mac.`,
-    run: async ({ orca = "" }) => reached.parse(await ask(["status"], orca)),
+    async run({ name, orca = "" }, link) {
+      const { runtime } = reached.parse(await ask(["status"], orca));
+      // A start needs it, to read the accounts there.
+      const command = createOrcaCommand(link, async () => runtime.runtimeId);
+      await command(["status"]).catch((error) => {
+        if (isAway(error)) throw error;
+        throw new Refusal(
+          409,
+          `Ducky did not find the command of this Orca on ${name}, so it cannot read the accounts there. Install Orca in its usual folder.`,
+        );
+      });
+    },
   },
   async originOf({ orca = "" }, folder) {
     const found = repos.parse(await ask(["repo", "list"], orca));

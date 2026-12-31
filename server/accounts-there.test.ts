@@ -16,7 +16,9 @@ const usual = { usual: true } as const;
 const signedOut = { usable: false };
 const unread = { usable: false, unread: true };
 const unlisted = { unlisted: true } as const;
-const [me, atWork] = ["one", "two"].map((o) => ownerOf("me@example.com", o));
+const [me, atWork] = ["one", "two"].map((o) =>
+  ownerOf("claude", "me@example.com", o),
+);
 const mine = account("mac", me);
 const allowed = { owner: me, other: "b", otherOwner: "you" };
 
@@ -227,5 +229,13 @@ test("Accounts that cannot be read there are not missing", async () => {
   assert.deepEqual(await world([named], Error("private"))("mac"), [
     "unread",
     "Ducky could not read the Claude accounts on Linux. Nothing was started.",
+  ]);
+});
+
+test("A tool that does not say whose its accounts are offers no sign-in", async () => {
+  const unknown = account("mac", undefined, { name: "Codex" });
+  assert.deepEqual(await world([unknown], [account("a")])("mac", "Fixer"), [
+    "missing",
+    "Paseo does not say whose the Claude account of Fixer is, so Ducky cannot find it on Linux. Allow one in Settings, under Computers.",
   ]);
 });

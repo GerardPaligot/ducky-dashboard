@@ -117,7 +117,7 @@ export function createProviders(run: (args: string[]) => Promise<unknown>) {
     const email = /"email":\s*"([^"]+)"/.exec(diagnostic)?.[1];
     return {
       base,
-      owner: ownerOf(email, organization),
+      owner: ownerOf(base, email, organization),
       signedOut: /"loggedIn":\s*false/.test(diagnostic),
       unread: undefined,
     };

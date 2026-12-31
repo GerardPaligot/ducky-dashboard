@@ -62,7 +62,16 @@
   font-size: 13px;
   font-weight: 600;
 }
-.stand-ins ul,
+.stand-ins li {
+  padding: 12px 0;
+  border-top: 1px solid var(--stroke);
+}
+.stand-ins li:last-child {
+  padding-bottom: 0;
+}
+.stand-ins b {
+  font-weight: 500;
+}
 .setups-there {
   display: grid;
   gap: 12px;

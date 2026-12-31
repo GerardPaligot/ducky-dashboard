@@ -62,11 +62,12 @@ export async function checkComputer(id: ComputerId) {
 // The owner changed something there. Gives the reason that stays, if any.
 export async function checkTool({
   account,
+  bot,
   computer,
   ...ref
 }: MissingTool["tool"]) {
   const answer = toolAnswer.parse(
-    await send("/api/tools", { ...ref, account, computer }),
+    await send("/api/tools", { ...ref, account, bot, computer }),
   );
   // A missing account of one bot says nothing about the tool.
   if (!account) client.setQueryData(keyOf(ref.orchestrator, computer), answer);

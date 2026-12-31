@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ownerOf } from "../../server/account-owner.ts";
 import { type KnownAccount } from "../../server/orchestrators/index.ts";
 import { type Quota, type QuotaWindow } from "../../shared/schema/quotas.ts";
+import { type Provider } from "../../shared/schema/tools.ts";
 
 export const accountState = z.object({
   accounts: z.array(
@@ -130,13 +131,19 @@ const system = "system";
 const named = (name: string | null | undefined, email: string) =>
   name && name !== email ? `${name} (${email})` : email;
 
-export function describeAccounts(state: z.infer<typeof accountState>) {
+export function describeAccounts(
+  provider: Provider,
+  state: z.infer<typeof accountState>,
+) {
   const active = state.activeAccountId ?? system;
   const managed = state.accounts.map((a) => ({
     id: a.id,
     name: named(a.displayName, a.email),
     usable: !a.needsSignIn,
-    owner: ownerOf(a.email, a.organizationUuid ?? a.providerAccountId),
+    owner: ownerOf(
+      ...([provider, a.email] as const),
+      a.organizationUuid ?? a.providerAccountId,
+    ),
     group: a.organizationName || a.workspaceLabel || a.id.slice(0, 8),
   }));
   // One email can hold several subscriptions.
@@ -161,7 +168,7 @@ export function describeAccounts(state: z.infer<typeof accountState>) {
       name: email ? `System default (${email})` : "System default",
       usable: signedIn,
       owner: ownerOf(
-        email,
+        ...([provider, email] as const),
         codex ? codex.providerAccountId : state.systemDefaultOrganizationUuid,
       ),
     });

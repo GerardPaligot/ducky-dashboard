@@ -1,4 +1,5 @@
 import { accountFor } from "../shared/launch.ts";
+import { lacksAccount } from "../shared/schema/accounts.ts";
 import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
@@ -50,7 +51,7 @@ export type ReadAccounts = typeof readAccounts;
 // The one that another computer uses when nobody chose.
 export const usualThere = (
   accounts: KnownAccount[],
-  // Paseo gives its first account the ID of the tool.
+  // The first account of a tool can have the ID of this tool.
   provider?: GlobalRequest["provider"],
 ) =>
   (
@@ -117,25 +118,28 @@ async function chooseThere(
       },
     };
   const found = await anyThere(services, ref, account, computer, { bot });
-  const isKnown = "account" in found || found.state === "noTool";
-  services.tools?.learnAccount(
-    ref,
-    { account, bot, computer },
-    isKnown ? undefined : found.problem,
-  );
+  // A list that could not be read says nothing about the account, so the next try asks again.
+  if (found.state !== "unread")
+    services.tools?.learnAccount(
+      ref,
+      { account, bot, computer },
+      "problem" in found && lacksAccount(found.state)
+        ? found.problem
+        : undefined,
+    );
   if ("account" in found) return found.account.id;
   return {
     status: planned || found.state === "unread" ? 502 : 409,
     body: {
       error: found.problem,
-      ...(found.state !== "noTool" &&
+      ...(lacksAccount(found.state) &&
         isOfThisMac(account) && { account: { ...ref, account } }),
     },
   };
 }
 
 export async function validateModel(
-  orchestrator: ToolReads,
+  orchestrator: Pick<ToolReads, "id" | "models">,
   {
     provider,
     model,

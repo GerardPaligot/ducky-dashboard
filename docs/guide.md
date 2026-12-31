@@ -127,7 +127,7 @@ If Paseo or Orca does not answer, Ducky does not know which tools it has, and do
 
 ## Choose an account
 
-When the chosen tool has several accounts for the chosen provider, the forms of **New agent** and **Run with dstack** show an **Account** field under **Details**. It lists the accounts of the provider, with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account.
+When the chosen tool has several accounts for the chosen provider, the forms of **New agent** and **Run with dstack** show an **Account** field under **Details**. It lists the accounts of the provider, with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account. If you [allow another account](#which-account-an-agent-uses-there) for a computer, it also stores a hash of the email and the organization of both, to notice when one becomes another person.
 
 - **Set as project default** keeps the account for this checkout, tool and provider. It is stored on the Mac, so every device starts with it. Links to the same checkout share it.
 - Without a default, choose an account before you launch. If the default account was removed or signed out, **Details** opens by itself, says so and waits for your choice.
@@ -2125,7 +2125,7 @@ A bot has an account of your Mac. On another computer, Ducky looks for the accou
 - **To allow another one**, open [Settings](http://127.0.0.1:4179/#settings) on your Mac and find the computer under **Computers**. Below **Accounts of your bots**, choose the account in **Allow in its place**. It counts for all the bots with this account, on this computer only. Choose **Nothing** to stop it. If the same account is there too, Ducky uses the same one. If one of the two accounts becomes another person, choose again.
 - **To use another one once**, choose it in **Account**, in the form of the start.
 
-Paseo does not say whose Codex account it has, so Ducky cannot find the same one. Allow it once for each computer. When Orca does not list the accounts of a tool, Ducky uses the usual one there and says so.
+Paseo does not say whose Codex account it has, so Ducky cannot find the same one, also when you sign in to it there. Allow one once for each computer. When Orca does not list the accounts of a tool, Ducky uses the usual one there and says so.
 
 The form of a bot has a line for each computer, and the page of a team shows the computers where its projects run. If a computer does not answer, the line says that nothing was checked, and you can still save. The start then checks. Try it in the [demo](http://127.0.0.1:4179/?demo#settings), on **Studio**.
 

@@ -79,6 +79,34 @@ test("A bot of a project is checked on its computer, when its setup is new or ch
   assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
 });
 
+test("Bots that are saved together share what Ducky reads there", async (t) => {
+  const f = await world(t);
+  const { w } = f;
+  f.state.accounts = [at("far", "codex"), at("far-work", "work")];
+  const asked: string[] = [];
+  const paseo = w.services.orchestrators.find((o) => o.id === "paseo")!;
+  const { accounts, models } = paseo;
+  Object.assign(paseo, {
+    accounts: (provider: string, computer?: string) => {
+      asked.push("accounts" + (computer ? " there" : ""));
+      return accounts(provider, computer as never);
+    },
+    models: async (...about: Parameters<typeof models>) => {
+      asked.push("models");
+      await models(...about);
+      return [{ id: "one", label: "One", thinkingOptionIds: [] }];
+    },
+  });
+  const mine = w.bots.slice(0, 3).map((b) => {
+    const { settings } = f.using(b, "work");
+    return { ...b, settings: { ...settings, model: "one" } };
+  });
+  assert.ok(mine.length > 1);
+  const saved = await w.post("bots", { type: "save", bots: mine });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual(asked.sort(), ["accounts", "accounts there", "models"]);
+});
+
 test("The bot of a project whose computer is away is saved without a check", async (t) => {
   const f = await world(t);
   f.there.become("away");

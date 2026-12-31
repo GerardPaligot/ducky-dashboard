@@ -12,8 +12,8 @@ type Waiting = ReturnType<typeof waitingForTool>[number];
 export interface MissingTool {
   id: string;
   title: string;
-  // `account` is one of this Mac.
-  tool: ToolRef & { account?: string; computer?: ComputerId };
+  // `account` is one of this Mac, and `bot` the ID of one that has it.
+  tool: ToolRef & { account?: string; bot?: string; computer?: ComputerId };
   detail?: string;
   since: string;
   items: Waiting[];

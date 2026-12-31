@@ -1,5 +1,6 @@
+import { z } from "zod";
 import { computerId, type ComputerId } from "../../shared/places.ts";
-import { accountId } from "../../shared/schema/accounts.ts";
+import { accountId, lacksAccount } from "../../shared/schema/accounts.ts";
 import {
   orchestratorId,
   orchestratorNames,
@@ -11,7 +12,7 @@ import { anyThere } from "../accounts-there.ts";
 import { nameIn } from "../elsewhere.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const tools: Routes = ({ services }) => {
+export const tools: Routes = ({ bots, services }) => {
   // `change` is for what a start learned about one of them.
   async function list(
     id: OrchestratorId,
@@ -54,19 +55,22 @@ export const tools: Routes = ({ services }) => {
             computer: computerId.optional(),
             // The one that is missing there.
             account: accountId.optional(),
+            // The bot that waits for it.
+            bot: z.uuid().optional(),
           })
           .strict()
           .safeParse(value);
         if (!data || !isKnown(data.orchestrator))
           return refuse(400, "Choose a tool.");
-        const { account, computer, ...ref } = data;
+        const { account, bot: id, computer, ...ref } = data;
+        const bot = bots.list().find((b) => b.id === id)?.name;
         await services.tools!.again(ref, computer);
         const found =
           account && computer
-            ? await anyThere(services, ref, account, computer)
+            ? await anyThere(services, ref, account, computer, { bot })
             : undefined;
         const lacks =
-          found && "problem" in found && found.state !== "noTool"
+          found && "problem" in found && lacksAccount(found.state)
             ? found.problem
             : undefined;
         return list(ref.orchestrator, computer, (tool) =>

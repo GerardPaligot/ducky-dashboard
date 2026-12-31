@@ -89,7 +89,7 @@ function Row({
   return (
     <li>
       <span className="wrap-anywhere">
-        {tool} · {title}
+        {tool} · <b>{title}</b>
       </span>
       <small
         className={

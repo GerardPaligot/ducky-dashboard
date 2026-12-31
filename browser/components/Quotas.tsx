@@ -20,7 +20,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { limitForm, useLimitChange } from "../lib/limits.ts";
 import { useQuotas, whenText } from "../lib/quotas.ts";
 import { ago } from "../lib/work.ts";
-import { useAccountName } from "./Accounts.tsx";
+import { AccountReason, useAccountName } from "./Accounts.tsx";
 import { type AgentChoice } from "./AgentFields.tsx";
 
 // An older number says its age.
@@ -188,11 +188,12 @@ export function QuotaWarnings({
 
 // When a start that waits for its account goes on. The reason is before it.
 export const GoesOn = ({ queue }: { queue?: Queue }) =>
-  queue?.tool ? (
-    <>
-      It goes on by itself once the {queue.tool.account ? "account" : "tool"}{" "}
-      {queue.tool.account ? "can be used there" : "is back"}.{" "}
-    </>
+  queue?.tool?.account ? (
+    <AccountReason wanted={{ ...queue.tool, account: queue.tool.account }}>
+      It goes on by itself once the account can be used there.{" "}
+    </AccountReason>
+  ) : queue?.tool ? (
+    <>It goes on by itself once the tool is back. </>
   ) : queue?.computer ? (
     <>It goes on by itself once the computer answers. </>
   ) : (

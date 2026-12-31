@@ -163,7 +163,7 @@ test("Paseo says whose an account is only when its tool says it", async () => {
   ]);
   assert.deepEqual(
     (await tool.accounts("claude")).map((a) => a.owner),
-    ["one", "two"].map((id) => ownerOf("me@example.com", id)),
+    ["one", "two"].map((id) => ownerOf("claude", "me@example.com", id)),
   );
   assert.deepEqual(await tool.accounts("codex"), [
     { id: "codex", name: "Codex", usable: true, unread: undefined },

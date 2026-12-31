@@ -697,10 +697,18 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Studio: the same account").waitFor();
   await dialog.getByText("Old laptop: does not answer").waitFor();
   await dialog.getByLabel("Provider").selectOption("codex");
-  const problem = "The Codex account of Keeper is not on Studio.";
+  const problem =
+    "Paseo does not say whose the Codex account of Keeper is, so Ducky cannot find it on Studio.";
   const mine = "Account of this Mac · Codex";
   await dialog.getByText("Studio: " + problem).waitFor();
   await dialog.getByText(mine).waitFor();
+  // A problem does not look like the lines without one.
+  const colorOf = (text) =>
+    dialog
+      .locator("small")
+      .filter({ hasText: text })
+      .evaluate((it) => getComputedStyle(it).color);
+  assert.notEqual(await colorOf(problem), await colorOf("Old laptop:"));
   // The account of a bot is always one of this Mac.
   assert.equal(await dialog.getByText("Codex (Studio)").count(), 0);
   await dialog.getByText(mine).scrollIntoViewIfNeeded();

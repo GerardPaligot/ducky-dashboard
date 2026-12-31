@@ -78,9 +78,9 @@ test("The accounts there come from the Orca there, and a start goes through the 
   assert.deepEqual(
     found.map(({ id, owner, usual }) => [id, owner, usual]),
     [
-      ["system", ownerOf("me@example.com", "three"), undefined],
-      ["one", ownerOf("me@example.com", "one"), undefined],
-      ["two", ownerOf("me@example.com", "two"), true],
+      ["system", ownerOf("claude", "me@example.com", "three"), undefined],
+      ["one", ownerOf("claude", "me@example.com", "one"), undefined],
+      ["two", ownerOf("claude", "me@example.com", "two"), true],
     ],
   );
   const { account } = await start(tool, "one");

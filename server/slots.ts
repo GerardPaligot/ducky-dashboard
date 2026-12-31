@@ -459,12 +459,21 @@ export function createSlots(
     );
   }
 
+  // The name of a bot, for one check. The list of the bots is read once, and only if a start
+  // has one.
+  function createBotNames() {
+    let all: ReturnType<typeof bots.list> | undefined;
+    return (id: string | undefined) =>
+      id && (all ??= bots.list()).find((b) => b.id === id)?.name;
+  }
+
   // The tool of this start, when it is missing. For a message, the one of its agent.
   function missingFor(
     owner: string,
     launcher: Launcher,
     computer: ComputerId | undefined,
     sourceId: string | undefined,
+    botNames: ReturnType<typeof createBotNames>,
   ) {
     const { orchestrator, provider } =
       launcher ?? projects.assignment(owner) ?? {};
@@ -472,16 +481,18 @@ export function createSlots(
     const tool = { orchestrator, provider };
     // A message goes to an agent that has its account already.
     const account = launcher && (launcher.account ?? usualAccount);
+    const bot = launcher?.bot?.id;
     const where = {
       ...{ computer, profile: launcher?.profile, sourceId, account },
-      bot: bots.list().find(({ id }) => id === launcher?.bot?.id)?.name,
+      // Only the reasons of another computer have it.
+      bot: computer && botNames(bot),
     };
     const note = missing(tool, where);
     if (note === undefined) return;
     return {
       tool: {
         ...{ ...tool, ...(computer && { computer }) },
-        ...(lacksAccount(tool, where) && { account }),
+        ...(lacksAccount(tool, where) && { account, ...(bot && { bot }) }),
       },
       note,
     };
@@ -540,6 +551,7 @@ export function createSlots(
     catalog: Catalog,
     checkouts: ReturnType<typeof checkoutsOf>,
     over: ReturnType<typeof createOver>,
+    botNames: ReturnType<typeof createBotNames>,
   ) {
     const countOf = (
       owner: string,
@@ -549,7 +561,10 @@ export function createSlots(
     ) =>
       starts.filter(
         (launcher) =>
-          !missingFor(owner, launcher, computer, checkouts.get(projectId)) &&
+          !missingFor(
+            ...([owner, launcher, computer] as const),
+            ...([checkouts.get(projectId), botNames] as const),
+          ) &&
           !over(
             accountOf(
               ...([owner, checkouts.get(projectId), launcher] as const),
@@ -715,7 +730,10 @@ export function createSlots(
       const silent = away(catalog, computer, tool);
       if (silent) return silent;
       if (plans.paused()) return { by: "switch", note: pausedNote };
-      const gone = missingFor(owner, launcher, computer, sourceId);
+      const botNames = createBotNames();
+      const gone = missingFor(
+        ...([owner, launcher, computer, sourceId, botNames] as const),
+      );
       if (gone) return gone;
       const over = createOver();
       const account = accountOf(
@@ -731,7 +749,7 @@ export function createSlots(
       // Each read parses every run that is kept.
       const runs = works();
       const places = placesOf(catalog, runs, id);
-      const queue = waiting(runs, catalog, checkouts, over);
+      const queue = waiting(runs, catalog, checkouts, over, botNames);
       const own = queue.findIndex((w) => w.id === owner);
       // With its own record, it already passed those that waited longer. Only its tool
       // makes it wait now.

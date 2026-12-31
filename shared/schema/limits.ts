@@ -88,6 +88,8 @@ export const queue = z.object({
       computer: computerId.optional(),
       // The account of this Mac that is missing there, when that is the reason.
       account: accountId.optional(),
+      // The bot that it is of, for its name in the reason.
+      bot: z.uuid().optional(),
     })
     .optional(),
   // The computer that does not answer, when that held it back. `by` is then absent.

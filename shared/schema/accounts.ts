@@ -30,6 +30,10 @@ export const thereState = z.enum([
 
 export type ThereState = z.infer<typeof thereState>;
 
+// Whether the account is what a start lacks there, and not its tool.
+export const lacksAccount = (state: ThereState | "away") =>
+  state === "missing" || state === "signedOut" || state === "unread";
+
 export const accountChoices = z.object({
   accounts: z.array(account),
   // The checkout that `preferred` belongs to.

@@ -5,7 +5,7 @@ import { stable } from "../../shared/team.ts";
 import { renameChats } from "../chats.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
-import { notPlain, problemThere, takesBots } from "../team.ts";
+import { notPlain, problemThere, readsOnce, takesBots } from "../team.ts";
 
 export const bots: Routes = (ducky) => [
   {
@@ -56,12 +56,13 @@ export const bots: Routes = (ducky) => [
           );
       }
       const earlier = bots.list();
+      const reads = readsOnce(ducky.services);
       for (const bot of request.bots) {
         const before = earlier.find((b) => b.id === bot.id);
         if (isTeamId(bot.sourceId)) continue;
         if (before && stable(before.settings) === stable(bot.settings))
           continue;
-        const problem = await problemThere(ducky, bot.sourceId, bot);
+        const problem = await problemThere(ducky, bot.sourceId, bot, reads);
         if (!problem) continue;
         const { account, orchestrator, provider } = bot.settings;
         return {

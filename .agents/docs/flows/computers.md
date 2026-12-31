@@ -37,18 +37,18 @@ The log has the state and the number of the computer in the list, never a name, 
 ## The account there
 
 - `server/accounts-there.ts` is the only code that decides which account is used there. `findThere` has the rules: the same `owner`, then the one that the owner allowed, else nothing starts. An account that its tool does not list uses the usual one there.
-- `owner` is a hash of the email and the organization. It is in `KnownAccount` only, and no answer to the page has it. The adapters read it: Orca from its list, Paseo from its diagnostic, which says none for Codex.
+- `owner` is a hash of the email and the organization, from `ownerOf`. Claude and Codex have none without an organization, because one email can be in several. It is in `KnownAccount` only, and no answer to the page has it. The adapters read it: Orca from its list, Paseo from its diagnostic, which says none for Codex.
 - An account that the owner chose there is `computer-1a2b3c4d_<ID>`, as an agent. A plain ID is one of the Mac. `accountOn` builds it.
 - `standIns` in SQLite has the allowed ones, with both owners. A row counts only while both are the same, because `system` can become another person.
 - Orca does not answer `account` commands through a pairing. `services/orca/command.ts` runs its command there through SSH, and only when both reach the same `runtimeId`.
 - A refusal gives `error` without a name, and `account` with the ID on the Mac. `AccountReason` in the page adds the name, because a reason can reach a prompt or the log.
-- What waits has `queue.tool.account`, and its card says **Account missing**. `server/tools.ts` keeps the reason for 5 minutes, then the next check looks again.
+- What waits has `queue.tool.account`, and its card says **Account missing**. `server/tools.ts` keeps the reason for 5 minutes, then the next check looks again. A list that could not be read is no missing account: it gives no card, and the next check asks again.
 - A form asks `GET /api/accounts` with `account` and shows `there`. It never takes another account by itself. `GET /api/setups` answers for a bot that is not started, with the model too.
 
 ## Computers, checks and clones
 
 - `settings.json` has the computers, because their names and addresses are personal. Only `GET /api/computers` gives the SSH name, and never to a paired device.
-- `server/computers/check.ts` has one line for each check, with its help. A service adds its own with `elsewhere` in its adapter. The checks run again before the first start of each connection.
+- `server/computers/check.ts` has one line for each check, with its help. A service adds its own with `elsewhere` in its adapter, and a `Refusal` of it takes the place of the usual help. The checks run again before the first start of each connection.
 - `server/computers/clone.ts` clones into a folder beside the last one, then renames it. Each step can be done again. A checkout is saved only once each tool there has the folder. For Orca, this also proves that SSH and Orca reach the same computer.
 - A computer or one of its tools cannot be turned off while work needs it (`held.ts`).
 

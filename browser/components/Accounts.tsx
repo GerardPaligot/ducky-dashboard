@@ -348,7 +348,9 @@ export const AccountReason = ({
   );
 
 function WantedAccount({ wanted }: { wanted: AccountRef }) {
-  const { name } = useAccountName(wanted);
+  const { account, orchestrator, provider } = wanted;
+  // Without a computer, which what waits also has.
+  const { name } = useAccountName({ orchestrator, provider, account });
   return (
     name && (
       <span className="block wrap-anywhere">Account of this Mac · {name}</span>
