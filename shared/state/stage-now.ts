@@ -190,7 +190,8 @@ function cardsOf({ kind, value }: Entry, subject: Subject): Now[] {
 // its reasons.
 export function needsOf(subject: Subject): Need[] {
   const needs = new Map<string, Need>();
-  for (const { entry, reason, tone } of queue(subject.view, subject.overview))
+  const { overview, queued, view } = subject;
+  for (const { entry, reason, tone } of queued ?? queue(view, overview))
     for (const now of cardsOf(entry, subject)) {
       const id = idOf(now);
       const old = needs.get(id);

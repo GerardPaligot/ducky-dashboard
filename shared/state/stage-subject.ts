@@ -19,7 +19,7 @@ import { mergerOf } from "../workflows-deciders.ts";
 import { agentsOf } from "../workflows-runs.ts";
 import { pullMerged } from "../workflows-words.ts";
 import { plansOf, stepsOf, type Planned } from "./planned.ts";
-import { designOf, runOf } from "./work.ts";
+import { designOf, runOf, type QueueItem } from "./work.ts";
 
 // Everything that is known about one piece of work. Without `taskId`, it is a repair or the
 // rules of a project.
@@ -53,6 +53,8 @@ export type Subject = {
   // Only this one has the workflows, the plans, the bots and the designs.
   overview: Snapshot;
   busy: Set<string>;
+  // What needs the owner in this view, for a list that already knows it.
+  queued?: QueueItem[];
 };
 
 export const sameUrl = (a: string, b?: string) =>

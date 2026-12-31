@@ -33,10 +33,15 @@ export type Stage = {
 };
 
 // `chosen` is the need that the owner took from the others. `unsent` says if a text of the
-// owner about this work is on no card, and was not sent.
+// owner about this work is on no card, and was not sent. `short` leaves the lines out, for
+// a list.
 export function stageOf(
   about: Subject,
-  { chosen, unsent = false }: { chosen?: string; unsent?: boolean } = {},
+  {
+    chosen,
+    short = false,
+    unsent = false,
+  }: { chosen?: string; short?: boolean; unsent?: boolean } = {},
 ): Stage {
   const needs = needsOf(about);
   const ready = dismissedOf(about, needs);
@@ -65,6 +70,6 @@ export function stageOf(
     others: [...needs, ...ready].filter(
       (n) => n !== need && n.id !== idOf(now),
     ),
-    lines: linesOf(subject, now, path, unsent),
+    lines: short ? [] : linesOf(subject, now, path, unsent),
   };
 }
