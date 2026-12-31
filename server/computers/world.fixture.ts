@@ -54,12 +54,15 @@ export async function farWorld(
   // With `isAlone`, no agent tool is installed on this Mac. Without `runs`, the project still runs on this Mac. A `bare` one is not there yet.
   {
     bare = false,
+    hasOwnChecks = true,
     isAlone = false,
     isJoined = false,
     runs = true,
     w: made,
   }: {
     bare?: boolean;
+    // Without them, Ducky makes its real ones.
+    hasOwnChecks?: boolean;
     isAlone?: boolean;
     isJoined?: boolean;
     runs?: boolean;
@@ -144,7 +147,10 @@ export async function farWorld(
     const command: Command = { argv: [id] };
     answers.set(command, () => (found = { value: answer() }));
     there.programs[id] = (asked) => {
-      answers.get(asked)!();
+      const own = answers.get(asked);
+      // A question of the real checks, about its daemon.
+      if (!own) return { serverId: "one", home: "~/.paseo" };
+      own();
       return {};
     };
     await there.link.run(command);
@@ -288,28 +294,30 @@ export async function farWorld(
     computers,
     relay: { look: () => ({ allow: "", state: "ready", pairings }) },
     // Those of the real services would ask this Mac.
-    checks: createChecks(
-      computers,
-      new Map<string, Pick<Adapter, "elsewhere">>([
-        [
-          "github",
-          {
-            elsewhere: {
-              check: { what: "Code", help: () => "", run: async () => {} },
-              clone: (repository, folder) => ["gh", repository, folder],
-            },
-          },
-        ],
-        [
-          tool,
-          {
-            elsewhere: {
-              check: { what: "Tool", help: () => "", run: async () => {} },
-            },
-          },
-        ],
-      ]),
-    ),
+    checks: hasOwnChecks
+      ? createChecks(
+          computers,
+          new Map<string, Pick<Adapter, "elsewhere">>([
+            [
+              "github",
+              {
+                elsewhere: {
+                  check: { what: "Code", help: () => "", run: async () => {} },
+                  clone: (repository, folder) => ["gh", repository, folder],
+                },
+              },
+            ],
+            [
+              tool,
+              {
+                elsewhere: {
+                  check: { what: "Tool", help: () => "", run: async () => {} },
+                },
+              },
+            ],
+          ]),
+        )
+      : undefined,
     orchestrators: w.services.orchestrators.map((here) =>
       together(
         {

@@ -40,8 +40,8 @@ export const saved: ComputerList["computers"] = [
     reason: "Old laptop cannot be reached. It is off, or not on the network.",
   },
   {
-    ...{ id: "computer-8c9d0e1f", name: "Mac mini", on: false, paseo: true },
-    ...{ pairing: "sample-pairing-mini00", state: "off" },
+    ...{ id: "computer-8c9d0e1f", name: "MacBook", on: false, paseo: true },
+    ...{ pairing: "sample-pairing-book00", state: "off" },
   },
 ];
 

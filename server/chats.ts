@@ -455,7 +455,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const unready =
     notSetUp(services, tool, computer) ??
     (await services.checks?.problem(computer, {
-      ...{ code: hasCode(project), tool },
+      ...{ code: hasCode(project), folder: root, tool },
     }));
   if (unready) return refuse(409, unready);
   const known = bots.list();

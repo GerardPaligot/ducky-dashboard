@@ -38,7 +38,7 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 
 ### The log of a slow computer
 
-`server/computers/slow-log.ts` writes the lines of the log about a slow computer, with its number in the list, and never a name, an address or a path. These get one: a list of agents that is late, a question at the limit of the connection or of a page, and a command that the helper stopped at its own limit. A command on this Mac, such as each one of Orca, gets none of its own. A late answer gets a second line. A lost connection or a stopped command gives none. The small question that measures the connection is `ping`, which the helper answers outside its pools, and the time that Ducky itself was busy is not in it.
+`server/computers/slow-log.ts` writes the lines of the log about a slow computer, with its number in the list, and never a name, an address or a path. These get one: a list of agents that is late, a question at the limit of the connection or of a page, and a command that the helper stopped at its own limit. The commands of Orca run on the other computer too, so a late one gets its line as "agent tool". Only the command that opens a window from this Mac gets none. A late answer gets a second line. A lost connection or a stopped command gives none. The small question that measures the connection is `ping`, which the helper answers outside its pools, and the time that Ducky itself was busy is not in it.
 
 ## The keys
 

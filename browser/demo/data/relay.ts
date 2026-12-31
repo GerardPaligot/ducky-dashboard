@@ -11,7 +11,7 @@ export const relay: Omit<RelayAnswer, "csrf"> = {
       ...{ kind: "run", pairedAt: ago(20_000), lastAt: ago(2), isHere: true },
     },
     {
-      ...{ id: "sample-pairing-mini00", name: "Mac mini", kind: "run" },
+      ...{ id: "sample-pairing-book00", name: "MacBook", kind: "run" },
       ...{ pairedAt: ago(30_000), lastAt: ago(3), isHere: true },
     },
     {

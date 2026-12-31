@@ -250,7 +250,7 @@ export function together(
     of: Orchestrator;
     asked: Asked;
     start: number;
-    // What it asks over SSH now.
+    // What it asks over the connection now.
     open: Set<{ part: Part }>;
     answer: Promise<Inventory>;
     // The log has it already.
@@ -328,7 +328,7 @@ export function together(
   }
 
   async function inTime(computer: ComputerId, there: Orchestrator) {
-    // A tool that is asked in another way than SSH can take long to say it.
+    // A tool that does not use the connection of Ducky can take long to say it.
     if (!isReady(computer)) {
       states.forget(tool, computer);
       throw new ComputerAway(computer);
@@ -342,7 +342,7 @@ export function together(
         reject(new ComputerSlow(computer));
         if (question.isReported) return;
         question.isReported = true;
-        // A tool can ask another computer with a command on this Mac, which is not in `open`.
+        // `open` is empty while nothing waits on the connection, such as between two questions.
         const [first] = open;
         const answered = reportSlow(
           (question) => computers!.noteSlow(computer, question),

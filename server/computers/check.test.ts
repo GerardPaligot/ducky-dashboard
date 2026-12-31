@@ -15,7 +15,7 @@ import {
   linux,
   pretend,
 } from "./pretend.fixture.ts";
-import { ComputerSlow } from "./away.ts";
+import { ComputerAway, ComputerSlow } from "./away.ts";
 import { type Reason } from "./ssh.ts";
 
 const orcaCommand = "/opt/Orca/resources/bin/orca-ide";
@@ -121,17 +121,46 @@ test("macOS that keeps a folder or waits for an answer says what to do", async (
     },
   ]);
   rmSync(real, { recursive: true });
+  // One that is gone meanwhile says nothing about its folders.
+  w.there.link.disk.list = (path) =>
+    path === closed
+      ? Promise.reject(new ComputerAway(linux.id))
+      : list.call(w.there.link.disk, path);
+  assert.deepEqual(
+    (await w.failed()).map((i) => i.what),
+    ["SSH"],
+  );
   w.there.link.disk.list = list;
   assert.match((await w.failed())[0].help!, /Check that it is still there/);
+  // Only the project of this folder cannot start.
+  const start = { code: false, tool: "paseo" } as const;
+  const why = (folder?: string) =>
+    w.checks.problem(linux.id, { ...start, folder });
+  assert.equal(await why(), undefined);
+  assert.equal(await why(`${linux.id}:${open}`), undefined);
+  assert.match((await why(`${linux.id}:${closed}`))!, /still there/);
+  // Each one has its own reason.
+  chmodSync(w.there.path(open), 0o000);
+  await w.failed();
+  assert.match((await why(open))!, /^macOS keeps Ducky out of open\./);
+  assert.match((await why(closed))!, /still there/);
+  chmodSync(w.there.path(open), 0o700);
 });
 
-test("the folders of a computer are those of its projects, without its name", () => {
+test("the folders of a computer are those of the projects that are in Ducky, without its name", () => {
   const { id } = linux;
   const projects = {
-    checkouts: () => [
-      { computer: id, root: id + ":/srv/app" },
-      { computer: "computer-00000000", root: "computer-00000000:/srv/app" },
-    ],
+    // The project of the last one was removed.
+    checkoutsOf: (sourceId: string) =>
+      sourceId === "/srv/here"
+        ? [
+            { computer: id, root: id + ":/srv/app" },
+            {
+              computer: "computer-00000000",
+              root: "computer-00000000:/srv/app",
+            },
+          ]
+        : [],
     list: () => [{ sourceId: "/srv/here" }, { sourceId: id + ":/srv/there" }],
   } as unknown as Parameters<typeof foldersIn>[0];
   assert.deepEqual(foldersIn(projects)(id), ["/srv/app", "/srv/there"]);

@@ -191,6 +191,7 @@ test(
     const env = { ...process.env, DUCKY_KEY_FILE: "/key" };
     assert.deepEqual(await run([link], { env }), only);
     assert.deepEqual(await failure(leave([], { ...parts, env })), only);
+    w.answers.push(" ");
     assert.deepEqual(await run([]), [
       2,
       "Give the link that ducky pair run printed.",
@@ -212,6 +213,7 @@ test(
     w.script("git", "#!/bin/sh\n");
     changedNothing(w);
 
+    w.said.length = 0;
     w.answers.push("y");
     assert.deepEqual(await run([link]), [1, "Nothing was paired."]);
     assert.equal(w.said.length, 2);
@@ -328,7 +330,8 @@ test(
     assert.equal(no.code, 1);
     assert.match(no.said, /Nothing was paired\./);
     changedNothing(w);
-    const yes = await inTerminal(["join", w.relay.link("run")], env);
+    // Without the link as an argument, no other account can read it.
+    const yes = await inTerminal(["join"], env, "yes", w.relay.link("run"));
     assert.equal(yes.code, 0, yes.said);
     assert.match(yes.said, /This computer joined\./);
     await until(w.isHere, "connected");

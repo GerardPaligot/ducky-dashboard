@@ -8,7 +8,7 @@ import { type Checked } from "../relay/index.ts";
 import { waits } from "../sources/cache.ts";
 import { isAway, isSlow } from "./away.ts";
 import { openJoined } from "./joined.ts";
-import { createLink, defaults, type LinkState } from "./link.ts";
+import { createLink, defaults, type LinkState, settled } from "./link.ts";
 import { listing, type Part, type SlowQuestion } from "./slow-log.ts";
 import { reasonIn, type Child } from "./ssh.ts";
 import { reasonText } from "./words.ts";
@@ -584,6 +584,19 @@ test("What the service says about itself decides the state", async (t) => {
     assert.deepEqual([it.state().kind, it.state().reason], [kind, reason]);
   }
   assert.match(reasonText("Studio", "old"), /too old\. Update its folder/);
+});
+
+test("A question waits for a joined computer that calls again, and not for a relay that is away", async (t) => {
+  const { call, it, shown } = joined(t);
+  await settle();
+  setTimeout(call, 300);
+  assert.equal((await settled(it)).kind, "ready");
+  const { it: silent, shown: other } = joined(t);
+  other.state = "away";
+  const start = Date.now();
+  assert.equal((await settled(silent)).reason, "relay");
+  assert.ok(Date.now() - start < 2_000);
+  assert.equal(shown.state, "ready");
 });
 
 test("A trial asks only which computer it is", async (t) => {

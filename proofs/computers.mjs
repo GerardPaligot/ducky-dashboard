@@ -100,19 +100,28 @@ await proveDemo(async (demo) => {
   assert(await isOn("Tower").isDisabled());
   await card("Tower").getByLabel("Paseo").check();
   await views("joined", card("Tower"));
+  // A long name leaves room for the state and the switch, also on a phone.
+  const long = "Tower" + "x".repeat(35);
+  await card("Tower").getByLabel("Name", { exact: true }).fill(long);
+  await demo.narrow();
+  assert((await isOn(long).boundingBox()).width >= 36);
+  await card(long).getByText("Joined, off", { exact: true }).waitFor();
+  await demo.wide();
+  await views("long-name", card(long));
+  await card(long).getByLabel("Name", { exact: true }).fill("Tower");
   await isOn("Tower").click();
   await later(card("Tower").getByText("Files, works"));
   assert(await isOn("Tower").isChecked());
 
   // One that never had SSH needs a name for it.
-  await connection("Mac mini").selectOption("SSH");
-  const mini = card("Mac mini");
-  const saves = mini.getByRole("button", { name: "Save", exact: true });
+  await connection("MacBook").selectOption("SSH");
+  const book = card("MacBook");
+  const saves = book.getByRole("button", { name: "Save", exact: true });
   assert(await saves.isDisabled());
-  await mini.getByLabel("SSH name", { exact: true }).fill("mini");
-  await views("ssh-name", mini);
+  await book.getByLabel("SSH name", { exact: true }).fill("book");
+  await views("ssh-name", book);
   await saves.click();
-  await later(mini.getByText("SSH name · mini"));
+  await later(book.getByText("SSH name · book"));
 
   // Without the form, the focus is where it came from.
   const opens = button("Add a computer");
@@ -237,7 +246,7 @@ await proveDemo(async (demo) => {
   await at(page, "projects/recipes/workflow");
   const bring = button("Bring to another computer");
   const size = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 844 });
+  await demo.narrow();
   assert((await bring.boundingBox()).height >= 42);
   await page.setViewportSize(size);
   await bring.click();

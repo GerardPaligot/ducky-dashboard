@@ -38,7 +38,7 @@ import { talkJob } from "../../shared/talks.ts";
 import { teamNameOf } from "../../shared/team.ts";
 import { reviewsInterface, testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
-import { accountsOf } from "../lib/computers.ts";
+import { accountsOf, whereName } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { setupFor } from "../lib/setup.ts";
 import { isTeam, useAsk } from "../lib/team.ts";
@@ -288,13 +288,17 @@ export function BotForm({
         <AgentFields
           choice={choice}
           use={
-            settings &&
-            !!data.computers?.length && (
-              <SetupsThere
-                {...{ settings, bot: bot?.id }}
-                computers={data.computers.map((c) => c.id)}
-              />
-            )
+            <>
+              {choice.computer && !choice.missing && (
+                <small>Accounts of {whereName(data, choice.computer)}</small>
+              )}
+              {settings && !!data.computers?.length && (
+                <SetupsThere
+                  {...{ settings, bot: bot?.id }}
+                  computers={data.computers.map((c) => c.id)}
+                />
+              )}
+            </>
           }
         />
         {posts && (

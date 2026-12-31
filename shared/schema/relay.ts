@@ -22,8 +22,6 @@ export const relayUrl = z
     );
   });
 
-export { pairingId };
-
 export const relayRequest = z.strictObject({ url: relayUrl.nullable() });
 export const linkRequest = z.strictObject({ kind: relayKind });
 export const removeRequest = z.strictObject({ id: pairingId });

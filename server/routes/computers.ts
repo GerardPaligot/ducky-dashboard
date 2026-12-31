@@ -112,10 +112,6 @@ export const computers: Routes = ({
         const all = computers.saved();
         const known = all.find((c) => c.id === data.id);
         if (data.id && !known) return refuse(404, unknown);
-        const others = all.filter((c) => c !== known);
-        const lower = (text: string) => text.toLowerCase();
-        if (others.some((c) => lower(c.name) === lower(data.name)))
-          return refuse(409, "Another computer already has this name.");
         // The page has no SSH name for a computer that never had one, so only `next` is compared
         // and saved.
         const next: SavedComputer = {
@@ -124,6 +120,22 @@ export const computers: Routes = ({
           ssh: data.ssh ?? known?.ssh ?? noSsh,
         };
         const { name, pairing } = next;
+        const lower = (text: string) => text.toLowerCase();
+        const isTaken = (c: SavedComputer) =>
+          pairing ? c.pairing === pairing : !c.pairing && c.ssh === next.ssh;
+        const window = pairingOf(next);
+        // Why another computer, as they are now, does not let this one be saved.
+        const clash = () => {
+          const others = computers.saved().filter((c) => c.id !== next.id);
+          if (others.some((c) => lower(c.name) === lower(name)))
+            return "Another computer already has this name.";
+          if (
+            others.some(
+              (c) => isTaken(c) || (window && pairingOf(c) === window),
+            )
+          )
+            return "This computer is already in Ducky.";
+        };
         if (!pairing && next.ssh === noSsh)
           return refuse(400, "Enter the SSH name of this computer.");
         const isNeeded = pairing !== known?.pairing || (next.on && !known?.on);
@@ -132,13 +144,8 @@ export const computers: Routes = ({
             409,
             "This computer is not paired any more. Join it again.",
           );
-        const isTaken = (c: SavedComputer) =>
-          pairing ? c.pairing === pairing : !c.pairing && c.ssh === next.ssh;
-        const window = pairingOf(next);
-        if (
-          others.some((c) => isTaken(c) || (window && pairingOf(c) === window))
-        )
-          return refuse(409, "This computer is already in Ducky.");
+        const problem = clash();
+        if (problem) return refuse(409, problem);
         // The owner turns a new one on after reading what it can do. The card of one that
         // joined already said it.
         if (!known && !pairing) next.on = false;
@@ -169,6 +176,8 @@ export const computers: Routes = ({
                 409,
                 "This computer was changed at the same time. Nothing was changed.",
               );
+            const newProblem = clash();
+            if (newProblem) return refuse(409, newProblem);
             isProven = true;
           }
           const [was, is] = [known, next].map(pairingOf);

@@ -4,7 +4,8 @@ import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { random } from "../../relay/wire.ts";
 import { computerName } from "../../shared/schema/computers.ts";
-import { pairingId, relayKind, relayUrl } from "../../shared/schema/relay.ts";
+import { pairingId } from "../../shared/schema/basics.ts";
+import { relayKind, relayUrl } from "../../shared/schema/relay.ts";
 import { openSettings } from "../storage/settings.ts";
 import { long } from "./pairing.ts";
 

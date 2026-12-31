@@ -12,6 +12,14 @@
   align-items: center;
   gap: 10px;
 }
+.computer > .line b {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.computer > .line :is(.status, .switch) {
+  flex: none;
+}
 .computer > .line .switch {
   margin-left: auto;
 }

@@ -118,8 +118,35 @@ const Allows = ({ name }: { name: string }) => (
   </small>
 );
 
-const sshAbout =
-  "What you write after “ssh” in Terminal. It must work without a password.";
+function SshField({
+  value,
+  autoFocus,
+  change,
+}: {
+  value: string;
+  autoFocus?: boolean;
+  change: (value: string) => void;
+}) {
+  const about = useId();
+  return (
+    <>
+      <label>
+        SSH name
+        <input
+          {...{ autoFocus, value }}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoComplete="off"
+          aria-describedby={about}
+          onChange={(e) => change(e.target.value)}
+        />
+      </label>
+      <small id={about}>
+        What you write after “ssh” in Terminal. It must work without a password.
+      </small>
+    </>
+  );
+}
 
 // How Ducky reaches it.
 function ConnectionField({
@@ -131,7 +158,6 @@ function ConnectionField({
   joined: Joined[];
   change: (way: Pick<ComputerRequest, "pairing" | "ssh">) => void;
 }) {
-  const about = useId();
   const [asks, setAsks] = useState(false);
   const [typed, setTyped] = useState("");
   const wanted = typed.trim();
@@ -168,22 +194,10 @@ function ConnectionField({
             setAsks(false);
           }}
         >
-          <label>
-            SSH name
-            <input
-              autoFocus
-              value={typed}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoComplete="off"
-              aria-describedby={about}
-              onChange={(e) => setTyped(e.target.value)}
-            />
-          </label>
-          <small id={about}>{sshAbout}</small>
+          <SshField autoFocus value={typed} change={setTyped} />
           <div className="flex justify-end mt-4">
             <button
-              className="secondary"
+              className="primary"
               disabled={!sshName.safeParse(wanted).success}
             >
               Save
@@ -401,7 +415,6 @@ function AddComputer({
 }) {
   const act = useClick();
   const off = useOff(adding);
-  const about = useId();
   const [name, setName] = useState("");
   const [ssh, setSsh] = useState("");
   const [tools, setTools] = useState<UsedTools>({});
@@ -434,18 +447,7 @@ function AddComputer({
           onChange={(e) => setName(e.target.value)}
         />
       </label>
-      <label>
-        SSH name
-        <input
-          value={ssh}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoComplete="off"
-          aria-describedby={about}
-          onChange={(e) => setSsh(e.target.value)}
-        />
-      </label>
-      <small id={about}>{sshAbout}</small>
+      <SshField value={ssh} change={setSsh} />
       <ToolFields
         value={tools}
         pairings={pairings}
@@ -535,7 +537,7 @@ export function Computers() {
                   </button>
                 </div>
               )}
-              <p className="muted">
+              <p className="muted mt-4">
                 Without SSH: run <code>ducky pair run</code> here, then{" "}
                 <code>ducky join</code> with the link there.
               </p>

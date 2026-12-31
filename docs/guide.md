@@ -2146,7 +2146,7 @@ Do not write it in a public issue. [SECURITY.md](../SECURITY.md) says how to rep
 The agents of a project can work on another computer, a Mac or one with Linux. You reach it with SSH, or it [joins Ducky with a link](#let-a-computer-join-with-a-link). Ducky, its page and its data stay on your Mac. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/lighthouse/workflow), which runs on another computer.
 
 1. **Update Ducky.** Every device then has the same version.
-2. **Prepare the computer.** Ducky installs nothing there. It needs:
+2. **Prepare the computer.** With SSH, Ducky installs nothing there. It needs:
    - Orca or Paseo, installed and started there. It can have both. Orca needs no pairing with the Orca of your Mac.
    - SSH without a password. Connect to it once in Terminal, so that its host key is known. A computer that joins with a link needs no SSH.
    - Python 3.
@@ -2214,7 +2214,7 @@ Its projects stay in Ducky, and the clones stay there.
 A computer can join through [your relay](#reach-your-computers-through-a-relay), also from another network and without SSH. It can be a Mac with macOS 13.5 or later, or a computer with Linux and systemd. It needs Node.js 24.22 or later, Git and Python 3. **If it belongs to your employer, ask them first.**
 
 1. On your Mac, run `npm run --silent ducky -- pair run` in the folder of Ducky. It prints a link that works once, for ten minutes.
-2. On the other computer, clone Ducky and run `npm ci`. Then run `npm run --silent ducky -- join '<link>'`, with the link between quotes.
+2. On the other computer, clone Ducky and run `npm ci`. Then run `npm run --silent ducky -- join`, and paste the link when it asks. It also takes the link as an argument, but other accounts of that computer can then read it while the command runs.
 3. Read what Ducky will be able to do there, and write `yes`.
 4. On your Mac, open [Settings](http://127.0.0.1:4179/#settings) and find the computer under **Computers**. Choose its agent tools and turn it on.
 
@@ -2222,7 +2222,7 @@ A computer can join through [your relay](#reach-your-computers-through-a-relay),
 
 - **The service.** On a Mac, it starts when you sign in. On Linux, it starts with the computer, also before you sign in. For this, `ducky join` can ask you to run `loginctl enable-linger` first. It comes back by itself after a sleep or a lost network.
 - **The log** is `~/.ducky-computer/log.txt` on that computer. It says when Ducky connects, and the name of each program that it starts, at most once in an hour with the number of the others. It never has a prompt, a file or an answer.
-- **To update it**, update the clone there and run `npm ci`, then `npm run --silent ducky -- join` without a link. The pairing stays. If the version there is too old, the card says so.
+- **To update it**, update the clone there and run `npm ci`, then `npm run --silent ducky -- join`. It asks for no link. The pairing stays. If the version there is too old, the card says so.
 - **To change how Ducky reaches a computer**, choose **Connection** on its card. Its projects and its work stay. While something is there, Ducky first proves that it is the same account of the same computer.
 - **A computer that runs agents and also uses Ducky** has two pairings, one of each kind. Removing one keeps the other.
 - **To leave**, run `npm run --silent ducky -- leave` there. It ends the connection and the programs that Ducky runs there at that moment, and removes the service. Agents that already work in Orca or Paseo go on, so stop them there. The log stays. You can also choose **Remove** under **Relay** in Settings.
@@ -2233,7 +2233,7 @@ A computer can join through [your relay](#reach-your-computers-through-a-relay),
 
 - **An agent there has the rights of your account there.** [What an agent can do](#what-an-agent-can-do-on-this-mac) is true for that computer too, with its files and its accounts.
 - **The keys of these agents** are in `~/.ducky-agents`, in a folder that only your account there can open. Ducky removes each one as [on your Mac](#the-keys-of-the-agents), or once the computer is back.
-- **They answer through the SSH connection of your Mac.** It ends in a private file, and no port opens. Only the answers of agents pass, never the page.
+- **They answer through the connection of Ducky, with SSH or your relay.** It ends in a private file, and no port opens. Only the answers of agents pass, never the page.
 - **Every program that runs with your account there** can read these keys and use this file. Another account there can read the text of a prompt, but not the keys.
 
 ## Use Ducky from other devices
@@ -3136,7 +3136,7 @@ GitHub does not allow it for each commit, for example when no check was ever cre
   Another computer (1) · slow · agent tool · answered after 8.4 s
   ```
 
-  The number is the place of the computer in **Settings**, **Computers**. After **slow** comes the part that was slow: the connection, Git, files, the agent tool or another command. The time of SSH is that of a very small question, so a short one means that the connection is good. **Behind** is how long Ducky itself was busy, and **load** is the load of this Mac. If one of these two is high, this Mac is the probable cause.
+  The number is the place of the computer in **Settings**, **Computers**. After **slow** comes the part that was slow: the connection, Git, files, the agent tool or another command. The time of the connection is that of a very small question, so a short one means that the connection is good. **Behind** is how long Ducky itself was busy, and **load** is the load of this Mac. If one of these two is high, this Mac is the probable cause.
 
 ## Know what an agent still needs
 

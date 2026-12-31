@@ -3,8 +3,8 @@
 Paired computers reach Ducky through a small program on a server of the owner. Ducky and each computer call it, so no port is open at home. It joins two connections and copies bytes. Inside them, the two computers speak TLS 1.3 with a key that only they know.
 
 - `relay/` is that program. It runs alone in a container, so it imports only Node, `ws` and its own files. `wire.ts` has what both sides agree on.
-- `server/relay/index.ts` is the side of Ducky, and the only file that the rest of Ducky imports.
-- `server/relay/computer.ts` is the side of the other computer. It imports nothing of `server/` outside its folder. `command/join.ts` pairs with it, and the service `command/joined.ts` stays with it.
+- `server/relay/index.ts` is the side of Ducky, and the only file of this folder that the rest of `server/` imports.
+- `server/relay/computer.ts` is the side of the other computer. It imports nothing of `server/` outside its folder. `command/join.ts` pairs with it, and the service `command/joined.ts` stays with it. `command/` also uses `link.ts` for the error of a wrong link, `times.ts`, and `pairing.ts` for the form of what it saves.
 
 ## What stops each attacker
 

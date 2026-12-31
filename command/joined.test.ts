@@ -41,7 +41,7 @@ async function world(
     process.execPath,
     ["--import", "tsx", "command/joined.ts"],
     {
-      env: { PATH: python.path, HOME: home, TMPDIR: process.env.TMPDIR },
+      env: { ...process.env, PATH: python.path, HOME: home },
       stdio: ["ignore", "ignore", "pipe"],
     },
   );

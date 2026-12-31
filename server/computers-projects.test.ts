@@ -427,6 +427,28 @@ test("an answer about another way does not undo a change of the same moment", as
   assert.deepEqual([saved.name, saved.pairing], ["Changed", undefined]);
 });
 
+test("two changes of the same moment do not share one pairing", async (t) => {
+  const { f } = await working(t);
+  pairs(f, other);
+  const { knows } = f.computers;
+  let second: Awaited<ReturnType<typeof change>> | undefined;
+  f.computers.knows = async (saved) => {
+    second = await f.w.post("computers", {
+      ...{ name: "Another one", pairing: other, paseo: true, on: true },
+    });
+    return knows(saved);
+  };
+  const first = await change(f, { pairing: other });
+  assert.equal(second!.status, 200, JSON.stringify(second!.body));
+  assert.equal(first.status, 409);
+  assert.match(first.body.error, /already in Ducky/);
+  const users = f.computers.saved().filter((c) => c.pairing === other);
+  assert.deepEqual(
+    users.map((c) => c.name),
+    ["Another one"],
+  );
+});
+
 test("a computer that joined is added once, and is on at once", async (t) => {
   const f = await farWorld(t);
   pairs(f, other);

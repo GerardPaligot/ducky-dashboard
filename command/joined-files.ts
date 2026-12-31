@@ -5,16 +5,16 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { writeFile } from "../deploy/basics.mjs";
 import { type Saved } from "../server/relay/computer.ts";
 import { long } from "../server/relay/pairing.ts";
-import { pairingId, relayKind, relayUrl } from "../shared/schema/relay.ts";
+import { pairingId } from "../shared/schema/basics.ts";
+import { relayKind, relayUrl } from "../shared/schema/relay.ts";
 
 export const label = "local.ducky.computer";
 
@@ -64,13 +64,7 @@ export function savePairing({ folder, pairing }: Files, value: Saved) {
   mkdirSync(folder, own);
   // It can be there from before, with other rights.
   chmodSync(folder, 0o700);
-  const draft = pairing + ".new";
-  try {
-    writeFileSync(draft, JSON.stringify(value), { mode: 0o600 });
-    renameSync(draft, pairing);
-  } finally {
-    rmSync(draft, { force: true });
-  }
+  writeFile(pairing, JSON.stringify(value));
 }
 
 const mostBytes = 1_000_000;

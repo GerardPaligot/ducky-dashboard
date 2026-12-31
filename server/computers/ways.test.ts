@@ -113,11 +113,7 @@ test("a computer that slept in the middle of a start ends it once, and comes bac
   const world = await openWorld(t, { times: {} });
   const saved = await world.pair("Studio", "run");
   savePairing(filesIn(home), saved);
-  const env = {
-    PATH: process.env.PATH,
-    HOME: home,
-    TMPDIR: process.env.TMPDIR,
-  };
+  const env = { ...process.env, HOME: home };
   const service = spawn(
     process.execPath,
     ["--import", "tsx", "command/joined.ts"],

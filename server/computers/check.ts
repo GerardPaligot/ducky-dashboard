@@ -36,7 +36,19 @@ type Check = {
   run(): Promise<unknown>;
 };
 
-type Item = CheckItem & Pick<Check, "code" | "tool">;
+type Item = CheckItem &
+  Pick<Check, "code" | "tool"> & {
+    // What is wrong with each of these folders. Nothing else needs them.
+    closed?: Map<string, string>;
+  };
+
+class Closed extends Refusal {
+  readonly folders: Map<string, string>;
+  constructor(folders: Map<string, string>) {
+    super(409, [...folders.values()][0]);
+    this.folders = folders;
+  }
+}
 
 // A command that reached its own limit, or one of several. That says nothing about what is
 // missing there.
@@ -47,13 +59,14 @@ const isLate = (error: unknown): boolean =>
 
 // The folders of the projects of Ducky on a computer, without its name.
 export const foldersIn =
-  ({ checkouts, list }: Pick<Projects, "checkouts" | "list">) =>
+  ({ checkoutsOf, list }: Pick<Projects, "checkoutsOf" | "list">) =>
   (computer: ComputerId) =>
-    [
-      ...checkouts().map((c) => c.root),
+    list()
       // A project that is only there has no checkout of its own.
-      ...list().map((p) => p.sourceId),
-    ]
+      .flatMap(({ sourceId }) => [
+        sourceId,
+        ...checkoutsOf(sourceId).map((c) => c.root),
+      ])
       .filter((place) => computerOf(place) === computer)
       .map(pathOf);
 
@@ -69,29 +82,34 @@ export function createChecks(
   function foldersOf({ id, name }: SavedComputer, link: Link): Check[] {
     const folders = foldersOn(id);
     if (link.there()!.platform !== "darwin" || !folders.length) return [];
-    const look = async (folder: string) => {
+    const help = `Ducky cannot read the folder of a project on ${name}. Check that it is still there.`;
+    const problemOf = async (folder: string) => {
       try {
         await link.disk.list(folder);
       } catch (error) {
         // Else it would count as a problem of the connection.
         if (isSlow(error))
-          throw new Refusal(
-            409,
-            `macOS can be waiting for an answer on the screen of ${name}. Answer there, then check again.`,
-          );
-        if (["EPERM", "EACCES"].includes(codeOf(error) ?? ""))
-          throw new Refusal(
-            409,
-            `macOS keeps Ducky out of ${basename(folder)}. On ${name}, move the project out of Documents, Desktop, Downloads and iCloud Drive, or allow node under Full Disk Access in System Settings.`,
-          );
-        throw error;
+          return `macOS can be waiting for an answer on the screen of ${name}. Answer there, then check again.`;
+        if (isAway(error)) throw error;
+        return ["EPERM", "EACCES"].includes(codeOf(error) ?? "")
+          ? `macOS keeps Ducky out of ${basename(folder)}. On ${name}, move the project out of Documents, Desktop, Downloads and iCloud Drive, or allow node under Full Disk Access in System Settings.`
+          : help;
       }
     };
     return [
       {
         what: "Folders",
-        help: `Ducky cannot read the folder of a project on ${name}. Check that it is still there.`,
-        run: () => Promise.all(folders.map(look)),
+        help,
+        async run() {
+          const closed = new Map<string, string>();
+          await Promise.all(
+            folders.map(async (folder) => {
+              const problem = await problemOf(folder);
+              if (problem) closed.set(folder, problem);
+            }),
+          );
+          if (closed.size) throw new Closed(closed);
+        },
       },
     ];
   }
@@ -169,7 +187,10 @@ export function createChecks(
             const late = `${item.what} on ${saved.name} was too slow. Check again.`;
             // Some know better what is wrong.
             const why = error instanceof Refusal ? error.message : help;
-            return { ...item, ok: false, help: isLate(error) ? late : why };
+            return {
+              ...{ ...item, ok: false, help: isLate(error) ? late : why },
+              ...(error instanceof Closed && { closed: error.folders }),
+            };
           }
         }),
       );
@@ -235,23 +256,31 @@ export function createChecks(
     // failure. One that is away has its own words everywhere.
     async problem(
       id: ComputerId | undefined,
-      { code, tool }: { code: boolean; tool: OrchestratorId },
+      {
+        code,
+        folder,
+        tool,
+        // The folder of the project, with or without its computer.
+      }: { code: boolean; folder?: string; tool: OrchestratorId },
     ) {
       if (!id) return;
       const saved = computers.on().find((c) => c.id === id);
       const link = computers.link(id);
       if (!saved || link?.state().kind !== "ready") return;
+      const own = folder ? pathOf(folder) : "";
       const blocking = (items: Item[] | undefined) =>
         items?.find(
           (item) =>
             !item.ok &&
             (!item.tool || item.tool === tool) &&
-            (!item.code || code),
+            (!item.code || code) &&
+            (!item.closed || item.closed.has(own)),
         );
       const last = known.get(id);
       const isNow = last?.key === keyOf(saved, link);
       if (isNow && !blocking(await last.items)) return;
-      return blocking(await check(id))?.help;
+      const found = blocking(await check(id));
+      return found?.closed?.get(own) ?? found?.help;
     },
     // The computers that a service knows and Ducky does not.
     async pairings(): Promise<Pick<ComputerList, "pairings" | "problem">> {

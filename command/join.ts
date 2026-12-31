@@ -214,8 +214,13 @@ export async function join(args: string[], parts: Parts) {
     : ["Ducky can run agents only on a Mac or on Linux."];
   if (problems.length) throw new Failed(1, [...problems, nothing].join("\n"));
   await checkPrograms(parts);
-  const [link] = args;
   const known = pairingIn(parts.home);
+  // Other accounts can read the arguments of a program, and not this answer.
+  const link =
+    args[0] ??
+    (known
+      ? undefined
+      : (await terminal.ask("Paste the link of ducky pair run: ")).trim());
   if (!link && !known)
     throw new Failed(2, "Give the link that ducky pair run printed.");
   if (link && known)

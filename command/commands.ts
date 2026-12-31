@@ -1,5 +1,4 @@
 import { linkAnswer, relayKind } from "../shared/schema/relay.ts";
-import { join, leave, partsHere } from "./join.ts";
 import { Failed, type Service } from "./service.ts";
 
 type Command = {
@@ -9,7 +8,8 @@ type Command = {
   example: string;
   // Whether it changes something in Ducky.
   changes: boolean;
-  // Gives what to print. The service is only opened when it is used.
+  // Gives what to print. The service is only opened when it is used, and `join.ts` only
+  // loaded then, because it needs much of the server.
   run(args: string[], service: () => Service): Promise<string>;
 };
 
@@ -46,10 +46,13 @@ export const commands: Command[] = [
     name: "join",
     usage: "ducky join [link]",
     about:
-      "Lets the Ducky of the link run agents on this computer. Without a link, it installs the service of a paired computer again.",
-    example: "ducky join '<the link of ducky pair run>'",
+      "Lets the Ducky of a link run agents on this computer. Without the link, it asks for it, or installs the service of a paired computer again.",
+    example: "ducky join",
     changes: true,
-    run: (args) => join(args, partsHere()),
+    async run(args) {
+      const { join, partsHere } = await import("./join.ts");
+      return join(args, partsHere());
+    },
   },
   {
     name: "leave",
@@ -57,7 +60,10 @@ export const commands: Command[] = [
     about: "Ends what ducky join began on this computer.",
     example: "ducky leave",
     changes: true,
-    run: (args) => leave(args, partsHere()),
+    async run(args) {
+      const { leave, partsHere } = await import("./join.ts");
+      return leave(args, partsHere());
+    },
   },
 ];
 
