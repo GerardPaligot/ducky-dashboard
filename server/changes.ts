@@ -1,7 +1,8 @@
-import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { type Disk, infoOf } from "./computers/disk.ts";
 import { type AgentChanges, type FilePatch } from "../shared/schema/changes.ts";
 import { type Git } from "./git.ts";
+import { type Services } from "./services.ts";
 import { defaultBranch, forkHere } from "./orchestrators/index.ts";
 import { ownStart, type OwnWork } from "./own-changes.ts";
 
@@ -39,10 +40,10 @@ async function locate(git: Git, cwd: string, { alone, early }: Known) {
   return { root, commit, base: branch ?? "the last commit" };
 }
 
-async function lines(path: string) {
-  const info = await lstat(path);
-  if (!info.isFile() || info.size > 1_000_000) return;
-  const content = await readFile(path, "utf8");
+async function lines(disk: Disk, path: string) {
+  const info = await infoOf(disk, path);
+  if (info.kind !== "file" || info.size > 1_000_000) return;
+  const content = (await disk.read(path)).bytes.toString("utf8");
   if (content.includes("\0")) return;
   return content.split("\n").length - (content.endsWith("\n") ? 1 : 0);
 }
@@ -60,7 +61,7 @@ export async function countChanges(git: Git, root: string, known: string) {
 const states = { A: "added", D: "deleted" } as const;
 
 export async function readChanges(
-  git: Git,
+  { disk, git }: Pick<Services, "disk" | "git">,
   cwd: string,
   known: Known = {},
 ): Promise<AgentChanges> {
@@ -78,7 +79,7 @@ export async function readChanges(
   const room = Math.max(0, fileLimit - files.length);
   const fresh = await Promise.all(
     created.slice(0, room).map(async (path) => {
-      const added = await lines(join(root, path)).catch(() => undefined);
+      const added = await lines(disk, join(root, path)).catch(() => undefined);
       return {
         path,
         status: "added" as const,

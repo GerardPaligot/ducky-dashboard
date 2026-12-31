@@ -23,7 +23,7 @@ await prove(async (proof) => {
       json: {
         ...{ since: new Date().toISOString(), repository: "example/android" },
         ...{ steps: [], findings: [], pulls: [], works: [], checks: [] },
-        causes: [],
+        ...{ causes: [], workCauses: [] },
       },
     }),
   );

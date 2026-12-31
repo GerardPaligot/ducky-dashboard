@@ -36,14 +36,14 @@ Put these in `.env`, then run `npm run setup`. Variables set in the shell win. A
 
 ### What Ducky keeps in `settings.json`
 
-`~/.ducky/settings.json` holds what is yours and not part of the project: the [Asana workspace](#choose-the-asana-workspace), [how Ducky reads Asana](#connect-asana), the [repository of the updates](#change-where-the-updates-come-from) and the values of the [access from other devices](#use-ducky-from-other-devices). Ducky writes it when you choose them, so you do not have to edit it. An update never changes it. Only your Mac account can read it. With `DUCKY_DB`, it is in the folder of that database.
+`~/.ducky/settings.json` holds what is yours and not part of the project: the [Asana workspace](#choose-the-asana-workspace), [how Ducky reads Asana](#connect-asana), the [repository of the updates](#change-where-the-updates-come-from), your [other computers](#run-agents-on-another-computer) and the values of the [access from other devices](#use-ducky-from-other-devices). Ducky writes it when you choose them, so you do not have to edit it. An update never changes it. Only your Mac account can read it. With `DUCKY_DB`, it is in the folder of that database.
 
 Without this file, Ducky uses its defaults. For Asana, that is the public command. A Ducky that you installed before `npm run setup` existed returns to the launcher of that time. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
 
 ## Connect your tools
 
 - **Paseo**. Install the `paseo` CLI and start the local daemon.
-- **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky only reads and drives the local Orca, not paired environments or SSH hosts.
+- **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky reads and drives the Orca of your Mac, and those of the pairings that you choose in [Computers](#run-agents-on-another-computer). It uses no other pairing and no SSH host of Orca.
 - **Both**. Configure at least one [tool](#choose-a-tool), such as Claude or Codex, on your approved account. Some uses of a bot start with a dstack skill, which only Claude and Codex can have, so install these skills there.
 - **Asana**, only if your tasks are there. See [Connect Asana](#connect-asana).
 - **GitHub**. Check `gh auth status`, and `git remote get-url origin` in the folder of the project. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
@@ -245,7 +245,7 @@ What is different from a project on GitHub:
 - **A new worktree** starts from this default branch. If the folder has an origin that answers, it starts from the default branch there, unless yours already has all of it, or the two have no commit in common.
 - **There is no CI.** The bot that writes the code runs the checks of the project before it commits. The task says **No CI**, and never that CI passed.
 - **Ducky never merges**, and does not fix conflicts with the default branch.
-- **There is no pull request**, so the tab **Code** has only the worktrees. The tab **Results** has the steps, the Chief of Staff and the costs, but not what counts merges and comments. The agent that [learns from the reviews](#learn-from-the-reviews) and the [Gardener](#let-a-gardener-find-what-to-clean) are not there either.
+- **There is no pull request**, so the tab **Code** has only the worktrees. The tab **Results** has a [chart of the finished tasks](#see-how-the-work-of-a-project-goes) of each day, the steps, the Chief of Staff and the costs, but not what counts merges and comments. A task has a mark in the chart when you say in **Caused by** of another task that it caused the problem. The agent that [learns from the reviews](#learn-from-the-reviews) and the [Gardener](#let-a-gardener-find-what-to-clean) are not there either.
 - **A worktree is safe to remove** only when the default branch contains its work. After a squash, Ducky cannot tell, so the worktree stays in **Needs a look**.
 
 GitHub Issues needs GitHub for the code. The tasks can be in Asana, or you [write the work yourself](#write-the-work-yourself). For a task in Asana, **Done** ends the work in Ducky, and you complete the task there.
@@ -1117,7 +1117,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 - The default branch on GitHub is not the one in `origin/HEAD` on your Mac.
 - 14 days have passed. The time that a ready agent waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, and the 14 days start again after it. The time that it waits for [a place](#choose-how-many-agents-run-at-the-same-time) counts.
 
-**Start now** then sends the prompt that you approved, even if a new one would be different. If a start is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**.
+**Start now** then sends the prompt that you approved, even if a new one would be different. If a start on your Mac is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**. On [another computer](#when-a-computer-does-not-answer), Ducky looks there first, and starts it again only when nothing of it is there.
 
 To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other), every [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan) and every [design](#choose-who-approves-a-design) that Ducky continues without a click. Ducky can also pause them itself, [after a restore](#workflows-and-planned-agents-after-a-return-or-a-restore). **Agents** then says why, until you change the switch.
 
@@ -1576,6 +1576,7 @@ Where **Who merges?** is **Chief of Staff**, Ducky starts an agent of a workflow
 This limit is for the agents that Ducky starts by itself: the steps of the workflows, the planned agents, the steps of a [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan), the Chief of Staff that reads a [design](#choose-who-approves-a-design), the bot that changes it, the bot that builds it after the approval of the Chief of Staff, the look of a [Gardener](#ask-for-a-look) after merges, and the agents of a [test on known bugs](#test-a-reviewer-on-known-bugs). An agent that waits for your input counts, and so does one whose tool does not answer. One that waits inside its turn with a question that [its task handles](#when-an-agent-asks) does not count until its answer goes out, because it would hold back the one that answers. So you can see more open agents than the limit. An agent that you start with a click never waits and never counts. The agents of a test on known bugs do both, although a click starts the test.
 
 - **For the whole Mac**, open [Settings](http://127.0.0.1:4179/#settings) and choose **Agents at the same time**, from 1 to 20 or **No limit**. It is 3 until you change it. Several agents at the same time can make the Mac slow. [Agents](http://127.0.0.1:4179/#agents) shows the value next to **Start planned agents**.
+- **For [another computer](#run-agents-on-another-computer)**, choose **Agents at the same time** below its name in **Computers**. Its agents do not count for the Mac, and those of the Mac do not count there.
 - **For one project**, open the project, choose **Workflow**, then **Agents at the same time** beside the title. **Same as the Mac** is the first value. The limit applies to the planned agents of the project too, also when its workflow is off. If it is higher than the limit of the Mac, the limit of the Mac applies, and the page says so.
 
 When several starts wait, the one that has waited the longest goes first, in all the projects together. A start that waits only for the limit of its project does not hold back the other projects.
@@ -2043,7 +2044,7 @@ An agent answers Ducky with a key. Another account on your Mac can list the runn
 - **A program that runs with your account** can read these files, as it can read your other files.
 - **After a return to the version before,** agents with a file can still finish. The files stay until the next update. If Ducky must use an [older copy of the database](#workflows-and-planned-agents-after-a-return-or-a-restore), the newer keys of a review, a check or the conversation of the project stop working.
 
-These files work only for agents on this Mac.
+For an agent [on another computer](#run-agents-on-another-computer), a file with the same key is on that computer.
 
 ## What an agent can do on this Mac
 
@@ -2053,7 +2054,7 @@ An agent works on your Mac with your rights. It can read your files, run command
 - **An instruction in a prompt reduces a risk, but does not remove it.** An agent can misunderstand a rule, or a text that it reads can lead it away from the rule.
 - **A program with your account can do what you do.** It can also call the page of Ducky on this Mac, and confirm or merge in your place. Ducky cannot tell the difference.
 
-For work that must not reach your files, use a separate account of macOS or another computer.
+For work that must not reach your files, use a separate account of macOS or [another computer](#run-agents-on-another-computer).
 
 ### A task from outside
 
@@ -2084,6 +2085,54 @@ A bot only reads a pull request from a fork. It runs none of its code, and a bot
 ### Report a security problem
 
 Do not write it in a public issue. [SECURITY.md](../SECURITY.md) says how to report it in private.
+
+## Run agents on another computer
+
+The agents of a project can work on another computer that you reach with SSH, such as a Linux computer at home. Ducky, its page and its data stay on your Mac. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/lighthouse/workflow), which runs on another computer.
+
+1. **Update Ducky.** Every device then has the same version.
+2. **Prepare the computer.** Ducky installs nothing there. It needs:
+   - Orca, paired with the Orca of your Mac, or Paseo, installed and started there. It can have both.
+   - SSH without a password. Connect to it once in Terminal, so that its host key is known. Python 3 has to be there.
+   - Git, and Claude Code or Codex, signed in there. For a project on GitHub, `gh` too, signed in there.
+3. **Turn it on.** Open [Settings](http://127.0.0.1:4179/#settings) and find **Computers**. Choose **Add a computer**, give it a name, and enter what you write after `ssh` in Terminal. Choose its agent tools. Then turn it on. Ducky checks what it needs there and says what to do about each part that is missing. **Check again** does this once more.
+4. **Choose where a project runs.** Open the project, choose **Workflow**, then **Bring to another computer**. Ducky clones it into the folder `ducky` of your home folder there, or uses a clone that you name. Then choose the computer in **Runs on**.
+
+To add a project that is only on the other computer, choose the computer in **Add project**.
+
+- **New work** goes where the project runs. The form of a start has **Computer**, to choose another one for this time. It shows only the tools, the accounts and the models of that computer.
+- **Work that started stays where it is.** Its reviews, its fixes and its messages go to the same computer. A conversation stays where it started too.
+- **Each computer has its own limit** of [agents at the same time](#choose-how-many-agents-run-at-the-same-time), which is 3 at first.
+- A task and an agent say **On** and the name of the computer, but only when it is not this Mac.
+- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** uses the pairing.
+
+You manage the computers only on your Mac. A paired device shows them, and can change **Runs on**.
+
+### What does not move
+
+- **Conversations and worktrees** stay on the computer where they are.
+- **Accounts.** Agents use those that are signed in there. A bot whose account is not there uses the usual one of that computer. Ducky does not read how much of them is used there, so they never make a start wait.
+- **`.env` files** and other files that Git ignores. Copy them yourself.
+- **Skills and settings** of the agent tools. Ducky does not start an agent whose skill is missing there, and says which one.
+
+### When a computer does not answer
+
+- The page keeps what Ducky read last, and says since when. The projects of your Mac go on. If the project also has a folder on your Mac, you can still start a task there: choose **This Mac** in the form.
+- Its workflows and planned agents wait, and go on by themselves once it is back. The time does not count for their limits.
+- If work waits for more than 24 hours, **Needs you** has one card for the computer, also when only Paseo or Orca there is silent. Open it to see what waits, and select **Check again**.
+- Its new costs are unknown until then, and Ducky removes no worktree there.
+- If the connection breaks during a start, Ducky first looks there for the agent. It starts another one only when it is sure that nothing is there.
+
+**Your Mac has to be awake** to get the answers of the agents and to start the next step. An agent that cannot reach Ducky tries again for 30 minutes. After that, Ducky treats its answer as missing.
+
+To stop using a computer, end its work and turn it off. Its projects stay in Ducky, and the clones stay there.
+
+### What the other computer can read
+
+- **An agent there has the rights of your account there.** [What an agent can do](#what-an-agent-can-do-on-this-mac) is true for that computer too, with its files and its accounts.
+- **The keys of these agents** are in `~/.ducky-agents`, in a folder that only your account there can open. Ducky removes each one as [on your Mac](#the-keys-of-the-agents), or once the computer is back.
+- **They answer through the SSH connection of your Mac.** It ends in a private file, and no port opens. Only the answers of agents pass, never the page.
+- **Every program that runs with your account there** can read these keys and use this file. Another account there can read the text of a prompt, but not the keys.
 
 ## Use Ducky from other devices
 
@@ -2380,6 +2429,20 @@ The tab **Results** of a project shows the last 30 days. **Last 7 days** changes
 
 Each number says how much it changed since the period before, with the same number of days. Both periods need 20 merged pull requests with a workflow. Otherwise, the page says why it compares nothing.
 
+Under the numbers, a chart has a bar for each day, with the merged tasks of that day. Its title says how many were merged, and how many of these merges had a problem. A task that was merged twice counts once, on the day of its last merge, as in **Merged tasks**. A red diamond above a bar is a merge with a problem. More than three have a **+**. A merge gets a mark for one of these reasons:
+
+- **Taken back by**: another pull request or a commit on the default branch took it back, with the **Revert** button of GitHub or with `git revert`. A sentence about a revert is not enough.
+- **The main branch was broken since this merge**: CI passed on the default branch before the merge, and failed on it. Ducky looks at the checks again later, so a check that passes on a second try removes this mark.
+- **You said that it caused the problem in** another pull request or task, in [**Caused by**](#say-which-pull-request-caused-a-problem).
+
+Select a day to see its tasks and these reasons. The arrow keys, **Home** and **End** move through the days, and **Enter** opens one. The same day again closes it. **Merged again later** is an earlier merge of a task that had a problem and does not count in its bar. A mark stays after the repair, because the problem was there.
+
+**At least** means that Ducky could not check all of these merges yet, or that GitHub did not answer. The diagonal lines mean **Not recorded**: Ducky did not count yet on that day, or only in part. After the update, Ducky reads what became of the merges since it counts the results, for 31 days at most.
+
+A project without GitHub has only the chart, with its finished tasks. Only you can say there that one caused a problem.
+
+The chart does not prove that the work is good. Many merges can be many small tasks. A merge without a mark can have a problem that nobody found, or that somebody repaired without a revert. When several merges came between two results of CI, only the one of the commit that failed gets the mark, and it can be the wrong one.
+
 **The workflow** has a line for each step that ran: how often, its median time of work and of waiting, its cost, and how often it failed. A step that Ducky or its tool could not start failed, and did not run. **Sent back** counts the work that came back after a final check. The review and the final check change no code, so they have none. When Ducky counts for less than these days, the page says since when, because the older steps and their cost are missing there.
 
 **The Chief of Staff** says how many final checks ended with **Merge**, **Send back**, **Ask a reviewer** or **Ask you**. **Decided without you** uses the same rule as the last answers below. A check without an answer decided nothing. An answer that you had changed in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task) counts as one more, and not as decided without you. **Tasks merged without you** counts the tasks that Ducky merged after a final check, once each. So it is another number: a check that sends the work back is decided without you too, and merges nothing. Of the questions, the page says how many you answered with a merge and no change. Many of these can mean that the Chief of Staff asks too often. It can also mean that it asks well: a merge that was right does not make the question useless. These numbers also have the checks from before Ducky recorded the results.
@@ -2432,6 +2495,8 @@ Your choice stays, also after another final check.
 In the panel of a pull request, or at the end of the line **Cost and results** of a task, go to **Caused by**. It is open when the title says that something is repaired. Otherwise, choose **Did a pull request cause this problem?**
 
 Ducky suggests the pull requests that last changed the same lines, from the commits that this Mac has. It looks for them only when you open the choice. That does not prove that they caused the problem, so Ducky records nothing until you choose one. You can also give another number. **Change** and **Remove** correct it later.
+
+A project without GitHub has no pull request to choose. There, choose **Did another task cause this problem?** The list has the tasks of the project that were finished in the last 30 days. The [chart of the project](#see-how-the-work-of-a-project-goes) then marks the task that you chose.
 
 ### What is recorded
 

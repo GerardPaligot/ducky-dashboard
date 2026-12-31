@@ -68,7 +68,15 @@ const finding = (
 const of = (more: Partial<Results>): Results =>
   results.parse({
     ...{ since: ago(365), repository: "example/app", steps: [] },
-    ...{ findings: [], pulls: [], works: [], checks: [], causes: [], ...more },
+    ...{
+      findings: [],
+      pulls: [],
+      works: [],
+      checks: [],
+      causes: [],
+      workCauses: [],
+      ...more,
+    },
   });
 
 test("Twenty pull requests are enough to compare, and nineteen are not", () => {

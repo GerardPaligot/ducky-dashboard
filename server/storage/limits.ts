@@ -13,6 +13,10 @@ const recordOf = (row: Record<string, unknown>): unknown =>
 function readLimits(db: DatabaseSync): Limits {
   const mac = db.prepare("SELECT record FROM macLimit").get();
   const account = db.prepare("SELECT record FROM accountLimit").get();
+  const computers = db
+    .prepare("SELECT record FROM computerLimits ORDER BY rowid")
+    .all()
+    .map(recordOf);
   return limits.parse({
     running: mac ? recordOf(mac) : firstLimits.running,
     account: account ? recordOf(account) : firstLimits.account,
@@ -20,6 +24,7 @@ function readLimits(db: DatabaseSync): Limits {
       .prepare("SELECT record FROM projectLimits ORDER BY rowid")
       .all()
       .map(recordOf),
+    ...(computers.length && { computers }),
   });
 }
 
@@ -32,6 +37,11 @@ export function saveLimit(db: DatabaseSync, request: LimitRequest) {
   else if (request.type === "account")
     db.prepare("INSERT OR REPLACE INTO accountLimit VALUES (1,?)").run(
       JSON.stringify(next.account),
+    );
+  else if (request.type === "computer")
+    db.prepare("INSERT OR REPLACE INTO computerLimits VALUES (?,?)").run(
+      request.id,
+      JSON.stringify({ id: request.id, running: request.running }),
     );
   else
     db.prepare("INSERT OR REPLACE INTO projectLimits VALUES (?,?)").run(
@@ -53,6 +63,9 @@ export function openLimits(path: string) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS projectLimits (
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS computerLimits (
+      computer TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
   `);
   return {

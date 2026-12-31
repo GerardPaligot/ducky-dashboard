@@ -16,6 +16,7 @@ import {
 } from "../../shared/services.ts";
 import { hasCode, hasList } from "../../shared/tasks.ts";
 import { useClick } from "../lib/clicking.ts";
+import { placeName } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { since } from "../lib/work.ts";
 import { Status } from "./ui.tsx";
@@ -86,7 +87,10 @@ function Service({
 }
 
 // What a project does without a service of a role, for each role that has none.
-const missingIn = (project: LinkedProject): Partial<Record<Role, string>> => ({
+const missingIn = (
+  project: LinkedProject,
+  on: string,
+): Partial<Record<Role, string>> => ({
   ...(!hasAgents(project) && { agents: "Nothing starts an agent." }),
   ...(!hasList(project) && {
     tasks: hasAgents(project)
@@ -94,17 +98,17 @@ const missingIn = (project: LinkedProject): Partial<Record<Role, string>> => ({
       : "Without an agent tool, there is no work to write.",
   }),
   ...(!hasCode(project) && {
-    code: "The work ends on this Mac, without a pull request or CI.",
+    code: `The work ends on ${on}, without a pull request or CI.`,
   }),
 });
 
 // The services of a project: a column at the right, or one line that opens on a phone.
 export function ProjectServices({ project }: { project: LinkedProject }) {
-  const { show } = useDucky();
+  const { data, show } = useDucky();
   const [open, setOpen] = useState(false);
   const list = useId();
   if (!project.uses) return null;
-  const missing = missingIn(project);
+  const missing = missingIn(project, placeName(data, project));
   const uses = project.uses.filter((s) => !missing[s.role]);
   if (!uses.length && !Object.keys(missing).length) return null;
   return (

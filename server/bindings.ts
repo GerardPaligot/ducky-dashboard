@@ -1,3 +1,4 @@
+import { computerOf } from "../shared/places.ts";
 import { chooseTools } from "../shared/services.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { basename } from "node:path";
@@ -16,6 +17,7 @@ import { tasksIn, tasksOf } from "../services/index.ts";
 import { folderRepository } from "../services/none/index.ts";
 import { whyUnavailable } from "../shared/unavailable.ts";
 import {
+  chooserOn,
   examine,
   isGone,
   noOrigin,
@@ -25,6 +27,7 @@ import {
   workspacesOf,
 } from "./folders.ts";
 import { type Git } from "./git.ts";
+import { homeOf } from "./located.ts";
 import { notListed, unknownProject } from "./messages.ts";
 import {
   defaultBranch,
@@ -80,13 +83,27 @@ export async function bindProject(
     );
   const isIn = (root: string) => projects.enabled().has(root);
   let catalog = await directory();
-  const folder = await examine(services.git, catalog, data.sourceId, {
-    home: services.home,
-    device,
-    added: projects.enabled(),
-  });
+  const computer = computerOf(data.sourceId);
+  const chooser = chooserOn(
+    services,
+    { device, added: projects.enabled() },
+    computer,
+  );
+  const folder = await examine(services, catalog, data.sourceId, chooser);
   const { root } = folder;
-  const tools = toolsFor(catalog, orchestrators, folder);
+  const home = homeOf(projects, root);
+  if (home !== root)
+    return refuse(
+      409,
+      "This folder is already the one of a project that is in Ducky from another computer. Choose where that project runs instead.",
+    );
+  // Before the project is there, because one without a folder can do nothing.
+  const place = () => {
+    if (!computer || projects.checkoutsOf(root)[0]) return;
+    projects.saveCheckout({ home: root, computer, root, workspaceId: root });
+    projects.runOn(root, computer);
+  };
+  const tools = toolsFor(catalog, orchestrators, folder, chooser.there);
   const missing = tools.filter(
     (t) => !t.known && data.orchestrators.includes(t.id),
   );
@@ -110,6 +127,7 @@ export async function bindProject(
   };
   if (!("tasks" in data)) {
     await add();
+    place();
     projects.enable(root);
     return ok();
   }
@@ -280,6 +298,7 @@ export async function bindProject(
     repository,
     services: chosen(stale),
   };
+  place();
   if (stale) projects.rebind(project);
   else projects.save(project);
   projects.enable(root);

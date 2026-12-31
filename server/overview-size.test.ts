@@ -28,7 +28,10 @@ async function overview(t: TestContext, history: number) {
   const value = await ducky.overview.next();
   assert.equal(value.agents.length, 180, JSON.stringify(value.errors));
   assert.ok(value.overlaps?.list.length, "no comparison of pull requests");
-  return Buffer.byteLength(pageText(value));
+  // The path of this folder is in each agent, and `npm run check` makes it longer. With one
+  // length, the size does not depend on where the test runs.
+  const text = pageText(value).replaceAll(world.root, "/".padEnd(93, "x"));
+  return Buffer.byteLength(text);
 }
 
 test("The overview stays small, and does not grow with the history", async (t) => {

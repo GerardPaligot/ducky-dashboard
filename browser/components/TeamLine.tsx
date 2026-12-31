@@ -12,7 +12,9 @@ import {
   teamNameOf,
   teamsWithBots,
 } from "../../shared/team.ts";
+import { nameOf } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { computerOf } from "../../shared/places.ts";
 import { changesOf } from "../lib/effects.ts";
 import { factsOf, lacksTool } from "../lib/follow.ts";
 import { Choice } from "./Choice.tsx";
@@ -102,6 +104,7 @@ export function useTeamLine({
     // Who posts, for a project whose reviews can be posted.
     commenting: code ? commenting : undefined,
     ...{ picked, setLeft, stays: !code, team, teams },
+    on: nameOf(data, computerOf(folder.id)),
     // It is about what Ducky proposes, and not about another choice of the owner.
     reason:
       wanted === undefined || wanted === (first.team?.id ?? null)
@@ -214,6 +217,7 @@ export function TeamLine({
                       team={line.result.team}
                       commenting={commenting}
                       stays={line.stays}
+                      on={line.on}
                       advice="Check that each list fits the folders of this repository. If not, give this project its own workflow later."
                     />
                     {line.result.notes.map(({ text }) => (

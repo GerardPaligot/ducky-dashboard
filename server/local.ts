@@ -1,6 +1,6 @@
 // The steps of a task whose bots review in Ducky, before its pull request. `workflows.ts`
 // starts what this decides, with the same limits as every other step.
-import { existsSync } from "node:fs";
+import { type Disk, exists } from "./computers/disk.ts";
 import { openBlock } from "../shared/blocked.ts";
 import {
   countFindings,
@@ -409,18 +409,19 @@ export function heard(review: Review, sent: Set<string>): Review {
 }
 
 type Place = {
+  disk: Disk;
   git: Git;
   // The checkout of the project.
-  sourceId: string;
+  root: string;
   // The worktree of the author, and the branch of the work.
   path?: string;
   branch?: string;
 };
 
 // What nobody committed there, and a branch that is not the one of the work.
-async function readPlace({ branch, git, path, sourceId }: Place) {
-  const tree = path && (await git.worktrees(sourceId)).get(path);
-  if (!tree || !existsSync(path)) return;
+async function readPlace({ branch, disk, git, path, root }: Place) {
+  const tree = path && (await git.worktrees(root)).get(path);
+  if (!tree || !(await exists(disk, path))) return;
   const files = await git.uncommittedFiles(path);
   return {
     head: tree.head,
@@ -468,7 +469,7 @@ export async function readTree(
       // A replay gives its commits other IDs, so the update checks the branch itself.
       (!!early && !early.end && (!!early.sends?.length || isUpdated)) ||
       [commit, accepted].includes(head) ||
-      (moves && (await place.git.contains(place.sourceId, head, commit)));
+      (moves && (await place.git.contains(place.root, head, commit)));
     const all = [...changes, ...(fits ? [] : ["It is at another commit."])];
     return {
       head,
@@ -501,15 +502,15 @@ export async function readReady(
     early?: Early;
   },
 ): Promise<LocalFacts["ready"]> {
-  const { git, sourceId } = place;
+  const { git, root } = place;
   try {
-    const base = stays ? "" : await defaultBranch(git, sourceId);
+    const base = stays ? "" : await defaultBranch(git, root);
     if (base === null) return { reason: noDefaultBranch() };
     const ref = "refs/remotes/" + base;
     const name = base.slice("origin/".length);
     const from = async (commit: string): Promise<Work> => ({
       ...{ commit, base: name },
-      start: await ownStart(git, sourceId, { commit, base: name, early }),
+      start: await ownStart(git, root, { commit, base: name, early }),
     });
     const nothing = {
       reason: stays
@@ -517,14 +518,14 @@ export async function readReady(
         : "The agent committed nothing. Read its answer.",
     };
     const fromHere = async (commit: string) => {
-      const fork = await forkHere(git, sourceId, commit);
+      const fork = await forkHere(git, root, commit);
       if (!fork) return { reason: noDefaultBranch(false) };
       const { start, base } = fork;
       return fork.beyond ? { commit, start, base } : nothing;
     };
     const fromPull = async () => {
       const head = pull!.head!;
-      const isHere = await git.commitAt(sourceId, head).then(
+      const isHere = await git.commitAt(root, head).then(
         () => true,
         () => false,
       );
@@ -559,7 +560,7 @@ export async function readReady(
       if (stays) return fromHere(tree.head);
       // The code below an early start is not its own.
       return tree.head !== early?.start &&
-        (await git.beyondRef(sourceId, tree.head, ref))
+        (await git.beyondRef(root, tree.head, ref))
         ? from(tree.head)
         : nothing;
     };
@@ -574,7 +575,7 @@ export async function readReady(
 
 // Whether the code service misses the reviewed commit, or one that fixed a finding.
 export async function isBehind(
-  { git, sourceId }: Place,
+  { git, root }: Place,
   { local }: Run,
   findings: LocalFinding[],
   head: string,
@@ -591,7 +592,7 @@ export async function isBehind(
   try {
     for (const commit of commits)
       if (
-        !(await git.contains(sourceId, head, commit)) &&
+        !(await git.contains(root, head, commit)) &&
         !(await isPublished(commit))
       )
         return true;

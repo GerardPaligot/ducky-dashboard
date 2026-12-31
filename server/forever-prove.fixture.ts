@@ -43,6 +43,7 @@ export function proveKinds(kinds: Record<string, Omit<Kind, "name">>) {
         "key: two situations with the same key differ": found.differences,
         ends: shortest(ends(found)),
         silence: shortest(await silence(found)),
+        away: shortest(await rules.away(found)),
         paused: shortest(await rules.paused(found)),
         acted: shortest(await acted(found)),
         asks: shortest(asks(found)),

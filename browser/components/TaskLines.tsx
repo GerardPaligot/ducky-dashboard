@@ -34,6 +34,7 @@ import {
   pullLabel,
   taskEntry,
 } from "../lib/work.ts";
+import { AgentPlace } from "./Agents.tsx";
 import { AgentLink } from "./AgentLink.tsx";
 import { BlockedAgents } from "./BlockedAgents.tsx";
 import { BotPicture, BotTag, useBotOf } from "./BotTag.tsx";
@@ -281,6 +282,7 @@ function AgentsLine({ source, stage, subject }: Props) {
                 {a.provider} · {orchestratorNames[a.orchestrator]} · {role}{" "}
                 {start?.prNumber && "· #" + start.prNumber}
               </small>
+              <AgentPlace agent={a} />
             </b>
             <Progress agent={a} />
           </button>

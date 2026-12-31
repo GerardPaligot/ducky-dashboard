@@ -103,6 +103,9 @@ export const stacked = 34;
 // Until this format, a bot had one of two tools, and the ID of a model named no place.
 export const anyTool = 35;
 
+// Until this format, every project and every agent was on this Mac.
+export const computers = 36;
+
 // What older releases can read. It is a fact about them, not a list of the tools.
 const olderTools = ["claude", "codex"];
 const olderOption = /^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/;
@@ -178,8 +181,9 @@ export const knowsUse = (format: number, use: ProfileId) =>
 
 // The same for an approved launch and what follows it.
 export const knowsLaunch = (format: number, launch: ApprovedLaunch) => {
-  const { cleanup, designer, profile, undesigned, workflow } = launch;
+  const { cleanup, computer, designer, profile, undesigned, workflow } = launch;
   return (
+    (!computer || format >= computers) &&
     (!(cleanup || workflow?.final?.check.cleanup) || format >= garden) &&
     promptsSince(launch) <= format &&
     toolSince(launch) <= format &&
@@ -244,6 +248,7 @@ export const raiseForLaunch = (
         Math.max(
           usesSince[launch.profile] ?? 0,
           launch.cleanup ? garden : 0,
+          launch.computer ? computers : 0,
           stepsSince({
             ...launch.workflow,
             design: launch.designer ?? launch.undesigned,

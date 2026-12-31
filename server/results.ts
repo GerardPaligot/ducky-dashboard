@@ -35,8 +35,10 @@ import {
 } from "../shared/results.ts";
 import { gapOf } from "../shared/testing.ts";
 import { noWork } from "../shared/step-times.ts";
+import { hasCode } from "../shared/tasks.ts";
 import { type createCosts } from "./costs.ts";
 import { stampOf } from "./findings.ts";
+import { finishedIn } from "./merge-days.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { isUnasked, toSave, toSaved, type Known } from "./results-findings.ts";
@@ -46,6 +48,7 @@ import { type Stores } from "./storage/index.ts";
 import { landingOf, writersOf } from "./suspects.ts";
 import { type Judgment, type SavedFinding } from "./storage/results.ts";
 import { type Move } from "./storage/workflows.ts";
+import { rootAt } from "./located.ts";
 
 // The code service is asked again after a failure, each time later.
 const retryAfter = 10 * 60_000;
@@ -154,7 +157,8 @@ export function createResults(
     projects,
     results,
     workflows,
-  }: Pick<Stores, "local" | "projects" | "results" | "workflows">,
+    written,
+  }: Pick<Stores, "local" | "projects" | "results" | "workflows" | "written">,
   costEngine: Pick<ReturnType<typeof createCosts>, "ofLaunches">,
 ) {
   let closed = false;
@@ -327,7 +331,7 @@ export function createResults(
       const repository = project?.repository.toLowerCase();
       if (repository && number && !project!.services.code.pausedAt)
         wanted.set(urlOf(repository, number), {
-          ...{ repository, number, root: project!.sourceId },
+          ...{ repository, number, root: rootAt(projects, project!) },
         });
     }
     listed = new Map(data.prs.map((pr) => [pr.url.toLowerCase(), pr]));
@@ -734,7 +738,23 @@ export function createResults(
       steps: isAsked ? steps.filter(isAsked) : steps,
       works: isAsked ? works.filter(isAsked) : works,
       causes: results.causes(sourceId),
+      workCauses: results.workCauses(sourceId),
     };
+  }
+
+  function changeWork(
+    project: DuckyProject,
+    { cause, item }: Extract<ResultsRequest, { type: "cause-work" }>,
+  ) {
+    if (hasCode(project))
+      return refuse(400, "Say which pull request caused the problem.");
+    if (!cause) results.removeWorkCause(project.sourceId, item);
+    else if (item.taskId === cause)
+      return refuse(400, "A task cannot be its own cause.");
+    else if (!finishedIn({ workflows, written }, project.id).has(cause))
+      return refuse(400, "Choose a finished task of this project.");
+    else results.setWorkCause(project, item, cause, iso(Date.now()));
+    return ok();
   }
 
   const gone = () =>
@@ -750,7 +770,7 @@ export function createResults(
     // time.
     async toJudge(
       { number, url }: NonNullable<Run["pull"]>,
-      { repository, sourceId }: DuckyProject,
+      project: DuckyProject,
       stamp?: string,
       // What the code service just said, if the caller read it.
       known?: Findings,
@@ -760,9 +780,9 @@ export function createResults(
         const found =
           known ??
           (await services.readFindings(
-            ...([repository, number, "", "fresh"] as const),
+            ...([project.repository, number, "", "fresh"] as const),
           ));
-        await see(key, sourceId, found, stamp);
+        await see(key, rootAt(projects, project), found, stamp);
       }
       return findingsOf(key).flatMap((finding) => {
         const { id, kind, launch, number, review } = finding;
@@ -806,6 +826,7 @@ export function createResults(
         else results.setCause(project, item, cause, at);
         return ok();
       }
+      if (request.type === "cause-work") return changeWork(project, request);
       const { id, pull } = request;
       const url = urlOf(project.repository, pull);
       const settled = settledOf(results.judgments(url));
@@ -852,7 +873,7 @@ export function createResults(
         .find((r) => r.pull?.number === number && r.projectId === project.id);
       const url = urlOf(project.repository, number);
       const { git } = services;
-      const root = project.sourceId;
+      const root = rootAt(projects, project);
       const launches = projects.assignments(project.id);
       const asks = projects.allPublications();
       const author =

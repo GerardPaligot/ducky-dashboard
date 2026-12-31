@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { isOver, needsOwner } from "../shared/roadmaps.ts";
 import { type Roadmap, type Step } from "../shared/schema/roadmaps.ts";
 import { uuid } from "./forever-team.fixture.ts";
-import { at, pass, type Row } from "./forever.fixture.ts";
-import { shortOutages, type Event } from "./forever-explore.fixture.ts";
+import { at, pass, type Row, other } from "./forever.fixture.ts";
+import { outagesFor, type Event } from "./forever-explore.fixture.ts";
 import {
   agentOf,
   check,
@@ -348,7 +348,7 @@ export function eventsOf(): Event[] {
           },
         ]
       : []),
-    ...Object.entries(shortOutages).map(([outage, name]): Event => ({
+    ...outagesFor(now().kind).map(([outage, name]): Event => ({
       ...{ name, by: "surprise" },
       async run() {
         set({ outage: outage as PlanWorld["outage"] });
@@ -356,7 +356,7 @@ export function eventsOf(): Event[] {
           await check();
           pass(3);
         }
-        set({ outage: undefined });
+        set(other.ended());
       },
     })),
   ].sort((a, b) => (a.name < b.name ? -1 : 1));

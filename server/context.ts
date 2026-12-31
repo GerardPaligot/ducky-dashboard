@@ -5,12 +5,12 @@ import { jobsOf } from "../shared/bug-tests.ts";
 import { completionLaunches } from "../shared/completions.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
 import { hasCode } from "../shared/tasks.ts";
-import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Run } from "../shared/schema/workflows.ts";
+import { createAftermath } from "./aftermath.ts";
 import { createAgents } from "./agents.ts";
 import { createApprovals } from "./approvals.ts";
 import { findBlock } from "./blocks.ts";
@@ -29,9 +29,10 @@ import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
 import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
+import { nameIn } from "./elsewhere.ts";
 import { createCorrections } from "./corrections.ts";
 import { createGarden } from "./garden.ts";
-import { createKeyCleaner } from "./keys-end.ts";
+import { createKeyCleaner, removeStrays } from "./keys-end.ts";
 import { openKeyFiles } from "./keys.ts";
 import { createLessons } from "./lessons.ts";
 import { giveReport } from "./reports.ts";
@@ -70,7 +71,7 @@ import { createChanges, share } from "./refresh.ts";
 import { waits } from "./sources/cache.ts";
 import { keepPages, pageText } from "./pages.ts";
 import { showRuns } from "./shown-runs.ts";
-import { createRefreshLog, timed } from "./refresh-log.ts";
+import { createRefreshLog, timed, timedCalls } from "./refresh-log.ts";
 import { historyFor } from "../shared/history.ts";
 import { createRemover } from "./removals.ts";
 import { createResults } from "./results.ts";
@@ -79,6 +80,7 @@ import { type Services } from "./services.ts";
 import { createScreenshots } from "./screenshots.ts";
 import { createStarts } from "./starts.ts";
 import { createSlots } from "./slots.ts";
+import { createSizes, measureWith } from "./sizes.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
@@ -91,25 +93,16 @@ import {
   type Records,
   type Touch,
 } from "./touched.ts";
+import { createLeaving, isGoingOn } from "./leaving.ts";
+import { createUnclear } from "./unclear.ts";
+import { createChecks } from "./computers/check.ts";
+import { createClones } from "./computers/clone.ts";
+import { workThere } from "./computers/held.ts";
+import { type ComputerId } from "../shared/places.ts";
+import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { usedTools } from "./used-tools.ts";
 import { createWorkflows } from "./workflows.ts";
-
-// The same object, whose calls count for the part "Git" of a refresh.
-const timedCalls = (git: Git): Git =>
-  new Proxy(git, {
-    get(target, key) {
-      const value: unknown = Reflect.get(target, key);
-      if (typeof value !== "function") return value;
-      return (...args: unknown[]) => {
-        const made: unknown = value.apply(target, args);
-        return made instanceof Promise ? timed("Git", () => made) : made;
-      };
-    },
-  });
-
-// An agent of a tool that its project does not use any more is still there until it ended
-// and the owner read what it said.
-const isGoingOn = ({ status, unread }: Pick<Agent, "status" | "unread">) =>
-  ["running", "waiting"].includes(status) || unread;
+import { homeOf, rootAt, rootsOf } from "./located.ts";
 
 // What the routes share.
 export function createContext(
@@ -121,12 +114,19 @@ export function createContext(
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(given.dbPath);
+  given.computers?.keepIn(stores.computerStates);
   // Code is a choice for the whole folder. The agent tools are one for each project.
-  const isAlone = (root: string) =>
-    projects.list().some((p) => p.sourceId === root && !hasCode(p));
-  const baseIn = (root: string) =>
-    projects.all().find((p) => p.sourceId === root && p.services.code.base)
-      ?.services.code.base;
+  const isAlone = (root: string) => {
+    const home = homeOf(projects, root);
+    return projects.list().some((p) => p.sourceId === home && !hasCode(p));
+  };
+  const baseIn = (root: string) => {
+    const home = homeOf(projects, root);
+    return projects
+      .all()
+      .find((p) => p.sourceId === home && p.services.code.base)?.services.code
+      .base;
+  };
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
   const latest = createLatest();
@@ -139,7 +139,13 @@ export function createContext(
   // Two guards are around each tool. The outer one lets nothing start an agent on a text from
   // outside that the owner did not confirm. The inner one sees the whole prompt, and hands
   // over each key as a file, so no tool gets a key. Everything here gets the guarded tool.
-  const keyFiles = openKeyFiles(given.dbPath);
+  const keyFiles = openKeyFiles(given.dbPath, given.computers);
+  given.computers?.listen("changed", (_, link) => {
+    if (link.state().kind !== "ready") return;
+    removeStrays(keyFiles, link).catch(() => {});
+    // What it has can be read again.
+    worktreeCheck.changed(afterAnswer);
+  });
   const guardedTools = new WeakMap<object, GuardedTool>();
   const services: Services = Object.create(given, {
     ...ends,
@@ -175,11 +181,11 @@ export function createContext(
   const outside = createOutside({ services, stores });
   const without = () => {
     const linked = projects.list();
-    const rootsOf = (own: (project: DuckyProject) => boolean) =>
-      new Set(linked.filter(own).map((p) => p.sourceId));
+    const rootsWhere = (own: (project: DuckyProject) => boolean) =>
+      new Set(linked.filter(own).flatMap((p) => rootsOf(projects, p)));
     return {
-      agents: rootsOf((p) => !hasAgents(p)),
-      code: rootsOf((p) => !hasCode(p)),
+      agents: rootsWhere((p) => !hasAgents(p)),
+      code: rootsWhere((p) => !hasCode(p)),
     };
   };
   const {
@@ -193,7 +199,11 @@ export function createContext(
     tools,
     workflows,
   } = stores;
-  const slots = createSlots(stores, (ref) => services.tools?.missing(ref));
+  const slots = createSlots(
+    stores,
+    (ref, where) => services.tools?.missing(ref, where),
+    given.computers?.nameOf,
+  );
   // What the reads of the background need to know after each change of the projects.
   function followServices() {
     const linked = projects.list();
@@ -203,31 +213,24 @@ export function createContext(
   services.restoreAnswers(answers.list());
   services.gate.follow(projects.list());
   services.followWritten(stores.written.list);
-  // Whether something in Ducky needs this tool. An agent of a removed project that works
-  // without a click still takes a place.
-  const isUsed = (tool: OrchestratorId) => {
-    const linked = projects.all();
-    return (
-      [...projects.enabled()].some((root) => {
-        const own = linked.filter((p) => p.sourceId === root);
-        // A folder without tasks shows the agents of every tool.
-        return !own.length || own.some((p) => concerns(p, tool));
-      }) ||
-      projects.unattended().some((a) => !a.ended && a.orchestrator === tool)
-    );
-  };
-  // Also a tool where Ducky started an agent before. It can still have what the agent used.
-  const wasUsed = (tool: OrchestratorId) =>
-    isUsed(tool) ||
-    projects
-      .all()
-      .some((p) =>
-        projects.assignments(p.id).some((a) => a.orchestrator === tool),
-      );
+  const { elsewhere, isUsed, wasUsed } = usedTools(given, stores);
   const quotaReader = createQuotas(services, stores.quotas, isUsed);
-  services.tools = createToolReader(services, stores.toolList, isUsed);
+  services.tools = createToolReader(
+    ...([services, stores.toolList, isUsed, elsewhere] as const),
+    given.computers?.nameOf,
+  );
+  const checks =
+    given.checks ?? (given.computers && createChecks(given.computers));
+  services.checks = checks;
+  // The answers of the tools are never from before, because something was just added.
+  const clones =
+    checks && createClones(services, projects, checks, () => everyTool());
+  services.unclear = createUnclear(services, stores, (tools) =>
+    directory(tools),
+  );
   const costEngine = createCosts(services, stores, wasUsed);
   const resultEngine = createResults(services, stores, costEngine);
+  const aftermathEngine = createAftermath(services, stores);
   const chats = createChats(stores);
   const talks = createTalks(stores);
   const mark = <T extends Pick<Agent, "id" | "reusable">>(
@@ -310,72 +313,34 @@ export function createContext(
       ].flatMap((step) => step?.orchestrator ?? []),
     );
   };
-  // What each tool listed when it last answered, and when.
-  const lastSeen = new Map<
-    OrchestratorId,
-    { at: number; agents: Catalog["agents"] }
-  >();
-  // Whether something of the project is not finished in this tool. Of a silent one, Ducky
-  // knows what it listed before, and what Ducky started there since.
-  function hasWork({ id, sourceId }: DuckyProject, tool: OrchestratorId) {
-    const seen = lastSeen.get(tool);
-    return (
-      toolsOf(id).has(tool) ||
-      seen?.agents.some((a) => a.sourceId === sourceId && isGoingOn(a)) ||
-      projects
-        .assignments(id)
-        .some(
-          (a) =>
-            a.orchestrator === tool &&
-            !a.ended &&
-            Date.parse(a.createdAt) >= (seen?.at ?? 0),
-        )
-    );
-  }
-  // A tool that the owner removed is asked until its last agent there ends.
-  function settleLeaving(
-    tools: ToolReads[],
-    { agents, errors, older }: Catalog,
-    at: number,
-  ) {
-    for (const { id } of tools)
-      if (!errors.includes(id) && !older.includes(id))
-        lastSeen.set(id, {
-          at,
-          agents: agents.filter((a) => a.orchestrator === id),
-        });
-    for (const project of projects.list()) {
-      const { agents: own } = project.services;
-      const leaving = own.leaving?.filter((tool) => hasWork(project, tool));
-      if (leaving?.length !== own.leaving?.length)
-        projects.rebind({
-          ...project,
-          services: {
-            ...project.services,
-            agents: { ...own, leaving: leaving?.length ? leaving : undefined },
-          },
-        });
-    }
-  }
+  const { lastSeen, settleLeaving } = createLeaving(projects, toolsOf);
   const read = async (
     orchestrators: ToolReads[],
     saved?: (root: string) => string | undefined,
     again?: (root: string) => boolean,
+    only?: "mac",
   ) => {
     const at = Date.now();
     const catalog = await discover(
-      services.git,
+      services,
       orchestrators.map((tool) => ({
         ...tool,
-        inventory: (late) => timed("agent tools", () => tool.inventory(late)),
+        inventory: (late, only) =>
+          timed("agent tools", () => tool.inventory(late, only)),
       })),
-      projects.enabled,
+      () =>
+        new Set(
+          [...projects.enabled()].flatMap((sourceId) =>
+            rootsOf(projects, { sourceId }),
+          ),
+        ),
       {
+        homeOf: (root) => homeOf(projects, root),
         adopt: projects.adoptPaths,
         memory,
         saved,
         again,
-        tools,
+        ...{ only, tools },
         without: without(),
       },
     );
@@ -391,19 +356,29 @@ export function createContext(
   };
   const asked = (tools: ToolReads[]) => tools.filter((t) => isUsed(t.id));
   // Only what the tools and Git answer now. Every action uses it.
-  const directory: Directory = (tools) =>
-    read(tools ? services.orchestrators : asked(services.orchestrators));
+  const directory: Directory = (tools, only) =>
+    read(
+      tools ? services.orchestrators : asked(services.orchestrators),
+      ...([undefined, undefined, only] as const),
+    );
   // Also the tools that no project uses. The owner chooses among them, and an agent can
   // work there.
   const everyTool = () => directory("every");
-  const kept = keepInventories(services.orchestrators, services.failures);
+  const kept = keepInventories(
+    services.orchestrators,
+    services.failures,
+    services.computers?.lastOf,
+  );
   // For what a page shows: the last known answer replaces a missing one.
   const view = async (again?: (root: string) => boolean) => {
     const linked = projects.list();
     const catalog = await read(
       asked(kept),
-      (root) =>
-        linked.find((p) => p.sourceId === root && hasCode(p))?.repository,
+      (root) => {
+        const home = homeOf(projects, root);
+        return linked.find((p) => p.sourceId === home && hasCode(p))
+          ?.repository;
+      },
       again,
     );
     return withLinkedOrigins(projects, {
@@ -436,7 +411,11 @@ export function createContext(
   const agents = createAgents(projects, services.orchestrators, mark, () =>
     reviewedIn(stores),
   );
-  const overlaps = createOverlaps(services, () => startsNow(stores));
+  const overlaps = createOverlaps(
+    services,
+    () => startsNow(stores),
+    (project) => rootAt(projects, project),
+  );
   const images = createScreenshots(services, stores);
   const designEngine = createDesigns(
     services,
@@ -547,7 +526,7 @@ export function createContext(
         projects
           .all()
           .filter((p) => touch.ids.includes(p.id))
-          .map((p) => p.sourceId),
+          .flatMap((p) => rootsOf(projects, p)),
       );
       after = { count, catalog: keptView((root) => roots.has(root)) };
     }
@@ -620,8 +599,10 @@ export function createContext(
     giveKey(stores, address(), requestId, prompt, runId);
   // The owner can start an agent in any tool, and its worktree must stay.
   const cleanup = { ...stores, ...agents, services, directory: everyTool };
-  const worktreeCheck = createWorktreeCheck((sourceId) =>
-    listWorktrees(cleanup, sourceId),
+  const { computers } = services;
+  const worktreeCheck = createWorktreeCheck(
+    (sourceId) => listWorktrees(cleanup, sourceId),
+    { sizes: computers && createSizes(measureWith(computers.run)) },
   );
   const records: Records = {
     projects: () => projects.list(),
@@ -653,6 +634,9 @@ export function createContext(
   return {
     ...stores,
     ...agents,
+    clones,
+    workThere: (computer: ComputerId, tool: OrchestratorId) =>
+      workThere(stores, given.computers!, toolsOf, computer, tool),
     chatOwners: chats.owners,
     knownChats: chats.known,
     lastKnown: snapshots.lastKnown,
@@ -677,7 +661,9 @@ export function createContext(
       const whole =
         overview.peek() ?? (hasDesign() ? await overview.recent() : undefined);
       return historyFor(of, {
-        runs: await showRuns(stores, runs, assignments),
+        runs: await showRuns(stores, runs, assignments, (id) =>
+          nameIn(services, id),
+        ),
         designs: whole?.designs ?? [],
         assignments,
         projects: linked,
@@ -727,6 +713,7 @@ export function createContext(
     images,
     workflowEngine,
     resultEngine,
+    aftermathEngine,
     roadmapEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
     ...{ correctionEngine, gardenEngine },
@@ -770,7 +757,9 @@ export function createContext(
       worktreeCheck.close();
       costEngine.close();
       resultEngine.close();
+      aftermathEngine.close();
       void overlaps.close();
+      computers?.close();
       keyFiles.close();
       stores.close();
     },

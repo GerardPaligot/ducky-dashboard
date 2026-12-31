@@ -60,7 +60,7 @@ export const doneOf = ({ steps }: ShownRoadmap) =>
 
 type Phase = "done" | "works" | "merge" | "needs" | "waits" | "never" | "left";
 
-const phaseOfLabel: Record<StepLabel, Phase> = {
+const phaseOfLabel: Record<Exclude<StepLabel, `Finished ${string}`>, Phase> = {
   Done: "done",
   "At work": "works",
   "In review": "works",
@@ -68,13 +68,16 @@ const phaseOfLabel: Record<StepLabel, Phase> = {
   "Needs you": "needs",
   Waiting: "waits",
   "Pull request open": "waits",
-  "Finished on this Mac": "merge",
   "Left out": "left",
 };
 
 // How far a step is, for a plan in a few words. Its line has the same label.
 export function phaseOf(step: ShownStep, plan: ShownRoadmap, prs: PR[]): Phase {
-  const phase = phaseOfLabel[stepLabel(step, prs).label];
+  const { label } = stepLabel(step, prs);
+  const phase =
+    label in phaseOfLabel
+      ? phaseOfLabel[label as keyof typeof phaseOfLabel]
+      : "merge";
   if (phase !== "needs" && phase !== "waits") return phase;
   if (plan.state.kind === "stopped" && !hasStarted(step.state)) return "never";
   return plan.state.kind === "running" ? phase : "waits";

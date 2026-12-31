@@ -1,3 +1,4 @@
+import { pathOf } from "../../shared/places.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { homeOf } from "../../services/none/index.ts";
 import { tasksIn } from "../../services/index.ts";
@@ -237,7 +238,7 @@ export function BotForm({
       <small>
         {inTeam
           ? project.name
-          : `${project.name} · ${homeOf(project.repository)}`}
+          : `${project.name} · ${pathOf(homeOf(project.repository))}`}
       </small>
       <fieldset disabled={change.isPending}>
         <label>

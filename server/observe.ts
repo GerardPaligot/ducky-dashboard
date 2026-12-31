@@ -9,6 +9,7 @@ import { forgetTexts } from "./reviews.ts";
 export async function observe(ducky: Context) {
   const {
     activity,
+    aftermathEngine,
     approvalEngine,
     backups,
     compass,
@@ -68,6 +69,11 @@ export async function observe(ducky: Context) {
   const known = started();
   // Before any start, which can depend on it.
   await Promise.all([quotaReader.ready(), services.tools?.ready()]);
+  await services.unclear
+    ?.settle()
+    .catch(() =>
+      process.stderr.write("Ducky could not look for an agent elsewhere.\n"),
+    );
   // First, so that a step starts in the check that sees the merge it waits for. It sees
   // what the workflows do below at the next check.
   await roadmapEngine
@@ -151,7 +157,10 @@ export async function observe(ducky: Context) {
   }
   // In the background, because it can read the code. The last points of the hour are for work
   // that somebody waits for.
-  if (services.limits.level() !== "reserve") void resultEngine.follow(data);
+  if (services.limits.level() !== "reserve") {
+    void resultEngine.follow(data);
+    void aftermathEngine.follow(data);
+  }
   const update = services.updates?.lastRun();
   // This version may not stay. What is new now still is when the update ended.
   if (update?.active && update.step === "restart") return;

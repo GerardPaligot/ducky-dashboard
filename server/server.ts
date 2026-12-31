@@ -3,10 +3,12 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
-import { admit, signedIn } from "./access.ts";
+import { admit, signedIn, type Gate } from "./access.ts";
 import { compress, type Content } from "./compress.ts";
 import { type AddressInfo } from "node:net";
+import { isAway } from "./computers/away.ts";
 import { createContext } from "./context.ts";
+import { nameIn } from "./elsewhere.ts";
 import { readPage } from "./files.ts";
 import { unconfirmed } from "./messages.ts";
 import { observe } from "./observe.ts";
@@ -28,19 +30,20 @@ const headers = new Map([
   ["Cache-Control", "no-store"],
 ]);
 
+const longestConnection = 5 * 60_000;
+
 // `local` serves this computer without a login. `remote` serves paired devices
 // at the public origin.
 export function createDucky(services: Services, publicOrigin?: string) {
-  const ducky = createContext(
-    services,
-    publicOrigin,
-    () => "http://127.0.0.1:" + (local.address() as AddressInfo).port,
-  );
+  const address = () =>
+    "http://127.0.0.1:" + (local.address() as AddressInfo).port;
+  const ducky = createContext(services, publicOrigin, address);
   const routes = Object.values(features).flatMap((open) => open(ducky));
   const serve = async (
     req: IncomingMessage,
     res: ServerResponse,
     publicOrigin?: string,
+    agentsOnly?: Gate["agentsOnly"],
   ) => {
     res.setHeaders(headers);
     const accepted = req.headers["accept-encoding"];
@@ -73,7 +76,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
     let release: (() => void) | undefined;
     try {
       const admitted = await admit(req, {
-        publicOrigin,
+        ...{ publicOrigin, agentsOnly },
         csrf: ducky.csrf,
         findDevice: ducky.devices.find,
         findLead: ducky.findLead,
@@ -161,7 +164,9 @@ export function createDucky(services: Services, publicOrigin?: string) {
             call?.failure ??
               (req.method === "POST"
                 ? unconfirmed()
-                : "Refresh the dashboard to retry."),
+                : isAway(error)
+                  ? `${nameIn(services, error.computer)} does not answer. Try again.`
+                  : "Refresh the dashboard to retry."),
           ),
         );
       await json({
@@ -179,10 +184,22 @@ export function createDucky(services: Services, publicOrigin?: string) {
   const remote = publicOrigin
     ? createServer((req, res) => serve(req, res, publicOrigin))
     : undefined;
+  // It never listens. Each connection comes from the socket of another computer, and this
+  // server decides what it can reach, never a header.
+  const agents = createServer((req, res) =>
+    serve(req, res, undefined, { address: address() }),
+  );
+  services.computers?.listen("connected", (_, stream) => {
+    // A connection that says nothing would keep its place.
+    const over = setTimeout(() => stream.destroy(), longestConnection).unref();
+    stream.once("close", () => clearTimeout(over));
+    agents.emit("connection", stream);
+  });
   const local = createServer((req, res) => serve(req, res)).once(
     "close",
     () => {
       remote?.close();
+      agents.closeAllConnections();
       clearTimeout(timer);
       ducky.close();
     },
@@ -190,6 +207,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
   let timer: NodeJS.Timeout | undefined;
   // Runs without an open page, so that a phone hears about changes.
   function watch(seconds = 60) {
+    services.computers?.follow();
     // The first page then waits less.
     ducky.overview.recent().catch(() => {});
     repeat(seconds);
@@ -204,7 +222,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
   }
   return {
     ...{ local, remote, observe: () => observe(ducky), watch, routes },
-    // Until what the last check notes about the bots is saved.
-    noted: () => ducky.resultEngine.noted(),
+    // Until what the last check notes about the bots and the merges is saved.
+    noted: () =>
+      Promise.all([ducky.resultEngine.noted(), ducky.aftermathEngine.noted()]),
   };
 }

@@ -1,5 +1,6 @@
 import "./fixture.ts";
 import { folder } from "../testing/folder.ts";
+import { diskHere } from "./computers/disk.ts";
 import { memory } from "./repositories.fixture.ts";
 import { type Services } from "./services.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
@@ -31,6 +32,10 @@ export const fakeServices: Services = {
   readBranch: async () => ({ pushed: true }),
   readFindings: async () => ({ head: "", threads: [] }),
   readMergedTimes: async () => [],
+  readAftermath: async (_, from) => ({
+    ...{ merges: [], reverts: [], breaks: [], passed: [], from },
+    to: new Date().toISOString(),
+  }),
   readEnded: async () => [],
   readPersonComments: async () => [],
   readCommenter: async () => ({
@@ -39,6 +44,7 @@ export const fakeServices: Services = {
   }),
   sendPush: async () => true,
   openFolder: async () => {},
+  disk: diskHere,
   git: memory.git,
   orchestrators: [],
   home: folder("home"),

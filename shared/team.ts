@@ -5,6 +5,7 @@ import { usualNumber } from "./bot-names.ts";
 import { botsOf } from "./bots.ts";
 import { limitsOf, withLimit } from "./limits.ts";
 import { reviewPlaceOf } from "./local.ts";
+import { hereOn } from "./places.ts";
 import { alwaysReviews } from "./rules.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
@@ -284,6 +285,8 @@ export function whatStarts(
   bots: Bot[],
   // Without a code service, the bots review in Ducky and the work stays on this Mac.
   stays = false,
+  // The name of another computer where it runs.
+  where?: string,
   // Who merges, in a sentence. A team does not say it, only each project.
   merges = "You merge.",
 ): string {
@@ -309,7 +312,7 @@ export function whatStarts(
           `After you start a bot, the workflow ${listed.format(does)} by itself.`,
         ]
       : []),
-    stays ? "The work stays on this Mac, and you merge." : merges,
+    stays ? `The work stays on ${hereOn(where)}, and you merge.` : merges,
   ]
     .filter(Boolean)
     .join(" ");

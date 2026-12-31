@@ -5,6 +5,9 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { isHeldBack } from "../shared/waiting.ts";
+import { type ComputerId } from "../shared/places.ts";
+import { type Services } from "./services.ts";
+import { type Stores } from "./storage/index.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 
 // After this, an agent that did not end needs the owner.
@@ -49,7 +52,27 @@ export const workOf = (launches: Assignment[]) => ({
 
 export const noPlace = `It waited ${placeHours} hours for a free place.`;
 
-type Hold = { note?: string; queue?: Queue; since?: string; unseen?: true };
+type Hold = {
+  note?: string;
+  queue?: Queue;
+  since?: string;
+  unseen?: true;
+};
+
+// For the limits of the work on another computer.
+export const awayTimes = (
+  { computers }: Pick<Services, "computers">,
+  { projects }: Pick<Stores, "projects">,
+) => ({
+  // Since when that computer answers. While it does not, that is now, so no limit counts.
+  backAt: (computer?: ComputerId) => computers?.backAt(computer) ?? 0,
+  // Whether the computer of this work does not answer.
+  isAwayFor(id: string) {
+    const { computer } = projects.assignment(id) ?? {};
+    const state = computer && computers?.link(computer)?.state();
+    return !!state && state.kind !== "ready";
+  },
+});
 
 // Keeps since when something holds the work back. `yours` when only the owner can end it.
 export function heldSince<T extends Hold>(

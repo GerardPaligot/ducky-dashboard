@@ -1,3 +1,4 @@
+import { type Disk } from "./computers/disk.ts";
 import { codeName } from "../services/index.ts";
 import { join } from "node:path";
 import {
@@ -11,7 +12,10 @@ import {
 import { type Agent } from "../shared/schema/agents.ts";
 import { type EarlyStart } from "../shared/schema/early.ts";
 import { type Overlap, type Overlaps } from "../shared/schema/overlaps.ts";
-import { type LinkedProject } from "../shared/schema/projects.ts";
+import {
+  type DuckyProject,
+  type LinkedProject,
+} from "../shared/schema/projects.ts";
 import { type Snapshot as Shown } from "../shared/schema/snapshot.ts";
 import { stacks } from "../shared/stacks.ts";
 import { type Git, type Worktrees } from "./git.ts";
@@ -390,12 +394,12 @@ async function planOf(
   git: Git,
   project: LinkedProject,
   data: Shown,
-  catalog: Pick<Catalog, "worktrees" | "defaultBranch">,
+  catalog: Pick<Catalog, "defaultBranch" | "disk" | "worktrees">,
   isOver: (agent: Agent) => boolean,
   startOn: StartOn,
+  root: string,
 ): Promise<Plan> {
   const nothing = { project, pairs: [], leftOut: 0 };
-  const root = project.sourceId;
   const sides = sidesOf(project, data, isOver);
   if (sides.most < 2) return nothing;
   const [trees, main] = await Promise.all([
@@ -407,12 +411,13 @@ async function planOf(
   // files that a build left.
   const present: Worktrees = new Map();
   for (const [path, tree] of trees)
-    if (!(await isRemoved(join(path, ".git")).catch(() => false)))
+    if (!(await isRemoved(catalog.disk, join(path, ".git")).catch(() => false)))
       present.set(path, tree);
   const { recent, leftOut } = mostRecent(
-    sides
-      .in(present, main ? branchOf(main) : undefined)
-      .map((side) => ({ ...side, early: startOn(root, side.branch) })),
+    sides.in(present, main ? branchOf(main) : undefined).map((side) => ({
+      ...side,
+      early: startOn(project.sourceId, side.branch),
+    })),
   );
   const pairs = pairsOf(project.id, recent);
   if (!pairs.length) return { project, pairs: [], leftOut };
@@ -447,9 +452,11 @@ async function withStart(
 // Finds the tasks in progress that Git cannot merge together. It compares them in the
 // background, and only what changed.
 export function createOverlaps(
-  { git }: { git: Git },
+  { disk, git }: { disk: Disk; git: Git },
   // Reads the tasks once for each answer.
   startsNow: () => StartOn = () => () => undefined,
+  // Its folder where it runs. Work on another computer is not compared.
+  rootOf = (project: DuckyProject) => project.sourceId,
 ) {
   const stop = new AbortController();
   // By checkout. What was read from a worktree is only in its store.
@@ -473,7 +480,7 @@ export function createOverlaps(
       stores.delete(root);
       await remove().catch(() => {});
     }
-    const trials = await openTrials(git, root, stop.signal);
+    const trials = await openTrials({ disk, git }, root, stop.signal);
     const store = { trials, reads: new Map<string, Read>() };
     stores.set(root, store);
     return store;
@@ -503,7 +510,7 @@ export function createOverlaps(
     ]);
 
   async function compareAll({ project, pairs }: Plan) {
-    const root = project.sourceId;
+    const root = rootOf(project);
     const sides = [...new Set(pairs.flatMap((pair) => pair.sides))];
     const store = await storeOf(
       root,
@@ -576,7 +583,7 @@ export function createOverlaps(
     // Answers with what is known now, and compares what changed later.
     async show(
       data: Shown,
-      catalog: Pick<Catalog, "worktrees" | "defaultBranch">,
+      catalog: Pick<Catalog, "defaultBranch" | "disk" | "worktrees">,
       isOver: (agent: Agent) => boolean,
     ): Promise<Overlaps | undefined> {
       const before = known;
@@ -587,7 +594,7 @@ export function createOverlaps(
         try {
           const plan = await planOf(
             ...([git, project, data, catalog, isOver] as const),
-            startOn,
+            ...([startOn, rootOf(project)] as const),
           );
           plans.push(plan);
           if (plan.pairs.length) due.push(plan);
@@ -619,7 +626,7 @@ export function createOverlaps(
               projectId: project.id,
               sides: [a, b],
               at,
-              outdated: seen !== now(project.sourceId, pair),
+              outdated: seen !== now(rootOf(project), pair),
               result,
             },
           ];

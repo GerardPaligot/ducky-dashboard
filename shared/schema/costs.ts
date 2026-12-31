@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { text } from "./basics.ts";
+import { mergeDays } from "./merge-days.ts";
 import { profiles } from "./profiles.ts";
 import { taskId } from "./tasks.ts";
 
@@ -107,6 +108,8 @@ export const costPeriod = compared.extend({
   chats: cost.optional(),
   // As many days before them. Absent for everything.
   before: compared.optional(),
+  // The merges of each day. Only for 7 and 30 days.
+  mergeDays: mergeDays.optional(),
 });
 
 export type CostPeriod = z.infer<typeof costPeriod>;

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
 import { type ExplanationId } from "../lib/explanations.ts";
+import { nameOf, runsOnOf } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
   cannotWork,
@@ -19,6 +20,7 @@ import { Explain } from "./Explain.tsx";
 import { standingOf, WorkflowStanding } from "./Following.tsx";
 import { Line } from "./Line.tsx";
 import { RunningLimit } from "./Limits.tsx";
+import { RunsOn } from "./RunsOn.tsx";
 import { WorkflowLine } from "./WorkflowLine.tsx";
 
 const explained: Record<
@@ -60,6 +62,7 @@ export function ProjectWorkflow({
 }) {
   const { data } = useDucky();
   const { sourceId } = project;
+  const elsewhere = nameOf(data, runsOnOf(data, sourceId));
   const { act } = useWorkflowChange();
   const [opened, setOpened] = useState<WorkflowLineId[]>([]);
   const [read, setRead] = useState<WorkflowLineId[]>([]);
@@ -98,7 +101,9 @@ export function ProjectWorkflow({
         mark={line.mark}
         result={<State {...line} />}
         tone={workflow.on && cannotWork(line) ? "waiting" : undefined}
-        explain={<Explain of={inTeam ? ofTeam : stays ? local : here} />}
+        explain={
+          <Explain of={inTeam ? ofTeam : stays ? local : here} on={elsewhere} />
+        }
         open={isOpen}
         read={read.includes(id)}
         toggle={() =>
@@ -150,6 +155,7 @@ export function ProjectWorkflow({
           />
           <span>{workflow.on ? "On" : "Off"}</span>
         </label>
+        {!inTeam && <RunsOn project={project} />}
         {!inTeam && <RunningLimit sourceId={sourceId} />}
       </div>
       {standing && <WorkflowStanding {...{ sourceId, standing }} />}

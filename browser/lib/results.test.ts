@@ -48,6 +48,7 @@ const finding = (id: string, more?: Partial<ResultFinding>): ResultFinding => ({
 const of = (more: Partial<Results>): Results => ({
   ...{ since: at(100), repository: "example/plants" },
   ...{ steps: [], findings: [], pulls: [], works: [], checks: [], causes: [] },
+  workCauses: [],
   ...more,
 });
 
@@ -286,6 +287,13 @@ test("the choice of the owner shows before Ducky has it", () => {
   const caused = withVerdict(old, { ...cause, cause: 8 });
   assert.equal(causeOf(caused, [item])?.cause, 8);
   assert.equal(causeOf(withVerdict(caused, cause), [item]), undefined);
+  const own = { taskId: "third" };
+  const work = { type: "cause-work", projectId, item: own } as const;
+  const causes = (now: Results) => now.workCauses.map((c) => c.cause);
+  const first = withVerdict(old, { ...work, cause: "first" });
+  const second = withVerdict(first, { ...work, cause: "second" });
+  assert.deepEqual([causes(first), causes(second)], [["first"], ["second"]]);
+  assert.deepEqual(causes(withVerdict(second, work)), []);
 });
 
 test("a choice about a finding that is not there changes nothing", () => {

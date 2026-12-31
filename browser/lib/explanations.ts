@@ -39,6 +39,11 @@ export const explanations = {
     text: "A change of the workflow in its team changes it here too. Who merges and who approves a design stay the choice of this project.",
     chapter: "set-up-your-team-once",
   },
+  computers: {
+    name: "other computers",
+    text: "The agents of a project can work on another computer that you reach with SSH. Ducky stays on this Mac. The agents there use the accounts, the tools and the files of that computer.",
+    chapter: "run-agents-on-another-computer",
+  },
   running: {
     name: "the limit of agents",
     text: "How many agents Ducky runs by itself in this project: its workflows and its planned agents, also when the workflow is off. An agent that you start does not count.",

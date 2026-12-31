@@ -6,7 +6,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { ownsTask, taskRepository } from "../shared/tasks.ts";
 import { type Chats } from "./chats.ts";
-import { localReferences } from "./connections.ts";
+import { localReferences, referencesOf } from "./connections.ts";
 import { type ToolReads } from "./orchestrators/guarded.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { hashOf } from "./leads.ts";
@@ -218,6 +218,11 @@ export function createAgents(
   async function linkedAgents(catalog: Catalog) {
     const { shown: visible, unavailable } = linkedProjects(projects, catalog);
     const found = await describeAgents(catalog);
+    const requests = await localReferences(
+      orchestrators,
+      found.filter((a) => !a.launchId),
+      isTask,
+    );
     // Read after the wait, because a launch can change its record meanwhile.
     // The agents of a project that is not found for now keep their launch.
     const assignments = [
@@ -225,11 +230,7 @@ export function createAgents(
       ...unavailable.filter((p) => p.reason !== "removed"),
     ].flatMap((p) => projects.assignments(p.id));
     const rows = assignedAgents(found, assignments, catalog);
-    const refs = localReferences(
-      orchestrators,
-      rows.filter((a) => !a.launchId),
-      isTask,
-    );
+    const refs = referencesOf(requests, rows);
     const taskIn = (agent: Agent, references: typeof refs) => {
       const ref = references.get(agent.id);
       return agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
@@ -243,11 +244,7 @@ export function createAgents(
       assignments.filter((a) => !a.existingAgentId),
       catalog,
     ).filter((a) => reused.has(a.id));
-    const firstRefs = localReferences(
-      orchestrators,
-      first.filter((a) => !a.launchId),
-      isTask,
-    );
+    const firstRefs = referencesOf(requests, first);
     const firstTasks = new Map(first.map((a) => [a.id, taskIn(a, firstRefs)]));
     const workTaskOf = (agent: Agent) =>
       firstTasks.has(agent.id) ? firstTasks.get(agent.id) : taskOf(agent);

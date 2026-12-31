@@ -41,6 +41,7 @@ import { type Merged } from "./sources/roles.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";
+import { rootAt, rootOfWork } from "./located.ts";
 
 // How many merged pull requests and accepted cleanups one agent gets at most.
 const most = 50;
@@ -191,7 +192,7 @@ export function createGarden(
 
   // What a look reads, just before it starts.
   async function beginning(project: DuckyProject) {
-    const commit = await defaultCommit(services, project.sourceId);
+    const commit = await defaultCommit(services, rootAt(projects, project));
     if (!commit) return;
     return {
       commit,
@@ -341,7 +342,7 @@ export function createGarden(
     );
     const [titles, files] = await Promise.all([
       titlesOf(project),
-      services.git.filesAt(project.sourceId, value.commit!, [
+      services.git.filesAt(rootOfWork(projects, project, id), value.commit!, [
         ...new Set(named),
       ]),
     ]).catch(() => {

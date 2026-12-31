@@ -702,7 +702,7 @@ await prove(async (demo) => {
         url: "https://github.com/example/android/pull/42#discussion_r7",
       },
     ],
-    ...{ pulls: [], works: [], checks: [], causes: [] },
+    ...{ pulls: [], works: [], checks: [], causes: [], workCauses: [] },
   };
   scoped.tasks[1].title = "Fix the example";
   let answer, refusal, suggested, held;

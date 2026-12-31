@@ -8,7 +8,11 @@ import { toolOf } from "../services/index.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { adapters } from "./adapters.ts";
 import { dbPath } from "./config.ts";
-import { realGit as git } from "./git.ts";
+import { diskOf } from "./computers/disk-there.ts";
+import { diskHere } from "./computers/disk.ts";
+import { gitOf } from "./computers/git.ts";
+import { openComputers } from "./computers/index.ts";
+import { realGit } from "./git.ts";
 import { createDucky } from "./server.ts";
 import { sendPush } from "./push.ts";
 import { openRecords } from "./records.ts";
@@ -60,6 +64,9 @@ if (
 const failures = createFailureLog();
 const limits = createLimits();
 const settings = openSettings(settingsFile(dbPath));
+const computers = openComputers(settings);
+const disk = diskOf(diskHere, computers.disk);
+const git = gitOf(realGit, computers.git);
 const ways = openWays(settings, fromBefore, (names) =>
   createVariables({
     ...names,
@@ -71,15 +78,18 @@ const ways = openWays(settings, fromBefore, (names) =>
 const read = guard(createCommands({ start, ...ways }), failures, limits);
 const services = {
   ...createSources(read, failures, limits, settings),
-  git,
+  ...{ computers, disk, git },
   ways: ways.shown,
   failures,
   shared: true,
   dbPath,
   home: homedir(),
-  records: openRecords(),
+  records: openRecords(
+    ...([disk, undefined] as const),
+    (computer) => computers.link(computer)?.there()?.home,
+  ),
   orchestrators: [...new Set(chosen.data)].map((id) =>
-    adapters.get(toolOf(id).folder)!.agents!(),
+    adapters.get(toolOf(id).folder)!.agents!(computers),
   ),
   sendPush,
   openFolder: (path: string) => read("open", ["-a", "Finder", path]),

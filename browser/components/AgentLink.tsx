@@ -1,8 +1,9 @@
+import { agentProblem } from "../lib/computers.ts";
 import { ArrowUpRight } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { remote, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { appLink, toolProblem } from "../lib/work.ts";
+import { appLink } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
@@ -33,7 +34,7 @@ export function AgentLink({
   name?: string;
 }) {
   const { data } = useDucky();
-  const problem = toolProblem(agent.orchestrator, data);
+  const problem = agentProblem(agent, data);
   const opening = useOpening();
   const link = appLink(agent);
   const open = name ? "Open " + name : "Open";

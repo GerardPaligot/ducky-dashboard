@@ -52,6 +52,7 @@ import { type Ended } from "./sources/roles.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";
+import { rootOfWork } from "./located.ts";
 
 const gone = "These proposals are not there any more. Refresh the page.";
 
@@ -553,7 +554,7 @@ export function createCompass(
     const read = async (kind: CompassKind) => ({
       path: paths[kind],
       text: await services.git.textAt(
-        project.sourceId,
+        rootOfWork(projects, project, id),
         value.base!.commit,
         paths[kind],
       ),

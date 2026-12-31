@@ -11,6 +11,8 @@ import {
   type ProjectCosts,
   type TaskCosts,
 } from "../../../shared/schema/costs.ts";
+import { mergeDaysOf, type ProblemsOf } from "../../../shared/merge-days.ts";
+import { hasCode } from "../../../shared/tasks.ts";
 import { isUnknown } from "../../lib/costs.ts";
 import {
   contextAt,
@@ -21,12 +23,16 @@ import {
   works,
   type Work,
 } from "../data/costs.ts";
+import { project as clock } from "../data/alone.ts";
+import * as invented from "../data/merges.ts";
+import { project as plants } from "../data/roadmaps.ts";
 import { works as looked } from "../data/garden.ts";
 import { works as learned } from "../data/lessons.ts";
 import { works as recorded } from "../data/results.ts";
 import { type Route } from "../route.ts";
 import { read } from "../state.ts";
 import { projectOf } from "./projects.ts";
+import { resultsOf } from "./results.ts";
 import { withChats } from "./chats.ts";
 
 // What the agents on the page used, by launch. A larger task is one with a larger number.
@@ -135,6 +141,47 @@ function mergedOf(list: Shown[]) {
     }));
 }
 
+// The chart of a project, from the same merged tasks as its number.
+function chartOf(projectId: string, noticed: { taskId: string; at: string }[]) {
+  const { repository } = projectOf(projectId);
+  const recorded = resultsOf(projectId);
+  const known = new Map(
+    projectId === plants.id
+      ? invented.merges.map((m) => [m.taskId, m.pulls])
+      : [],
+  );
+  const code = hasCode({ repository });
+  const merged = !code
+    ? projectId === clock.id
+      ? invented.finished.map(({ at, id }) => ({
+          ...{ taskId: id, at, pulls: [] },
+        }))
+      : []
+    : noticed.map(({ at, taskId }) => ({
+        ...{ taskId, at },
+        // The page has no other link between a task of before and its pull request.
+        pulls: known.get(taskId) ?? [
+          { number: Number(taskId.match(/\d+$/)?.[0]) % 1000, at },
+        ],
+      }));
+  const problems: ProblemsOf = new Map(
+    projectId === plants.id ? invented.problems : [],
+  );
+  for (const { cause, item } of code ? recorded.causes : recorded.workCauses)
+    problems.set(cause, [
+      ...(problems.get(cause) ?? []),
+      { kind: "caused", item },
+    ]);
+  const since = projectId === plants.id ? invented.since : recorded.since;
+  return (days: number, now: number) =>
+    mergeDaysOf({
+      ...{ merged, problems, since, days, now },
+      checked: code
+        ? { from: since, to: new Date(now).toISOString(), failed: false }
+        : "yours",
+    });
+}
+
 export const costs: Route[] = [
   {
     method: "GET",
@@ -153,17 +200,27 @@ export const costs: Route[] = [
     method: "GET",
     path: "/api/costs/project",
     answer({ query }): ProjectCosts {
-      const list = all(projectOf(query.get("project")!).id);
+      const { id } = projectOf(query.get("project")!);
+      const list = all(id);
       const spent = list.map((turn) => ({
         turn,
         at: turn.at,
         ...{ cost: turn.cost, largest: turn.largest },
         compactions: turn.compactions,
       }));
-      const merged = mergedOf(list);
+      const withCost = mergedOf(list);
+      const merged = [
+        ...withCost,
+        ...(id === plants.id ? invented.merges : []),
+      ];
+      const chart = chartOf(id, merged);
+      const now = Date.now();
       return {
-        periods: costDays.map((days) => periodOf(days, spent, merged)),
-        merged: merged
+        periods: costDays.map((days) => ({
+          ...periodOf(days, spent, merged, now),
+          ...((days === 7 || days === 30) && { mergeDays: chart(days, now) }),
+        })),
+        merged: withCost
           .filter(({ cost }) => !isUnknown(cost))
           .map(({ taskId, cost }) => ({ taskId, cost })),
       };

@@ -7,7 +7,13 @@ import { fixOf } from "../shared/improvements.ts";
 import { gardenerOf } from "../shared/garden.ts";
 import { learnerOf } from "../shared/lessons.ts";
 import { firstOf, justLaunched } from "../shared/launch.ts";
-import { limitsOf, noPlaceFor } from "../shared/limits.ts";
+import {
+  limitsOf,
+  noPlaceFor,
+  type Place,
+  runningOn,
+} from "../shared/limits.ts";
+import { type ComputerId } from "../shared/places.ts";
 import { pausedNote } from "../shared/plans.ts";
 import { openChoice } from "../shared/reviewer-choice.ts";
 import { overQuota, quotaNote, quotaOf } from "../shared/quotas.ts";
@@ -24,12 +30,13 @@ import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type OrchestratorId, type ToolRef } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { talkJob } from "../shared/talks.ts";
-import { isHeldBack } from "../shared/waiting.ts";
+import { isSuspended } from "../shared/waiting.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
 import { reviewersOfRun } from "../shared/workflows-runs.ts";
 import { chiefFor, launchAt } from "./blocks.ts";
 import { decisionOn } from "./decisions.ts";
-import { hiddenIn } from "./linked.ts";
+import { awayFrom, hiddenIn } from "./linked.ts";
+import { runsOn } from "./located.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
 import { createStarts } from "./starts.ts";
@@ -97,6 +104,7 @@ export type Launcher =
       LaunchRequest,
       "account" | "bot" | "model" | "orchestrator" | "provider"
     > & {
+      profile?: LaunchRequest["profile"];
       // The owner asked for it, so no account holds it back.
       byOwner?: true;
     })
@@ -239,20 +247,18 @@ export const reviewerAsked = (
 // Without a bot, the step is a message to the agent that wrote the code.
 export const launcherOf = (step: Launcher) => (step?.bot ? step : undefined);
 
-// Why a start waits now: for its tool, for its account, or for a place.
-export type Held = Pick<Queue, "by" | "account" | "tool"> & { note: string };
+// Why a start waits now: for its computer, for its tool, for its account, or for a place.
+export type Held = Omit<Queue, "since"> & { note: string };
 
-// Until when an account that was almost used, or a missing tool, held back a start.
+// Until when an account that was almost used, a missing tool or a silent computer held it
+// back.
 export const heldUntil = (
   {
     heldUntil,
     state,
-  }: { heldUntil?: string; state: { kind: string; queue?: Queue } },
+  }: { heldUntil?: string; state: Parameters<typeof isSuspended>[0] },
   now: number,
-) =>
-  state.kind === "waiting" && isHeldBack(state.queue)
-    ? now
-    : Date.parse(heldUntil ?? "") || 0;
+) => (isSuspended(state) ? now : Date.parse(heldUntil ?? "") || 0);
 
 // The places of the agents that Ducky starts without a click. The plans and the
 // workflows share them.
@@ -288,7 +294,16 @@ export function createSlots(
     | "workflows"
   >,
   // Why this tool cannot start now.
-  missing: (ref: ToolRef) => string | undefined = () => undefined,
+  missing: (
+    ref: ToolRef,
+    where: {
+      computer?: ComputerId;
+      profile?: LaunchRequest["profile"];
+      sourceId?: string;
+    },
+  ) => string | undefined = () => undefined,
+  // What the owner calls another computer.
+  nameOf: (computer: ComputerId) => string = () => "another computer",
 ) {
   const starts = createStarts({ plans, roadmaps });
   const works = () => worksOf({ designs, projects, workflows });
@@ -394,7 +409,7 @@ export function createSlots(
   // The new agents, without the messages to one that exists. A message has its own end.
   const started = () => projects.unattended().filter((a) => !a.existingAgentId);
 
-  // The checkout of each agent that takes a place now. One agent can have several
+  // The project and the computer of each agent that takes a place now. One agent can have several
   // messages.
   function placesOf(catalog: Catalog, runs: Run[], except?: string) {
     const checkouts = checkoutsOf();
@@ -423,21 +438,28 @@ export function createSlots(
             !asking.has(a.agentId ?? a.existingAgentId ?? "") &&
             takesPlace(a, catalog, launches),
         )
-        .map((a) => [
+        .map((a): [string, Place] => [
           a.agentId ?? a.existingAgentId ?? a.requestId,
-          checkouts.get(a.projectId),
+          { sourceId: checkouts.get(a.projectId), computer: a.computer },
         ]),
     );
   }
 
   // The tool of this start, when it is missing. For a message, the one of its agent.
-  function missingFor(owner: string, launcher: Launcher) {
+  function missingFor(
+    owner: string,
+    launcher: Launcher,
+    computer: ComputerId | undefined,
+    sourceId: string | undefined,
+  ) {
     const { orchestrator, provider } =
       launcher ?? projects.assignment(owner) ?? {};
     if (!orchestrator || !provider) return;
     const tool = { orchestrator, provider };
-    const note = missing(tool);
-    return note === undefined ? undefined : { tool, note };
+    const profile = launcher?.profile;
+    const note = missing(tool, { computer, profile, sourceId });
+    if (note === undefined) return;
+    return { tool: { ...tool, ...(computer && { computer }) }, note };
   }
 
   // The account that can hold back a start of this plan or run, with its model. Undefined
@@ -447,8 +469,10 @@ export function createSlots(
     sourceId: string | undefined,
     launcher: Launcher,
     catalog: Catalog,
+    computer: ComputerId | undefined,
   ): (AccountRef & { model?: string }) | undefined {
-    if (launcher?.byOwner) return;
+    // Ducky knows only what the accounts of this Mac used.
+    if (launcher?.byOwner || computer) return;
     if (launcher) {
       const { model, orchestrator, provider } = launcher;
       const account =
@@ -492,12 +516,27 @@ export function createSlots(
     checkouts: ReturnType<typeof checkoutsOf>,
     over: ReturnType<typeof createOver>,
   ) {
-    const countOf = (owner: string, projectId: string, starts: Launcher[]) =>
+    const countOf = (
+      owner: string,
+      projectId: string,
+      starts: Launcher[],
+      computer: ComputerId | undefined,
+    ) =>
       starts.filter(
         (launcher) =>
-          !missingFor(owner, launcher) &&
-          !over(accountOf(owner, checkouts.get(projectId), launcher, catalog)),
+          !missingFor(owner, launcher, computer, checkouts.get(projectId)) &&
+          !over(
+            accountOf(
+              ...([owner, checkouts.get(projectId), launcher] as const),
+              ...([catalog, computer] as const),
+            ),
+          ),
       ).length;
+    // For work that has no launch yet.
+    const usual = (projectId: string) => {
+      const sourceId = checkouts.get(projectId);
+      return sourceId ? runsOn(projects, { sourceId }).computer : undefined;
+    };
     const planned = starts
       .list()
       .flatMap(({ createdAt, id, request, state }) =>
@@ -507,7 +546,13 @@ export function createSlots(
           ? [
               {
                 ...{ ...state.queue, id, createdAt, of: request.projectId },
-                count: countOf(id, request.projectId, [firstOf(request)]),
+                at: request.computer,
+                count: countOf(
+                  id,
+                  request.projectId,
+                  [firstOf(request)],
+                  request.computer,
+                ),
               },
             ]
           : [],
@@ -517,18 +562,20 @@ export function createSlots(
       const { kind = "approved" } = decisionOn(design, projects) ?? {};
       if (!hold?.queue || kind !== "approved") return [];
       const id = build.requestId;
-      const count = countOf(id, projectId, [toStartIn(design)]);
-      return [{ ...hold.queue, id, createdAt, count, of: projectId }];
+      const at = build.computer;
+      const count = countOf(id, projectId, [toStartIn(design)], at);
+      return [{ ...hold.queue, id, createdAt, count, of: projectId, at }];
     });
     const running = runs.flatMap((run) => {
       const { createdAt, dismissed, id, projectId, state } = run;
       if (dismissed || state.kind !== "waiting" || !state.queue) return [];
+      const at = projects.assignment(id)?.computer;
       const count = countOf(
-        id,
-        projectId,
+        ...([id, projectId] as const),
         toStart(run, { bots, projects, workflows }),
+        at,
       );
-      return [{ ...state.queue, id, createdAt, count, of: projectId }];
+      return [{ ...state.queue, id, createdAt, count, of: projectId, at }];
     });
     const learning = [
       ...lessons.list().map((l) => ({ ...l, botOf: learnerOf })),
@@ -538,8 +585,9 @@ export function createSlots(
         return [];
       const sourceId = checkouts.get(projectId);
       const bot = sourceId && botOf(bots.list(), sourceId);
-      const count = bot ? countOf(id, projectId, [bot.settings]) : 0;
-      return [{ ...state.queue, id, createdAt, count, of: projectId }];
+      const at = usual(projectId);
+      const count = bot ? countOf(id, projectId, [bot.settings], at) : 0;
+      return [{ ...state.queue, id, createdAt, count, of: projectId, at }];
     });
     // Each one starts one message at a time.
     const ending = completions
@@ -552,14 +600,20 @@ export function createSlots(
             : undefined;
         if (!sent || !hold?.queue || restored || projects.assignment(sent))
           return [];
-        return [{ ...hold.queue, id, createdAt, count: 1, of: projectId }];
+        const at = projects.assignment(id)?.computer;
+        return [{ ...hold.queue, id, createdAt, count: 1, of: projectId, at }];
       });
     // Each test starts one agent at a time, so that no work waits behind all of them.
     const testing = bugTests
       .running()
       .flatMap(({ createdAt, id, projectId, state }) =>
         state.kind === "running" && state.queue
-          ? [{ ...state.queue, id, createdAt, count: 1, of: projectId }]
+          ? [
+              {
+                ...{ ...state.queue, id, createdAt, count: 1, of: projectId },
+                at: usual(projectId),
+              },
+            ]
           : [],
       );
     // Several can begin to wait at once.
@@ -571,16 +625,31 @@ export function createSlots(
     ].sort((a, b) => (rank(a) < rank(b) ? -1 : 1));
   }
 
+  // Why nothing can start on this computer now.
+  function away(
+    catalog: Catalog,
+    computer: ComputerId | undefined,
+    tool?: OrchestratorId,
+  ): Held | undefined {
+    const row = awayFrom(catalog, computer, tool);
+    if (!row) return;
+    const note = row.reason + " Ducky starts this when it is back.";
+    return { computer, note };
+  }
+
   return {
+    away,
     // How many agents of a checkout can still start without a click.
     free(catalog: Catalog, sourceId: string): number | "no limit" {
       const known = limits.get();
+      const { computer } = runsOn(projects, { sourceId });
       const places = [...placesOf(catalog, works()).values()];
       const { running = Infinity } = limitsOf(known, sourceId);
-      const mac = known.running === "none" ? Infinity : known.running;
+      const most = runningOn(known, computer);
       const free = Math.min(
-        mac - places.length,
-        running - places.filter((place) => place === sourceId).length,
+        (most === "none" ? Infinity : most) -
+          places.filter((place) => place.computer === computer).length,
+        running - places.filter((place) => place.sourceId === sourceId).length,
       );
       return free === Infinity ? "no limit" : Math.max(0, free);
     },
@@ -604,17 +673,29 @@ export function createSlots(
       catalog: Catalog,
       // Its request, and the plan or the run that it belongs to.
       {
+        computer,
         id,
         launcher,
         owner,
         sourceId,
-      }: { id: string; launcher: Launcher; owner: string; sourceId: string },
+      }: {
+        computer: ComputerId | undefined;
+        id: string;
+        launcher: Launcher;
+        owner: string;
+        sourceId: string;
+      },
     ): Held | undefined {
+      const tool = (launcher ?? projects.assignment(owner))?.orchestrator;
+      const silent = away(catalog, computer, tool);
+      if (silent) return silent;
       if (plans.paused()) return { by: "switch", note: pausedNote };
-      const gone = missingFor(owner, launcher);
+      const gone = missingFor(owner, launcher, computer, sourceId);
       if (gone) return gone;
       const over = createOver();
-      const account = accountOf(owner, sourceId, launcher, catalog);
+      const account = accountOf(
+        ...([owner, sourceId, launcher, catalog, computer] as const),
+      );
       const window = over(account);
       if (account && window)
         return {
@@ -642,14 +723,21 @@ export function createSlots(
               (w) =>
                 w.by ||
                 (w.account && !over(w.account)) ||
-                (w.tool && !missing(w.tool)) ||
+                (w.tool && !missing(w.tool, { computer: w.at })) ||
+                (w.computer && !awayFrom(catalog, w.computer)) ||
                 !queue[own]?.by,
             )
-            .flatMap(({ count, of }) => {
-              const place = checkouts.get(of);
-              return place ? Array<string>(count).fill(place) : [];
+            .flatMap(({ at, count, of }) => {
+              const sourceId = checkouts.get(of);
+              return sourceId
+                ? Array<Place>(count).fill({ sourceId, computer: at })
+                : [];
             });
-      return noPlaceFor(sourceId, limits.get(), [...places.values()], earlier);
+      return noPlaceFor(
+        ...([{ sourceId, computer }, limits.get()] as const),
+        [...places.values()],
+        ...([earlier, computer && nameOf(computer)] as const),
+      );
     },
   };
 }

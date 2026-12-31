@@ -9,9 +9,12 @@ import {
 } from "../shared/schema/designs.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
+import { type Services } from "./services.ts";
 import { resumedAt } from "../shared/services.ts";
 import { whyOwner } from "./blocks.ts";
-import { type isGone } from "./cleanup-git.ts";
+import { type isGone } from "./computers/disk.ts";
+import { isAway } from "./computers/away.ts";
+import { nameIn } from "./elsewhere.ts";
 import { decisionOn } from "./decisions.ts";
 import { hiddenIn } from "./linked.ts";
 import { unsureTools } from "./messages.ts";
@@ -19,6 +22,7 @@ import { type Catalog } from "./orchestrators/index.ts";
 import {
   agentHours,
   timeOf,
+  awayTimes,
   whyHeldTooLong,
   whyOverdue,
   workOf as timesOf,
@@ -39,6 +43,7 @@ type Seen = {
 };
 
 export function createLooking(
+  services: Pick<Services, "computers" | "disk">,
   stores: Stores,
   outside: { readSpec: typeof readSpec; isGone: typeof isGone },
   // The designers whose last words nobody but the owner reads, and when each one last did
@@ -47,7 +52,9 @@ export function createLooking(
   // The designs that waited only for an approval when somebody last looked.
   written: Set<string>,
 ) {
+  const { disk } = services;
   const { bots, projects } = stores;
+  const { backAt } = awayTimes(services, stores);
   const { isGone, readSpec } = outside;
 
   const failed = ({ agentId }: Assignment, { agents }: Catalog) =>
@@ -89,13 +96,37 @@ export function createLooking(
     );
   }
 
+  // Its file, or that nobody can tell now. One computer must not hide the other projects.
+  async function readAt(
+    place: string | undefined,
+    path: string,
+    who?: string,
+  ): Promise<{ away?: true; found?: Awaited<ReturnType<typeof readSpec>> }> {
+    if (!place) return {};
+    try {
+      return { found: await readSpec(disk, place, path, who) };
+    } catch (error) {
+      if (isAway(error)) return { away: true };
+      throw error;
+    }
+  }
+
+  // Its file is on a computer that does not answer, which says nothing about the design.
+  const unreadOn = ({ computer }: Assignment) => ({
+    ...{ kind: "working" as const, unread: true as const },
+    note: `${nameIn(services, computer)} does not answer.`,
+  });
+
   // Whether an agent did not end in its time. Not while it waits for the owner in its tool.
   function isLate(design: Design, launch: Assignment) {
     const project = projects.list().find((p) => p.id === design.projectId);
     const { since, waitsForYou } = timesOf([launch]);
     return (
       !waitsForYou &&
-      !!whyOverdue("agent", Date.now(), since, project ? resumedAt(project) : 0)
+      !!whyOverdue(
+        ...(["agent", Date.now(), since] as const),
+        ...[project ? resumedAt(project) : 0, backAt(launch.computer)],
+      )
     );
   }
 
@@ -110,7 +141,11 @@ export function createLooking(
     if (state.unread) {
       // Never from the launch, because the owner can have had to act until now.
       const { since, unseen } = design.hold ?? {};
-      return unseen && whyOverdue("agent", Date.now(), timeOf(since))
+      return unseen &&
+        whyOverdue(
+          ...(["agent", Date.now(), timeOf(since)] as const),
+          backAt(launch.computer),
+        )
         ? {
             kind: "missing",
             reason: `Ducky could not check this design for ${agentHours} hours. Check its tool.`,
@@ -141,9 +176,9 @@ export function createLooking(
       );
       if (found.length === 1) known = found[0][0];
     }
-    const gone = !known || (await isGone(known).catch(() => false));
+    const gone = !known || (await isGone(disk, known).catch(() => false));
     const place = gone ? undefined : known;
-    const found = place ? await readSpec(place, design.path) : undefined;
+    const { away, found } = await readAt(place, design.path);
     const now = found && "text" in found ? found : undefined;
     const end = decisionOn(design, projects);
     if (end)
@@ -161,7 +196,8 @@ export function createLooking(
               }
             : end,
       };
-    const working = workOf(launch, catalog);
+    const working =
+      workOf(launch, catalog) ?? (away ? unreadOn(launch) : undefined);
     if (working) return { state: working, place, now };
     if (now)
       return {
@@ -278,12 +314,13 @@ export function createLooking(
     if (!last) return;
     const { launch, path, shown } = last;
     const who = nameOf(launch.botId, "The teammate");
-    const working = workOf(launch, catalog, who);
+    const { away, found } = await readAt(place, path, who);
+    const working =
+      workOf(launch, catalog, who) ?? (away ? unreadOn(launch) : undefined);
     if (working) {
       const state = limited(working, design, launch, "The second opinion");
       return { path, who, shown: { ...shown, state } };
     }
-    const found = place ? await readSpec(place, path, who) : undefined;
     if (found && "text" in found) {
       const state = { kind: "ready" as const, failed: failed(launch, catalog) };
       return { path, who, shown: { ...shown, state }, text: found };

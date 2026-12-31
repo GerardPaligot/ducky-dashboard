@@ -27,6 +27,7 @@ import { CommenterNote, useFolderCommenter } from "../components/Commenter.tsx";
 import { TeamAccounts } from "../components/TeamAccounts.tsx";
 import { Differences } from "../components/TeamEffects.tsx";
 import { detailsOf } from "../lib/bots.ts";
+import { placeName } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { changesOf, whoMerges } from "../lib/effects.ts";
 import { factsOf, folderName } from "../lib/follow.ts";
@@ -109,7 +110,12 @@ function FollowTeam({ sourceIds, team: asked }: Props) {
   const { bots, workflow } = teamAt(team.id, data);
   const stays = sources.every((s) => staysIn(factsOf(data), s.id));
   const outcome = outcomeOf(request, data, factsOf(data));
-  // On this Mac, the owner always merges. Without an outcome, nobody can say it.
+  // Several projects can run on several computers.
+  const places = new Set(
+    sources.map(({ id }) => placeName(data, { sourceId: id })),
+  );
+  const where = places.size > 1 ? "their computers" : [...places][0];
+  // Work that stays there is always merged by the owner. Without an outcome, nobody can say it.
   const merges =
     "after" in outcome
       ? whoMerges(
@@ -155,7 +161,7 @@ function FollowTeam({ sourceIds, team: asked }: Props) {
         )}
         <div className="team-notes" role="group" aria-label={teamName}>
           <TeamAccounts bots={bots} />
-          <p>{whatStarts(workflow, bots, stays, merges)}</p>
+          <p>{whatStarts(workflow, bots, stays, where, merges)}</p>
         </div>
         {there.length > 0 && (
           <p>

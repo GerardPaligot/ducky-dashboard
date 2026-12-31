@@ -19,6 +19,7 @@ import {
   wrote,
 } from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
+import { readAftermath } from "./aftermath.ts";
 import { readCommenter, repositoryIn } from "./api.ts";
 import { isRepository, issueReferences, partsOf } from "./index.ts";
 import { createBranches } from "./branches.ts";
@@ -383,6 +384,12 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     readMergedTimes: watched("merged", (repository: string) =>
       readMergedTimes(readCode, repository),
     ),
+    // `server/aftermath.ts` says when, so nothing is kept.
+    readAftermath: watched(
+      "merged",
+      (repository: string, from: string, doubted: string[]) =>
+        readAftermath(readCode, repository, from, doubted),
+    ),
     // Only after a click, so nothing is kept.
     readEnded: (repository: string) => readEnded(readCode, repository),
     readPersonComments: (repository: string, number: number) =>
@@ -411,4 +418,17 @@ function create({ gate, linked, pace, read, watched }: Tools) {
   return { tasks, code };
 }
 
-export default { create, limits: createGitHubLimits } satisfies Adapter;
+export default {
+  create,
+  elsewhere: {
+    check: {
+      what: "GitHub",
+      help: (name) =>
+        `The gh command of ${name} is missing or signed out. Install it there and run: gh auth login`,
+      run: (_, { run }) =>
+        run({ argv: ["gh", "auth", "status"], timeout: 10_000 }),
+    },
+    clone: (repository, folder) => ["gh", "repo", "clone", repository, folder],
+  },
+  limits: createGitHubLimits,
+} satisfies Adapter;

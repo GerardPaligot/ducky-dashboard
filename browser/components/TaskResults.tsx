@@ -21,6 +21,7 @@ import { dayText, fixText, problemsIn, timeText } from "../lib/results.ts";
 import { CausedBy } from "./CausedBy.tsx";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Author, Fact, PullLink, ResultState } from "./Results.tsx";
+import { WorkCause } from "./WorkCause.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 import { useResults, useVerdict } from "./useResults.ts";
 
@@ -233,7 +234,7 @@ function Recorded({
           )}
         </>
       )}
-      {hasCode(project) && (
+      {hasCode(project) ? (
         <CausedBy
           projectId={project.id}
           results={results}
@@ -241,6 +242,8 @@ function Recorded({
           pull={numbers[0]}
           title={task.title}
         />
+      ) : (
+        <WorkCause {...{ project, task, results }} />
       )}
     </>
   );

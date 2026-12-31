@@ -1,3 +1,4 @@
+import { type ComputerId } from "./places.ts";
 import { type Agent } from "./schema/agents.ts";
 import {
   orchestratorNames,
@@ -26,8 +27,12 @@ export function toolName({ orchestrator, provider }: ToolRef): string {
 }
 
 // The item of its notification, and the key of its card.
-export const toolItem = ({ orchestrator, provider }: ToolRef) =>
-  `Tool:${orchestrator}/${provider}`;
+export const toolItem = ({
+  computer,
+  orchestrator,
+  provider,
+}: ToolRef & { computer?: ComputerId }) =>
+  `Tool:${orchestrator}/${provider}${computer ? "@" + computer : ""}`;
 
 // Why nothing can start with a tool that its orchestrator does not list.
 export const goneTool = (ref: ToolRef) =>

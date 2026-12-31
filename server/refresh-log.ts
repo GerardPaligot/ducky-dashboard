@@ -87,3 +87,16 @@ export function createRefreshLog(write: (line: string) => void) {
 }
 
 export type RefreshLog = ReturnType<typeof createRefreshLog>;
+
+// The same object, whose calls count for the part "Git" of a refresh.
+export const timedCalls = <T extends object>(git: T): T =>
+  new Proxy(git, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        const made: unknown = value.apply(target, args);
+        return made instanceof Promise ? timed("Git", () => made) : made;
+      };
+    },
+  });

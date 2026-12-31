@@ -29,6 +29,7 @@ import {
   grow,
   within,
   type Commits,
+  diskOf,
 } from "./forever-git.fixture.ts";
 import {
   botsOf,
@@ -43,7 +44,9 @@ import {
   workflowOf,
   type Kind,
 } from "./forever-team.fixture.ts";
-import { type Asking, type Catalog } from "./orchestrators/index.ts";
+import { catalogOf } from "./forever-catalog.fixture.ts";
+import { otherComputer } from "./forever-away.fixture.ts";
+import { type Asking } from "./orchestrators/index.ts";
 import { nothingToSend } from "./publish.ts";
 import { type Services } from "./services.ts";
 import { createSlots } from "./slots.ts";
@@ -94,7 +97,9 @@ export type World = {
   clash?: true;
   // The step before this one, when it started early.
   earlier?: "open" | "merged" | "changed" | "closed";
-  outage?: "code" | "tool" | "places" | "switch";
+  outage?: "code" | "computer" | "tool" | "places" | "switch";
+  // Since when the other computer answers again.
+  backAt?: number;
   // Each merge that the code service was asked for.
   merges: string[];
   // What can never be right, whatever the story is.
@@ -177,6 +182,8 @@ const codeDown = () => {
   if (world.outage === "code") throw Error("private");
 };
 
+export const other = otherComputer(() => world);
+
 const replaceRun = ({ next, ...run }: Run) =>
   set({ run: { ...clean(run), next } as Run });
 
@@ -231,6 +238,8 @@ export const stores = strict<Stores>("stores", {
     list: () => [project()],
     all: () => [project()],
     enabled: () => new Set([root]),
+    checkouts: other.checkouts,
+    checkoutsOf: other.checkouts,
     assignment: (id: string) => byId(world.launches, id),
     assignments: () => world.launches,
     allAssignments: () => world.launches,
@@ -353,58 +362,17 @@ export const stores = strict<Stores>("stores", {
   written: strict("written", { finish: () => {} }),
 });
 
-export const catalog = () => {
-  const { agents, outage } = world;
-  const silent = outage === "tool";
-  const paths = [root, tree].map(
-    (path) =>
-      [
-        path,
-        { root, name: "Main", handles: { paseo: { name: "App" } } },
-      ] as const,
-  );
-  return {
-    agents: silent
-      ? []
-      : agents.map(
-          ({ asks: _, completed: __, said: ___, job: ____, ...row }) => ({
-            ...{ ...row, orchestrator: "paseo", provider: "codex" },
-            ...{ account: "codex", title: "Work", parsableTitle: "" },
-            ...{ sourceId: root, reusable: true, canStop: true, canOpen: true },
-            cwd: inTree.includes(row.launchId!) ? tree : root,
-            workspace: {
-              id: inTree.includes(row.launchId!) ? tree : root,
-              name: "",
-            },
-          }),
-        ),
-    ...{ working: [], absent: [], older: [], ambiguous: new Set() },
-    errors: silent ? ["paseo"] : [],
-    reasons: new Map(),
-    known: new Map([["paseo", { roots: new Set([root]), at: world.now }]]),
-    memory: { origins: new Map() },
-    sources: [
-      {
-        project: {
-          ...{ id: root, name: "App", orchestrators: ["paseo"] },
-          repository: project().repository,
-          ...{ workspaceCount: 1, workspaces: [{ id: root, name: "Main" }] },
-        },
-        origin: {
-          code: 0,
-          address: { kind: "known", repository: "example/app" },
-          repository: "example/app",
-        },
-        handles: { paseo: { id: "app", name: "App" } },
-      },
-    ],
-    workspaces: new Map(paths),
-    worktrees: () => git.worktrees(root),
-    defaultBranch: async () => "origin/main",
-  } as unknown as Catalog;
-};
+export const catalog = () =>
+  catalogOf(world, {
+    ...{ disk, git, inTree, isAway: other.isAway, silent: other.silent },
+    repository: project().repository,
+  });
 
-const git = gitOf(() => world, { branch, path: tree, root }, strict);
+const disk = other.reached(diskOf([root, tree], strict));
+
+const git = other.reached(
+  gitOf(() => world, { branch, path: tree, root }, strict),
+);
 
 const pullNow = () => {
   codeDown();
@@ -449,7 +417,10 @@ const earlierPull = () => ({
 });
 
 export const services = strict<Services>("services", {
+  disk,
   git,
+  computers: other.computers,
+  unclear: undefined,
   limits: { held: () => undefined },
   ways: undefined,
   updates: undefined,
@@ -458,6 +429,7 @@ export const services = strict<Services>("services", {
     strict("paseo", {
       id: "paseo",
       completed: async (id: string) => {
+        other.ask();
         const { completed } = agentOf(id)!;
         if (completed === null) throw Error("private");
         return completed;
@@ -573,9 +545,12 @@ export const outside: Outside = {
     const held = how.gate?.();
     if (held) return refused(409, "Nothing was started. " + held);
     const { bot, profile, prNumber, revision, taskId } = request;
+    if (other.isWrong(request))
+      set({ broken: [...world.broken, "It started on the wrong computer."] });
     const record: Assignment = {
       ...{ requestId, projectId, taskId, profile, botId: bot?.id },
       ...{ orchestrator: "paseo", provider: "codex", prNumber, revision },
+      computer: request.computer,
       ...{ existingAgentId, account: "codex", createdAt: at() },
       previousUpdate: how.blocked?.reply ? undefined : target?.updatedAt,
       ...{ status: "uncertain", workflow: how.workflow },
@@ -715,7 +690,7 @@ export function begin(kind: Kind) {
   const request: LaunchRequest = {
     ...{ requestId: runId, orchestrator: "paseo", projectId },
     ...{ taskId: "example/app#1", profile: "auto", provider: "codex" },
-    ...{ account: "codex", instructions: "" },
+    ...{ account: "codex", instructions: "", computer: other.elsewhere() },
     bot: { id: uuid(1), instructions: "Be brief." },
   };
   const workflow = workflowOf(kind);
@@ -749,7 +724,7 @@ export function begin(kind: Kind) {
         ...{ requestId, projectId, taskId, profile, botId: uuid(1) },
         ...{ orchestrator: "paseo", provider: "codex", account: "codex" },
         ...{ status: "started", createdAt, agentId: "agent-" + runId },
-        workspaceId: tree,
+        ...{ workspaceId: tree, computer: request.computer },
       }),
     ],
     agents: [

@@ -1,5 +1,6 @@
 // Who is in the small worlds of `forever.fixture.ts`: the project, its bots and its workflow.
 import { folder } from "../testing/folder.ts";
+import { computerId } from "../shared/places.ts";
 import { kindFor } from "../shared/schema/kinds.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
@@ -38,7 +39,11 @@ export type Kind = {
   early?: true;
   // The code service never confirms a merge that Ducky asks for.
   loses?: true;
+  // It runs on another computer, which can stop answering.
+  elsewhere?: true;
 };
+
+export const computer = computerId.parse("computer-1a2b3c4d");
 
 export const root = folder("app");
 export const tree = folder("tree");

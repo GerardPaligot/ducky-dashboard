@@ -1,6 +1,6 @@
+import { exists } from "./computers/disk.ts";
 import { isHeldBack } from "../shared/waiting.ts";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { isImproving } from "../shared/improvements.ts";
 import { launchesOn } from "../shared/launches.ts";
@@ -248,7 +248,7 @@ export function createReviews(
   // what they left for its own work.
   async function changesOf(
     { resumed }: Run,
-    sourceId: string,
+    root: string,
     { branch }: Pull,
     revision: string | undefined,
     reviewed: Assignment[],
@@ -261,7 +261,7 @@ export function createReviews(
     if (!shared.size) return;
     const read = async (path: string, trees: Worktrees) => {
       const tree = trees.get(path);
-      if (!tree || !existsSync(path))
+      if (!tree || !(await exists(services.disk, path)))
         // The owner knows since the stop, and nothing is left to compare.
         return resumed
           ? []
@@ -280,7 +280,7 @@ export function createReviews(
         : [];
     };
     try {
-      const trees = await services.git.worktrees(sourceId);
+      const trees = await services.git.worktrees(root);
       const found = [...shared].map((path) => read(path, trees));
       return (await Promise.all(found)).flat();
     } catch {

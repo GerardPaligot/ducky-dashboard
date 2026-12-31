@@ -54,6 +54,7 @@ import {
 import { ok, type Answer } from "./route.ts";
 import { askedIn, committingOf, openingOf } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
+import { rooted, rootOfWork } from "./located.ts";
 
 type Known = {
   projects: Pick<
@@ -217,16 +218,17 @@ const mostCommits = 20;
 export async function describeReports(
   ducky: Pick<Context, "bots" | "local" | "projects" | "services">,
   run: Run,
-  { sourceId }: DuckyProject,
+  project: DuckyProject,
   head: string | undefined,
 ) {
   const reports = ducky.local.reports(run.id);
+  const root = rootOfWork(ducky.projects, project, run.id);
   const listAfter = async (commit: string) => {
     if (!head) return { commitsAfter: "unread" as const };
     if (commit === head) return { commitsAfter: [] };
     try {
       const { git } = ducky.services;
-      const found = await git.commitsBetween(sourceId, commit, head);
+      const found = await git.commitsBetween(root, commit, head);
       const more = found.length - mostCommits;
       return {
         commitsAfter: found.slice(0, mostCommits),
@@ -396,7 +398,8 @@ export async function problemsIn(
     ),
   ];
   const files = await filesAt(
-    ...([ducky, project, commit] as const),
+    ...([ducky, rooted(ducky.projects, project, record.requestId)] as const),
+    commit,
     pathsIn(texts.map((t) => t.text)),
   );
   const list = listOf(ducky, work.run);

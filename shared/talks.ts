@@ -1,4 +1,5 @@
 import { codeOf } from "../services/index.ts";
+import { hereIn } from "./places.ts";
 // The conversation of a task with the Chief of Staff: what its agent is told, what it can do
 // when the owner asks, and which one a task has.
 import { fillLead, leadBlanks } from "./chat.ts";
@@ -37,9 +38,10 @@ const ownPlace =
 export const talkPrompt = (
   {
     bot,
+    computer,
     requestId,
     taskId,
-  }: Pick<LaunchRequest, "bot" | "requestId" | "taskId">,
+  }: Pick<LaunchRequest, "bot" | "computer" | "requestId" | "taskId">,
   project?: Pick<DuckyProject, "name" | "repository">,
   tasks?: Task[],
 ) => {
@@ -49,7 +51,7 @@ export const talkPrompt = (
       requestId,
       `It opens your conversation about one task, from its start to its ${none ? "end" : "merge"}.`,
     ),
-    `The project is ${project?.name}, ${none ? "a folder on this Mac without a code service, so its work has no pull request and nobody pushes it" : `in the ${name} repository ${project?.repository}`}. Another agent writes the code. You follow this task only, and both the owner and Ducky write to you here.`,
+    `The project is ${project?.name}, ${none ? `a folder on ${hereIn(computer)} without a code service, so its work has no pull request and nobody pushes it` : `in the ${name} repository ${project?.repository}`}. Another agent writes the code. You follow this task only, and both the owner and Ducky write to you here.`,
     taskId
       ? readTask(taskId, tasks)
       : `This work has no task. \`${call}\` says what it is for.`,

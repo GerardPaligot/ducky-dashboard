@@ -30,6 +30,7 @@ const of = (...findings: ResultFinding[]): Results =>
     ...{ since: "2026-01-01T00:00:00.000Z", repository: "example/app" },
     ...{ steps: [step], findings, pulls: [], works: [], checks: [] },
     causes: [],
+    workCauses: [],
   });
 
 test("A kind that the judgment does not share counts once, and an old finding never", () => {

@@ -7,6 +7,7 @@ import {
   createEngine,
   load,
   now,
+  other,
   pass,
   set,
   type World,
@@ -79,6 +80,33 @@ export async function silence({ nodes }: Search, only?: number) {
       else if (isUnsaid(now()))
         failures.push(failure(node, `15 days ${name}, and ${unsaid}`));
     }
+  }
+  return failures;
+}
+
+// The computer of the work is off for 20 days. No limit counts then, and each one starts again
+// once it is back.
+export async function away({ kind, nodes }: Search, only?: number) {
+  const failures: Failure[] = [];
+  for (const node of kind.elsewhere ? nodes.slice(0, only) : []) {
+    if (isOver(node.world) || waitsForOwner(node.world)) continue;
+    load({ ...node.world, outage: "computer" });
+    const engine = createEngine();
+    for (const wait of [3, 61, minutes(25), days(19)]) {
+      await check(engine);
+      pass(wait);
+    }
+    await check(engine);
+    if (waitsForOwner(now()))
+      failures.push(failure(node, `20 days without it, and ${shows(now())}`));
+    set(other.ended());
+    await check();
+    pass(3);
+    await check();
+    if (isTime(now()))
+      failures.push(
+        failure(node, `it is back after 20 days → ${shows(now())}`),
+      );
   }
   return failures;
 }

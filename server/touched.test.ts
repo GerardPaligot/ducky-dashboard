@@ -23,6 +23,8 @@ const ducky = [
 const whole = [
   ...["/api/projects", "/api/projects/pause", "/api/projects/remove"],
   ...["/api/projects/services", "/api/task-places"],
+  ...["/api/computers", "/api/computers/check", "/api/computers/clone"],
+  "/api/computers/runs-on",
 ];
 const named = [
   ...["/api/accounts", "/api/action", "/api/bug-tests", "/api/chats"],

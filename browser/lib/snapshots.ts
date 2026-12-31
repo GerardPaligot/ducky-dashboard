@@ -33,7 +33,7 @@ import {
 import { compassEntry, compassNeed } from "./compass.ts";
 import { gardenEntry, gardenHead, gardenHeads } from "./garden.ts";
 import { lessonEntry } from "./lessonsWork.ts";
-import { toolEntries } from "./missingTools.ts";
+import { computerEntries, toolEntries } from "./missingTools.ts";
 import { learn, receive, withLatest } from "./replace.ts";
 
 const empty: Snapshot = {
@@ -59,6 +59,7 @@ export const entriesOf = (data: Snapshot) => {
   } = data;
   return [
     ...toolEntries(data),
+    ...computerEntries(data),
     ...agents.map(agentEntry),
     ...tasks.map(taskEntry),
     ...prs.map(prEntry),

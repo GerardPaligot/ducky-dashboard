@@ -7,7 +7,6 @@ import { type Corrects } from "../shared/schema/finding-kinds.ts";
 import { type Lesson } from "../shared/schema/lessons.ts";
 import { type Completion } from "../shared/schema/completions.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
-import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Chooser } from "../shared/schema/reviewer-choice.ts";
 import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -18,6 +17,7 @@ import { type Projects, type Services } from "./services.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Workflows } from "./storage/workflows.ts";
+import { type Located } from "./linked.ts";
 
 // What differs for a launch that was approved earlier.
 export type Planning = {
@@ -77,7 +77,7 @@ export type Planning = {
   sending?: number[];
   // Completes the prompt just before the start. What it adds is only for the agent, so
   // it is in no record.
-  fill?: (prompt: string) => string;
+  fill?: (prompt: string) => string | Promise<string>;
   // Gives the agent of a task the key to say how the task ended, and remembers the task.
   fillEnd?: (
     task: Pick<Completion, "digest" | "id" | "projectId" | "title"> & {
@@ -160,15 +160,12 @@ export type Launching = {
   projects: Projects;
   bots: Bots;
   workflows: Workflows;
-  designs: Pick<Designs, "all">;
-  projectSnapshot: (
-    project: DuckyProject,
-    catalog: Catalog,
-  ) => Promise<Snapshot>;
+  designs: Pick<Designs, "all" | "ofWork">;
+  projectSnapshot: (project: Located, catalog: Catalog) => Promise<Snapshot>;
   request: ApprovedLaunch;
   planning: Planning;
   job: ReturnType<typeof jobOf>;
-  project: DuckyProject;
+  project: Located;
   catalog: Catalog;
   directory: () => Promise<Catalog>;
   source: Source;

@@ -73,6 +73,8 @@ export interface AgentsWords {
   launchFromBranch?: true;
   // Two projects with the same name hide the workspaces of both.
   uniqueNames?: true;
+  // Ducky reaches it on another computer through a pairing that its app on this Mac made.
+  paired?: true;
   // It removes a worktree that has submodules, which Git does not.
   removesSubmodules?: true;
   // How the address of an agent begins, for a tool that opens it from any device.

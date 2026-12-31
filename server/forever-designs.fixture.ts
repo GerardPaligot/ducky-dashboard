@@ -48,10 +48,12 @@ export type DesignKind = {
   opinion?: true;
   // Its builder has a workflow.
   flow?: true;
+  // It runs on another computer.
+  elsewhere?: true;
 };
 
 export type DesignWorld = Omit<base.World, "kind" | "run"> & {
-  kind: DesignKind & Pick<Kind, "final" | "answers">;
+  kind: DesignKind & Pick<Kind, "final" | "answers" | "elsewhere">;
   run?: Run;
   // The versions of the design and of the opinion in the worktree. Absent without a file.
   file?: number;
@@ -181,7 +183,7 @@ const start: Outside["startAgent"] = async (...all) => {
 const outsideOf = {
   launch: start,
   isGone: async () => false,
-  readSpec: async (_: string, name: string) => {
+  readSpec: async (_disk: unknown, _: string, name: string) => {
     const version = name === path ? now().file : now().heard;
     return version === undefined
       ? { reason: "There is no file of the design." }
@@ -234,6 +236,7 @@ const launchOf = (
     ...{ requestId, orchestrator: "paseo", projectId: team.projectId },
     ...{ taskId: "example/app#1", profile, provider: "codex" },
     ...{ account: "codex", instructions: "", prompt: "Do it." },
+    computer: base.other.elsewhere(),
     bot: { id: uuid(bot), instructions: "Be brief." },
   }) as ApprovedLaunch;
 
@@ -249,6 +252,7 @@ const recordOf = (requestId: string, profile: Assignment["profile"]) =>
     ...{ profile, orchestrator: "paseo", provider: "codex", account: "codex" },
     ...{ status: "started", createdAt: at(), agentId: "agent-" + requestId },
     ...{ workspaceId: team.tree, botId: uuid(1) },
+    computer: base.other.elsewhere(),
   }) as Assignment;
 
 // Its Architect just started.
@@ -257,6 +261,7 @@ export function begin(kind: DesignKind) {
     name: kind.name,
     final: kind.lead ? "you" : undefined,
     answers: kind.answers,
+    elsewhere: kind.elsewhere,
   });
   const request = launchOf(builderId, "auto", 1);
   const workflow = stepsAfter(request, {

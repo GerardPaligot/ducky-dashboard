@@ -7,6 +7,9 @@ import { type Limits } from "./schema/limits.ts";
 const app = "/app";
 const other = "/other";
 
+const at = (...ids: (string | undefined)[]) =>
+  ids.map((sourceId) => ({ sourceId }));
+
 const limits = (running: Limits["running"], own?: number): Limits => ({
   running,
   account: 90,
@@ -27,7 +30,7 @@ test("The first values are three agents and six reviewers, also after a change o
 
 test("The text names the limit that is reached, and how many agents have a place", () => {
   const said = (value: Limits, taken: (string | undefined)[], id = app) => {
-    const held = noPlaceFor(id, value, taken, []);
+    const held = noPlaceFor({ sourceId: id }, value, at(...taken), []);
     return held && `${held.by}: ${held.note}`;
   };
   assert.equal(said(limits(3), [app, app]), undefined);
@@ -59,13 +62,38 @@ test("The text names the limit that is reached, and how many agents have a place
 
 test("Those that waited longer get the free places first, unless their project is full", () => {
   const by = (value: Limits, taken: string[], earlier: string[], id = other) =>
-    noPlaceFor(id, value, taken, earlier)?.by;
+    noPlaceFor({ sourceId: id }, value, at(...taken), at(...earlier))?.by;
   assert.equal(by(limits(3), [app], [app]), undefined);
   assert.equal(by(limits(3), [app], [app, app]), "mac");
   assert.equal(by(limits(3, 1), [app], [app, app]), undefined);
   assert.equal(by(limits("none", 2), [app], [app], app), "project");
   assert.equal(
-    noPlaceFor(other, limits(3), [app], [app, app])!.note,
+    noPlaceFor({ sourceId: other }, limits(3), at(app), at(app, app))!.note,
     "1 of 3 agents are running on this Mac, and a start that waited longer goes first.",
   );
+});
+
+test("Each computer has its own places, and a project counts all its agents", () => {
+  const computer = "computer-1a2b3c4d";
+  const there = { sourceId: app, computer };
+  const here = { sourceId: app };
+  const full = [there, there, there];
+  assert.equal(noPlaceFor(here, limits(3), full, []), undefined);
+  assert.equal(noPlaceFor(there, limits(1), [here, here], []), undefined);
+  assert.deepEqual(
+    noPlaceFor(there, limits(3), full, [], "The Linux computer"),
+    {
+      ...{ by: "mac", full: computer },
+      note: "3 of 3 agents are running on The Linux computer.",
+    },
+  );
+  assert.equal(
+    noPlaceFor(there, limits("none", 2), [here, here], [])!.by,
+    "project",
+  );
+  const more = withLimit(limits(3), {
+    ...{ type: "computer", id: computer, running: "none" },
+  });
+  assert.equal(noPlaceFor(there, more, full, []), undefined);
+  assert.equal(noPlaceFor(here, more, [here, here, here], [])!.by, "mac");
 });

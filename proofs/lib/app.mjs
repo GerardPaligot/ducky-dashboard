@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
+import { diskHere } from "../../server/computers/disk.ts";
 import { realGit } from "../../server/git.ts";
 import { createDucky } from "../../server/server.ts";
 import { createSources } from "../../server/sources/sources.ts";
@@ -12,7 +13,7 @@ export const noSources = () =>
 export async function serveApp() {
   const server = createDucky({
     ...noSources(),
-    ...{ git: realGit, orchestrators: [] },
+    ...{ disk: diskHere, git: realGit, orchestrators: [] },
   }).local.listen(0, "127.0.0.1");
   await once(server, "listening");
   return {

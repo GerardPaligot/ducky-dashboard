@@ -7,7 +7,8 @@ GitHub gives the account of the owner 5,000 points for each hour. Ducky, the age
 1. `services/github/pulls.ts` asks for the open pull requests of a repository in one query, `Pulls`, with their checks, threads and reviews. It is one request, whatever the number of pull requests up to 25, and its points depend on the size of the page. A repository with more has a second page, up to 50 pull requests in all, because GitHub often ends a query for 50 with an error. Only beyond 50 does a `Pull` query add those that the owner opened or must review.
 2. The same answer has `marks`: the latest change of an issue, and the latest commit of the default branch with its checks. `mark` in `services/github/server.ts` compares them with the last ones. The issues are read again only when their mark changed, or after 5 minutes. The same is true for the health of a branch that passed, after 10 minutes. Any other branch is read every 2 minutes. While the page of the project is open, the issues are read every minute, because GitHub does not say that every link between two issues changed. [The pace](#what-waits) can make each of these longer.
 3. Reads of single pull requests in the same moment go in one query, and so do the outcomes. `gathered` in `server/sources/cache.ts` does it for both.
-4. `through` in `services/github/limits.ts` gives two callers that ask the same within a second one answer. A write ends this, because what was asked before it is wrong after it.
+4. `readAftermath` in `services/github/aftermath.ts` reads what became of the merges in lists, `Aftermath` and `Mainline`, and never asks for one pull request after the other. `server/aftermath.ts` asks at most every 10 minutes, and only when the default branch changed, when something was not decided yet, after a failure, or after 6 hours. While nobody can say what the default branch is at, it asks every 10 minutes. It asks from the end of the last read. GitHub ends a query for the checks of too many commits with HTTP 502, so that query is then asked in two halves. The names that merged pull requests take back are limited for each one and for a read, because an author can still change the text of a merged one.
+5. `through` in `services/github/limits.ts` gives two callers that ask the same within a second one answer. A write ends this, because what was asked before it is wrong after it.
 
 Every query asks for `rateLimit { cost }` and has a name. A query without a name counts with the name of its command.
 
@@ -33,7 +34,7 @@ Every query asks for `rateLimit { cost }` and has a name. A query without a name
 
 `server/updates.ts` prepares an [update](updates.md) only at the normal level.
 
-In reserve, the weekly lessons, the looks of the Gardener after merges and the results are not read either, and the page shows the last updates of Ducky that it knows.
+In reserve, the weekly lessons, the looks of the Gardener after merges, the results and what became of the merges are not read either, and the page shows the last updates of Ducky that it knows.
 
 A [pause](services.md#a-pause) changes no pace. When every project of a repository paused **Code**, the gate refuses the reads of its code before they start, and the last answers stay. The issues are the **Tasks** of a project, so they keep their pace.
 

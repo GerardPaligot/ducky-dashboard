@@ -37,6 +37,7 @@ export const kinds = kind({
   "the Chief of Staff chooses": { reviewers: 2, fix: "author", chooses: true },
   "reviewed in Ducky": { ...one, local: "opens" },
   "reviewed in Ducky, with answers": { ...one, local: "opens", answers: true },
+  "on another computer": { ...one, local: "opens", elsewhere: true },
   "stays on this Mac": { ...one, local: "stays" },
   "an early start": {
     ...one,

@@ -16,6 +16,7 @@ import {
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { describe, test, type TestContext } from "node:test";
+import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { cpSync, renameSync } from "node:fs";
@@ -32,10 +33,8 @@ import { approving, readers, studio } from "./designs.fixture.ts";
 import { checkers, checking, keyOf } from "./final.fixture.ts";
 import { found, inFix, inReview } from "./local.fixture.ts";
 import { png } from "./images.fixture.ts";
-import {
-  type InventoryAgent,
-  type Orchestrator,
-} from "./orchestrators/index.ts";
+import { type Orchestrator } from "./orchestrators/index.ts";
+import { type InventoryAgent } from "./orchestrators/inventory.ts";
 import { type Message } from "./push.ts";
 import { claudeLine, recordHome } from "./records.fixture.ts";
 import { openRecords } from "./records.ts";
@@ -783,7 +782,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
   };
   // Each agent wrote one message.
   const home = recordHome();
-  w.services.records = openRecords(home.home);
+  w.services.records = openRecords(diskHere, home.home);
   for (const { id } of w.state.agents)
     home.add(home.claude(id), claudeLine({ output: 9 }));
   w.services.orchestrators.find((o) => o.id === w.tool)!.records = async (
@@ -817,6 +816,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ["/api/changes", "/api/changes?id=" + agent],
       ["/api/check", "/api/check", key],
       ["/api/check/screenshots/:id", "/api/check/screenshots/" + image, key],
+      ["/api/computers", "/api/computers"],
       ["/api/costs/project", "/api/costs/project?" + about],
       ["/api/costs/task", `/api/costs/task?${about}&task=${task}`],
       ["/api/devices", "/api/devices"],
@@ -1039,7 +1039,10 @@ test("An answer says why something is missing when a source, a tool or a store f
         const get = async (path: string, headers = {}) => {
           const server = "host" in headers ? remote! : local;
           const { port } = server.address() as AddressInfo;
-          const sent = request({ port, host: "127.0.0.1", path, headers });
+          // Not a kept connection: the server may have just closed it.
+          const agent = false;
+          const to = { port, host: "127.0.0.1", path, headers, agent };
+          const sent = request(to);
           sent.end();
           const [response] = (await once(sent, "response")) as [
             IncomingMessage,

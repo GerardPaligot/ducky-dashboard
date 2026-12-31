@@ -1,0 +1,203 @@
+import { constants, type BigIntStats } from "node:fs";
+import {
+  appendFile,
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+
+// The only way to the files of a project. Every path can be a place on another computer. A
+// failure has the code of Node, such as ENOENT. A computer that does not answer throws
+// `ComputerAway`, so "not there" is always an answer.
+
+export type Kind = "file" | "folder" | "link" | "other";
+
+export interface Info {
+  kind: Kind;
+  size: number;
+  mode: number;
+  mtimeMs: number;
+  // In nanoseconds.
+  mtime: bigint;
+  ctime: bigint;
+}
+
+export interface Part {
+  bytes: Buffer;
+  // Of the whole file, when it was opened.
+  size: number;
+  mtimeMs: number;
+}
+
+export interface Entry {
+  // Its path from the folder that was listed.
+  name: string;
+  kind: Kind;
+}
+
+export interface Disk {
+  // Each answer is what is there, or why it cannot be read.
+  infos(
+    places: string[],
+    how?: { follow?: boolean },
+  ): Promise<(Info | { code: string })[]>;
+  // Only a real file, never through a link at its end. A pipe does not make it wait.
+  read(place: string, how?: { start?: number; limit?: number }): Promise<Part>;
+  list(place: string, how?: { recursive?: boolean }): Promise<Entry[]>;
+  real(place: string): Promise<string>;
+  // Fails when something is there.
+  write(place: string, content: string, mode?: number): Promise<void>;
+  append(place: string, content: string): Promise<void>;
+  // With the folders that lead to it.
+  makeFolder(place: string, mode?: number): Promise<void>;
+  // A new private folder for temporary files, on the computer of `near`.
+  makeTemp(near: string, start: string): Promise<string>;
+  // `wholeSecond` gives the copy the date of the file, without the part of a second.
+  copy(
+    from: string,
+    to: string,
+    how?: { wholeSecond?: boolean },
+  ): Promise<void>;
+  // With all that is in it. What is not there is no failure.
+  remove(place: string): Promise<void>;
+}
+
+export const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
+
+// Nothing is there. Any other error means that nobody can tell.
+export const isMissing = (error: unknown) =>
+  ["ENOENT", "ENOTDIR"].includes(codeOf(error) ?? "");
+
+export const failure = (code: string) =>
+  Object.assign(Error("A file could not be read: " + code), { code });
+
+// The code of `read` for a folder, a pipe or anything else that is no file.
+export const notFile = "ENOTFILE";
+
+export async function infoOf(
+  disk: Disk,
+  place: string,
+  how?: { follow?: boolean },
+): Promise<Info> {
+  const [found] = await disk.infos([place], how);
+  if ("code" in found) throw failure(found.code);
+  return found;
+}
+
+// Whether something is there now. A link that leads nowhere does not count.
+export async function exists(disk: Disk, place: string) {
+  const [found] = await disk.infos([place], { follow: true });
+  return !("code" in found);
+}
+
+// Any other error means that Ducky cannot tell, so it throws. A link counts as something.
+export async function isGone(disk: Disk, place: string) {
+  const [found] = await disk.infos([place]);
+  if (!("code" in found)) return false;
+  if (isMissing(found)) return true;
+  throw failure(found.code);
+}
+
+// The text of a file that can also be a link. Few are one, so only that one costs a question
+// more.
+export async function readText(disk: Disk, place: string) {
+  const { bytes } = await disk.read(place).catch(async (error) => {
+    if (codeOf(error) !== "ELOOP") throw error;
+    return disk.read(await disk.real(place));
+  });
+  return bytes.toString("utf8");
+}
+
+const kindOf = (
+  of: Record<"isFile" | "isDirectory" | "isSymbolicLink", () => boolean>,
+): Kind =>
+  of.isFile()
+    ? "file"
+    : of.isDirectory()
+      ? "folder"
+      : of.isSymbolicLink()
+        ? "link"
+        : "other";
+
+// Like Node. One division of the whole number can give a time before the real one.
+export const msOf = (ns: bigint) =>
+  Number(ns / 1_000_000_000n) * 1000 + Number(ns % 1_000_000_000n) / 1e6;
+
+const infoFrom = (found: BigIntStats): Info => ({
+  kind: kindOf(found),
+  size: Number(found.size),
+  mode: Number(found.mode),
+  mtimeMs: msOf(found.mtimeNs),
+  mtime: found.mtimeNs,
+  ctime: found.ctimeNs,
+});
+
+export const diskHere: Disk = {
+  infos: (places, { follow } = {}) =>
+    Promise.all(
+      places.map((place) =>
+        (follow
+          ? stat(place, { bigint: true })
+          : lstat(place, { bigint: true })
+        ).then(infoFrom, (error) => ({ code: codeOf(error) ?? "EIO" })),
+      ),
+    ),
+  async read(place, { start = 0, limit = Infinity } = {}) {
+    const file = await open(
+      place,
+      // A pipe would wait for its other end.
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      const found = await file.stat();
+      if (!found.isFile()) throw failure(notFile);
+      const { size, mtimeMs } = found;
+      const parts: Buffer[] = [];
+      let left = limit;
+      let at = start;
+      // The file can grow while it is read.
+      while (left > 0) {
+        const expected = Math.max(size - at, 0) + 1;
+        const buffer = Buffer.allocUnsafe(Math.min(left, expected, 1 << 24));
+        const { bytesRead } = await file.read(buffer, 0, buffer.length, at);
+        if (!bytesRead) break;
+        parts.push(buffer.subarray(0, bytesRead));
+        at += bytesRead;
+        left -= bytesRead;
+      }
+      const bytes = parts.length === 1 ? parts[0] : Buffer.concat(parts);
+      return { bytes, size, mtimeMs };
+    } finally {
+      await file.close();
+    }
+  },
+  list: async (place, { recursive = false } = {}) =>
+    (await readdir(place, { withFileTypes: true, recursive })).map((entry) => ({
+      name: relative(place, join(entry.parentPath, entry.name)),
+      kind: kindOf(entry),
+    })),
+  real: (place) => realpath(place),
+  write: (place, content, mode) =>
+    writeFile(place, content, { flag: "wx", mode }),
+  append: (place, content) => appendFile(place, content),
+  makeFolder: async (place, mode) =>
+    void (await mkdir(place, { recursive: true, mode })),
+  makeTemp: (_near, start) => mkdtemp(join(tmpdir(), start)),
+  async copy(from, to, { wholeSecond } = {}) {
+    const { mtimeMs } = await stat(from);
+    await copyFile(from, to);
+    const second = Math.floor(mtimeMs / 1000);
+    if (wholeSecond) await utimes(to, second, second);
+  },
+  remove: (place) => rm(place, { recursive: true, force: true, maxRetries: 3 }),
+};

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { exists } from "../computers/disk.ts";
 import { codeName } from "../../services/index.ts";
 import { chiefOf } from "../../shared/blocked.ts";
 import { noChooser } from "../../shared/reviewer-choice.ts";
@@ -26,7 +26,7 @@ export const workflows: Routes = (ducky) => [
       if ("status" in found) return found;
       const base = await startBranch(
         ducky.services.git,
-        found.project.sourceId,
+        found.project.root,
         hasCode(found.project),
       );
       return base
@@ -77,7 +77,7 @@ export const workflows: Routes = (ducky) => [
     async answer(call) {
       const { data } = folderRequest.safeParse(call.value);
       const path = data && ducky.workflows.run(data.id)?.local?.end?.path;
-      if (!path || !existsSync(path))
+      if (!path || !(await exists(ducky.services.disk, path)))
         return refuse(404, "This folder is not on this Mac any more.");
       call.failure = "This Mac did not open the folder.";
       await ducky.services.openFolder(path);

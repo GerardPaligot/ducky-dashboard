@@ -122,6 +122,10 @@ test("A paused service shows its last answer, asks nothing, and reads again at o
     await sources.readHealth("example/app", () => {});
     await assert.rejects(sources.readOpenPR("example/app", 1), /paused/);
     await assert.rejects(
+      sources.readAftermath("example/app", pausedAt, []),
+      /paused/,
+    );
+    await assert.rejects(
       sources.mergePull("example/app", 1, "squash", "a".repeat(40)),
       /paused/,
     );

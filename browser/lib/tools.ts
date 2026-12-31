@@ -5,25 +5,40 @@ import {
   type Tool,
   type ToolRef,
 } from "../../shared/schema/tools.ts";
+import { type ComputerId } from "../../shared/places.ts";
+import { computerCheck } from "../../shared/schema/computers.ts";
 import { goneTool } from "../../shared/tool-names.ts";
 import { client } from "./client.ts";
 import { read, send } from "./connection.ts";
 import { refreshAccounts } from "./launch.ts";
 
-const keyOf = (orchestrator: OrchestratorId) => ["tools", orchestrator];
+const keyOf = (orchestrator: OrchestratorId, computer?: ComputerId) => [
+  "tools",
+  orchestrator,
+  computer,
+];
 
 // The tools that an orchestrator can start, and why one cannot be used.
-export const useTools = (orchestrator: OrchestratorId, enabled = true) =>
+export const useTools = (
+  orchestrator: OrchestratorId,
+  enabled = true,
+  computer?: ComputerId,
+) =>
   useQuery({
     enabled,
-    queryKey: keyOf(orchestrator),
+    queryKey: keyOf(orchestrator, computer),
     staleTime: 60_000,
     retry: false,
     queryFn: ({ signal }) =>
-      read("/api/tools?" + new URLSearchParams({ orchestrator }), toolAnswer, {
-        signal,
-        failure: "Cannot load the tools.",
-      }),
+      read(
+        "/api/tools?" +
+          new URLSearchParams({ orchestrator, ...(computer && { computer }) }),
+        toolAnswer,
+        {
+          signal,
+          failure: "Cannot load the tools.",
+        },
+      ),
     select: ({ tools }) => tools,
   });
 
@@ -34,10 +49,21 @@ export function toolProblem(tools: Tool[] | undefined, ref: ToolRef) {
   return tool ? tool.problem : goneTool(ref);
 }
 
+// Asks another computer again. Gives what is wrong there, if anything is.
+export async function checkComputer(id: ComputerId) {
+  const { items } = computerCheck.parse(
+    await send("/api/computers/check", { id }),
+  );
+  void client.invalidateQueries({ queryKey: ["computers"] });
+  return items.flatMap((i) => (i.ok ? [] : (i.help ?? i.what))).join(" ");
+}
+
 // The owner changed something there. Gives the reason that stays, if any.
-export async function checkTool(ref: ToolRef) {
-  const answer = toolAnswer.parse(await send("/api/tools", ref));
-  client.setQueryData(keyOf(ref.orchestrator), answer);
+export async function checkTool(ref: ToolRef, computer?: ComputerId) {
+  const answer = toolAnswer.parse(
+    await send("/api/tools", { ...ref, computer }),
+  );
+  client.setQueryData(keyOf(ref.orchestrator, computer), answer);
   void refreshAccounts();
   return toolProblem(answer.tools, ref);
 }

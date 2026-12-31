@@ -173,16 +173,18 @@ export function designNote({ designs }: Pick<CostPeriod, "designs">) {
 // Without a number, everything. The periods that a page can show.
 export const costDays = [7, 30, 90, undefined] as const;
 
+// When the last `days` days start, which is a moment and not midnight.
+export const startOf = (days: number, now: number) =>
+  new Date(now - days * 86_400_000).toISOString();
+
 export function periodOf(
   days: CostPeriod["days"],
   spent: Spent[],
   // The merged tasks, with all that each one cost.
   merged: MergedTask[],
+  now = Date.now(),
 ): CostPeriod {
-  const start = (times: number) =>
-    days
-      ? new Date(Date.now() - times * days * 86_400_000).toISOString()
-      : undefined;
+  const start = (times: number) => days && startOf(times * days, now);
   const between =
     (from = "", to?: string) =>
     ({ at }: { at: string }) =>
@@ -191,16 +193,16 @@ export function periodOf(
     merged: averageOf(merged.filter(isIn)),
     bots: botsIn(spent.filter(isIn)),
   });
-  const now = between(start(1));
+  const isRecent = between(start(1));
   const [designed = [], others = []] = [true, false].map((designed) =>
-    merged.filter((m) => now(m) && !!m.designed === designed),
+    merged.filter((m) => isRecent(m) && !!m.designed === designed),
   );
-  const recent = spent.filter(now);
+  const recent = spent.filter(isRecent);
   const talks = recent.filter((s) => s.turn.chat);
   return {
     days,
     total: totalOf(recent),
-    ...comparedIn(now),
+    ...comparedIn(isRecent),
     tasks: tasksIn(recent).slice(0, 5),
     designs: { with: averageOf(designed), without: averageOf(others) },
     chats: talks.length ? totalOf(talks) : undefined,

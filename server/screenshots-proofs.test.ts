@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -303,7 +304,7 @@ test("Many tests need one read of the projects and of the workflows", async () =
     screenshots: { all: () => [], of: (key: string) => void asked.push(key) },
   };
   const images = createScreenshots(
-    {} as Parameters<typeof createScreenshots>[0],
+    { disk: diskHere } as Parameters<typeof createScreenshots>[0],
     stores as unknown as Parameters<typeof createScreenshots>[1],
   );
   const catalog = { agents: [], errors: [], older: [], unsure: [] };

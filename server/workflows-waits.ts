@@ -64,6 +64,8 @@ export function limitWait(
   const { now, resumed = 0 } = facts;
   if (
     next.kind !== "waiting" ||
+    // Nothing goes on there, and nobody can say for how long.
+    next.away ||
     !(ended || run.result || run.late || next.step === "conflicts") ||
     // The owner has to act, or chose this pause. CI has a day, as `decideFinal` says.
     next.you ||

@@ -242,6 +242,8 @@ export function App() {
     }
     if (asked.kind === "Tool")
       return place({ kind: "missingTool", asked: asked.value });
+    if (asked.kind === "Computer")
+      return place({ kind: "silentComputer", asked: asked.value });
     // Every page of its projects says it, so the one on screen stays.
     if (asked.kind === "Branch") {
       const { id } = asked.value;
@@ -275,7 +277,8 @@ export function App() {
   // item, it shows everything that needs the owner there.
   function visit(id?: string, asked?: Entry) {
     // Its dialog has the work of every project.
-    if (!id || id === projectId || asked?.kind === "Tool") {
+    const isShared = asked?.kind === "Tool" || asked?.kind === "Computer";
+    if (!id || id === projectId || isShared) {
       if (asked) return open(asked);
       setOver(false);
       return showTab("board");

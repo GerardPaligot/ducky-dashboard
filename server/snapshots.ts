@@ -37,6 +37,7 @@ import { shownNames } from "./branches.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
 import { connect, localReferences } from "./connections.ts";
+import { nameIn } from "./elsewhere.ts";
 import { readFindings } from "./findings.ts";
 import { linkableSources, originProblem, seenBy } from "./linked.ts";
 import { servicesOf } from "./used.ts";
@@ -61,6 +62,7 @@ import { type Stores } from "./storage/index.ts";
 import { showCompletions } from "./completions-shown.ts";
 import { showGoals } from "./goals.ts";
 import { type Talks } from "./talks.ts";
+import { homeOf, rootAt } from "./located.ts";
 
 // The repositories where the next step of a workflow or of a plan depends on an answer about
 // the code.
@@ -233,10 +235,10 @@ export function createSnapshots(
   }
   const examiner = examinerOf(services.git);
   // Tells whether each checkout is clean, as the last examination found it.
-  async function readClean({ git }: Catalog, sourceId: string, rows: Agent[]) {
+  async function readClean({ git }: Catalog, root: string, rows: Agent[]) {
     const [trees, origin] = await Promise.all([
-      git.worktrees(sourceId),
-      git.originState(sourceId),
+      git.worktrees(root),
+      git.originState(root),
     ]);
     return async (agent: Agent) => {
       const path = agent.checkout ?? "";
@@ -286,7 +288,9 @@ export function createSnapshots(
       catalog,
     );
     const isClean = older
-      ? await readClean(catalog, project.sourceId, rows).catch(() => undefined)
+      ? await readClean(catalog, rootAt(projects, project), rows).catch(
+          () => undefined,
+        )
       : undefined;
     const clean = new Map<string, Promise<boolean>>();
     await Promise.all(
@@ -306,7 +310,7 @@ export function createSnapshots(
         agent.reusable = await check;
       }),
     );
-    const refs = localReferences(
+    const refs = await localReferences(
       services.orchestrators,
       rows.filter((a) => !a.launchId),
       isTask,
@@ -360,8 +364,10 @@ export function createSnapshots(
         rows.some(
           (a) =>
             ["running", "waiting"].includes(a.status) &&
-            catalog.workspaces.get(a.workspace?.id ?? "")?.root ===
-              project.sourceId,
+            homeOf(
+              projects,
+              catalog.workspaces.get(a.workspace?.id ?? "")?.root ?? "",
+            ) === project.sourceId,
         )
           ? project.repository
           : [],
@@ -542,7 +548,12 @@ export function createSnapshots(
       sources,
       projects: visible.map((project) => ({
         ...project,
-        uses: servicesOf(project, catalog, data.states),
+        uses: servicesOf(
+          project,
+          rootAt(projects, project),
+          catalog,
+          data.states,
+        ),
       })),
       unavailable,
       errors: {
@@ -564,7 +575,7 @@ export function createSnapshots(
     );
     await setImmediate();
     const runs = await timed("workflows", () =>
-      showRuns(stores, stored, work.assignments),
+      showRuns(stores, stored, work.assignments, (id) => nameIn(services, id)),
     );
     talks.noteMerged(checked.pulls);
     // Read once, for the results and for the goals.
@@ -640,6 +651,11 @@ export function createSnapshots(
       screenshotsRead,
     ]);
     await setImmediate();
+    const enabled = projects.enabled();
+    const checkouts = projects
+      .checkouts()
+      .filter((c) => enabled.has(c.home))
+      .map((c) => ({ ...c, name: nameIn(services, c.computer) }));
     return snapshot.parse({
       ...result,
       errors: { ...result.errors, screenshots: imageProblem },
@@ -662,13 +678,36 @@ export function createSnapshots(
       points: services.limits.status(),
       ways: services.ways?.(),
       toolNames: stores.toolList.names(),
+      ...(services.computers?.on().length && {
+        computers: services.computers.shown(),
+      }),
+      ...(checkouts.length && { checkouts }),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
       talks: talks.shown(catalog, visible),
       completions,
       goals,
       designs: shownDesigns,
-      roadmaps: showRoadmaps(visible),
+      roadmaps: showRoadmaps(visible).map((roadmap) => {
+        const { name: on } =
+          checkouts.find(
+            (c) =>
+              c.runs &&
+              visible.some(
+                (p) => p.id === roadmap.projectId && p.sourceId === c.home,
+              ),
+          ) ?? {};
+        return on
+          ? {
+              ...roadmap,
+              steps: roadmap.steps.map((step) =>
+                step.state.kind === "ready" && step.state.here
+                  ? { ...step, state: { ...step.state, on } }
+                  : step,
+              ),
+            }
+          : roadmap;
+      }),
       screenshots,
       bots: bots.list(),
       suggestions: bots.suggestions(),

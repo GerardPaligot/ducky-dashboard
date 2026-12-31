@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { approvedLaunch } from "../shared/schema/launch.ts";
+import { computerOf } from "../shared/places.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { pausedReason, toolOff, usesTool } from "../shared/services.ts";
 import { chooseAccount, validateModel } from "./launch-accounts.ts";
+import { hasCode } from "../shared/tasks.ts";
+import { lacksSkills, nameIn, notSetUp } from "./elsewhere.ts";
 import { createRechecks } from "./launch-again.ts";
 import { error, type Launching, ok, type Planning } from "./launch-planning.ts";
 import { checkPrompt } from "./launch-prompt.ts";
@@ -12,6 +15,7 @@ import { startAgent } from "./launch-start.ts";
 import { refuseSteps } from "./launch-steps.ts";
 import { readSubject } from "./launch-subject.ts";
 import { findLinked, seenBy } from "./linked.ts";
+import { whereOfWork } from "./located.ts";
 import { unknownProject } from "./messages.ts";
 import {
   sourceRef,
@@ -28,7 +32,7 @@ export async function launch(
   projects: Projects,
   bots: Bots,
   workflows: Workflows,
-  designs: Pick<Designs, "all">,
+  designs: Pick<Designs, "all" | "ofWork">,
   everything: Catalog,
   everyAnswer: Directory,
   projectSnapshot: (
@@ -51,15 +55,13 @@ export async function launch(
   const { applied, learns, tests } = job;
   const { talk } = planning;
 
-  const project = findLinked(projects, everything, projectId);
+  const project = findLinked(projects, everything, projectId, "act", request);
   if ("status" in project) return project;
 
   const catalog = seenBy(project, everything);
   // An agent of any tool can work in the checkout or on the branch of this launch.
   const directory = async () => seenBy(project, await everyAnswer("every"));
-  const source = catalog.sources.find(
-    (d) => d.project.id === project.sourceId,
-  )!;
+  const source = catalog.sources.find((d) => d.project.id === project.root)!;
   const digest = createHash("sha256")
     .update(JSON.stringify(request))
     .digest("hex");
@@ -73,6 +75,27 @@ export async function launch(
   if (existing) return existing;
   if (!request.existingAgentId && !usesTool(project, request.orchestrator))
     return error(409, toolOff(request.orchestrator, project));
+  const { computer } = request;
+  const work = planning.workflow ?? planning.design?.branchOf ?? requestId;
+  const { worktreeId } = request;
+  const place = existingAgentId ?? worktreeId;
+  const known = place
+    ? { computer: computerOf(place) }
+    : whereOfWork({ designs, projects }, work);
+  if (known && known.computer !== computer)
+    return error(
+      409,
+      `This work is on ${nameIn(services, known.computer)}, and what follows it stays there.`,
+    );
+  const unready = notSetUp(services, request.orchestrator, computer);
+  if (unready) return error(409, unready);
+  const lacks = existingAgentId
+    ? undefined
+    : await services.checks?.problem(computer, {
+        code: hasCode(project),
+        tool: request.orchestrator,
+      });
+  if (lacks) return error(planning.planned ? 502 : 409, lacks);
 
   const paused = pausedReason(
     project,
@@ -116,9 +139,21 @@ export async function launch(
       project.sourceId,
       request,
       planning.planned,
+      !!planning.workflow ||
+        !!planning.learns ||
+        bots
+          .list()
+          .some(
+            ({ id, settings }) =>
+              id === request.bot?.id && settings.account === request.account,
+          ),
     );
     if (typeof chosen !== "string") return chosen;
     account = chosen;
+    const lacking = await lacksSkills(
+      ...([services, request, account, project, planning.planned] as const),
+    );
+    if (lacking) return lacking;
   }
 
   const problem = await validateModel(orchestrator, request, account);

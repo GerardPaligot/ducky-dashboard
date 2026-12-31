@@ -11,6 +11,7 @@ import { type Proposing } from "./proposals.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { explain } from "./sources/problems.ts";
+import { rootOfWork } from "./located.ts";
 
 const now = () => new Date().toISOString();
 
@@ -86,7 +87,10 @@ export function createWriting<
         : // The tool can add a number to the name.
           [
             branch,
-            ...(await services.git.branchesOf(project.sourceId, branch)),
+            ...(await services.git.branchesOf(
+              rootOfWork(projects, project, launch),
+              branch,
+            )),
           ];
       const found = await Promise.all(
         services

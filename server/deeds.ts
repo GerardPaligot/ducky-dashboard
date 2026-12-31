@@ -52,6 +52,7 @@ import { lastMessage, liveTalk, notChecked, wasMerged } from "./talks.ts";
 import { describeEarlier, howToAnswer, wordsOf } from "./verdicts.ts";
 import { workAt } from "./works.ts";
 import { alone } from "./worktrees.ts";
+import { rootOfWork } from "./located.ts";
 
 const answersPath = talkPath + "/answers/";
 
@@ -486,7 +487,7 @@ async function perform(
       const head = await (
         stays
           ? services.git.commitAt(
-              project.sourceId,
+              rootOfWork(ducky.projects, project, run.id),
               "refs/heads/" + (run.local?.end?.branch ?? launchBranch(run.id)),
             )
           : services

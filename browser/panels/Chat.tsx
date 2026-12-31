@@ -1,3 +1,4 @@
+import { pathOf } from "../../shared/places.ts";
 import { agentsOff } from "../../shared/services.ts";
 import { homeOf } from "../../services/none/index.ts";
 import { toolNames } from "../../services/index.ts";
@@ -51,11 +52,12 @@ import {
 import { onChat, useOff } from "../lib/clicking.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useCopy } from "../lib/copy.ts";
+import { agentProblem, rootsOf, runsOnOf } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
 import { emptyLabel } from "../lib/labels.ts";
 import { type Popup } from "../lib/popup.ts";
-import { age, projectProblem, toolProblem, toolsOf } from "../lib/work.ts";
+import { age, projectProblem, toolsOf } from "../lib/work.ts";
 
 export type ChatStep = "give" | "start" | "link" | "unlink";
 
@@ -186,7 +188,7 @@ export const Place = ({
 }) => (
   <>
     <small>
-      {project.name} · {homeOf(project.repository)} ·{" "}
+      {project.name} · {pathOf(homeOf(project.repository))} ·{" "}
       {demoMode ? "Simulation" : "Main folder"}
     </small>
     {bot && (
@@ -307,7 +309,7 @@ export function Start({
     // The form of an idea has one for each teammate.
     name: "bot" + (only ? " " + only.id : ""),
     sourceId,
-    place: { project: sourceId },
+    place: { project: sourceId, computer: runsOnOf(data, sourceId) },
     tools: toolsOf(data, sourceId, project),
     initial: offered.length === 1 ? offered[0] : undefined,
   });
@@ -460,13 +462,14 @@ function LinkOne({ project, bot, earlier }: StepProps) {
     onChat(project.id, bot?.id, picked.agentId),
     { kind: "chat", project, botId: bot?.id, step: "link" },
   );
+  const homes = rootsOf(data, project.sourceId);
   const agents = data.agents
-    .filter((a) => a.workspace?.id === project.sourceId)
+    .filter((a) => a.workspace && homes.includes(a.workspace.id))
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   // Why this one cannot be linked.
   function refusal({ id, chat, orchestrator, talk }: Agent) {
     if (talk) return "Conversation of a task";
-    if (!chat) return toolProblem(orchestrator, data);
+    if (!chat) return agentProblem({ id, orchestrator }, data);
     if (chat !== project.id) {
       const other = data.projects?.find((p) => p.id === chat);
       return `Conversation of ${other?.name ?? "another project"}`;

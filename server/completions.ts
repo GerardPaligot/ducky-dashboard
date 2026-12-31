@@ -80,6 +80,7 @@ import { createBusy } from "./completions-busy.ts";
 import { callsSomebody, createYours } from "./completions-yours.ts";
 import {
   agentHours,
+  awayTimes,
   heldSince,
   timeOf,
   whyHeldTooLong,
@@ -94,6 +95,7 @@ import {
   type Turn,
 } from "./workflows-types.ts";
 import { alone } from "./worktrees.ts";
+import { rootAt } from "./located.ts";
 
 type Keys = Pick<Stores, "completions" | "checks">;
 
@@ -412,6 +414,7 @@ export function createCompletions(
   },
 ) {
   const { bots, checks, completions, plans, projects, workflows } = stores;
+  const { backAt, isAwayFor } = awayTimes(services, stores);
 
   const note = (seen: Completion, event: CompletionEvent) =>
     completions.note(seen.id, seen, event);
@@ -425,7 +428,9 @@ export function createCompletions(
   // Says what holds it back. The owner decides once that takes too long, but not when
   // something of theirs holds it back.
   const hold = (seen: Completion, value: Completion["hold"], yours = false) => {
-    const isYours = yours || !!(value?.you || value?.rested);
+    // Nor while its computer does not answer.
+    const isYours =
+      yours || !!(value?.you || value?.rested) || isAwayFor(seen.id);
     const held = value && heldSince(seen.hold, value, Date.now(), isYours);
     const why = held && whyHeldTooLong(held, Date.now());
     if (why && isCorrecting(seen)) giveUp(seen, `${uncorrected} ${why}`);
@@ -443,6 +448,7 @@ export function createCompletions(
     const times = [
       ...[since, timeOf(value.events.at(-1)?.at)],
       project ? resumedAt(project) : 0,
+      backAt(launch.computer),
     ];
     return (
       !waitsForYou &&
@@ -902,18 +908,19 @@ export function createCompletions(
   }
 
   // Undefined when Git cannot tell.
-  async function hasWork({ projectId, workspaceId }: Assignment) {
+  async function hasWork({ computer, projectId, workspaceId }: Assignment) {
     const project = projects.list().find((p) => p.id === projectId);
     if (!project || !workspaceId) return;
     try {
       const { git } = services;
-      const tree = (await git.worktrees(project.sourceId)).get(workspaceId);
+      const root = rootAt(projects, project, { computer });
+      const tree = (await git.worktrees(root)).get(workspaceId);
       if (!tree) return "gone";
       const found = await Promise.all([
         git.uncommitted(workspaceId),
         hasCode(project)
           ? git.beyondOrigin(workspaceId, tree.head)
-          : countHere(git, project.sourceId, tree.head),
+          : countHere(git, root, tree.head),
       ]);
       return found.some(Boolean);
     } catch {

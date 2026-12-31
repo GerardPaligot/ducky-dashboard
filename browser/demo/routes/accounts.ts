@@ -7,6 +7,7 @@ import {
   type Provider,
 } from "../../../shared/schema/tools.ts";
 import { goneTool } from "../../../shared/tool-names.ts";
+import { accountsThere } from "../data/computers.ts";
 import { known } from "../data/accounts.ts";
 import { android } from "../data/projects.ts";
 import { tools } from "../data/tools.ts";
@@ -31,6 +32,8 @@ export const accounts: Route[] = [
     answer({ query }): AccountChoices {
       const orchestrator = query.get("orchestrator") as OrchestratorId;
       const provider = query.get("provider") as Provider;
+      if (query.get("computer"))
+        return { accounts: accountsThere, preferred: accountsThere[0].id };
       const tool = tools[orchestrator].find((t) => t.id === provider);
       if (!tool || tool.problem)
         throw new Refusal(

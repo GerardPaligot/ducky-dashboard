@@ -1,6 +1,7 @@
 import "../../testing/setup.ts";
 import { folder } from "../../testing/folder.ts";
 import { test } from "node:test";
+import { diskHere } from "../../server/computers/disk.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -23,7 +24,11 @@ async function listed(daemon: unknown, rows: unknown) {
     return args[0] === "daemon" ? daemon : rows;
   });
   return describeAgents(
-    await discover(memory.git, [tool], () => new Set([root, "remote:" + root])),
+    await discover(
+      { disk: diskHere, git: memory.git },
+      [tool],
+      () => new Set([root, "remote:" + root]),
+    ),
   );
 }
 
@@ -50,7 +55,7 @@ test("Paseo confirms the new name of an agent, or the change fails", async () =>
 
 test("A workspace is ambiguous when two projects have its project's name", async () => {
   const { ambiguous, workspaces } = await discover(
-    memory.git,
+    { disk: diskHere, git: memory.git },
     [
       createPaseo(async ([command]) =>
         command === "project"
@@ -242,7 +247,7 @@ test("Paseo says which agent only another one in its folder keeps from a message
             : rows,
     );
     const { agents } = await discover(
-      memory.git,
+      { disk: diskHere, git: memory.git },
       [tool],
       () => new Set([root]),
     );

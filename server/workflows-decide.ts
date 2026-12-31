@@ -54,12 +54,12 @@ export function decide(run: Run, facts: Facts): Decided {
   )
     return only(stop(at, `${planDays} days have passed.`));
   if (project) {
-    const { kind, reason } = project;
+    const { away, kind, reason } = project;
     if (ready && kind !== "silent") return only({ kind: "same" });
     return only(
       kind === "gone"
         ? stop(at, reason)
-        : withoutProject(run, at, kind, reason),
+        : withoutProject(run, at, kind, reason, away),
     );
   }
   if (pull === "unread")

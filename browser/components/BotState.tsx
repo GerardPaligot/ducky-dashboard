@@ -1,5 +1,6 @@
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { runsOnOf } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { toolsOf } from "../lib/work.ts";
 import { placeOf } from "./Accounts.tsx";
@@ -16,7 +17,7 @@ export function BotState({
   const { data } = useDucky();
   const choice = useAgentChoice({
     tools: toolsOf(data, project.sourceId),
-    place: placeOf(project.sourceId),
+    place: placeOf(project.sourceId, runsOnOf(data, project.sourceId)),
     initial: bot.settings,
   });
   return (

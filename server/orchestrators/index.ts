@@ -2,9 +2,8 @@ import { codeName, firstTool } from "../../services/index.ts";
 import { repositoryAt } from "../../shared/links.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, isAbsolute, sep } from "node:path";
+import { basename, sep } from "node:path";
 import { promisify } from "node:util";
 import { type Account } from "../../shared/schema/accounts.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -18,8 +17,10 @@ import {
   type OrchestratorId,
   type Provider,
 } from "../../shared/schema/tools.ts";
+import { type ComputerId, computerOf, isFolder } from "../../shared/places.ts";
 import { taskReferences } from "../../shared/tasks.ts";
 import { type Address } from "../../shared/unavailable.ts";
+import { type Disk } from "../computers/disk.ts";
 import { expandHome } from "../config.ts";
 import { type Git, type Worktrees } from "../git.ts";
 import { NotStarted } from "../refusal.ts";
@@ -28,8 +29,9 @@ import { explain } from "../sources/problems.ts";
 import { type Tools } from "../storage/tools.ts";
 import type { ToolReads } from "./guarded.ts";
 import { notFound } from "./kept.ts";
+import { type Busy, type Inventory } from "./inventory.ts";
 import { createMemory, recallIn, remember, type Memory } from "./memory.ts";
-import { type FoundTool } from "./tools.ts";
+import { type FoundSkill, type FoundTool, type SkillsAsked } from "./tools.ts";
 
 export const execute = promisify(execFile);
 
@@ -40,50 +42,6 @@ export const options = {
 };
 
 export const createTimeout = 120_000;
-
-export interface Inventory {
-  // `handle` is the tool's own id and never reaches the browser.
-  projects: { root: string; name: string; handle: string; git: boolean }[];
-  workspaces: { path: string; root: string; name: string; handle: string }[];
-  agents: InventoryAgent[];
-  // The tool did not answer now, so this is what it said before.
-  older?: boolean;
-  // The workspaces of projects that have the same name, so their owner is not known.
-  ambiguous?: string[];
-  // Every folder an agent works in that `agents` may not show.
-  busy: Busy[];
-}
-
-// A folder where an agent works. Without an ID, the tool cannot tell which one.
-type Busy = { path: string; agentId?: string };
-
-export type InventoryAgent = Pick<
-  Agent,
-  | "id"
-  | "title"
-  | "provider"
-  | "updatedAt"
-  | "status"
-  | "unread"
-  | "url"
-  | "launchId"
-  | "taskId"
-  | "account"
-  | "unknownTool"
-  // No tool knows these. `server/chats.ts` and `server/talks.ts` add them.
-  | "chat"
-  | "talk"
-> & {
-  path: string;
-  cwd: string;
-  reusable: boolean;
-  // Only the work of another agent in its folder keeps it from being reusable.
-  crowded?: true;
-  // Only for the conversation of a project: its tool can send it a message now.
-  hears?: boolean;
-  // The title without a number that the tool may have cut in half.
-  parsableTitle: string;
-};
 
 export interface SourceRef {
   root: string;
@@ -134,12 +92,20 @@ export type Asking = {
 export interface Orchestrator {
   id: OrchestratorId;
   // null when the CLI is not installed; throws when installed but not answering.
-  // With `late`, a page can get the last answer when the tool fails.
-  inventory(late?: Late): Promise<Inventory | null>;
-  // Those that it can start now. Rejects when it does not answer.
-  tools(): Promise<FoundTool[]>;
-  accounts(provider: Provider): Promise<Account[]>;
-  models(provider: Provider, account?: string): Promise<LaunchModel[]>;
+  // With `late`, a page can get the last answer when the tool fails. With `only`, nothing asks
+  // the other computers.
+  inventory(late?: Late, only?: "mac"): Promise<Inventory | null>;
+  // Those that it can start now. Rejects when it does not answer. Without a computer, these
+  // three are about this Mac.
+  tools(computer?: ComputerId): Promise<FoundTool[]>;
+  accounts(provider: Provider, computer?: ComputerId): Promise<Account[]>;
+  models(
+    provider: Provider,
+    account?: string,
+    computer?: ComputerId,
+  ): Promise<LaunchModel[]>;
+  // One answer for each name. Only another computer needs it, whose skills nobody sees here.
+  skills?(asked: SkillsAsked, computer?: ComputerId): Promise<FoundSkill[]>;
   // Registers a main checkout, given as a real path. The tool can do it and still
   // reject, so read its list after a failure. Absent when it runs on another host.
   addProject?(root: string): Promise<void>;
@@ -180,7 +146,7 @@ export interface Orchestrator {
   namesAtStart?: true;
   // The first `requestStart` characters of the request that began each of these agents.
   // Throws when nothing keeps them. Absent when the title says enough.
-  firstRequests?(agentIds: string[]): Map<string, string>;
+  firstRequests?(agentIds: string[]): Promise<Map<string, string>>;
   // Whether the last turn of an agent at rest ended by itself, not by a stop.
   // Rejects when the tool cannot tell.
   completed(agentId: string): Promise<boolean>;
@@ -223,9 +189,12 @@ export const requestStart = 1025;
 export const notInstalled = (error: unknown) =>
   (error as NodeJS.ErrnoException).code === "ENOENT";
 
-// Remote paths carry a host prefix, so they are not absolute and stay unchanged.
-export const real = async (path: string) =>
-  isAbsolute(path) ? realpath(path).catch(() => path) : path;
+// The paths of a tool on another host have its prefix, so they stay unchanged. So does one
+// that nobody can read now, because this never says that it is gone.
+export const real = async (disk: Disk, path: string) =>
+  isFolder(path) ? disk.real(path).catch(() => path) : path;
+
+const realOn = (disk: Disk) => (path: string) => real(disk, path);
 
 type Handles = Partial<
   Record<OrchestratorId, { handle: string; name: string }>
@@ -238,7 +207,11 @@ export interface Origin {
 }
 
 // The inventory with real paths.
-async function withRealPaths(inventory: Inventory): Promise<Inventory> {
+async function withRealPaths(
+  disk: Disk,
+  inventory: Inventory,
+): Promise<Inventory> {
+  const real = realOn(disk);
   const [projects, workspaces, agents, ambiguous, busy] = await Promise.all([
     Promise.all(
       inventory.projects.map(async (p) => ({ ...p, root: await real(p.root) })),
@@ -292,7 +265,7 @@ export { keepInventories } from "./kept.ts";
 // With `saved`, what Git did not answer is replaced with what it said last. That is
 // only for reading: an action needs a fresh answer.
 export async function discover(
-  git: Git,
+  { disk, git }: { disk: Disk; git: Git },
   orchestrators: ToolReads[],
   enabled: () => Set<string>,
   {
@@ -301,6 +274,8 @@ export async function discover(
     saved,
     again,
     tools,
+    homeOf = (root) => root,
+    only,
     without = { code: new Set(), agents: new Set() },
   }: {
     adopt?: (
@@ -313,6 +288,11 @@ export async function discover(
     // Only the folders that Git is asked about again. The others keep its last answer.
     again?: (root: string) => boolean;
     tools?: Pick<Tools, "use" | "used">;
+    // The first folder of the project of a folder. It is the same one, except for the folders
+    // of a project on other computers.
+    homeOf?: (root: string) => string;
+    // Asks nothing on the other computers.
+    only?: "mac";
     // The folders whose projects have no code service, and those that have a project
     // without an agent tool.
     without?: Record<"agents" | "code", Set<string>>;
@@ -345,15 +325,15 @@ export async function discover(
         if (notInstalled(error)) absent.push(tool.id);
       };
       try {
-        const found = await tool.inventory(fail);
-        if (!found) {
+        const found = await tool.inventory(fail, only);
+        if (!found || found.missing) {
           if (tools?.used(tool.id)) fail(notFound());
-          else absent.push(tool.id);
-          return [];
+          else if (!found) absent.push(tool.id);
+          if (!found) return [];
         }
-        const inventory = await withRealPaths(found);
+        const inventory = await withRealPaths(disk, found);
         if (inventory.older) older.push(tool.id);
-        else tools?.use(tool.id);
+        else if (!found.missing) tools?.use(tool.id);
         if (readAt !== undefined)
           known.set(tool.id, {
             roots: new Set(inventory.projects.map((p) => p.root)),
@@ -372,7 +352,11 @@ export async function discover(
   for (const answer of answers)
     if (answer.tool.id === firstTool() && !answer.older)
       adopt?.(
-        new Map(answer.projects.map((p) => [p.handle, p.root])),
+        new Map(
+          answer.projects
+            .filter((p) => !computerOf(p.root))
+            .map((p) => [p.handle, p.root]),
+        ),
         new Map(answer.workspaces.map((w) => [w.handle, w.path])),
       );
   const active = enabled();
@@ -456,7 +440,7 @@ export async function discover(
   const sources = await Promise.all(
     [...projects].map(async ([id, { name, git: isGit, handles }]) => {
       const enabled = active.has(id);
-      const local = enabled && isGit && isAbsolute(id);
+      const local = enabled && isGit && isFolder(id);
       const { value: origin, failed: unread } = local
         ? await recall(memory.origins, id, () => readOrigin(git, id), id)
         : { value: undefined, failed: false };
@@ -479,7 +463,7 @@ export async function discover(
           : [],
       };
       return {
-        ...{ project, enabled, handles, git: isGit },
+        ...{ home: homeOf(id), project, enabled, handles, git: isGit },
         // Git could not read its origin.
         unread,
         // What Git says now.
@@ -502,7 +486,7 @@ export async function discover(
           ...agent,
           reusable: agent.reusable && isKnown,
           ...(crowded && isKnown && { crowded }),
-          sourceId: workspace.root,
+          sourceId: homeOf(workspace.root),
           workspace: { id: path, name: workspace.name },
           orchestrator: tool.id,
           canStop: !!tool.stop,
@@ -531,12 +515,16 @@ export async function discover(
         .flatMap((a) =>
           [
             a.path,
-            ...(isAbsolute(a.path) ? [real(expandHome(a.cwd))] : []),
+            ...(isFolder(a.path) ? [real(disk, expandHome(a.cwd))] : []),
           ].map(async (path) => ({ path: await path, agentId: a.id })),
         ),
     ]),
   );
   return {
+    // The computers that do not answer. Their last known agents are only for the pages.
+    away: answers.flatMap(({ away = [], tool }) =>
+      away.map((row) => ({ ...row, tool: tool.id })),
+    ),
     sources,
     workspaces,
     working,
@@ -553,6 +541,7 @@ export async function discover(
     absent,
     ambiguous: new Set(answers.flatMap((a) => a.ambiguous ?? [])),
     memory,
+    disk,
     // What Git answers now, or its failure.
     git: reads,
     // Its last answer replaces a missing one.
@@ -576,7 +565,7 @@ export type Catalog = Awaited<ReturnType<typeof discover>>;
 
 // What the tools of the projects answer now. An action that must see every agent, because
 // it starts, sends, merges or removes something, also asks the tools that no project uses.
-export type Directory = (tools?: "every") => Promise<Catalog>;
+export type Directory = (tools?: "every", only?: "mac") => Promise<Catalog>;
 
 export type Source = Catalog["sources"][number];
 
@@ -600,15 +589,14 @@ const stateHere = async (git: Git, cwd: string) =>
 
 export async function describeAgents(
   catalog: Catalog,
-  projectId?: string,
+  sourceId?: string,
 ): Promise<Agent[]> {
   const sources = catalog.sources.filter(
-    (d) =>
-      d.project.workspaces.length && (!projectId || d.project.id === projectId),
+    (d) => d.project.workspaces.length && (!sourceId || d.home === sourceId),
   );
   if (!sources.length) return [];
   const rows = catalog.agents.filter((a) =>
-    sources.some((s) => s.project.id === a.sourceId),
+    sources.some((s) => s.home === a.sourceId),
   );
   const list = async (root: string): Promise<Worktrees> =>
     (await catalog.worktrees(root)) ?? new Map();
@@ -622,7 +610,9 @@ export async function describeAgents(
     }),
   );
   const known = checkouts.flatMap(({ refs }) => [...refs.keys()]);
-  const paths = await Promise.all(rows.map((a) => real(expandHome(a.cwd))));
+  const paths = await Promise.all(
+    rows.map((a) => real(catalog.disk, expandHome(a.cwd))),
+  );
   return rows.map((row, i) => {
     const {
       sourceId: _,

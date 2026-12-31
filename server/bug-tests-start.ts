@@ -37,6 +37,8 @@ import { type Services } from "./services.ts";
 import { type Held, type Slots } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
+import { runsOn } from "./located.ts";
+import { type Located } from "./linked.ts";
 
 export type StartParts = {
   services: Services;
@@ -94,7 +96,7 @@ export function reviewPrompt(
 export async function startAgent(
   parts: StartParts,
   catalog: Catalog,
-  project: DuckyProject,
+  project: Located,
   start: Start,
   began: () => boolean,
 ): Promise<Held | Answer> {
@@ -104,15 +106,20 @@ export async function startAgent(
   const { job, one, test, version } = start;
   const { id } = job;
   const { repository, sourceId } = project;
-  const request = requestOf(start);
-  const place = { id, launcher: request, owner: test.id, sourceId };
+  const request = { ...requestOf(start), ...runsOn(projects, project) };
+  const place = {
+    ...{ id, launcher: request, owner: test.id, sourceId },
+    computer: request.computer,
+  };
   const soon = slots.held(catalog, place);
   if (soon) return soon;
   const how =
     version && reviewsArchitecture(test.use) && one.runId
-      ? giveDesign(services.git, { designs, projects }, project, {
-          ...{ branch: launchBranch(one.runId), isCrossRepository: false },
-        }).how
+      ? (
+          await giveDesign(services.git, { designs, projects }, project, {
+            ...{ branch: launchBranch(one.runId), isCrossRepository: false },
+          })
+        ).how
       : approvedAs.none;
   const approved: ApprovedLaunch = {
     ...request,

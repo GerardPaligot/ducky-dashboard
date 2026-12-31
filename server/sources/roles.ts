@@ -1,5 +1,6 @@
 import { type Findings } from "../../shared/findings.ts";
 import { type Commenter } from "../../shared/schema/comments.ts";
+import { type SavedComputer } from "../../shared/schema/computers.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type MergeMethod } from "../../shared/schema/merges.ts";
 import { type Origin } from "../../shared/schema/outside.ts";
@@ -12,6 +13,8 @@ import {
 } from "../../shared/schema/rules.ts";
 import { type Written } from "../../shared/schema/written.ts";
 import { type FoundList, type Task } from "../../shared/schema/tasks.ts";
+import { type Computers } from "../computers/index.ts";
+import { type Link } from "../computers/link.ts";
 import { type Orchestrator } from "../orchestrators/index.ts";
 import { Refusal } from "../refusal.ts";
 import { type Way } from "../../services/ways.ts";
@@ -222,6 +225,22 @@ export type Ended = {
   byYou: boolean;
 };
 
+// What became of the merged pull requests. The times are when each one landed.
+export type Aftermath = {
+  // Every merged pull request that was read.
+  merges: { number: number; at: string }[];
+  // Those that were taken back, by a pull request or by a commit without one.
+  reverts: { number: number; at: string; pull?: number; commit?: string }[];
+  // Those whose commit broke the default branch.
+  breaks: { number: number; at: string; commit: string }[];
+  // The doubted commits that pass now.
+  passed: string[];
+  // Nothing is missing since then.
+  from: string;
+  // Everything until then was decided.
+  to: string;
+};
+
 // A review comment, without its text.
 export type PersonComment = { id: number; login: string };
 
@@ -329,6 +348,13 @@ export interface CodeReads {
   rerunChecks(repository: string, commit: string): Promise<void>;
   readMergedFiles(repository: string): Promise<MergedChanges>;
   readMergedTimes(repository: string): Promise<Merged[]>;
+  // The merges since a time that had a problem. `doubted` are commits that broke the default
+  // branch at the last read. No text comes out of it.
+  readAftermath(
+    repository: string,
+    from: string,
+    doubted: string[],
+  ): Promise<Aftermath>;
   // The latest 100 that ended, the latest first, without a text.
   readEnded(repository: string): Promise<Ended[]>;
   // The review comments of a pull request that a person of the project wrote.
@@ -410,10 +436,27 @@ export interface Limits {
   hourly(): string | undefined;
 }
 
+// What Ducky needs from a service on another computer.
+export interface Elsewhere {
+  // The computers that the service can reach already, for the owner to choose from.
+  pairings?(): Promise<{ id: string; name: string }[]>;
+  check: {
+    what: string;
+    help(name: string): string;
+    // Rejects when it cannot be used there.
+    run(saved: SavedComputer, link: Link): Promise<unknown>;
+  };
+  // Copies a repository into a folder that is not there yet.
+  clone?(repository: string, folder: string): [string, ...string[]];
+  // The address of the repository in this folder, as the service sees it there. Only for one
+  // that Ducky does not ask over SSH, because it could be on another computer.
+  originOf?(saved: SavedComputer, folder: string): Promise<string | undefined>;
+}
+
 // What the server half of a service exports. `services/index.ts` has the other half.
 export interface Adapter {
   // For the role agents, which reads nothing with these tools.
-  agents?(): Orchestrator;
+  agents?(computers?: Computers): Orchestrator;
   create?(tools: Tools): {
     tasks?: TasksReads;
     code?: CodeReads;
@@ -425,6 +468,8 @@ export interface Adapter {
     // Only for the public command.
     variables(): Variables;
   }): Read;
+  // Only for a service that Ducky also uses on another computer.
+  elsewhere?: Elsewhere;
   // Only for a service that counts what the owner asks it.
   limits?(): Limits;
 }

@@ -149,13 +149,14 @@ const historyQuery = (
 
 type History = z.infer<typeof historyAnswer>;
 
+// The checks of one commit.
+export const checksOn = z.object({ statusCheckRollup: rollup });
+
 const checksAnswer = z.object({
-  data: z.object({
-    repository: z.record(z.string(), z.object({ statusCheckRollup: rollup })),
-  }),
+  data: z.object({ repository: z.record(z.string(), checksOn) }),
 });
 
-const checksQuery = (commits: string[]) =>
+export const checksQuery = (commits: string[]) =>
   `repository(owner: $owner, name: $name) { ${commits
     .map(
       (commit) =>
@@ -184,12 +185,11 @@ const clean = (text: string, most: number) =>
 
 // The commits that came into the default branch, the latest first. Those of a merged
 // branch are left out, because their own CI says nothing about it.
-function mainline({ data }: History) {
-  const branch = data.repository.defaultBranchRef;
-  if (!branch) return [];
-  const all = branch.target.history.nodes;
+export function mainline<
+  Row extends { oid: string; parents: { nodes: { oid: string }[] } },
+>(all: Row[]) {
   const known = new Map(all.map((commit) => [commit.oid, commit]));
-  const found: typeof all = [];
+  const found: Row[] = [];
   for (
     let commit = all.at(0);
     commit;
@@ -199,7 +199,11 @@ function mainline({ data }: History) {
   return found;
 }
 
-type Commit = ReturnType<typeof mainline>[number];
+// The list of the default branch. A repository without a commit has none.
+const commitsOf = ({ data }: History) =>
+  data.repository.defaultBranchRef?.target.history.nodes ?? [];
+
+type Commit = ReturnType<typeof commitsOf>[number];
 
 // The check of a job has the address of the job. A step can make one too, such as a
 // report of the tests, and that one never has steps.
@@ -299,7 +303,7 @@ const isSkipped = (checks: Context[]) =>
   !goesOn(checks);
 
 // What the checks say about one commit. Undefined when they say nothing.
-function judge(
+export function judge(
   checks: Context[],
   // When it came into the branch.
   at: number,
@@ -352,7 +356,7 @@ function judge(
 // The health, and the runs of GitHub Actions to start again.
 export type Reading = { health: Health; runs: number[] };
 
-const checksOf = (found: Rollup = null) =>
+export const checksOf = (found: Rollup = null) =>
   latestOf(found?.contexts.nodes ?? []);
 
 const passes = (found?: Rollup) =>
@@ -368,7 +372,7 @@ function toHealth(
 ): Reading | undefined {
   const { viewer, repository: about } = history.data;
   const branch = about.defaultBranchRef?.name;
-  const all = mainline(history);
+  const all = mainline(commitsOf(history));
   if (!branch || !all.length) return;
   for (const found of rollups.values())
     // Those that are missing here can have failed.
@@ -516,7 +520,7 @@ export async function readHealth(
   )
     ? latestOnly
     : await ask(100);
-  const [latest, ...older] = mainline(history);
+  const [latest, ...older] = mainline(commitsOf(history));
   const rollups = new Map<string, Rollup>();
   const target = history.data.repository.defaultBranchRef?.target;
   if (latest && target) rollups.set(latest.oid, target.statusCheckRollup);

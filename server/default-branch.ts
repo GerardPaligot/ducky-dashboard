@@ -1,6 +1,6 @@
-import { type DuckyProject } from "../shared/schema/projects.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { type Git } from "./git.ts";
+import { type Rooted } from "./located.ts";
 import { fetchDefault } from "./orchestrators/index.ts";
 import { alone } from "./worktrees.ts";
 
@@ -8,17 +8,14 @@ import { alone } from "./worktrees.ts";
 // refuses two at the same time.
 const queued = new Map<string, ReturnType<typeof fetchDefault>>();
 
-// Brings the default branch of a project up to date on this Mac.
-export function latestDefault(
-  git: Git,
-  { sourceId, ...project }: DuckyProject,
-) {
-  const known = queued.get(sourceId);
+// Brings the default branch of a project up to date on its computer.
+export function latestDefault(git: Git, { root, ...project }: Rooted) {
+  const known = queued.get(root);
   if (known) return known;
-  const next = alone("fetch " + sourceId, () => {
-    queued.delete(sourceId);
-    return fetchDefault(git, sourceId, hasCode(project));
+  const next = alone("fetch " + root, () => {
+    queued.delete(root);
+    return fetchDefault(git, root, hasCode(project));
   });
-  queued.set(sourceId, next);
+  queued.set(root, next);
   return next;
 }
