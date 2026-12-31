@@ -79,7 +79,7 @@ export function createSources(
   const overview = createOverview(reads, tasks);
   const { readAtWork, readSources } = overview;
   const projects = createProjectReads(reads, tasks);
-  const { lastListed, readProjectSources } = projects;
+  const { lastListed, readProjectPulls, readProjectSources } = projects;
 
   // The same function of the service that has the repository, which comes first.
   const byRepository = <Name extends RepositoryRead>(name: Name) =>
@@ -172,6 +172,7 @@ export function createSources(
     forgetTasks,
     gate,
     lastListed,
+    readProjectPulls,
     readAtWork,
     limits,
     pace,

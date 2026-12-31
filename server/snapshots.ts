@@ -1,3 +1,6 @@
+import { type Read } from "./scopes.ts";
+import { readProject, restingTasks } from "./snapshots-project.ts";
+import { type createKnown } from "./known.ts";
 import { type ReviewRequests, withReviews } from "./review-requests.ts";
 import { type Reviewed } from "./activity.ts";
 import { type Latest } from "./latest.ts";
@@ -23,10 +26,7 @@ import {
 import { type WorkflowEngine } from "./workflows.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run } from "../shared/schema/workflows.ts";
-import {
-  type DuckyProject,
-  type LinkedProject,
-} from "../shared/schema/projects.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
@@ -57,15 +57,7 @@ import { explain } from "./sources/problems.ts";
 import { showTimes } from "./step-times.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { isGoingOn } from "./leaving.ts";
-import {
-  hintsOf,
-  pullsAtWork,
-  withRequests,
-  within,
-  type Scope,
-  askedOfOwner,
-  type Read,
-} from "./scopes.ts";
+import { pullsAtWork, within, type Scope, askedOfOwner } from "./scopes.ts";
 import { isOpen as isOpenDesign } from "../shared/designs.ts";
 import { type Stores } from "./storage/index.ts";
 import { showCompletions } from "./completions-shown.ts";
@@ -105,19 +97,6 @@ function waitingForCode({ plans, projects, roadmaps, workflows }: Stores) {
     .map((p) => p.repository);
 }
 
-// The tasks that only projects with paused tasks gave to an agent.
-function restingTasks(projects: LinkedProject[], assignments: Assignment[]) {
-  const paused = new Set(
-    projects.filter((p) => p.services.tasks.pausedAt).map((p) => p.id),
-  );
-  const resting = new Set<string>();
-  for (const { projectId, taskId } of assignments)
-    if (taskId && paused.has(projectId)) resting.add(taskId);
-  for (const { projectId, taskId } of assignments)
-    if (taskId && !paused.has(projectId)) resting.delete(taskId);
-  return resting;
-}
-
 // What the page shows, with the page token.
 export function createSnapshots(
   services: Services,
@@ -138,6 +117,7 @@ export function createSnapshots(
   asksInTask: WorkflowEngine["asksInTask"],
   latest: Latest,
   reviews: ReviewRequests["current"],
+  known: ReturnType<typeof createKnown>,
 ) {
   const {
     activity,
@@ -306,7 +286,14 @@ export function createSnapshots(
     const urls = references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : []));
     const resting = restingTasks(linked.visible, linked.assignments);
     const reading: Promise<Read> = own
-      ? readProject(own, rows, assignments, [...priority, ...other], urls)
+      ? readProject(
+          services,
+          own,
+          rows,
+          assignments,
+          [...priority, ...other],
+          urls,
+        )
       : services
           .readAtWork(
             [...new Set([...priority, ...other, ...atWork!.taskIds])],
@@ -724,6 +711,22 @@ export function createSnapshots(
       starred: stars.list(),
       times,
     });
+    if (atWork) {
+      known.remember({
+        projects: linked.visible.map((project) => ({
+          ...project,
+          uses: servicesOf(
+            project,
+            rootAt(projects, project),
+            catalog,
+            data.states,
+          ),
+        })),
+        sources,
+        unavailable,
+      });
+      answer.known = known.answer().version;
+    }
     if (atWork)
       fromReviews.set(answer, { added, read: asked?.prs !== undefined });
     if (atWork)
@@ -732,50 +735,6 @@ export function createSnapshots(
         rows.filter((a) => !isGoingOn(a) && isOver(checked, a, result)),
       );
     return answer;
-  }
-  // All that the page of a project lists, with what only the personal list says.
-  async function readProject(
-    project: LinkedProject,
-    rows: Agent[],
-    assignments: Assignment[],
-    agentTaskIds: string[],
-    urls: string[],
-  ): Promise<Read> {
-    const active = assignments.filter(
-      (a) => a.status === "started" || a.status === "uncertain",
-    );
-    const hints = hintsOf(rows, urls);
-    const [personal, listed] = await Promise.all([
-      services.readSources(
-        agentTaskIds,
-        hints,
-        [project],
-        restingTasks([project], assignments),
-      ),
-      services.readProjectSources(
-        project.tasks,
-        project.repository,
-        active.flatMap((a) => (a.taskId ? [a.taskId] : [])),
-        {
-          prNumbers: [
-            ...hints.prNumbers,
-            ...active.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
-          ],
-          branches: hints.branches,
-        },
-        true,
-      ),
-    ]);
-    const known = new Set(listed.tasks.map((t) => t.id));
-    return {
-      ...personal,
-      tasks: [
-        ...listed.tasks,
-        ...personal.tasks.filter((t) => !known.has(t.id)),
-      ],
-      prs: withRequests(listed.prs, personal.prs),
-      errors: { ...personal.errors, ...listed.errors },
-    };
   }
   return {
     ...{ lastKnown, projectSnapshot, build },

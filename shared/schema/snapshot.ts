@@ -143,6 +143,8 @@ export const snapshot = z.object({
   // One at most for each pull request. Only the overview has them.
   screenshots: z.array(screenshots).optional(),
   sources: z.array(sourceProject).optional(),
+  // The version of `/api/known`. Only the overview has it.
+  known: text.optional(),
   // The state of the request for the reviews asked from the owner.
   reviews: z
     .object({

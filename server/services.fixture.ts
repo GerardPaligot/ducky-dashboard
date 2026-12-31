@@ -14,6 +14,7 @@ export const fakeServices: Services = {
   }),
   arrived: async () => false,
   readReviewRequests: async () => ({ prs: [], more: false }),
+  readProjectPulls: async () => [],
   forgetTasks: () => {},
   // Most tests are about the tasks of the project.
   readOrigin: async () => "inside",

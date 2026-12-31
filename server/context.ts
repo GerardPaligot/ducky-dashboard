@@ -1,3 +1,4 @@
+import { type ProjectPulls } from "../shared/schema/known.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 import { type Git } from "./git.ts";
@@ -67,7 +68,7 @@ import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
 import { createQuotas } from "./quotas.ts";
 import { createChanges, share } from "./refresh.ts";
-import { checkRead, watchReads } from "./refreshes.ts";
+import { checkRead, watchReads, why } from "./refreshes.ts";
 import { showRuns } from "./shown-runs.ts";
 import { timed, timedCalls } from "./refresh-log.ts";
 import { historyFor } from "../shared/history.ts";
@@ -79,6 +80,7 @@ import { createSlots } from "./slots.ts";
 import { createSizes, measureWith } from "./sizes.ts";
 import { createReviewRequests } from "./review-requests.ts";
 import { createSnapshots } from "./snapshots.ts";
+import { createKnown } from "./known.ts";
 import { createViews } from "./views.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
@@ -400,6 +402,7 @@ export function createContext(
     fillReport,
   );
   const reviewRequests = createReviewRequests(services, projects);
+  const known = createKnown(services, stores, () => worktreeCheck.last());
   const snapshots = createSnapshots(
     services,
     stores,
@@ -420,6 +423,7 @@ export function createContext(
     (agent) => workflowEngine.asksInTask(agent),
     latest,
     reviewRequests.current,
+    known,
   );
   const workflowEngine = createWorkflows(
     services,
@@ -539,6 +543,23 @@ export function createContext(
     const project = findLinked(projects, catalog, id, "read");
     return "status" in project ? project : { catalog, project };
   }
+  // The list of one project, for a page that lists pull requests.
+  async function projectPullsOf(id: string): Promise<ProjectPulls | undefined> {
+    const project = projects.list().find((p) => p.id === id);
+    if (!project) return;
+    if (!hasCode(project)) return { prs: [] };
+    services.pace.opened(project.repository);
+    let problem: string | undefined;
+    const found = await why.run({ kind: "click", projectId: id }, () =>
+      services.readProjectPulls(project.repository, (text) => (problem = text)),
+    );
+    const readAt = services.pullsReadAt(project.repository);
+    return {
+      prs: snapshots.lastKnown(found),
+      readAt: readAt === undefined ? undefined : new Date(readAt).toISOString(),
+      problem,
+    };
+  }
   const run = randomUUID();
   const {
     work,
@@ -607,6 +628,8 @@ export function createContext(
     overIn: snapshots.overIn,
     reviewedOnly: snapshots.reviewedOnly,
     reviewRequests,
+    known: known.answer,
+    projectPullsOf,
     // It asks no tool, Git or service.
     async historyOf(of: string) {
       const linked = projects.list();

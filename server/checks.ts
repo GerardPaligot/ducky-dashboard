@@ -35,6 +35,7 @@ export function createWorktreeCheck(
   // Follows `running`, because something changed since that one started.
   let next: Promise<WorktreeList> | undefined;
   let startedAt = -Infinity;
+  let listedAt = 0;
   // One project does not wait for the others, so its check runs beside `running`.
   const projects = new Map<
     string,
@@ -85,6 +86,7 @@ export function createWorktreeCheck(
           { project, sourceIds, reason: incomplete },
         ]),
     );
+    listedAt = now();
     list = {
       worktrees: [...heard, ...earlier],
       errors: [...found.errors, ...missing.values()],
@@ -148,6 +150,8 @@ export function createWorktreeCheck(
   return {
     read,
     readProject,
+    // The last list and when it was checked, without a read.
+    last: () => list && { list, at: listedAt },
     // What Ducky knows now.
     known(): WorktreeCheck {
       if (now() - startedAt >= pause) readLater();

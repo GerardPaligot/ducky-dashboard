@@ -1,5 +1,6 @@
 // What the whole page shows: the tasks at work, and each project as its own page has it.
 import { withPaths } from "../shared/history.ts";
+import { type Known } from "../shared/schema/known.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { openProjects } from "./storage/projects.ts";
 
@@ -26,18 +27,17 @@ export async function wholePage(
   // One that cannot be shown answers with its reason only.
   const pages = answers.filter((page) => !!page.agents);
   const all = [...pages, data];
+  // What has nothing at work is only here.
+  const known = (await answer("known")) as unknown as Known;
   const projects = union(
     (p) => p.id,
-    all.map((a) => a.projects),
+    [...all.map((a) => a.projects), known.projects],
   );
   const order = (id: string) => ids.indexOf(id);
   return {
     ...data,
     projects: projects.sort((a, b) => order(a.id) - order(b.id)),
-    sources: union(
-      (s) => s.id,
-      all.map((a) => a.sources),
-    ),
+    sources: union((s) => s.id, [...all.map((a) => a.sources), known.sources]),
     tasks: union(
       (t) => t.id,
       all.map((a) => a.tasks),

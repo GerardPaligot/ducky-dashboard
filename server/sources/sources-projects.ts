@@ -1,3 +1,4 @@
+import { type PR } from "../../shared/schema/pulls.ts";
 import { codeOf, everyTasks, tasksIn } from "../../services/index.ts";
 import { isAt } from "../../shared/links.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -164,5 +165,28 @@ export function createProjectReads(reads: Reads, tasks: TaskReads) {
       errors,
     };
   }
-  return { lastListed, readProjectSources };
+  // The open pull requests of one repository that are the owner's, or ask for their
+  // review. `failed` gets why an older answer stands.
+  async function readProjectPulls(
+    repository: string,
+    failed: (problem: string) => void,
+  ): Promise<PR[]> {
+    const { errors: place, name } = codeOf(repository);
+    const errors: Snapshot["errors"] = {};
+    const found = await codeFor(repository)
+      .listPulls(repository, latePulls(errors, place, repository))
+      .catch((error: unknown) => {
+        if (!(error instanceof Paused))
+          errors[place] = explain(name, error, { what: repository });
+        return codeFor(repository).lastPulls(repository) ?? [];
+      });
+    if (errors[place]) failed(errors[place]);
+    return notMerged(found)
+      .filter(
+        ({ pr, authored }) =>
+          isAt(pr, repository) && (authored || pr.reviewRequestedFromMe),
+      )
+      .map(({ pr, authored }) => ({ ...pr, mine: authored }));
+  }
+  return { lastListed, readProjectPulls, readProjectSources };
 }
