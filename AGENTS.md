@@ -6,6 +6,8 @@ A dashboard for coding agents, tasks (Asana or GitHub Issues) and GitHub pull re
 - `server/` is the Node server: `routes/`, `orchestrators/`, `sources/`, `storage/` (SQLite).
 - `services/` has one folder for each service: Asana, GitHub, Paseo and Orca. Nothing outside names one.
 - `shared/` holds the schemas, prompts and link rules that both sides use.
+- `relay/` is the small program on a server that joins Ducky and the paired computers. It cannot read what it passes, and runs alone in its container.
+- `command/` is the `ducky` command.
 - `proofs/` drives the page in Chrome. `deploy/` prepares access from other devices.
 
 ## Rules
