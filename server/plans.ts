@@ -54,6 +54,7 @@ import {
   type Verdict,
   wait,
 } from "./plans-steps.ts";
+import { createTurns } from "./plans-turns.ts";
 import { errorIn } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
 import { silent, type Held, type Slots } from "./slots.ts";
@@ -680,15 +681,7 @@ export function createPlanner(
   const hasStarted = (request: ApprovedLaunch) =>
     !!projects.assignment(firstOf(request).requestId);
 
-  const turn = <T>(id: string, work: () => Promise<T>) =>
-    alone("plan " + id, work);
-
-  async function checkOne(id: string, catalog: Catalog) {
-    const plan = starts.get(id);
-    if (!plan || settle(plan) || plan.state.kind !== "waiting") return;
-    const next = newState(plan, await advance(plan, catalog));
-    if (next) starts.setState(id, next);
-  }
+  const { turn, checkOne } = createTurns(starts, settle, advance);
 
   async function create({
     request,

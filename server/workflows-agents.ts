@@ -14,7 +14,7 @@ import { goneFrom } from "./workflows-states.ts";
 import { type Turn } from "./workflows-types.ts";
 
 // A tool can report an agent at rest just before it records how the turn ended.
-const settling = 60_000;
+export const settling = 60_000;
 
 // What the agents of a workflow do now.
 export function createTurns(services: Services, stores: Stores) {

@@ -2630,7 +2630,7 @@ Ducky records numbers, categories, times and IDs, on your Mac only. It never rec
 - **An older comment has no known bot.** All the reviewers write with your GitHub account. Since this update, each comment of a bot has a mark that GitHub does not show, with the ID of its launch. A comment without this mark is from an **Unknown bot**.
 - **The cost of the agent that writes the code** includes the message that asks for its pull request. Its time includes that message only when Ducky sends it at once, without waiting for you.
 - **A bot of another checkout** of the same repository is an **Unknown bot** here. Its results are in its own project.
-- **A wait is measured to the minute**, because Ducky looks once a minute.
+- **A wait is measured to a few seconds** after a bot ends or answers, and else to the minute, because Ducky looks once a minute.
 - **CI that fails twice on one commit** counts once.
 
 **Export CSV**, in the tab **Team**, gives the records of the project as a file, with a line for each step, finding, pull request, task and problem.

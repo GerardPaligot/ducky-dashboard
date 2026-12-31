@@ -185,6 +185,18 @@ test("An end that comes during a walk is walked too", async (t) => {
   assert.ok(state.checked.includes("workflow d"));
 });
 
+test("An end that comes as a walk finishes is walked too", async (t) => {
+  const { signals, state, row } = signalled(t);
+  // It waits for a place on the computer of the second bot only.
+  state.queue = [
+    { ...row("b"), projectId: "other", computer: "computer-1a2b3c4d" },
+  ];
+  signals.saw(ended("a"));
+  signals.saw({ ...ended("a"), agentId: "computer-1a2b3c4d_a-agent" });
+  await signals.settled();
+  assert.deepEqual(state.checked, ["workflow a", "workflow b"]);
+});
+
 test("Without a place, while all is paused or for a bot that waits, nothing that waits is checked", async (t) => {
   const { signals, state, row } = signalled(t);
   state.queue = [row("b")];

@@ -39,6 +39,8 @@ function ended(t: TestContext, kind: Kind) {
     reads: { pull: 0, findings: 0 },
     saved: undefined as string | undefined,
     asked: 0,
+    // The messages that were sent.
+    sent: [] as string[],
   };
   const findings = async () => {
     state.reads.findings++;
@@ -67,7 +69,8 @@ function ended(t: TestContext, kind: Kind) {
           state.report ? [{ id: "launch", ...state.report }] : [],
       },
       projects: {
-        publication: () => undefined,
+        publication: (id: string) =>
+          state.sent.includes(id) ? { requestId: id } : undefined,
         assignment: () => record,
         confirm: (saved: { shown: string }) => (state.saved = saved.shown),
       },
@@ -97,7 +100,7 @@ function ended(t: TestContext, kind: Kind) {
       final: record as never,
     };
     const run = {
-      ...{ id: "run", next: {} },
+      ...{ id: "run", next: { open: { requestId: "open" } } },
       ...(kind === "final" && {
         checks: [{ events: [{ kind: "sent", at: state.updatedAt }] }],
       }),
@@ -255,6 +258,52 @@ test("With few points left, no look asks the service, and the two minutes stay",
   await look();
   await look();
   assert.equal(state.reads.pull, 0);
+  assert.equal(state.reads.findings, 0);
   await look(settledAfter);
   assert.equal(state.asked, 1);
+});
+
+test("With few points left, the first check of an end reads no comment either", async (t) => {
+  const { state, check } = ended(t, "review");
+  state.pull = pull("base");
+  state.report = { said: [{ number: 1 }] };
+  state.level = "reserve";
+  assert.equal(await check(), false);
+  assert.deepEqual(state.reads, { pull: 0, findings: 0 });
+});
+
+test("With fewer points, the looks are 30 seconds apart", async (t) => {
+  const { state, check, look } = ended(t, "fix");
+  state.pull = pull("base");
+  state.threads = [{ id: "thread", comments: 1 }];
+  state.level = "saving";
+  await check();
+  await look(proofEvery);
+  assert.equal(state.reads.pull, 0);
+  await look(proofEvery);
+  assert.equal(state.reads.pull, 1);
+});
+
+test("A later end takes the place of the older wait of the same launch", async (t) => {
+  const { state, check, look } = ended(t, "fix");
+  state.pull = pull("base");
+  state.threads = [{ id: "thread", comments: 1 }];
+  await check();
+  t.mock.timers.setTime(start + 20_000);
+  state.updatedAt = new Date().toISOString();
+  await check();
+  await look();
+  assert.equal(state.reads.pull, 1);
+});
+
+test("Once the next step has its message, nothing looks for the code", async (t) => {
+  const { state, check, look } = ended(t, "code");
+  state.beyond = true;
+  assert.equal(await check(), false);
+  state.sent.push("open");
+  state.pull = pull("base");
+  await look();
+  await look(settledAfter);
+  assert.equal(state.asked, 0);
+  assert.equal(state.saved, undefined);
 });

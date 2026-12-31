@@ -132,3 +132,34 @@ test("The end of a bot starts and sends nothing while its project paused its cod
   await w.observe();
   assert.equal(w.state.sent.length, 1);
 });
+
+test("A bot that was stopped starts no next step", async (t) => {
+  const { w, code } = await followed(t);
+  w.state.completed = false;
+  await code();
+  await w.glances();
+  w.pass(2);
+  await w.glances();
+  await w.observe();
+  assert.equal(w.state.sent.length, 0);
+  assert.equal(await w.at(), "stopped code");
+});
+
+test("Once the pull request is asked for, nothing looks for the code", async (t) => {
+  const { w, code } = await followed(t);
+  let looks = 0;
+  const read = w.services.readOutcomes;
+  w.services.readOutcomes = (...given) => {
+    if (given[2] === "fresh") looks++;
+    return read.apply(w.services, given);
+  };
+  await code();
+  await w.glances();
+  assert.equal(w.state.sent.length, 1);
+  looks = 0;
+  for (let second = 0; second < 210; second += 5) {
+    t.mock.timers.tick(5000);
+    await w.glances();
+  }
+  assert.equal(looks, 0);
+});

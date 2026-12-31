@@ -46,7 +46,8 @@ A code file has at most 800 lines. `npm run lengths` [refuses a longer one](qual
 
 | `server/workflows….ts` | What it has                                                              |
 | ---------------------- | ------------------------------------------------------------------------ |
-| `workflows.ts`         | The check of each minute, `advance`, and what the page asks for          |
+| `workflows.ts`         | `advance`, and what the page asks for                                    |
+| `-check.ts`            | The check of each minute, and the one of a single work after a signal    |
 | `-types.ts`            | The facts, the decisions and `Round`, which is one check of one workflow |
 | `-states.ts`           | Small pieces that several steps use                                      |
 | `-decide.ts`           | `decide`, which asks each step in its order                              |

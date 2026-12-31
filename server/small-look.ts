@@ -14,12 +14,12 @@ import { type Catalog } from "./orchestrators/index.ts";
 import { type createSignals, type Seen, type Work } from "./signals.ts";
 import { committingOf, openingOf } from "./slots.ts";
 import { createStarts } from "./starts.ts";
+import { settling } from "./workflows-agents.ts";
 
 export const lookEvery = 5_000;
 export const lookAtMost = 60_000;
 export const slowAfter = 2_000;
 // A tool can write late that a bot finished, and an agent can rest before it reads a message.
-const tooYoung = 60_000;
 
 // What the look reads of a launch or a message.
 type Launch = Pick<
@@ -184,8 +184,8 @@ export function createSmallLook(
     });
     const sent = Date.parse(createdAt);
     const end = Date.parse(now.updatedAt);
-    if (Date.now() - sent < tooYoung) signals.askAt(work, sent + tooYoung);
-    if (Date.now() - end < tooYoung) signals.askAt(work, end + tooYoung);
+    if (Date.now() - sent < settling) signals.askAt(work, sent + settling);
+    if (Date.now() - end < settling) signals.askAt(work, end + settling);
     // A bot that ended without an answer has no proof, and keeps its two minutes.
     if (completion && state !== "waits")
       signals.askAt(work, end + settledAfter + 1000);

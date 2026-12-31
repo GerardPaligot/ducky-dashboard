@@ -221,8 +221,11 @@ export function createSignals(ducky: Context) {
             catalog ??
             (end.projectId ? await ducky.listedFor(end.projectId) : undefined),
         });
-        walking ??= walk().finally(() => (walking = undefined));
-        await walking;
+        // A walk that is about to finish does not see this end, so another one follows.
+        while (ends.length && !closed) {
+          walking ??= walk().finally(() => (walking = undefined));
+          await walking;
+        }
       });
       pending.add(walked);
       walked

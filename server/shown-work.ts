@@ -50,6 +50,8 @@ type Seen = {
 };
 
 type Waited = Sought & {
+  // The message of the next step. Once it is sent, nothing waits for this proof.
+  nextStep?: string;
   end: number;
   // Absent when the code service has few points left.
   next?: number;
@@ -196,6 +198,8 @@ export function createShownWork(
   function follow(key: string) {
     const found = waited.get(key);
     if (!found || closed) return;
+    if (found.nextStep && projects.publication(found.nextStep))
+      return drop(key);
     const work: Work = { kind: "workflow", id: found.runId };
     // At the end of the two minutes, the check goes on without a proof.
     if (Date.now() > found.end + settledAfter) {
@@ -235,10 +239,13 @@ export function createShownWork(
         rested: () => rested({ kind: "done", rested: true }),
       });
     };
-    for (const kind of ["code", "open", "fix", "conflicts"] as const)
+    for (const kind of ["code", "open", "fix", "conflicts"] as const) {
+      // Once the next step has begun, nothing waits for the code.
+      if (kind === "code" && turns.open.kind !== "none") continue;
       add(kind, turns[kind], read.records[kind], (turn) => {
         turns[kind] = turn;
       });
+    }
     const last = lastCheck(run);
     const state = last && checkState(last);
     // Only work that the final check sent back waits for its agent to rest.
@@ -274,6 +281,8 @@ export function createShownWork(
       const pull =
         facts.pull && facts.pull !== "unread" ? facts.pull : undefined;
       const open = pull?.state === "OPEN" ? pull : undefined;
+      // The waits that this check still has a turn for.
+      const current = new Set<string>();
       for (const { turn: _, rested, ...turned } of turnsOf(run, facts, read)) {
         const { record } = turned;
         const agent = catalog.agents.find((a) => a.id === agentIdOf(record));
@@ -284,14 +293,18 @@ export function createShownWork(
         );
         const sought: Sought = {
           ...turned,
+          ...(turned.kind === "code" && { nextStep: run.next.open?.requestId }),
           ...{ runId: run.id, repository, root, path: agent.workspace?.id },
           ...{ branch: facts.branch, number: open?.number },
         };
         const key = record.requestId + " " + end;
+        current.add(key);
         const known = waited.get(key);
-        // Not more often than the look, however often the check runs.
+        // Not more often than the look, however often the check runs, and never at
+        // `reserve`.
         const mayRead =
-          !known || (known.next !== undefined && known.next <= Date.now());
+          !!pace() &&
+          (!known || (known.next !== undefined && known.next <= Date.now()));
         const shown = await (async () => {
           let findings = read.findings;
           if (!findings && open && needsFindings(sought)) {
@@ -311,6 +324,9 @@ export function createShownWork(
         waited.set(key, { ...sought, end, next, timer: known?.timer });
         plan(key);
       }
+      // Also the older wait of an agent that ended again.
+      for (const [key, { runId }] of waited)
+        if (runId === run.id && !current.has(key)) drop(key);
     },
     use(given: (work: Work) => void) {
       ask = given;
