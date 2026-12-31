@@ -32,14 +32,13 @@ import { useMedia } from "./lib/media.ts";
 import {
   openFromHash,
   pageHash,
-  projectHash,
   projectRoute,
   worktreeHash,
   worktreeRoute,
   type Overlay,
   type Page,
-  type ProjectTab,
 } from "./lib/navigation.ts";
+import { projectHash, type ProjectTab } from "../shared/page-address.ts";
 import { type LineId } from "../shared/state/stage-line.ts";
 import { needs as needsIn } from "../shared/state/needs.ts";
 import { useNotice } from "./lib/notice.ts";

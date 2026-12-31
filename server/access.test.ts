@@ -329,6 +329,7 @@ test("Only these routes have rules of their own", async (t) => {
       "GET /api/devices": "mac",
       "POST /api/devices/key": "mac",
       "POST /api/devices/remove": "mac",
+      "POST /api/events": "mac",
       "POST /api/end": "end",
       "GET /api/fixes": "fix",
       "POST /api/fixes": "fix",
@@ -427,4 +428,52 @@ test("A route that says nothing about access gets the strict rules", async (t) =
   assert.equal(await ask(false, "GET"), 200);
   assert.equal(await ask(false, "POST"), 403);
   assert.equal(await ask(false, "POST", token), 200);
+});
+
+test("No kind of key opens what the command shows, or sends an event", async (t) => {
+  const { routes } = createDucky(fakeServices);
+  // Each key is the name of the only question that knows it.
+  const finders = [
+    ...["findLead", "findName", "findCheck", "findLesson", "findCompass"],
+    ...["findGarden", "findBlock", "findChoice", "findDesignCheck", "findEnd"],
+    ...["findJudge", "findComparison", "findSplit", "findTalk", "findReview"],
+    "findFix",
+  ];
+  const given = {
+    ...{ csrf: "token", routes },
+    findDevice: () => undefined,
+    ...Object.fromEntries(
+      finders.map((kind) => [
+        kind,
+        (key: string) => (key === kind ? { id: "one" } : undefined),
+      ]),
+    ),
+  } as unknown as Parameters<typeof admit>[1];
+  const server = createServer(async (req, res) => {
+    const admitted = await admit(req, given);
+    const [status, body] =
+      "status" in admitted ? [admitted.status, admitted.body] : [200, {}];
+    res.writeHead(status).end(JSON.stringify(body));
+  }).listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const origin = "http://127.0.0.1:" + address.port;
+  for (const kind of finders)
+    for (const [method, path] of [
+      ["GET", "here"],
+      ["GET", "needs"],
+      ["GET", "work"],
+      ["GET", "work/1"],
+      ["GET", "events"],
+      ["POST", "events"],
+    ]) {
+      const response = await fetch(`${origin}/api/${path}`, {
+        method,
+        headers: { authorization: "Bearer " + kind, "x-ducky-token": "token" },
+      });
+      assert.equal(response.status, 403, `${kind} ${method} ${path}`);
+      assert.match((await response.json()).error, /^This key can only /);
+    }
 });

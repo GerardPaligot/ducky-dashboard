@@ -54,7 +54,7 @@ type Checked = {
 
 ## Pairing
 
-`ducky pair` asks for a link. Its secret is the key of one TLS connection, in which Ducky says its name and the kind, and the computer sends the key that it made. Ducky saves the pairing and ends the link in one step without a wait, so two computers cannot both use it. The door of the link stays open on the relay until the computer has its answer, because the relay ends the calls of a door that is gone.
+[`ducky pair`](command.md) asks for a link. Its secret is the key of one TLS connection, in which Ducky says its name and the kind, and the computer sends the key that it made. Ducky saves the pairing and ends the link in one step without a wait, so two computers cannot both use it. The door of the link stays open on the relay until the computer has its answer, because the relay ends the calls of a door that is gone.
 
 The pairings are in `projects-relay.json` beside the database and not in it, so a restored backup never brings a removed computer back. The key in it goes to no relay. `keyFor` in `store.ts` makes one for each address, so `RELAY_ALLOW` changes with the address.
 

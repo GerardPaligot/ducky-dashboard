@@ -3,6 +3,7 @@ import { codeName, codeOf } from "../services/index.ts";
 // a finding can hold, and what the pull request says about it.
 import { answeredBefore } from "./asking.ts";
 import { nameBlanks, pushTo } from "./branches.ts";
+import { readCall, sendCall } from "./call.ts";
 import { leadBlanks } from "./chat.ts";
 import { correctsNames } from "./finding-kinds.ts";
 import { isHeld } from "./improvements.ts";
@@ -157,9 +158,6 @@ export function readyCommit(answer = "") {
     .toLowerCase();
 }
 
-const callWith = (path: string, key: string) =>
-  `curl -sS -H "Authorization: Bearer ${key}" ${localBlanks.address}${path}`;
-
 const keyRules =
   "That key is for this one answer. Never show it, write it in a file or give it to an agent, and use no other address of Ducky.";
 
@@ -186,7 +184,7 @@ export function reviewRules(
   byHand = false,
 ) {
   const { name, none } = codeOf(repository);
-  const call = callWith(reviewPath, localBlanks.key);
+  const call = readCall(localBlanks, reviewPath);
   const gap = gapOf(profile);
   return [
     none
@@ -195,7 +193,7 @@ export function reviewRules(
         ? `The review of this work is in Ducky. Here, "post" means "send to Ducky". Write nothing on ${name}.`
         : `This work has no pull request yet. Here, "the pull request" is the change up to ${revision}, "its base branch" is the commit where Ducky says that it starts, and "post" means "send to Ducky". Its commits are already in this repository, so fetch nothing. Do not push, and write nothing on ${name}.`,
     `Read what Ducky knows with \`${call}\`: the commit, where the change starts, its files, and the findings that it has already. Leave out one that is there.`,
-    `Send all your findings once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`:`,
+    `Send all your findings once as JSON, with \`${sendCall(localBlanks, reviewPath, "after")}\`:`,
     '{"findings":[{"file":"path/in/the/repository","line":12,"type":"fix","text":"…"}]}',
     `Each finding is one problem, ${mostFound} at most. Its type is fix, feat, perf, refactor, test, docs, style, build or ci. Its text has at most two sentences and ${findingLimit} characters, on one line. Leave \`line\` out if there is none.`,
     'If a commit has a secret, add `"secret":true`, and name only its file and its kind.',
@@ -226,7 +224,8 @@ export function fixRules(
   repository?: string,
 ) {
   const { command, name, none } = codeOf(repository);
-  const call = callWith(fixesPath, localBlanks.fixKey);
+  const to = { address: localBlanks.address, key: localBlanks.fixKey };
+  const call = readCall(to, fixesPath);
   return [
     `Fix the findings of the review of this work. This is explicit permission to commit on \`${branch}\`, ${none ? "" : "and to push as the next line says, "}and nothing else.`,
     none
@@ -240,7 +239,7 @@ export function fixRules(
       (none
         ? " It has no CI, so nothing runs them after you."
         : " If the project runs its checks only in its CI, say so and go on."),
-    `Then answer every finding at once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`:`,
+    `Then answer every finding at once as JSON, with \`${sendCall(to, fixesPath, "after")}\`:`,
     '{"answers":[{"id":"…","answer":"fixed","commit":"<full SHA of your commit>"},{"id":"…","answer":"refused","reason":"…"}]}',
     `A reason is one sentence on one line, with at most ${findingLimit} characters. If a finding is about a secret in a commit, add \`"secret":true\`. Only the owner can replace it, also after your fix.`,
     hidden(none, taskId),

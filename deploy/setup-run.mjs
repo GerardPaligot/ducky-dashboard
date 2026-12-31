@@ -12,8 +12,10 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { services } from "../services/index.ts";
+import { commandFolder, linkState, unlink } from "../server/command-link.ts";
 import { expandHome } from "../server/config.ts";
 import { Refusal } from "../server/refusal.ts";
 import {
@@ -26,6 +28,7 @@ import {
   openSettings,
   settingsFile,
 } from "../server/storage/settings.ts";
+import { said } from "../shared/words.ts";
 import { writeFile } from "./basics.mjs";
 import { manager } from "./service.mjs";
 import {
@@ -72,6 +75,21 @@ function isBusy() {
   return !lock;
 }
 
+const databaseOf = (service) =>
+  expandHome(
+    service?.env.DUCKY_DB || process.env.DUCKY_DB || "~/.ducky/projects.sqlite",
+  );
+
+// The command of the terminal, which Ducky writes again at each start.
+function removeCommand(db) {
+  try {
+    unlink(homedir());
+    rmSync(commandFolder(db), { recursive: true, force: true });
+  } catch {
+    say("The command ducky stays, so remove ~/.local/bin/ducky yourself.");
+  }
+}
+
 const busy = () => no("An update is running. Nothing changed.");
 
 const unreadable = () =>
@@ -116,7 +134,7 @@ async function goOn(old) {
 }
 
 // Everything is as before a failed run. Only this file knows if it was the first one.
-async function cleanUp(before, old) {
+async function cleanUp(before, old, env) {
   const lock = lockReleases(live, 5000);
   if (!lock) return isAtWork();
   if (before && old !== undefined) {
@@ -130,7 +148,10 @@ async function cleanUp(before, old) {
     // First, because the system keeps a service whose file is gone, and starts it again and again.
     await manager.stop(labels.server);
     // Only the link. The data and the versions stay.
-    if (!before) rmSync(current, { force: true });
+    if (!before) {
+      rmSync(current, { force: true });
+      removeCommand(databaseOf({ env }));
+    }
     await putBack(old);
   } finally {
     lock.close();
@@ -164,7 +185,7 @@ export async function install({ orca } = {}) {
   if (names.length) say(`Kept from the old service: ${names.join(", ")}`);
   const code = await exitOf(before ? "restart" : "latest");
   if (code === stillSending) return goOn(old);
-  if (code !== 0) return cleanUp(before, old);
+  if (code !== 0) return cleanUp(before, old, env);
   recordServices(live, here("mac-services.mjs"));
   const ready = `Ducky is ready at http://127.0.0.1:${env.DUCKY_PORT ?? 4179}/`;
   if (existsSync(files().tunnel))
@@ -179,6 +200,8 @@ export async function install({ orca } = {}) {
       );
     }
   say(ready);
+  const problem = linkState(homedir())?.problem;
+  if (problem) say(process.platform === "linux" ? said(problem) : problem);
   return true;
 }
 
@@ -195,6 +218,7 @@ export async function remove() {
     ? [`The data of Ducky stays in ${live}. Remove this folder to forget it.`]
     : [];
   if (!present.length && !(await isAnyLoaded())) {
+    removeCommand(databaseOf());
     say("Nothing is installed.", ...data);
     return true;
   }
@@ -202,6 +226,7 @@ export async function remove() {
   if (!(await release("stop")))
     return no("Ducky did not stop, so nothing was removed.");
   for (const label of Object.values(labels)) await manager.forget(label);
+  removeCommand(expandHome(db || "~/.ducky/projects.sqlite"));
   say(
     "Ducky is removed.",
     ...(data.length ? data : [`The data of Ducky stays in ${live}.`]),
@@ -252,9 +277,7 @@ export async function launcher(folder, path, skill) {
   if (!known) return unreadable();
   const { service } = known;
   // The settings are beside the database that the service uses.
-  const db = expandHome(
-    service?.env.DUCKY_DB || process.env.DUCKY_DB || "~/.ducky/projects.sqlite",
-  );
+  const db = databaseOf(service);
   mkdirSync(dirname(db), { recursive: true, mode: 0o700 });
   try {
     openSettings(settingsFile(db)).change((now) => ({

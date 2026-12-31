@@ -147,7 +147,7 @@ export function createContext(
   // Two guards are around each tool. The outer one lets nothing start an agent on a text from
   // outside that the owner did not confirm. The inner one sees the whole prompt, and hands
   // over each key as a file, so no tool gets a key. Everything here gets the guarded tool.
-  const keyFiles = openKeyFiles(given.dbPath, given.computers);
+  const keyFiles = openKeyFiles(given.dbPath, given.computers, given.command);
   given.computers?.listen("changed", (_, link) => {
     if (link.state().kind !== "ready") return;
     removeStrays(keyFiles, link).catch(() => {});

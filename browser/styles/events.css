@@ -1,0 +1,35 @@
+/* What the scripts said about a project. */
+.events > * + * {
+  border-top: 1px solid var(--stroke);
+}
+.event {
+  display: grid;
+  gap: 2px;
+  padding: 9px 16px;
+  font-size: 12px;
+}
+summary.event {
+  cursor: pointer;
+}
+.event b {
+  font-weight: 460;
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.event-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event small {
+  color: var(--mid);
+}
+.events pre {
+  max-height: 40vh;
+  margin: 0;
+  padding: 4px 16px 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

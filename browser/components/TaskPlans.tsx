@@ -13,7 +13,8 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { approverOf, mergesItself } from "../../shared/workflows-deciders.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { pageHash, projectHash } from "../lib/navigation.ts";
+import { projectHash } from "../../shared/page-address.ts";
+import { pageHash } from "../lib/navigation.ts";
 import {
   awaitedOf,
   botOfPlan,

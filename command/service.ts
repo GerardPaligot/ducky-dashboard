@@ -1,8 +1,10 @@
 // The one place that knows where Ducky is and with what this command may ask it, and the
 // only code that calls it.
-import { readFileSync } from "node:fs";
-import { request } from "node:http";
+import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import { request, type OutgoingHttpHeaders } from "node:http";
 import { z } from "zod";
+import { commandVersion, versionHeader } from "../shared/command-version.ts";
+import { clean } from "./text.ts";
 
 // The exit code: 1 for a refusal or no answer, 2 for wrong arguments.
 export class Failed extends Error {
@@ -13,9 +15,37 @@ export class Failed extends Error {
   }
 }
 
-type Env = Record<string, string | undefined>;
+export type Env = Record<string, string | undefined>;
 
-export function where(env: Env): { address: string; key?: string } {
+const longestKeyFile = 1024;
+
+// A failure of Node has the path, so none leaves.
+function firstBytes(path: string) {
+  // A pipe would wait for its other end.
+  const file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const { size } = fstatSync(file);
+    if (!fstatSync(file).isFile() || size > longestKeyFile) return "";
+    const bytes = Buffer.alloc(longestKeyFile);
+    return bytes.toString("utf8", 0, readSync(file, bytes));
+  } finally {
+    closeSync(file);
+  }
+}
+
+function readKey(path: string, name: string) {
+  let line = "";
+  try {
+    line = firstBytes(path);
+  } catch {
+    // It has no key either.
+  }
+  const key = /^Authorization: (Bearer [\x21-\x7e]+)\n?$/.exec(line)?.[1];
+  if (!key) throw new Failed(1, `The file in ${name} has no key of Ducky.`);
+  return key;
+}
+
+export function where(env: Env, keyFile?: string) {
   const address =
     env.DUCKY_ADDRESS || `http://127.0.0.1:${env.DUCKY_PORT || 4179}`;
   if (
@@ -27,82 +57,161 @@ export function where(env: Env): { address: string; key?: string } {
       2,
       "DUCKY_ADDRESS must look like http://127.0.0.1:4179, without a path.",
     );
-  if (!env.DUCKY_KEY_FILE) return { address };
-  let line = "";
-  try {
-    line = readFileSync(env.DUCKY_KEY_FILE, "utf8");
-  } catch {
-    // It has no key either.
-  }
-  const key = /^Authorization: (Bearer \S+)\n?$/.exec(line)?.[1];
-  if (!key)
-    throw new Failed(1, "The file in DUCKY_KEY_FILE has no key of Ducky.");
-  return { address, key };
+  const file = keyFile ?? (env.DUCKY_KEY_FILE || undefined);
+  const name = keyFile === undefined ? "DUCKY_KEY_FILE" : "--key";
+  let known: string | undefined;
+  return {
+    address,
+    // The private one on a computer that Ducky reaches with SSH.
+    socket: env.DUCKY_SOCKET || undefined,
+    hasKey: file !== undefined,
+    // Read only when something is sent, so that a wrong path never reads it.
+    key: () =>
+      file === undefined ? undefined : (known ??= readKey(file, name)),
+  };
 }
 
-export function openService(env: Env) {
-  const { address, key } = where(env);
+type Reply = { status: number; bytes: Buffer; version?: string };
+
+const seconds = 1000;
+const refusal = z.object({ error: z.string() });
+
+export function openService(env: Env, keyFile?: string) {
+  const { address, hasKey, key, socket } = where(env, keyFile);
   const silent = () =>
     new Failed(
       1,
-      `Ducky does not answer at ${address}, so start it with npm run setup, or with npm start for a copy of your own, then try again.`,
+      hasKey
+        ? "Ducky does not answer. Wait one minute, then try again."
+        : `Ducky does not answer at ${address}, so start it with npm run setup, or with npm start for a copy of your own, then try again.`,
     );
 
-  // A key goes with every request, so that Ducky decides what it opens.
-  function ask(path: string, headers: Record<string, string>, body?: unknown) {
-    return new Promise<unknown>((resolve, reject) => {
+  // A key goes with every request, so that Ducky decides what it opens. No redirect is
+  // followed, because the key would go with it.
+  function send(
+    path: string,
+    {
+      body,
+      headers,
+      limit = 30 * seconds,
+    }: {
+      body?: string | Buffer;
+      headers?: OutgoingHttpHeaders;
+      limit?: number;
+    } = {},
+  ) {
+    const authorization = key();
+    return new Promise<Reply>((resolve, reject) => {
       const sent = request(
         address + path,
         {
+          socketPath: socket,
           method: body === undefined ? "GET" : "POST",
           headers: {
-            ...(key && { authorization: key }),
+            // Ducky compares it with its own address, also behind a socket.
+            host: new URL(address).host,
+            [versionHeader]: commandVersion,
+            ...(authorization && { authorization }),
             ...(body !== undefined && { "content-type": "application/json" }),
             ...headers,
           },
-          timeout: 30_000,
+          signal: AbortSignal.timeout(limit),
         },
         async (response) => {
           try {
-            let text = "";
-            for await (const part of response) text += part;
-            const answer = JSON.parse(text);
-            if (response.statusCode === 200) return resolve(answer);
-            const { error } = z.object({ error: z.string() }).parse(answer);
-            reject(new Failed(1, error));
+            const parts: Buffer[] = [];
+            for await (const part of response) parts.push(part);
+            const said = response.headers[versionHeader.toLowerCase()];
+            resolve({
+              status: response.statusCode ?? 0,
+              bytes: Buffer.concat(parts),
+              version: typeof said === "string" ? said : undefined,
+            });
           } catch {
             reject(silent());
           }
         },
       );
-      sent.on("timeout", () => sent.destroy());
       sent.on("error", () => reject(silent()));
-      sent.end(body === undefined ? undefined : JSON.stringify(body));
+      sent.end(body);
     });
   }
 
+  // Why an answer has another form: one of the two is older.
+  function another(version?: string) {
+    const theirs = Number(version ?? 0);
+    if (theirs > commandVersion)
+      return new Failed(
+        1,
+        "This command is older than Ducky. Run npm run setup in the folder of Ducky.",
+      );
+    return new Failed(
+      1,
+      theirs < commandVersion
+        ? "This Ducky is older than the command. Update Ducky, then try again."
+        : "Ducky answered something else. Use the command of its own version.",
+    );
+  }
+
+  async function parsed<Schema extends z.ZodType>(
+    reply: Reply,
+    schema: Schema,
+  ): Promise<{ value: z.infer<Schema>; raw: string }> {
+    const raw = reply.bytes.toString("utf8");
+    let answer: unknown;
+    try {
+      answer = JSON.parse(raw);
+    } catch {
+      throw silent();
+    }
+    if (reply.status !== 200) {
+      const { data } = refusal.safeParse(answer);
+      if (!data) throw silent();
+      // Ducky says this about an address that it does not have.
+      if (["Not found.", "Method not allowed."].includes(data.error))
+        throw another(reply.version);
+      throw new Failed(1, clean(data.error));
+    }
+    const { data, success } = schema.safeParse(answer);
+    if (!success) throw another(reply.version);
+    return { value: data, raw };
+  }
+
   return {
+    address,
+    hasKey,
+    // What Ducky knows, and the same as it came.
+    read: async <Schema extends z.ZodType>(path: string, schema: Schema) =>
+      parsed(await send(path), schema),
+    // The answer as it came, also a refusal. `path` can be a whole link of Ducky.
+    async ask(path: string, body?: Buffer) {
+      const url = URL.canParse(path, address)
+        ? new URL(path, address)
+        : undefined;
+      if (url?.origin !== address || !url.pathname.startsWith("/api/"))
+        throw new Failed(
+          2,
+          "The path must begin with /api/, or be a link of this Ducky.",
+        );
+      return send(url.pathname + url.search, { body, limit: 300 * seconds });
+    },
     // Changes something, as the page does when there is no key.
     async change<Schema extends z.ZodType>(
       path: string,
       body: unknown,
       schema: Schema,
     ): Promise<z.infer<Schema>> {
-      const headers: Record<string, string> = {};
-      if (!key) {
-        const { csrf } = z
-          .object({ csrf: z.string() })
-          .catch({ csrf: "" })
-          .parse(await ask("/api/relay", {}));
+      const headers: OutgoingHttpHeaders = {};
+      if (!hasKey) {
+        const { value } = await parsed(
+          await send("/api/relay"),
+          z.object({ csrf: z.string() }).catch({ csrf: "" }),
+        );
         headers.origin = address;
-        headers["x-ducky-token"] = csrf;
+        headers["x-ducky-token"] = value.csrf;
       }
-      const parsed = schema.safeParse(await ask(path, headers, body));
-      if (parsed.success) return parsed.data;
-      throw new Failed(
-        1,
-        "Ducky answered something else. Use the command of its own version.",
-      );
+      const reply = await send(path, { body: JSON.stringify(body), headers });
+      return (await parsed(reply, schema)).value;
     },
   };
 }

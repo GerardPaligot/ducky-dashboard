@@ -1,0 +1,207 @@
+import "../testing/setup.ts";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { once } from "node:events";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { connect, createServer } from "node:net";
+import { dirname, join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { leadPath } from "../shared/chat.ts";
+import { folder } from "../testing/folder.ts";
+import { openCommand } from "./command.ts";
+import { diskHere } from "./computers/disk.ts";
+import { type Link } from "./computers/link.ts";
+import { computersWith, pretend } from "./computers/pretend.fixture.ts";
+import { runHere } from "./computers/run.ts";
+import { leadWorld } from "./roadmaps.fixture.ts";
+
+const address = "http://127.0.0.1:4000";
+
+function world(t: TestContext) {
+  const there = pretend();
+  const computers = computersWith(there);
+  t.after(() => computers.close());
+  const agents = dirname(there.there.keys);
+  const launcher = agents + "/ducky";
+  there.programs.node = () => ["/usr/bin/node", "22.1.0"];
+  there.programs[launcher] = () => "1";
+  const notes: string[] = [];
+  const dbPath = join(folder("command"), "ducky.sqlite");
+  const open = (at = address) =>
+    openCommand({
+      ...{ address: at, computers, dbPath, home: folder("home") },
+      note: (text) => notes.push(text),
+    });
+  const writes = () =>
+    there.state.asked.filter((asked) => asked === "write").length;
+  return { agents, computers, dbPath, launcher, notes, open, there, writes };
+}
+
+// Runs a launcher as the shell of an agent does.
+const use = (launcher: string, args: string[], input = "") =>
+  new Promise<{ code: unknown; out: string; err: string }>((resolve) => {
+    const child = execFile(
+      launcher,
+      args,
+      { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } },
+      (error, out, err) => resolve({ code: error?.code ?? 0, out, err }),
+    );
+    child.stdin!.on("error", () => {});
+    child.stdin!.end(input);
+  });
+
+test("Another computer gets the command once, and again when it changes", async (t) => {
+  const w = world(t);
+  const ducky = w.open();
+  // Two starts at the same time share one try.
+  const paths = await Promise.all([
+    ducky.at(w.there.computer),
+    ducky.at(w.there.computer),
+  ]);
+  assert.deepEqual(paths, [w.launcher, w.launcher]);
+  assert.equal(w.writes(), 2);
+  const files = readdirSync(w.there.path(w.agents)).sort();
+  assert.deepEqual(files, ["ducky", "ducky.mjs", "keys"]);
+  const mode = (name: string) =>
+    statSync(w.there.path(join(w.agents, name))).mode & 0o777;
+  assert.deepEqual([mode("ducky"), mode("ducky.mjs")], [0o700, 0o600]);
+  const text = () => readFileSync(w.there.path(w.launcher), "utf8");
+  assert.ok(text().includes(`DUCKY_SOCKET='${w.there.there.socket}'`));
+  const first = text();
+
+  // Another connection looks, and writes nothing that is the same.
+  w.there.become("ready");
+  assert.equal(await ducky.at(w.there.computer), w.launcher);
+  assert.equal(await w.open().at(w.there.computer), w.launcher);
+  assert.equal(w.writes(), 2);
+  // Another address of Ducky changes the launcher.
+  await w.open("http://127.0.0.1:4001").at(w.there.computer);
+  assert.equal(w.writes(), 4);
+  assert.notEqual(text(), first);
+  rmSync(w.there.path(join(w.agents, "ducky.mjs")));
+  await w.open("http://127.0.0.1:4001").at(w.there.computer);
+  assert.equal(w.writes(), 6);
+  assert.deepEqual(w.notes, []);
+});
+
+test("A computer that cannot run the command keeps curl, with one line in the log", async (t) => {
+  const w = world(t);
+  const fails = () => {
+    throw Error("private");
+  };
+  const { [w.launcher]: runs, node } = w.there.programs;
+  for (const [name, program] of [
+    ["node", fails],
+    ["node", () => ["/usr/bin/node", "20.19.0"]],
+    ["node", () => ["node", "22.0.0"]],
+    [w.launcher, fails],
+  ] as const) {
+    Object.assign(w.there.programs, { node, [w.launcher]: runs });
+    w.there.programs[name] = program;
+    const ducky = w.open();
+    assert.equal(await ducky.at(w.there.computer), undefined);
+    assert.equal(await ducky.at(w.there.computer), undefined);
+  }
+  assert.deepEqual(
+    w.notes,
+    Array(4).fill(
+      "The command of Ducky cannot run on computer 1, so its agents use curl.",
+    ),
+  );
+});
+
+test("A computer that is away is tried again, and nothing is said about it", async (t) => {
+  const w = world(t);
+  const ducky = w.open();
+  w.there.state.lost = "after";
+  assert.equal(await ducky.at(w.there.computer), undefined);
+  assert.equal(await ducky.at(w.there.computer), w.launcher);
+  assert.deepEqual(w.notes, []);
+});
+
+test("The launcher runs the whole command here, and says when Node.js is gone", async (t) => {
+  const l = await leadWorld(t);
+  l.w.services.shared = true;
+  await l.w.restart();
+  const { origin } = l.w.page();
+  const home = folder("home");
+  // Neither a space nor a quote in a path can end a word of the shell.
+  const dbPath = join(folder("command"), "a 'b", "ducky.sqlite");
+  mkdirSync(dirname(dbPath));
+  const command = openCommand({
+    ...{ address: origin, dbPath, home, note: assert.fail },
+  });
+  const launcher = (await command.at())!;
+  assert.equal(launcher, join(dirname(dbPath), "ducky-command", "ducky"));
+  assert.equal(statSync(dirname(launcher)).mode & 0o777, 0o700);
+  assert.deepEqual(await use(launcher, ["version"]), {
+    ...{ code: 0, out: "1\n", err: "" },
+  });
+  const key = join(folder("key"), "one.header");
+  writeFileSync(key, `Authorization: Bearer ${l.key}\n`);
+  const read = await use(launcher, ["ask", leadPath, "--key", key]);
+  assert.equal(read.code, 0, read.err);
+  assert.deepEqual(JSON.parse(read.out), (await l.ask("GET")).body);
+  await l.w.get("snapshot");
+  const status = await use(launcher, ["status", "--all"]);
+  assert.match(status.out, /Nothing needs you|Needs you/, status.err);
+
+  await command.install();
+  const link = join(home, ".local/bin/ducky");
+  assert.equal(readlinkSync(link), launcher);
+  assert.equal(command.installed()!.path, "~/.local/bin/ducky");
+  assert.equal((await use(link, ["version"])).out, "1\n");
+
+  const text = readFileSync(launcher, "utf8");
+  writeFileSync(launcher, text.replaceAll(process.execPath, "/gone/node"));
+  assert.deepEqual(await use(launcher, ["version"]), {
+    ...{ code: 1, out: "" },
+    err: "The command of Ducky cannot run, because Node.js is not where it was. Restart Ducky.\n",
+  });
+});
+
+test("On another computer, the command goes through the private socket", async (t) => {
+  const l = await leadWorld(t);
+  const { origin } = l.w.page();
+  const top = folder("sock");
+  const [keys, socket] = [join(top, "keys"), join(top, "s")];
+  mkdirSync(keys, { mode: 0o700 });
+  let used = 0;
+  const tunnel = createServer((near) => {
+    used++;
+    const far = connect(Number(new URL(origin).port), "127.0.0.1");
+    near.pipe(far).pipe(near);
+    for (const end of [near, far]) end.on("error", () => near.destroy());
+  }).listen(socket);
+  await once(tunnel, "listening");
+  t.after(() => tunnel.close());
+  const link = {
+    ...{ disk: diskHere, run: runHere },
+    there: () => ({ keys, socket }),
+    state: () => ({ since: "" }),
+  } as unknown as Link;
+  const launcher = (await openCommand({
+    ...{ address: origin, dbPath: join(top, "x.sqlite"), home: top },
+    computers: { link: () => link, saved: () => [] },
+    note: assert.fail,
+  }).at("computer-1a2b3c4d"))!;
+  assert.equal(launcher, join(top, "ducky"));
+  const key = join(keys, "one.header");
+  writeFileSync(key, `Authorization: Bearer ${l.key}\n`);
+  const { code, err, out } = await use(launcher, [
+    ...["ask", leadPath, "--key", key],
+  ]);
+  assert.equal(code, 0, err);
+  assert.deepEqual(JSON.parse(out), (await l.ask("GET")).body);
+  assert.equal(used, 1);
+  assert.ok(!existsSync(join(top, "x-command")));
+});

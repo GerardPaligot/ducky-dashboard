@@ -25,6 +25,7 @@ let status: UpdateStatus = {
     gateway: false,
     ready: true,
   },
+  command: { path: "~/.local/bin/ducky" },
   sending: 0,
 };
 
@@ -41,7 +42,7 @@ function follow(wanted: string | null) {
 }
 
 function begin({ type, commit }: UpdateRequest) {
-  const { live, previous, offer, repository } = status;
+  const { command, live, previous, offer, repository } = status;
   const run = (step: Progress["step"], active: boolean) => ({
     commit,
     step,
@@ -49,10 +50,15 @@ function begin({ type, commit }: UpdateRequest) {
     active,
   });
   // Both versions are complete, so only the restart is left.
-  show({ live, repository, run: run("restart", true), sending: 0 });
+  show({
+    ...{ command, live, repository },
+    run: run("restart", true),
+    sending: 0,
+  });
   setTimeout(
     () =>
       show({
+        command,
         repository,
         live: { commit, date: (type === "update" ? offer : previous)?.date },
         previous: live,

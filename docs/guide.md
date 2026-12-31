@@ -33,9 +33,9 @@ Some things need a Mac or a window, so the page does not offer them:
 
 ### Repair or remove it
 
-- **Repair**. Run `npm run setup` again. It writes the service again and restarts the same version. It keeps the variables that the service has, and names them. A new value in `.env` replaces the old one. If the restart fails, the old service returns. If a launch or a message is still being sent after 10 minutes, Ducky does not restart and keeps its old service.
+- **Repair**. Run `npm run setup` again. It writes the service again and restarts the same version. It keeps the variables that the service has, and names them. It also writes [the command `ducky`](#use-ducky-from-a-terminal) again. A new value in `.env` replaces the old one. If the restart fails, the old service returns. If a launch or a message is still being sent after 10 minutes, Ducky does not restart and keeps its old service.
 - **Try a failed installation again**. When the first installation fails, nothing stays running. Run `npm run setup` again. It takes the latest version that passed its tests.
-- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data. On Ubuntu, the services of your account still start with the computer. To change this too, run `loginctl disable-linger`, if no other service of yours needs it.
+- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services and the command `ducky`. Another program with this name stays. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data. On Ubuntu, the services of your account still start with the computer. To change this too, run `loginctl disable-linger`, if no other service of yours needs it.
 
 ## Settings in `.env`
 
@@ -2124,9 +2124,11 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 
 An agent answers Ducky with a key. Another account on your Mac can list the running commands, so no key is in one. Ducky puts each key in a file that only your account can open, and gives the agent the path of the file.
 
+The agent calls Ducky with [the command `ducky`](#use-ducky-from-a-terminal), which reads that file. Ducky writes the command beside the database, in `~/.ducky/projects-command`, and gives its whole path, so it does not have to be in your `PATH`. If it cannot run, such as on another computer without Node.js 22, the agent uses `curl` with the same file. If your agent tool asks before each command, allow this path. Ducky never changes these permissions.
+
 - **Where.** In a folder beside the database, `~/.ducky/projects-keys`. These files are not in the copies of the database. If Ducky cannot write or protect one, nothing starts and nothing is sent, and Ducky says why.
 - **When they go.** Within a minute when the key is over for good, or at once if the tool refused the start. A file stays while Ducky refuses its key only for a time, such as during the check of a result. For one answer, such as a review, the file also goes 10 to 20 minutes after its agent finished, once Ducky has the answer. An agent that asked you something keeps it. An agent that failed can keep it until its task is over. After 30 days a file goes in any case, except for a conversation that is still open with the Chief of Staff.
-- **What the page shows.** A prompt on the page has a header with a blank for the key, where the agent gets the path of its file.
+- **What the page shows.** A prompt on the page shows each call as a `curl` command with a blank for the key. The agent gets the same call with the command and the path of its file.
 - **What stays visible.** The rest of a prompt is still an argument of a command, so another account on your Mac can read it.
 - **A program that runs with your account** can read these files, as it can read your other files.
 - **After a return to the version before,** agents with a file can still finish. The files stay until the next update. If Ducky must use an [older copy of the database](#workflows-and-planned-agents-after-a-return-or-a-restore), the newer keys of a review, a check or the conversation of the project stop working.
@@ -2252,7 +2254,7 @@ To stop using a computer, end its work and turn it off. Its projects stay in Duc
 ### What the other computer can read
 
 - **An agent there has the rights of your account there.** [What an agent can do](#what-an-agent-can-do-on-this-mac) is true for that computer too, with its files and its accounts.
-- **The keys of these agents** are in `~/.ducky-agents`, in a folder that only your account there can open. Ducky removes each one as [on your Mac](#the-keys-of-the-agents), or once the computer is back.
+- **The keys of these agents** and the command `ducky` that they use are in `~/.ducky-agents`, in a folder that only your account there can open. Ducky removes each one as [on your Mac](#the-keys-of-the-agents), or once the computer is back.
 - **They answer through the SSH connection of your Mac.** It ends in a private file, and no port opens. Only the answers of agents pass, never the page.
 - **Every program that runs with your account there** can read these keys and use this file. Another account there can read the text of a prompt, but not the keys.
 
@@ -2409,6 +2411,66 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 
+## Use Ducky from a terminal
+
+The command `ducky` asks Ducky from a terminal or a script, on the computer where Ducky runs. `npm run setup` installs it as `~/.local/bin/ducky`, and each start of Ducky renews it. **Settings**, under **Version**, says where it is and what is missing. If your terminal does not find it, add the line that Settings shows to your shell, then open a new terminal.
+
+| Command                              | What it does                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------ |
+| `ducky status`                       | Says what needs you, what runs and what comes next                       |
+| `ducky needs`                        | Lists what waits for you, with the reason and since when                 |
+| `ducky tasks`                        | Lists the open tasks with their state                                    |
+| `ducky task 42`                      | Shows one task with its steps, its agents and its last report            |
+| `ducky open 42`                      | Opens one task on the page, and prints its link                          |
+| `ducky event deploy.failed "A text"` | [Tells a project that something happened](#receive-events-from-a-script) |
+| `ducky pair use`, `ducky pair run`   | Prints a link that [pairs a computer](#pair-a-computer)                  |
+| `ducky help`, `ducky version`        | Every command with an example, and the version of the command            |
+
+- **The project** is the one of your folder, also in a worktree. When Ducky does not know the folder, it looks at the repository. Choose another project with `--project <name>`, or all of them with `--all`. If several projects are in the folder, it lists them and you choose.
+- **It shows what Ducky read last**, and says how old it is and what is missing. It does not read GitHub or Asana again.
+- **It changes nothing in your work.** Only `event` and `pair` add something. To start, stop, answer or merge, use the page.
+- **`ducky ask`** is for the agents, and needs one of [their keys](#the-keys-of-the-agents).
+
+### Use it in a script
+
+With `--json`, `needs`, `tasks` and `task` print the answer of Ducky as it is. `status` prints `{"needs": …, "work": …}`, with the first two answers.
+
+| Command | The fields to know                                                                                       |
+| ------- | -------------------------------------------------------------------------------------------------------- |
+| `needs` | `count`, and `items` with `title`, `reason`, `since`, `taskId` and `projects`                            |
+| `tasks` | `projects` with their `tasks`, each with `id`, `name`, `title`, `state.label`, `next`                    |
+| `task`  | `state`, `needs`, `steps`, `agents`, `report`                                                            |
+| All     | `age` in seconds, `complete`, and `missing` with what Ducky could not read. A new version can add fields |
+
+An empty list means that nothing is there only if `complete` is true.
+
+It ends with `0` when it worked, `1` when Ducky refused or did not answer, and `2` when the command is wrong. An error is one sentence, apart from the output.
+
+Three examples:
+
+```sh
+# After a deployment that fails, on this computer
+./deploy.sh || ducky event --project App deploy.failed "The deployment did not finish."
+
+# At the end of the CI of another project, on a runner of this computer
+tail -n 40 test.log | ducky event --project App --stdin ci.failed
+
+# How many things wait for you, for the line of your terminal
+ducky needs --all --json 2>/dev/null | jq -r .count
+```
+
+An agent that you start yourself can use it too. Its tool asks you the first time. In Claude Code, `Bash(ducky needs:*)` allows only this one. Do not allow every command: `ducky pair` gives access to Ducky.
+
+### Receive events from a script
+
+An event says that something happened outside of Ducky, such as a deployment that failed. The **Overview** of its project shows it under **Events**.
+
+- **It starts nothing.** No agent and no prompt gets it, because anybody can have written its text. Read it, then decide.
+- **The type** has small letters, numbers, dots and dashes, such as `deploy.failed`, and at most 64 characters. **The text** has at most 10 KB. Give it between quotes, or with `--stdin`.
+- **After 20 events of a type in an hour**, Ducky only counts the next ones of this project.
+- **An event stays 30 days**, and a project keeps its 1,000 newest. They are in the database of Ducky.
+- **Only this computer can send one.** A paired device, a bot and a service on the internet cannot.
+
 ## Reach your computers through a relay
 
 A relay is a small program on a server that you control. Ducky calls it, and so does each of your other computers, wherever they are. So no port is open at home. The relay passes what they say and cannot read or change it. Ducky, the projects and the merges stay on your Mac.
@@ -2437,12 +2499,14 @@ You need a server with a public name, a certificate for HTTPS, and a web server 
 
 ### Pair a computer
 
-In the folder of Ducky on your Mac, because the command is not in your `PATH` yet:
+In a terminal on your Mac:
 
 ```sh
-npm run --silent ducky -- pair run   # for a computer that will run agents
-npm run --silent ducky -- pair use   # for a computer that will use Ducky
+ducky pair run   # for a computer that will run agents
+ducky pair use   # for a computer that will use Ducky
 ```
+
+If your terminal does not find [the command](#use-ducky-from-a-terminal), run `npm run --silent ducky -- pair run` in the folder of Ducky.
 
 It prints a link that works once, for ten minutes. A new link or a restart of Ducky ends the one before. **Who has the link can pair in place of your computer**, so send it in a private way. Never open it in a browser.
 

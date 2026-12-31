@@ -66,8 +66,11 @@ describe("setup", { concurrency: 6, skip }, () => {
     const port = f.env.DUCKY_PORT;
     assert.match(
       first.text,
-      new RegExp(`Ducky is ready at http://127\\.0\\.0\\.1:${port}/\n$`),
+      new RegExp(
+        `Ducky is ready at http://127\\.0\\.0\\.1:${port}/\nAdd this line to ~/\\.zshrc,.*\n$`,
+      ),
     );
+    assert.equal(f.terminal(), "one");
     assert.equal(await f.page(), "one");
     assert.equal(f.current(), one);
     // Here, and then in the version.
@@ -222,6 +225,7 @@ describe("setup", { concurrency: 6, skip }, () => {
       assert.equal(failed.ok, false);
       assert.match(failed.text, /nothing stays running/);
       await isGone(f);
+      assert.equal(f.terminal(), undefined);
       assert.equal(existsSync(join(f.live, "current")), false);
       assert.equal(
         existsSync(file) ? readFileSync(file, "utf8") : undefined,
@@ -388,6 +392,7 @@ describe("setup", { concurrency: 6, skip }, () => {
     assert.ok(removed.ok, removed.text);
     assert.ok(removed.text.includes(f.live) && removed.text.includes(db));
     await isGone(f);
+    assert.equal(f.terminal(), undefined);
     for (const name of ["server", "tunnel"] as const)
       assert.equal(existsSync(f.plist(name)), false);
     assert.deepEqual([f.current(), note(db)], [one, ["kept"]]);

@@ -1,0 +1,55 @@
+import { Failed } from "./service.ts";
+
+const flags = ["all", "json", "send", "stdin"] as const;
+const named = ["key", "project"] as const;
+
+type Flag = (typeof flags)[number];
+type Named = (typeof named)[number];
+export type Option = Flag | Named;
+
+// What the owner wrote after the name of a command.
+export type Given = { values: string[] } & Partial<
+  Record<Flag, true> & Record<Named, string>
+>;
+
+const isOne = <T extends string>(all: readonly T[], name: string): name is T =>
+  (all as readonly string[]).includes(name);
+
+// Options can stand anywhere, and `--` ends them. For a command that takes a text, its first
+// value ends them too, so that a text cannot add one.
+export function readArguments(
+  args: string[],
+  { options, text }: { options: readonly Option[]; text?: true },
+): Given {
+  const given: Given = { values: [] };
+  const wrong = (sentence: string) => new Failed(2, sentence);
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--") {
+      given.values.push(...args.slice(i + 1));
+      break;
+    }
+    if (!arg.startsWith("-") || arg === "-") {
+      given.values.push(arg);
+      if (!text) continue;
+      given.values.push(...args.slice(i + 1));
+      break;
+    }
+    const [whole, name, value] = /^--([a-z]+)(?:=(.*))?$/s.exec(arg) ?? [];
+    if (!whole || !isOne(options, name))
+      throw wrong(
+        "This command does not have one of these options. ducky help lists them.",
+      );
+    if (given[name] !== undefined) throw wrong(`Give --${name} only once.`);
+    if (isOne(flags, name)) {
+      if (value !== undefined) throw wrong(`--${name} takes no value.`);
+      given[name] = true;
+      continue;
+    }
+    const next = value ?? args[++i];
+    if (!next || (value === undefined && next.startsWith("--")))
+      throw wrong(`Give a value after --${name}.`);
+    given[name] = next;
+  }
+  return given;
+}

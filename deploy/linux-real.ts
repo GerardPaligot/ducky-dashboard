@@ -89,6 +89,7 @@ if (process.env.DUCKY_PHASE === "install")
     const done = await f.setup();
     assert.ok(done.ok, done.text);
     await shows(f, "one");
+    assert.equal(f.terminal(), "one");
     const child = Number(fs.readFileSync(join(home, "child"), "utf8"));
     assert.ok(runs(child));
     for (const path of [
@@ -153,6 +154,7 @@ else
     const removed = await f.setup(["remove"]);
     assert.ok(removed.ok, removed.text);
     assert.equal(await manager!.state(label), undefined);
+    assert.equal(f.terminal(), undefined);
     const left = fs
       .readdirSync(units, { recursive: true })
       .filter((path) => String(path).includes("local.ducky."));
