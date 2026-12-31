@@ -1,9 +1,10 @@
 import { type RoadmapRequest } from "../../shared/schema/roadmaps.ts";
+import { titleOf } from "../../shared/roadmaps.ts";
 import { onRoadmap, useClick, useOff } from "./clicking.ts";
 import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
-import { roadmapEntry, roadmapTitle } from "../../shared/state/work.ts";
+import { roadmapEntry } from "../../shared/state/work.ts";
 
 function noticeOf({ type }: RoadmapRequest, paused?: boolean) {
   switch (type) {
@@ -44,7 +45,7 @@ export function useRoadmapChange(id: string, again?: Again) {
     act(request: RoadmapRequest) {
       const accepted = act({
         ...{ kind: "roadmap", request, on, again, form },
-        title: roadmap ? roadmapTitle(roadmap) : "Plan",
+        title: roadmap ? titleOf(roadmap) : "Plan",
         place: roadmap && { entry: roadmapEntry(roadmap) },
         said: () => noticeOf(request, data.plans?.paused),
       });

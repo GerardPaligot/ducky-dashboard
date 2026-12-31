@@ -557,7 +557,7 @@ export const resultEntry = (value: ShownCompletion): Entry => ({
 // of its own.
 export const roadmapEntry = (value: ShownRoadmap): Entry => ({
   kind: "Roadmap",
-  value: { ...value, title: roadmapTitle(value) },
+  value: { ...value, title: titleOf(value) },
 });
 
 // The default branch of a repository. Its key is the item of its notification.
@@ -570,8 +570,6 @@ export function branchEntry(value: Health): Entry {
     value: { ...value, id: healthItem(repository), title },
   };
 }
-
-export const roadmapTitle = (plan: ShownRoadmap) => titleOf(plan);
 
 // Why a plan needs the owner. A workflow already says it for its own step.
 export function roadmapNeed({ state, steps }: ShownRoadmap) {
