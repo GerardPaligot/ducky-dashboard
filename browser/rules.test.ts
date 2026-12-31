@@ -14,7 +14,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const rules = [
   ...["queue", "splitQueue", "needs", "isUnsure", "waitsSince", "waitOf"],
   ...["taskState", "taskNote", "blockers", "busyTasks", "urgentRuns"],
-  ...["stageOf", "restOf", "pathOf", "stepOf", "nowOfStep", "upNext"],
+  ...["stageOf", "restOf", "pathOf", "stepOf", "stepNow", "nowOfStep"],
+  ...["upNext"],
   ...["roadmapNeed", "splitNeed", "lessonNeed", "compassNeed"],
   ...["lanesOf", "detailOf", "designSteps"],
   ...["pageOf", "projectView", "overviewOf"],
@@ -81,7 +82,7 @@ const allowed: Record<string, { why: string; uses: string[] }> = {
   },
   "browser/components/TaskWorkflow.tsx": {
     why: "The detail of a workflow and the buttons that end it.",
-    uses: ["finalAnswer", "needsLook", "progressOf", "runLabel", "toTryOf"],
+    uses: ["finalAnswer", "needsLook", "runLabel", "toTryOf"],
   },
   "browser/lib/drafts.ts": {
     why: "Which question a text of the owner answers.",

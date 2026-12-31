@@ -23,7 +23,7 @@ export const states = {
 // Its agent ended with something that only the owner can take care of.
 export const needsYou = { ...states.stopped, label: "Needs you" };
 
-type Look = Pick<typeof needsYou, "icon" | "tone" | "label">;
+export type Look = Pick<typeof needsYou, "icon" | "tone" | "label">;
 
 // Who does a step. A bot that was deleted keeps its name.
 export function StepBot({ by, use }: { by?: string; use?: ProfileId }) {

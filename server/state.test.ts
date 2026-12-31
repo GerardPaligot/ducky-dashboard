@@ -229,6 +229,8 @@ test("A project is only told about the sources that it uses", async (t) => {
     github: ["issues", "orca", "list"],
     githubTasks: ["issues", "orca"],
     findings: ["issues", "orca", "list"],
+    health: ["issues", "orca", "list"],
+    githubAccount: ["issues", "orca", "list"],
   };
   for (const [place, expected] of Object.entries(cases)) {
     const pages = Object.fromEntries(projects.map(({ id }) => [id, {}]));
@@ -439,6 +441,61 @@ test("An older page shows the newest state that Ducky knows", async (t) => {
   assert.deepEqual(
     body.items.map((i) => i.title),
     ["Renamed"],
+  );
+  const task = { ...taskOf("a", 1), readAt: at };
+  const older = saved(t, { a: { tasks: [task] } });
+  older.latest.tasks([{ ...task, readAt: at + 1, title: "Renamed too" }]);
+  assert.equal(
+    (await workIn(older)).body.projects[0].tasks[0].title,
+    "Renamed too",
+  );
+});
+
+test("What the overview learned after the page of a project is in its answers", async (t) => {
+  const [first, second, third] = [1, 2, 3].map((n) => taskOf("a", n));
+  const agent = (id: string, status: string) =>
+    ({
+      ...{ id, status, title: "Agent " + id, orchestrator: "paseo" },
+      ...{ provider: "codex", canStop: true, canOpen: false, unread: true },
+      ...{ taskId: first.id, updatedAt: new Date(at).toISOString() },
+    }) as Snapshot["agents"][number];
+  const agents = [agent("one", "waiting")];
+  const prs = [pull("a", 7, { taskIds: [first.id] })];
+  const now = { agents, prs, tasks: [first, second, third] };
+  const more = {
+    ...{ agents, prs, tasks: [first, second, third] },
+    held: [heldBy("a", now, { prs, tasks: now.tasks })],
+  };
+  const old = {
+    agents: [agent("gone", "running")],
+    tasks: [first, { ...third, linkedOnly: true as const }],
+  };
+  const hours = 3 * 3_600_000;
+  const ducky = saved(t, { a: { ...old, last: { at: at - hours } } }, more);
+  const { body } = await workIn(ducky);
+  const [project] = body.projects;
+  assert.deepEqual(
+    project.tasks.map((x) => [x.id, x.needsYou, x.pulls.map((p) => p.number)]),
+    [
+      [first.id, true, [7]],
+      [third.id, false, []],
+      [second.id, false, []],
+    ],
+  );
+  assert.deepEqual(body.outside, []);
+  assert.equal(project.readAt, new Date(at - hours).toISOString());
+  const one = await taskIn(ducky, first.id, "a");
+  assert.deepEqual(
+    one.body.agents.map((a) => a.id),
+    ["one"],
+  );
+  assert.equal((await taskIn(ducky, second.id, "a")).status, 200);
+
+  // A page that is newer than the overview is right as it is.
+  const newer = saved(t, { a: { ...old, last: { at: at + 1 } } }, more);
+  assert.deepEqual(
+    (await workIn(newer)).body.projects[0].tasks.map((x) => x.id),
+    [first.id],
   );
 });
 

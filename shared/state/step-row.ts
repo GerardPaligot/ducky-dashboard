@@ -18,7 +18,7 @@ import { type ShownRoadmap, type ShownStep } from "../schema/roadmaps.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { finalAnswer } from "../workflows-runs.ts";
 import { runLabel } from "../workflows-words.ts";
-import { agentOfStep, afterSteps, type Names } from "./steps.ts";
+import { agentOfStep, afterSteps, stepOfWork, type Names } from "./steps.ts";
 import {
   agentEntry,
   designEntry,
@@ -154,6 +154,22 @@ export function actionOfStep(
       return { kind: "answer", entry: agentEntry(agent) };
   }
   return plan.state.kind === "running" ? { kind: "retry" } : undefined;
+}
+
+// What the time of a work depends on, with its step in a plan. `data` is the overview.
+export function aboutWork(
+  work: { taskId?: string; workId?: string },
+  data: Snapshot,
+  pulls: PR[],
+) {
+  const found = stepOfWork(work, data);
+  return {
+    ...work,
+    step: found && {
+      ...found,
+      needsYou: !!actionOfStep(found.step, found.plan, data, pulls),
+    },
+  };
 }
 
 // The screen of a step. When no list has its task, it is the one of its work.

@@ -71,6 +71,12 @@ export const newestIn = (
   })),
 });
 
+// Every pull request, because a project can lack some of a stack. Those of the view first.
+export const pullsIn = (view: Snapshot, data: Snapshot): PR[] => [
+  ...view.prs,
+  ...data.prs.filter((p) => !view.prs.some((x) => x.url === p.url)),
+];
+
 // The view of a project: `listed` is what its own page reads, and `data` the overview.
 // `alone` is the open task, when `listed` lacks it. Without a project, `listed` is the
 // overview too.

@@ -14,7 +14,7 @@ import { read, readSnapshot, Refused, setChecking } from "./connection.ts";
 import { Unreachable } from "./connection.ts";
 import { designerOf } from "../../shared/state/designs.ts";
 import { projectView } from "../../shared/state/held.ts";
-import { pageOf, withHistory } from "../../shared/state/page.ts";
+import { pageOf, pullsIn, withHistory } from "../../shared/state/page.ts";
 import { useHistory } from "./history.ts";
 import { isGone, useTask } from "./task.ts";
 import {
@@ -286,10 +286,7 @@ export function useSnapshots(
     // Why the open task cannot be shown.
     missing: whyMissing(!project && !!live.data, detail.error ?? info.error),
     // Every pull request, because a project can lack some of a stack.
-    pulls: [
-      ...shown.prs,
-      ...data.prs.filter((p) => !shown.prs.some((x) => x.url === p.url)),
-    ],
+    pulls: pullsIn(shown, data),
     // Whether the history of what is open is still read.
     reading,
     // Why it could not be read, when nothing of it is here.

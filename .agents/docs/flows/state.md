@@ -31,11 +31,15 @@ A list gives `queue` once to `stageOf`, in `queued`, and asks for `short`, which
 - `state` has the label, the tone and the text of the card. `path` and `next` are absent when Ducky would have to guess.
 - `waits.you` says who the step waits for: the owner, or something else.
 
+When the overview is newer than the kept page of a project, `caughtUp` in `answers.ts` adds the agents, the pull requests and the tasks that it knows. A pull request or a task that ended since can still be there, and the age of the project says how old its page is.
+
 ## The refusals
 
-| Status | When                                                                                            |
-| ------ | ----------------------------------------------------------------------------------------------- |
-| 404    | The project is not in Ducky, or no saved list has the task                                      |
-| 409    | Ducky has not read anything yet, or the task is in several projects. Then `projects` names them |
+| Status | When                                                                                                   |
+| ------ | ------------------------------------------------------------------------------------------------------ |
+| 404    | The project is not in Ducky, no saved list has the task, or the address does not hold the ID of a task |
+| 409    | Ducky has not read anything yet, or the task is in several projects. Then `projects` names them        |
+
+A badly encoded ID gives the last 404: `/` is `%2F` and `#` is `%23`.
 
 A project that is linked but not available is not a refusal: its reason is in `missing`.

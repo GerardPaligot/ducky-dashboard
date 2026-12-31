@@ -23,8 +23,7 @@ import { isPart } from "../../shared/state/splits.ts";
 import { type Need, type Now } from "../../shared/state/stage-now.ts";
 import { placesProblem } from "../lib/run-places.ts";
 import { isLanded } from "../../shared/state/stage-subject.ts";
-import { actionOfStep } from "../../shared/state/step-row.ts";
-import { stepOfWork } from "../../shared/state/steps.ts";
+import { aboutWork } from "../../shared/state/step-row.ts";
 import {
   agentEntry,
   ago,
@@ -99,18 +98,8 @@ function SubjectTimes({
   subject: { run, taskId },
 }: Pick<PartProps, "subject">) {
   const { data, pulls } = useDucky();
-  const work = { taskId, workId: run?.id };
-  const found = stepOfWork(work, data);
   return (
-    <CardTimes
-      about={{
-        ...work,
-        step: found && {
-          ...{ plan: found.plan, step: found.step },
-          needsYou: !!actionOfStep(found.step, found.plan, data, pulls),
-        },
-      }}
-    />
+    <CardTimes about={aboutWork({ taskId, workId: run?.id }, data, pulls)} />
   );
 }
 
