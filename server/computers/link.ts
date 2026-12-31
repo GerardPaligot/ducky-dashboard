@@ -4,8 +4,8 @@ import { Duplex } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { z } from "zod";
 import { type ComputerId } from "../../shared/places.ts";
-import { waits, patience } from "../sources/cache.ts";
-import { ComputerAway } from "./away.ts";
+import { isPage, waits, patience } from "../sources/cache.ts";
+import { ComputerAway, ComputerSlow } from "./away.ts";
 import { type Disk } from "./disk.ts";
 import { diskOver } from "./disk-there.ts";
 import { type Run } from "./run.ts";
@@ -171,9 +171,7 @@ export function createLink(
       const sending = send;
       if (!sending) return reject(new ComputerAway(computer));
       const id = ++next;
-      const store = waits.getStore();
-      const isPage = !!store && !store.unhurried;
-      const limit = isPage ? times.page : timeout;
+      const limit = isPage() ? times.page : timeout;
       const start = Date.now();
       const open = { part: partOf(op, args) };
       const list = isPulse ? undefined : listing.getStore();
@@ -189,7 +187,7 @@ export function createLink(
         );
       };
       const timer = setTimeout(() => {
-        done(() => reject(new ComputerAway(computer)));
+        done(() => reject(new ComputerSlow(computer)));
         const { slow } = events;
         if (isPulse || !slow) return;
         late.set(id, reportSlow(slow, { ...open, start, limit }, pulse));
@@ -290,8 +288,11 @@ export function createLink(
     else if ("end" in data) streams.get(data.end)?.push(null);
     else {
       // An answer that comes too late has nobody who waits for it.
-      late.get(data.id)?.();
+      const report = late.get(data.id);
       late.delete(data.id);
+      // The helper can have stopped the command at its own limit, which is no answer.
+      if (report && !("ok" in data && ran.safeParse(data.ok).data?.killed))
+        report();
       if ("error" in data) asked.get(data.id)?.reject(failed(data.error.name));
       else asked.get(data.id)?.resolve(data.ok);
     }

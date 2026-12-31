@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { test, type TestContext } from "node:test";
 import { waits } from "../sources/cache.ts";
-import { isAway } from "./away.ts";
+import { isAway, isSlow } from "./away.ts";
 import { createLink, defaults, type LinkState } from "./link.ts";
 import { listing, type Part, type SlowQuestion } from "./slow-log.ts";
 import { reasonIn, type Child } from "./ssh.ts";
@@ -177,6 +177,41 @@ test("A small question without an answer ends, and reports nothing about itself"
   await passes();
   assert.equal(fars[0].asked.length, 1);
   assert.equal(slow.length, 0);
+});
+
+test("A question at its limit is slow, and one of a lost connection is away", async (t) => {
+  const { it, fars } = link(t, { page: 10, retries: [60] });
+  await settle();
+  const late = await waits
+    .run({}, () => it.disk.real("/a"))
+    .catch((error: unknown) => error);
+  const lost = it.disk.real("/b").catch((error: unknown) => error);
+  await passes();
+  fars[0].end(255);
+  assert.deepEqual([isAway(late), isSlow(late)], [true, true]);
+  assert.deepEqual([isAway(await lost), isSlow(await lost)], [true, false]);
+});
+
+test("A command of a page that is stopped at its limit gives no second line", async (t) => {
+  const { it, fars, slow } = link(t, { page: 10 });
+  await settle();
+  const output = { code: null, stdout: "", stderr: "", signal: "SIGTERM" };
+  for (const killed of [true, undefined]) {
+    slow.length = fars[0].asked.length = 0;
+    await assert.rejects(
+      waits.run({}, () => it.run({ argv: ["paseo"], timeout: 10_000 })),
+      away,
+    );
+    await passes();
+    const [command, ping] = fars[0].asked;
+    fars[0].say(ping.id, null);
+    fars[0].say(command.id, { ...output, killed });
+    await passes();
+    assert.deepEqual(
+      slow.map((s) => s.answered),
+      killed ? [undefined] : [undefined, true],
+    );
+  }
 });
 
 test("Questions that are late together share one small question", async (t) => {

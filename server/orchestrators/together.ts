@@ -9,15 +9,22 @@ import {
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type SavedComputer, toolsOn } from "../../shared/schema/computers.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
-import { ComputerAway, isAway } from "../computers/away.ts";
+import {
+  ComputerAway,
+  ComputerSlow,
+  isAway,
+  isSlow,
+} from "../computers/away.ts";
 import { type Computers } from "../computers/index.ts";
 import { type Link } from "../computers/link.ts";
 import { listing, type Part, reportSlow } from "../computers/slow-log.ts";
+import { type Asked } from "../computers/tool-states.ts";
+import { noAnswer } from "../computers/words.ts";
 import { Refusal } from "../refusal.ts";
-import { patience, waits } from "../sources/cache.ts";
-import { explain } from "../sources/problems.ts";
+import { isPage, patience, waits } from "../sources/cache.ts";
+import { explain, ranTooLong } from "../sources/problems.ts";
 import { type Orchestrator, type SourceRef } from "./index.ts";
-import { type Inventory } from "./inventory.ts";
+import { type Away, type Inventory } from "./inventory.ts";
 import { OpenedTerminal } from "./tools.ts";
 
 // One tool on this Mac and on the other computers, as one tool. Each computer has its own
@@ -27,6 +34,9 @@ import { OpenedTerminal } from "./tools.ts";
 // computer does not make it show older agents of this Mac.
 const mostWait = 5000;
 const pageWait = patience - 500;
+// A check without a page can wait longer, or a computer that always needs some seconds would
+// never start planned work. Only the first time, because one check asks several times.
+const patientWait = 15_000;
 
 // The ID of an agent, or the place of a workspace or a project.
 const own = (computer: ComputerId, name: string) => {
@@ -170,6 +180,27 @@ export function onComputer(
   };
 }
 
+// The same tool, whose command that ran too long is a late answer and not a failure. Each
+// other error stays the same object.
+const timely = (tool: Orchestrator, computer: ComputerId) =>
+  Object.fromEntries(
+    Object.entries(tool).map(([name, part]) => [
+      name,
+      typeof part !== "function"
+        ? part
+        : (...args: unknown[]) => {
+            const answer: unknown = (part as (...a: unknown[]) => unknown)(
+              ...args,
+            );
+            return answer instanceof Promise
+              ? answer.catch((error: unknown) => {
+                  throw ranTooLong(error) ? new ComputerSlow(computer) : error;
+                })
+              : answer;
+          },
+    ]),
+  ) as unknown as Orchestrator;
+
 export type Make = (saved: SavedComputer, link: Link) => Orchestrator;
 
 export function together(
@@ -189,7 +220,10 @@ export function together(
       const key = JSON.stringify(saved);
       let known = made.get(link);
       if (known?.key !== key) {
-        known = { key, tool: onComputer(make(saved, link), saved.id) };
+        known = {
+          key,
+          tool: timely(onComputer(make(saved, link), saved.id), saved.id),
+        };
         made.set(link, known);
       }
       return [{ computer: saved.id, tool: known.tool }];
@@ -207,59 +241,132 @@ export function together(
     ...Map.groupBy(agentIds, computerOf),
   ];
 
-  // Orders the reads of each computer, because a slow one can end after a later one.
-  let step = 0;
-  const read = new Map<ComputerId, number>();
   const isReady = (computer: ComputerId) =>
     computers.link(computer)?.state().kind === "ready";
+  const { nameOf, tools: states } = computers;
+
+  // The list of one computer, which can come long after somebody waited for it.
+  type Question = {
+    of: Orchestrator;
+    asked: Asked;
+    start: number;
+    // What it asks over SSH now.
+    open: Set<{ part: Part }>;
+    answer: Promise<Inventory>;
+    // The log has it already.
+    isReported?: boolean;
+  };
+
+  // The newest list that was saved of each computer, because a slow one can end after a later
+  // one.
+  const read = new Map<ComputerId, number>();
   async function inventoryOf(
     computer: ComputerId,
     there: Orchestrator,
-    open: Set<{ part: Part }>,
+    { asked, open }: Pick<Question, "asked" | "open">,
   ) {
-    // A tool that is asked in another way than SSH can take long to say it.
-    if (!isReady(computer)) throw new ComputerAway(computer);
-    const start = ++step;
     const at = new Date().toISOString();
-    // A page stops waiting before the list comes, and the log still wants to know when it does.
-    const found = await waits.exit(() =>
-      listing.run(open, () => there.inventory()),
-    );
-    if (!found) throw new Refusal(409, `${name} is not installed there.`);
-    if (start > (read.get(computer) ?? 0)) {
-      read.set(computer, start);
-      computers!.saveLast(tool, computer, at, found);
+    try {
+      // A page stops waiting before the list comes, and its answer still counts then.
+      const found = await waits.exit(() =>
+        listing.run(open, () => there.inventory()),
+      );
+      if (!found) throw new Refusal(409, `${name} is not installed there.`);
+      states.heard(tool, computer, asked);
+      if (asked.step > (read.get(computer) ?? 0)) {
+        read.set(computer, asked.step);
+        computers!.saveLast(tool, computer, at, found);
+      }
+      return found;
+    } catch (error) {
+      if (!isReady(computer)) {
+        states.forget(tool, computer);
+        throw new ComputerAway(computer);
+      }
+      if (isSlow(error)) states.late(tool, computer, asked);
+      else if (isAway(error)) states.forget(tool, computer);
+      else
+        states.failed(
+          ...([tool, computer, asked] as const),
+          // The help is written for the tool of this Mac.
+          `${nameOf(computer)}: ${explain(name, error).replace("Check the local ", "Check the ")}`,
+        );
+      throw error;
     }
-    return found;
   }
 
-  const inTime = (computer: ComputerId, there: Orchestrator) => {
-    const open = new Set<{ part: Part }>();
-    const start = Date.now();
-    const asked = inventoryOf(computer, there, open);
-    const store = waits.getStore();
-    const most = store && !store.unhurried ? pageWait : mostWait;
+  // The pages share the question that is open. An action, a check and a page after a click
+  // need an answer from now.
+  const forPages = new Map<ComputerId, Question>();
+  function askFor(computer: ComputerId, of: Orchestrator): Question {
+    const isShared = isPage() && !waits.getStore()?.touched;
+    const known = forPages.get(computer);
+    if (isShared && known?.of === of) return known;
+    const about = {
+      ...{ asked: states.begin(), start: Date.now() },
+      open: new Set<{ part: Part }>(),
+    };
+    const question: Question = {
+      ...{ ...about, of },
+      answer: inventoryOf(computer, of, about),
+    };
+    if (isShared) forPages.set(computer, question);
+    const end = () => {
+      if (forPages.get(computer) === question) forPages.delete(computer);
+    };
     // A late failure is not a failure of Ducky.
-    asked.catch(() => {});
+    question.answer.then(end, end);
+    return question;
+  }
+
+  function mostFor(computer: ComputerId) {
+    if (isPage()) return pageWait;
+    return waits.getStore()?.patient &&
+      states.of(tool, computer).kind === "answers"
+      ? patientWait
+      : mostWait;
+  }
+
+  async function inTime(computer: ComputerId, there: Orchestrator) {
+    // A tool that is asked in another way than SSH can take long to say it.
+    if (!isReady(computer)) {
+      states.forget(tool, computer);
+      throw new ComputerAway(computer);
+    }
+    const limit = mostFor(computer);
+    const question = askFor(computer, there);
+    const { answer, asked, open, start } = question;
     return new Promise<Inventory>((resolve, reject) => {
       const timer = setTimeout(() => {
-        reject(new ComputerAway(computer));
+        states.late(tool, computer, asked);
+        reject(new ComputerSlow(computer));
+        if (question.isReported) return;
+        question.isReported = true;
         // A tool can ask another computer with a command on this Mac, which is not in `open`.
         const [first] = open;
         const answered = reportSlow(
           (question) => computers!.noteSlow(computer, question),
-          { part: first?.part ?? "agent tool", start, limit: most },
+          { part: first?.part ?? "agent tool", start, limit },
           async () => computers!.link(computer)?.pulse(),
         );
-        asked.then(answered, (error) => {
-          // A lost connection and a command that was stopped at its limit are no answers.
-          const isOver = !!(error as { killed?: boolean } | undefined)?.killed;
-          if (!isAway(error) && isReady(computer) && !isOver) answered();
+        answer.then(answered, (error) => {
+          // Neither a lost connection nor a command that was stopped at its limit is an answer.
+          if (!isAway(error)) answered();
         });
-      }, most);
-      asked.then(resolve, reject).finally(() => clearTimeout(timer));
+      }, limit);
+      answer.then(resolve, reject).finally(() => clearTimeout(timer));
     });
-  };
+  }
+
+  // Why there is no list of this computer now.
+  function rowOf(computer: ComputerId): Away {
+    const name = nameOf(computer);
+    if (!isReady(computer)) return { computer, reason: noAnswer(name) };
+    const state = states.of(tool, computer);
+    if (state.kind === "silent") return { computer, reason: state.reason };
+    const reason = noAnswer(name, new ComputerSlow(computer));
+    return { computer, reason, slow: true };
+  }
 
   async function inventory(only?: "mac"): Promise<Inventory | null> {
     // Nobody may think that the agents there are gone.
@@ -284,14 +391,8 @@ export function together(
       ...others.map(async ({ computer, tool: there }) => {
         try {
           return await inTime(computer, there);
-        } catch (error) {
-          const reason =
-            isAway(error) || !isReady(computer)
-              ? `${computers!.nameOf(computer)} does not answer.`
-              : // The help is written for the tool of this Mac.
-                `${computers!.nameOf(computer)}: ${explain(name, error).replace("Check the local ", "Check the ")}`;
-          computers!.failed(tool, computer, reason);
-          return { computer, reason };
+        } catch {
+          return rowOf(computer);
         }
       }),
     ]);

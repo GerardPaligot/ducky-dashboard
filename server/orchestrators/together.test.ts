@@ -295,3 +295,205 @@ test("One path that Ducky refuses does not hide the other ones", async (t) => {
   assert.deepEqual(ids(found), ["one", there.computer + "_one"]);
   assert.equal(found.workspaces.length, 2);
 });
+
+// A page and its limit, while the list of the other computer comes when a test wants.
+function lateWorld(t: TestContext) {
+  const w = world(t);
+  const { computer } = w.there;
+  const [kept] = keepInventories([w.both], undefined, w.computers.lastOf);
+  const open: {
+    come(found: Inventory): void;
+    fail(error: unknown): void;
+  }[] = [];
+  const passes = () => new Promise(setImmediate);
+  const now = Date.parse("2026-01-01T10:00:00Z");
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now });
+  const wait = async (ms: number) => {
+    await passes();
+    t.mock.timers.tick(ms);
+    await passes();
+  };
+  return {
+    ...{ ...w, computer, kept, open, passes, wait },
+    delay() {
+      w.answers.far = () =>
+        new Promise((come, fail) => open.push({ come, fail }));
+    },
+    page: (touched = false) => waits.run({ touched }, () => kept.inventory()),
+    shown: () => w.computers.shown()[0],
+  };
+}
+
+test("A late list leaves the last one on a page, until the new one comes", async (t) => {
+  const w = lateWorld(t);
+  await w.page();
+  const { readAt } = w.shown();
+  await w.wait(60_000);
+  w.delay();
+  const asked = w.page();
+  await w.wait(2499);
+  assert.equal(w.shown().slow, undefined);
+  await w.wait(1);
+  const page = (await asked)!;
+  assert.deepEqual(ids(page), ["one", w.computer + "_one"]);
+  // They can still take work, and nothing of this Mac is old.
+  assert.ok(page.agents.every((a) => a.reusable) && !page.older);
+  const reason = "The Linux computer was too slow.";
+  assert.deepEqual(page.away, [
+    { computer: w.computer, reason, slow: true, at: readAt },
+  ]);
+  const { awaySince, reason: why, slow, state } = w.shown();
+  assert.deepEqual(
+    { awaySince, slow, state, why },
+    { awaySince: undefined, slow: { readAt }, state: "ready", why: undefined },
+  );
+  w.open[0].come(shows("new"));
+  await w.passes();
+  assert.equal(w.shown().slow, undefined);
+  w.answers.far = async () => shows("new");
+  assert.deepEqual(ids(await w.page()), ["one", w.computer + "_new"]);
+});
+
+test("The busy folders of a slow computer stay on a page", async (t) => {
+  const w = lateWorld(t);
+  const busy = [{ path: root }];
+  w.answers.far = async () => ({ ...shows("one"), busy, ambiguous: [root] });
+  await w.page();
+  w.delay();
+  const asked = w.page();
+  await w.wait(2500);
+  const path = w.computer + ":" + root;
+  const page = (await asked)!;
+  assert.deepEqual([page.busy, page.ambiguous], [[{ path }], [path]]);
+});
+
+test("Pages share a late question, and an action asks its own", async (t) => {
+  const w = lateWorld(t);
+  w.delay();
+  const first = w.page();
+  await w.wait(1000);
+  const second = w.page();
+  await w.wait(1500);
+  assert.equal((await first)!.away![0].slow, true);
+  assert.equal(w.open.length, 1);
+  await w.wait(1000);
+  await second;
+  // One question has one line.
+  assert.equal(w.lines.length, 1);
+  const action = w.both.inventory();
+  const check = waits.run({ patient: true }, () => w.both.inventory());
+  const click = w.page(true);
+  await w.passes();
+  assert.equal(w.open.length, 4);
+  for (const { come } of w.open) come(shows("one"));
+  await Promise.all([action, check, click]);
+  w.delay();
+  const next = w.page();
+  await w.passes();
+  assert.equal(w.open.length, 5);
+  w.open[4].come(shows("one"));
+  await next;
+});
+
+test("Only a check waits 15 seconds, and only for the first late list", async (t) => {
+  const w = lateWorld(t);
+  w.delay();
+  const waitsFor = async (ask: () => Promise<Inventory | null>, ms: number) => {
+    let isOver = false;
+    const asked = ask().finally(() => (isOver = true));
+    await w.wait(ms - 1);
+    assert.equal(isOver, false);
+    await w.wait(1);
+    assert.equal(isOver, true);
+    return (await asked)!;
+  };
+  const check = () => waits.run({ patient: true }, () => w.both.inventory());
+  const { away } = await waitsFor(check, 15_000);
+  // An action never gets the last list.
+  assert.equal(away![0].at, undefined);
+  await waitsFor(check, 5000);
+  await waitsFor(() => w.both.inventory(), 5000);
+  w.open.at(-1)!.come(shows("one"));
+  await w.passes();
+  await waitsFor(check, 15_000);
+});
+
+test("A clear failure that comes late is said at the next look", async (t) => {
+  const w = lateWorld(t);
+  await w.page();
+  w.delay();
+  const asked = w.page();
+  await w.wait(2500);
+  await asked;
+  w.open[0].fail(Error("It is closed."));
+  await w.passes();
+  const { reason, slow } = w.shown();
+  assert.match(reason!, /^The Linux computer: Paseo answered with an error/);
+  assert.equal(slow, undefined);
+});
+
+test("After 2 minutes without an answer, the tool has its name", async (t) => {
+  const w = lateWorld(t);
+  await w.page();
+  w.delay();
+  const asked = w.page();
+  await w.wait(2500);
+  await asked;
+  await w.wait(120_000);
+  const next = w.page();
+  await w.wait(2500);
+  const reason = "Paseo on The Linux computer does not answer.";
+  const { away, agents } = (await next)!;
+  assert.deepEqual([away![0].reason, away![0].slow], [reason, undefined]);
+  assert.equal(agents[1].reusable, false);
+  const { awaySince, reason: why } = w.shown();
+  assert.ok(awaySince);
+  assert.equal(why, reason);
+});
+
+test("A command that reached its own time limit is slow, and no failure", async (t) => {
+  const w = lateWorld(t);
+  const stopped = Object.assign(Error("Stopped"), { killed: true, code: 143 });
+  w.answers.far = async () => {
+    throw stopped;
+  };
+  const { away } = (await w.both.inventory())!;
+  assert.deepEqual(away, [
+    {
+      computer: w.computer,
+      reason: "The Linux computer was too slow.",
+      slow: true,
+    },
+  ]);
+  assert.deepEqual(w.shown().slow, {});
+});
+
+test("A connection that is lost during a late list says so, and leaves no mark", async (t) => {
+  const w = lateWorld(t);
+  await w.page();
+  w.delay();
+  const asked = w.page();
+  await w.wait(2500);
+  await asked;
+  w.there.become("away");
+  const { away } = (await w.page())!;
+  const reason = "The Linux computer does not answer.";
+  assert.deepEqual([away![0].reason, away![0].slow], [reason, undefined]);
+  assert.equal(w.shown().slow, undefined);
+  w.there.become("ready");
+  assert.equal(w.shown().slow, undefined);
+});
+
+test("A connection that is lost and back before the answer leaves no mark either", async (t) => {
+  const w = lateWorld(t);
+  await w.page();
+  w.delay();
+  const asked = w.page();
+  await w.wait(2500);
+  await asked;
+  assert.ok(w.shown().slow);
+  w.open[0].fail(new ComputerAway(w.computer));
+  await w.passes();
+  const { reason, slow } = w.shown();
+  assert.deepEqual([reason, slow], [undefined, undefined]);
+});

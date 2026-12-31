@@ -5,7 +5,8 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { isHeldBack } from "../shared/waiting.ts";
-import { type ComputerId } from "../shared/places.ts";
+import { computerOf, type ComputerId } from "../shared/places.ts";
+import { awayFrom } from "./linked.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 import { type Catalog } from "./orchestrators/index.ts";
@@ -134,6 +135,7 @@ export function noteWaits(
     const isLast = !!id && last.get(id) === a;
     const found = id ? status.get(id) : undefined;
     if (!id || old.has(a.orchestrator)) return a;
+    if (awayFrom(catalog, computerOf(id), a.orchestrator)) return a;
     // Nobody can answer an agent that its tool does not list any more. If it comes back, it
     // has its whole time.
     const { rests, waitsForYou }: Idle = !isLast
