@@ -33,11 +33,13 @@ function SearchPanel() {
                 ? "Plan"
                 : e.kind === "Lesson"
                   ? "Rules"
-                  : e.kind === "Compass"
-                    ? "Principles"
-                    : e.kind === "Garden"
-                      ? "Cleanups"
-                      : e.kind,
+                  : e.kind === "TeamLesson"
+                    ? "Lesson"
+                    : e.kind === "Compass"
+                      ? "Principles"
+                      : e.kind === "Garden"
+                        ? "Cleanups"
+                        : e.kind,
         title: e.value.title,
         choose: () => open(e),
       })),

@@ -16,6 +16,7 @@ import {
   outside,
   type Scene,
 } from "./outages.fixture.ts";
+import { inTeamLesson } from "./team-lessons.fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { describe, test, type TestContext } from "node:test";
@@ -983,7 +984,7 @@ async function inResultCheck(t: TestContext): Promise<Scene> {
 }
 
 // Where an answer gives a reason.
-const says = /^(errors?|note|notRead|partial|problem|reason)$/;
+const says = /^(errors?|note|notRead|partial|problem|reason|why)$/;
 
 // Where an answer has a shorter list than before, or nothing in its place.
 function lost(before: unknown, after: unknown, at = ""): string[] {
@@ -1018,6 +1019,7 @@ const scenes = {
     inApproval,
     inSplit,
     inLesson,
+    inTeamLesson,
     inCompass,
   },
   ...{

@@ -386,11 +386,14 @@ export function createLearnedRules(
       const found = await Promise.all(
         rows.map(({ place }) => place && find(place.file, place.text)),
       );
-      return rows.flatMap(({ id, mergedAt, place, rule, subjects }, i) => {
+      return rows.flatMap((row, i) => {
+        const { id, mergedAt, place, rule, subjects } = row;
         const file = place?.file ?? rule.file;
+        const state = ruleStateOf(row);
+        const { how, text } = rule;
         return found[i] === "absent"
           ? []
-          : [{ id, text: rule.text, how: rule.how, file, mergedAt, subjects }];
+          : [{ id, text, how, file, mergedAt, subjects, state }];
       });
     },
     // Finds the merges of the accepted rules without a new look.

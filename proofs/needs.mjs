@@ -43,7 +43,7 @@ await proveDemo(async (demo) => {
     "songs",
   ];
   assert.deepEqual(await namesOf(panel), [
-    ...alone.toSpliced(2, 0, shared),
+    ...alone.toSpliced(2, 0, shared).toSpliced(7, 0, "poems and songs"),
     "Not in a project",
   ]);
   const total = async () => Number(await panel.locator("h2 code").innerText());

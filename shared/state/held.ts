@@ -44,7 +44,13 @@ export function overviewOf(
       cleanups: garden.cleanups.filter(isOwn),
       starts: garden.starts.filter(isOwn),
     },
-    lessons: lessons && { ...lessons, list: lessons.list.filter(isOwn) },
+    lessons: lessons && {
+      ...lessons,
+      list: lessons.list.filter(isOwn),
+      team: lessons.team?.filter(
+        (l) => !projectId || l.projectIds.includes(projectId),
+      ),
+    },
   };
 }
 

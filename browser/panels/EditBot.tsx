@@ -12,9 +12,11 @@ type Props = {
   bot?: Bot;
   // The kinds to choose from.
   kinds?: KindId[];
+  // A lesson of its team to add.
+  lesson?: { id: string; text: string };
 };
 
-function EditBot({ project, bot, kinds }: Props) {
+function EditBot({ project, bot, kinds, lesson }: Props) {
   const { finish, report, show } = useDucky();
   return (
     <>
@@ -23,6 +25,7 @@ function EditBot({ project, bot, kinds }: Props) {
         project={project}
         bot={bot}
         kinds={kinds}
+        lesson={lesson}
         saved={() => {
           finish();
           report(bot ? "Bot saved" : "Bot created");

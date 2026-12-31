@@ -40,3 +40,4 @@ export { silentComputer } from "./SilentComputer.tsx";
 export { start } from "./Start.tsx";
 export { stop } from "./Stop.tsx";
 export { task } from "./TaskPanel.tsx";
+export { teamLesson } from "./TeamLesson.tsx";

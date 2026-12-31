@@ -61,6 +61,7 @@ import { inBatches } from "./sources/cache.ts";
 import { type Merged } from "./sources/roles.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
+import { createTeamLessons } from "./team-lessons.ts";
 import { readTitles } from "./titles.ts";
 
 const week = 7 * 24 * 60 * 60_000;
@@ -190,6 +191,10 @@ export function createLessons(
   });
   const { begin, isStarting, prepare, turn, unwritten, working } = engine;
   const learned = createLearnedRules(deps, resultEngine, engine.pullWith);
+
+  const titles = (project: DuckyProject) =>
+    readTitles(services, stores, recent, project);
+  const team = createTeamLessons(deps, learned, titles);
 
   // The pull requests that were merged since the last time that an agent answered, the
   // latest first.
@@ -328,6 +333,7 @@ export function createLessons(
     const byPull = Map.groupBy(comments, (c) => c.pull);
     const refused = lessons.refusedOf(project.id);
     const followedRules = describeRules(learned.all(project.id), waits);
+    const teamRules = await team.describe(project, followedRules);
     return ok(
       withoutAddresses({
         readAt: now(),
@@ -369,13 +375,11 @@ export function createLessons(
           changes: rule.changes,
         })),
         ...(followedRules.length && { followedRules }),
+        ...(teamRules && { teamRules }),
         how: howToTeach,
       }),
     );
   }
-
-  const titles = (project: DuckyProject) =>
-    readTitles(services, stores, recent, project);
 
   async function receive(id: string, answer: LessonAnswer): Promise<Answer> {
     const found = working(id);
@@ -436,6 +440,7 @@ export function createLessons(
       said.filter((s) => s.said.place),
     );
     const refused = lessons.refusedOf(project.id);
+    const checkBorrowed = team.borrowed(project);
     const changes = createChanges(said, counted, waits, refused, add);
     const proposed = answer.rules.map((rule, i): LessonRule => {
       const at = "rules." + i;
@@ -461,12 +466,14 @@ export function createLessons(
       // Never which words, because the agent has to find its own.
       const { "replaces.text": replaced } = fields;
       const shown = { text, why, misses, "replaces.text": replaced };
-      for (const [field, words] of Object.entries(shown))
+      for (const [field, words] of Object.entries(shown)) {
         if ([...written.values()].some(({ said }) => copiesWords(words, said)))
           add(
             `${at}.${field}`,
             "It copies words of the owner. Say it in your own words.",
           );
+        checkBorrowed(`${at}.${field}`, words, add);
+      }
       const same = (other: { type: string; text: string }) =>
         other.type === rule.type && sameWords(other.text, rule.text);
       if (answer.rules.slice(0, i).some(same))
@@ -540,6 +547,8 @@ export function createLessons(
       back.filter((r) => !!r.changes === of).slice(0, mostRules),
     );
     changes.checkPlaces(due.length, proposed.length);
+    const works = counted.filter((c) => c.state !== "back").map((c) => c.id);
+    const learnedToo = await team.check(project, answer.team, works, add);
     if (problems.length) return refusal();
     const rules = [
       ...proposed.filter((r) => r.changes),
@@ -570,6 +579,7 @@ export function createLessons(
         ),
         looks: counted.map((c) => c.look),
         rules: toSave(said, counted),
+        team: team.place(project, learnedToo),
       },
     );
     return took ? ok({ taken: true, rules: rules.length }) : over();
@@ -644,15 +654,19 @@ export function createLessons(
     handle,
     receive,
     async tick() {
+      team.settle();
       await weekly.tick();
       await learned.tick();
     },
     // The merged rules of a project, for the page.
     rulesOf: learned.shown,
     rulesInProject: learned.rulesInProject,
+    // The lessons for the whole team.
+    team,
     find: engine.find,
     shown(visible: Pick<DuckyProject, "id">[]): Snapshot["lessons"] {
       const linked = new Set(visible.map((p) => p.id));
+      const waiting = team.waiting();
       const followed = visible.flatMap(({ id: projectId }) => {
         const states = learned.states(projectId);
         return states ? [{ projectId, states }] : [];
@@ -663,6 +677,7 @@ export function createLessons(
           .filter((l) => linked.has(l.projectId) && l.state.kind !== "closed"),
         weekly: lessons.weekly().filter((id) => linked.has(id)),
         ...(followed.length && { followed }),
+        ...(waiting && { team: waiting }),
       };
     },
   };

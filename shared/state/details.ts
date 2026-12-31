@@ -39,6 +39,8 @@ export function detailOf(entry: Entry): string | undefined {
       return entry.value.detail;
     case "Lesson":
       return lessonNeed(entry.value)?.detail;
+    case "TeamLesson":
+      return "Several projects learned it from their reviews.";
     case "Compass":
       return compassNeed(entry.value)?.detail;
     case "Garden":

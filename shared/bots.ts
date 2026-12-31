@@ -53,6 +53,14 @@ export const withBots = (bots: Bot[], saved: Bot[]): Bot[] => [
   ...saved.filter((s) => !bots.some((b) => b.id === s.id)),
 ];
 
+// A bot as a request can save it. Ducky keeps the marks of its update itself.
+export const asSaved = ({
+  deleted: _,
+  was: __,
+  alike: ___,
+  ...bot
+}: Bot): Bot => bot;
+
 // Only what its older agents still show.
 export const deletedBot = ({ was: _, alike: __, ...bot }: Bot): Bot => ({
   ...bot,

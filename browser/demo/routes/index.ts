@@ -44,6 +44,7 @@ export { stars } from "./stars.ts";
 export { talks } from "./talks.ts";
 export { tasks } from "./tasks.ts";
 export { team } from "./team.ts";
+export { teamLessons } from "./team-lessons.ts";
 export { tools } from "./tools.ts";
 export { updates } from "./updates.ts";
 export { work } from "./work.ts";

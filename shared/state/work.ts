@@ -43,7 +43,7 @@ import { answered, withAnswers, withNothingLeft } from "./blocked-answers.ts";
 import { clickOn } from "./clicked.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
-import { lessonQueue } from "./lessonsWork.ts";
+import { lessonQueue, type WaitingLesson } from "./lessonsWork.ts";
 import {
   toolQueue,
   type MissingTool,
@@ -519,6 +519,7 @@ export type Entry =
   | { kind: "Roadmap"; value: ShownRoadmap & { title: string } }
   | { kind: "Split"; value: ShownSplit }
   | { kind: "Lesson"; value: Lesson & { title: string } }
+  | { kind: "TeamLesson"; value: WaitingLesson }
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
   | { kind: "Garden"; value: GardenHead }
   | { kind: "Branch"; value: Health & { id: string; title: string } }
@@ -779,7 +780,8 @@ export function projectFor(e: Entry, data: Snapshot) {
   )
     return projects.find((p) => p.id === e.value.projectId);
   // Several projects can wait for the same one.
-  if (e.kind === "Tool" || e.kind === "Computer") return;
+  if (e.kind === "Tool" || e.kind === "Computer" || e.kind === "TeamLesson")
+    return;
   if (e.kind === "Agent" && e.value.chat)
     return projects.find((p) => p.id === e.value.chat);
   const byWorkspace =
@@ -802,20 +804,7 @@ export function projectFor(e: Entry, data: Snapshot) {
 
 export function linked(e: Entry, data: Snapshot) {
   const records: Entry[] = [];
-  if (
-    e.kind === "Plan" ||
-    e.kind === "Workflow" ||
-    e.kind === "Design" ||
-    e.kind === "Result" ||
-    e.kind === "Roadmap" ||
-    e.kind === "Split" ||
-    e.kind === "Lesson" ||
-    e.kind === "Compass" ||
-    e.kind === "Garden" ||
-    e.kind === "Branch" ||
-    e.kind === "Tool" ||
-    e.kind === "Computer"
-  )
+  if (e.kind !== "Agent" && e.kind !== "PR" && e.kind !== "Task")
     return records;
   if (e.kind === "Agent") {
     const agents = prAgents(data);

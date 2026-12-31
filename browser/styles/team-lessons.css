@@ -1,0 +1,61 @@
+.team-lessons > * + *,
+.team-lessons li + li,
+.team-lesson li + li,
+.bot-lessons li + li {
+  border-top: 1px solid var(--stroke);
+}
+.team-lessons p,
+.team-lesson li p {
+  margin: 0;
+}
+.team-lessons li,
+.team-lesson li,
+.bot-lessons li {
+  overflow-wrap: anywhere;
+}
+.team-lessons .row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.team-lessons .row > span {
+  display: grid;
+  gap: 4px;
+  white-space: normal;
+  text-align: left;
+}
+.team-lesson textarea {
+  min-height: 58px;
+  field-sizing: content;
+}
+.team-lesson ul {
+  margin-block: 0 14px;
+}
+.team-lesson li {
+  padding-block: 8px;
+}
+.team-lesson li p {
+  margin-top: 3px;
+}
+.bot-lessons {
+  margin-block: 0 16px;
+}
+.bot-lessons li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 8px;
+}
+.bot-lessons li button {
+  flex: none;
+}
+.bot-lessons fieldset {
+  margin-top: 12px;
+}
+@media (max-width: 670px) {
+  .team-lesson button,
+  .bot-lessons button,
+  .bot-lessons select,
+  .bot-lessons .related-option {
+    min-height: 44px;
+  }
+}

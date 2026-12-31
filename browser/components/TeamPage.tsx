@@ -15,6 +15,7 @@ import { HarnessSetting } from "./Harness.tsx";
 import { ProjectBots } from "./ProjectBots.tsx";
 import { ProjectWorkflow } from "./ProjectWorkflow.tsx";
 import { SetupsThere } from "./SetupsThere.tsx";
+import { TeamLessons } from "./TeamLessons.tsx";
 import { TeamFollowers } from "./TeamProjects.tsx";
 import { WhoAnswers } from "./WhoAnswers.tsx";
 
@@ -55,6 +56,7 @@ export function TeamPage({ team }: { team: NamedTeam }) {
           </p>
           <ProjectBots project={project} />
           <HarnessSetting project={project} />
+          <TeamLessons key={team.id} team={team} />
           <ProjectWorkflow project={project} />
           <OtherComputers team={team} />
         </>
@@ -62,6 +64,7 @@ export function TeamPage({ team }: { team: NamedTeam }) {
         <>
           <NoBots team={team} />
           <HarnessSetting project={project} />
+          <TeamLessons key={team.id} team={team} />
           {/* The choice stays when the last bot goes away, and so does the way back. */}
           {choiceOf(data.workflows?.answering, team.id) === "lead" && (
             <section>

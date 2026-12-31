@@ -35,6 +35,7 @@ import {
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { talkJob } from "../../shared/talks.ts";
+import { lessonsIn, withLessons } from "../../shared/team-lessons.ts";
 import { teamNameOf } from "../../shared/team.ts";
 import { reviewsInterface, testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
@@ -48,6 +49,7 @@ import { BotPicture } from "./BotTag.tsx";
 import { CommenterNote, CommentsOption, useCommenter } from "./Commenter.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { SetupsThere } from "./SetupsThere.tsx";
+import { LessonsOfBot, useNewLesson } from "./TeamLessons.tsx";
 
 export const concurrency =
   "One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others.";
@@ -122,6 +124,7 @@ export function BotForm({
   project,
   bot,
   kinds = allKinds.map((k) => k.id),
+  lesson,
   saved,
   cancel,
 }: {
@@ -129,6 +132,8 @@ export function BotForm({
   bot?: Bot;
   // The kinds to choose from. A new bot starts with the first one.
   kinds?: KindId[];
+  // A lesson of its team to add.
+  lesson?: { id: string; text: string };
   saved: (bot: Bot) => void;
   cancel: () => void;
 }) {
@@ -182,7 +187,11 @@ export function BotForm({
     : account && !choice.blocked && { ...choice.value, account: account.id };
   const wrongName = nameProblem(bots, { id, name, sourceId });
   const drawn = format.trim();
-  const whole = joined(instructions, more);
+  const adding = useNewLesson({ id, lesson, sourceId });
+  const own = lessonsIn(instructions);
+  // Without an answer, a full bot stops the save.
+  const full = adding.into(id, instructions) ?? instructions;
+  const whole = joined(full, more);
   const tooLong = whole.length - instructionLimit.project;
   const excess = formatExcess(
     {
@@ -208,6 +217,7 @@ export function BotForm({
   }
   function save() {
     if (!settings || wrongName || wrongFormat || tooLong > 0) return;
+    if (adding.blocked(instructions)) return;
     const next: Bot = {
       id,
       sourceId,
@@ -215,7 +225,7 @@ export function BotForm({
       picture,
       kind,
       settings,
-      instructions,
+      instructions: full,
       comments: postable && posting,
       createsIssues: (creates && createsIssues) || undefined,
       format: drawing && drawn !== defaultFormat ? drawn : undefined,
@@ -233,7 +243,7 @@ export function BotForm({
       });
     else
       change.mutate(
-        { type: "save", bots: [next] },
+        { type: "save", bots: [next, ...adding.others] },
         followed ? more : undefined,
       );
   }
@@ -324,11 +334,19 @@ export function BotForm({
             : "Instructions of this bot (optional)"}
           <textarea
             placeholder="What each of its agents must know…"
-            value={instructions}
+            value={own.text}
             maxLength={instructionLimit.project}
-            onChange={(e) => edit({ instructions: e.target.value })}
+            onChange={(e) =>
+              edit({ instructions: withLessons(e.target.value, own.lessons) })
+            }
           />
         </label>
+        <LessonsOfBot
+          {...{ adding, id, instructions }}
+          change={(lessons) =>
+            edit({ instructions: withLessons(own.text, lessons) })
+          }
+        />
         {followed && (
           <label>
             More instructions for this project (optional)
@@ -342,9 +360,13 @@ export function BotForm({
         )}
         {tooLong > 0 && (
           <p role="alert" className="failed">
-            Both instructions are {tooLong}{" "}
-            {tooLong === 1 ? "character" : "characters"} too long together.
-            Shorten one of them.
+            {lessonsIn(full).lessons.length > 0
+              ? `The instructions of ${name.trim() || "this bot"}, with its lessons, are`
+              : "Both instructions are"}{" "}
+            {tooLong} {tooLong === 1 ? "character" : "characters"} too long
+            {lessonsIn(full).lessons.length > 0
+              ? ". Shorten them, or remove a lesson."
+              : " together. Shorten one of them."}
           </p>
         )}
         {drawing && (
@@ -426,7 +448,13 @@ export function BotForm({
           </button>
           <button
             className="primary"
-            disabled={!settings || !!wrongName || !!wrongFormat || tooLong > 0}
+            disabled={
+              !settings ||
+              !!wrongName ||
+              !!wrongFormat ||
+              tooLong > 0 ||
+              adding.blocked(instructions)
+            }
             onClick={save}
           >
             {bot ? "Save bot" : "Create bot"}

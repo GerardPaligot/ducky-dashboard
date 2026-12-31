@@ -642,7 +642,7 @@ A project follows only when you choose it. Nothing starts from the page of a tea
 There are three ways to fill a team. In **Teams**, choose **New team**, write its name, and choose what it starts with:
 
 - **Nothing**. Then choose **New bot** on the page of the team. The bots and the workflow change there as [in a project](#create-the-bots-of-a-project).
-- **A copy of a team**. The new team gets its bots, its workflow and who answers a blocked agent. After that, the two teams change separately, so you can give the copy another account.
+- **A copy of a team**. The new team gets its bots without their [lessons](#give-a-lesson-to-the-whole-team), its workflow and who answers a blocked agent. After that, the two teams change separately, so you can give the copy another account.
 - **The bots of a project** that works well. In the project, **Team**, then **Use as a team** does the same, and can also replace the bots of a team that you have. Read the instructions of each bot, and take out what fits only that project. Leave out the bots that you do not want. The form says what the workflow loses without them. If you replace a team, its projects change too, and Ducky shows you the changes first. The project that gives its bots does not change. If it follows this team and you took something out, its bot is then [its own](#make-an-exception-for-one-project). If it does not follow, it does not start to.
 
 | A project that follows gets                                                  | It keeps its own                                                                           |
@@ -657,6 +657,8 @@ There are three ways to fill a team. In **Teams**, choose **New team**, write it
 A project that has no bot when it starts to follow is an exception. Who merges goes back to **You**, also if you chose **Chief of Staff** before, and who answers a blocked agent is then as its team says. The form says so. Otherwise, Ducky could merge there without a new choice from you. Who approves a design starts with its default again.
 
 **Check the lists of the reviewers.** They name the files and folders of one repository, such as `server/`. In a project with other folders, a reviewer could skip a change that it should read. The forms show each list. A project that needs another list can have its own workflow.
+
+When several projects of a team learned the same thing from their reviews, you can [give this lesson to its bots](#give-a-lesson-to-the-whole-team).
 
 #### Choose the team of a project
 
@@ -705,7 +707,7 @@ If something changed since you opened the question, for example on another devic
 
 #### Copy a bot to another team
 
-Open a bot of a team, then choose **Copy to another team**. Choose the team, and the bot of the same kind that the copy replaces, or **A new bot**. The copy gets the picture, the instructions and the rights of the bot, but not the conditions of when it reviews. It uses the account of the bot that it replaces, or the one that you choose for a new bot. To take the tool, the account and the model from the first bot too, select **Also copy the tool, the account, the model and the effort**. Ducky then names the projects that change. A later change of one of the two bots does not change the other.
+Open a bot of a team, then choose **Copy to another team**. Choose the team, and the bot of the same kind that the copy replaces, or **A new bot**. The copy gets the picture, the instructions and the rights of the bot, but not its [lessons](#give-a-lesson-to-the-whole-team) or the conditions of when it reviews. It uses the account of the bot that it replaces, or the one that you choose for a new bot. To take the tool, the account and the model from the first bot too, select **Also copy the tool, the account, the model and the effort**. Ducky then names the projects that change. A later change of one of the two bots does not change the other.
 
 #### Rename or delete a team
 
@@ -2794,10 +2796,39 @@ Once a pull request brought a rule into the project, Ducky follows it. Each time
 
 ### What the agent can read and do
 
-- It reads the comments that your reviewers wrote with your GitHub account, and the findings of a [review in Ducky](#review-in-ducky-before-the-pull-request). Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project, and [what you wrote to correct a bot](#your-corrections-become-rules).
+- It reads the comments that your reviewers wrote with your GitHub account, and the findings of a [review in Ducky](#review-in-ducky-before-the-pull-request). Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project, [what you wrote to correct a bot](#your-corrections-become-rules), and the [rules of the other projects of the team](#what-never-leaves-a-project) with the same owner.
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
 - Ducky keeps the rules, the links and your answers on your Mac. For each rule that it [follows](#see-if-a-rule-worked), it also keeps the numbers and a short quote of the rule from a file of the project. It never keeps the text of a comment.
+
+## Give a lesson to the whole team
+
+Two projects of the same [team](#set-up-your-team-once) often learn the same thing, each one alone. When a project [learns from its reviews](#learn-from-the-reviews), its agent also compares its rules with those of the other projects of the team. If at least two repositories have a rule about the same mistake, Ducky proposes one general sentence for the bots of the team. Try it in the [demo](http://127.0.0.1:4179/?demo#teams).
+
+**Needs you** shows it once, as **Lesson to decide**. The section **Lessons** on the page of the team also has it. Select it to read the sentence, the rules that it comes from, and the projects that would get it. A project has a mark when it is **Public**, has **Another owner**, or has **No owner known**. Two lessons wait at a time at most.
+
+- **Accept** changes no bot yet. It opens the form of the first bot of the team that writes code. The lesson is already there, under **Lessons**. The other bots that write code are chosen too, and you can choose others. **Save bot** then asks for the [usual confirmation](#change-all-the-projects-at-once). If you cancel, the lesson still waits.
+- **Refuse** hides it. It comes back only when two more repositories learned it, and the panel says so.
+
+A bot has ten lessons at most. If it is full, choose which one the new lesson replaces. To take one away, open the bot, choose **Change**, then **Remove** beside the lesson. When no bot has it any more, it counts as refused. A lesson is a line at the end of the instructions of the bot, so it counts in their length, and an [exception of a project](#make-an-exception-for-one-project) stays as it is.
+
+**No test proves that a lesson helps a bot that writes code.** Read it as you read any instruction.
+
+### What never leaves a project
+
+| What                                  | Where it can go                                                                    | What Ducky stops                                                                                                                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The text of a rule that works         | To the agent that learns in another project of the same team and of the same owner | A rule that is not merged, that somebody removed or that comes back, and one with a secret or a private title. The file, the comments and the name of the project never go |
+| The words of that rule                | Nowhere                                                                            | A proposed rule that copies these words, or that has the name or the repository of another project of the team                                                             |
+| A lesson that waits                   | To your page                                                                       | A secret, a private title, a link, a path, an email address, code, or the name of a file, a project or an owner. Ducky checks your own words too                           |
+| A lesson in the instructions of a bot | To the projects that follow this team                                              | A copy to another team. A lesson from the repositories of an organization stays with the projects of this organization                                                     |
+
+- **Your own repositories.** Their lessons can go to every project of the team, also to a public one, one of another owner, or one without a code service. The marks show you which ones.
+- **The repositories of an organization.** Ducky proposes such a lesson only when each project of the team belongs to the same organization. Afterwards, no project of another owner can follow the team while one of its bots has the lesson.
+- **A project without a code service** has no owner, so it gives no lesson.
+- If GitHub does not say who owns a repository of the team, Ducky proposes nothing, and the page of the team says why.
+
+Ducky cannot find everything, such as the name of a person or of a tool that only one project has. So read the sentence beside its rules before you accept it.
 
 ## Let a Gardener find what to clean
 

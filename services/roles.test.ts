@@ -297,6 +297,12 @@ for (const words of codeServices()) {
       head,
     );
     assert.ok((await code.readCommenter(repository)).account);
+    const { account, owner } = await code.readOwner(repository);
+    assert.ok(account);
+    assert.equal(
+      owner.toLowerCase(),
+      codeOf(repository).ownerOf(repository).toLowerCase(),
+    );
     assert.ok(await code.readHealth(repository));
   });
 
@@ -349,6 +355,7 @@ for (const words of codeServices()) {
         }),
       me: () => code.me(),
       readCommenter: () => code.readCommenter(repository),
+      readOwner: () => code.readOwner(repository),
       wrotePull: () => code.wrotePull(repository, number),
       readFindings: () => code.readFindings(repository, number, "", "fresh"),
       readHealth: () => code.readHealth(repository, "fresh"),
