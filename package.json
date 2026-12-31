@@ -14,7 +14,6 @@
     "proof": "node scripts/proof.mjs",
     "ci": "node scripts/ci.mjs",
     "private": "node scripts/private.mjs",
-    "licences": "node scripts/licences.mjs",
     "setup": "node deploy/setup.mjs",
     "remote:setup": "node --env-file-if-exists=.env deploy/remote.mjs",
     "release": "node deploy/release.mjs"

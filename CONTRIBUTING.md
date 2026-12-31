@@ -45,7 +45,6 @@ deploy/             Mac services, releases and access from other devices
 | `npm run check -- all` | The same, with every test                                                             |
 | `npm run proof`        | Drives the demo in Chrome and saves screenshots, or `npm run proof -- <name>` for one |
 | `npm test`             | Every test with full output, or `npm test -- <file>` for one                          |
-| `npm run licences`     | Refuses a package whose licence is not accepted, or that names none                   |
 | `npm run setup`        | Installs Ducky on this Mac, or repairs it                                             |
 | `npm run release`      | Makes the latest checked commit of `main` the live Ducky                              |
 
@@ -59,4 +58,4 @@ Coding agents start from [AGENTS.md](AGENTS.md). Claude Code reads the same skil
 
 ## Add a package
 
-A test reads the licence of each package in every `package-lock.json`, so CI refuses a licence that is not in the list of [scripts/licences.mjs](scripts/licences.mjs). Before you add one to this list, check that Ducky can keep [Apache 2.0](LICENSE) with it. If you copy code or a picture into the project, add its authors and its licence to [NOTICE](NOTICE).
+A test reads the licence of each package in every `package-lock.json`. Run it with `npm test -- scripts/licences.test.ts`. CI runs it too, and refuses a licence that is not in the list of [scripts/licences.mjs](scripts/licences.mjs). Before you add one to this list, check that Ducky can keep [Apache 2.0](LICENSE) with it. If you copy code or a picture into the project, add its authors and its licence to [NOTICE](NOTICE).

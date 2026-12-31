@@ -37,7 +37,7 @@ npm run build
 npx vite preview
 ```
 
-Open <http://localhost:4173/?demo#projects/plants/tasks>, then **Sort the plants by room**. You see what the bots did, and the **Merge** button that waits for you.
+Open <http://localhost:4173/?demo#projects/plants/tasks>, then **Sort the plants by room**. You see what the bots did, and the **Merge** button that waits for you. This task has fewer steps than the example above: no design, and a Tester does the only review.
 
 ## Install it
 

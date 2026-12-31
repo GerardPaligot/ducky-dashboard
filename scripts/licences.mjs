@@ -2,7 +2,6 @@
 // each package-lock.json of the project, so nothing has to be installed.
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 // Each one lets Ducky keep Apache 2.0. Before you add one, read what it asks for.
 const accepted = [
@@ -39,12 +38,4 @@ export function problemsIn(root) {
       return [`${lock}: ${path} ${what}.`];
     });
   });
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const problems = problemsIn(fileURLToPath(new URL("..", import.meta.url)));
-  if (problems.length) {
-    console.error(problems.join("\n"));
-    process.exitCode = 1;
-  }
 }
