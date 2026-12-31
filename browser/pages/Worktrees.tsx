@@ -197,7 +197,9 @@ function Board({
     isPending,
     isPlaceholderData,
   } = useSizes(
-    open.look || open.use || selected.some((w) => w.group === "recent"),
+    open.look ||
+      open.use ||
+      selected.some((w) => ["recent", "reading"].includes(w.group)),
     !!list,
   );
   // The placeholder is an answer without the ones that are not safe.

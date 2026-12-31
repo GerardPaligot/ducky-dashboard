@@ -67,6 +67,8 @@ export interface Facts extends Row {
   // Why Ducky never removes it, even when nothing would be lost.
   keep?: string;
   running: boolean;
+  // The looks at a whole project read there, and a bot still starts them.
+  reading?: true;
   // Why a design there still needs the owner. Only this folder has its file.
   design?: string;
   agents: Catalog["agents"];

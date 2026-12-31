@@ -135,6 +135,9 @@ export function refuseRequest(
         ? "Learn from the reviews in the Workflow tab of a project."
         : "Start this in the Workflow tab of a project.",
     );
+  const { edits, looks: reads, pushes } = profileOf(profile);
+  if (planning.reading && (!reads || edits || pushes))
+    return error(400, "Only a look at the project reads in its folder.");
   // The cost and the results would take it for work on that task or pull request.
   if (tests && (!planning.tests || [...targets, repair, lessons].some(Boolean)))
     return error(400, "Test a reviewer on known bugs on the page of its bot.");

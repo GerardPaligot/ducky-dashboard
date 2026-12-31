@@ -19,6 +19,7 @@ export { splitChange } from "./ConfirmSplit.tsx";
 export { version } from "./ConfirmUpdate.tsx";
 export { copyBot } from "./CopyBot.tsx";
 export { inspect } from "./Details.tsx";
+export { discuss } from "./Discuss.tsx";
 export { editBot } from "./EditBot.tsx";
 export { editRoadmap } from "./EditRoadmap.tsx";
 export { followTeam } from "./FollowTeam.tsx";

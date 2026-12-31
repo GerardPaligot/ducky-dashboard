@@ -668,14 +668,7 @@ export async function describeAgents(
     rows.map((a) => real(catalog.disk, expandHome(a.cwd))),
   );
   return rows.map((row, i) => {
-    const {
-      sourceId: _,
-      crowded: __,
-      hears: ___,
-      parsableTitle,
-      reusable,
-      ...agent
-    } = row;
+    const { sourceId: _, crowded: __, parsableTitle, reusable, ...agent } = row;
     const path = paths[i];
     // An agent can work outside its workspace, so only its folder counts.
     const checkout = checkouts.find((c) => c.refs.has(path));

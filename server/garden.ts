@@ -23,7 +23,6 @@ import { type DuckyProject } from "../shared/schema/projects.ts";
 import { mostPlaces, type CleanupText } from "../shared/schema/rule-parts.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { hasCode } from "../shared/tasks.ts";
-import { defaultCommit } from "./compass-files.ts";
 import { withoutAddresses } from "./leads.ts";
 import { readOpenWork } from "./open-work.ts";
 import {
@@ -41,7 +40,7 @@ import { type Merged } from "./sources/roles.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";
-import { rootAt, rootOfWork } from "./located.ts";
+import { rootOfWork } from "./located.ts";
 
 // How many merged pull requests and accepted cleanups one agent gets at most.
 const most = 50;
@@ -115,7 +114,7 @@ export function createGarden(
   // The page of one project, which has the workflows and what each agent still has to do.
   pageOf: (projectId: string) => Promise<Snapshot | undefined>,
 ) {
-  const { directory, services, stores } = deps;
+  const { directory, reading, services, stores } = deps;
   const { compass, garden, projects, workflows } = stores;
   const { cleanups, looks } = garden;
 
@@ -130,6 +129,7 @@ export function createGarden(
     },
     decided: () => ({ refused: [], forget: [] }),
     undone: () => [],
+    commitOf: ({ commit }) => commit,
     // Nobody accepts a look. Each of its cleanups has its own pull request below.
     parts: () => [],
     problem: () => gone,
@@ -192,15 +192,11 @@ export function createGarden(
   }
 
   // What a look reads, just before it starts.
-  async function beginning(project: DuckyProject) {
-    const commit = await defaultCommit(services, rootAt(projects, project));
-    if (!commit) return;
-    return {
-      commit,
-      from: looks.of(project.id).find((l) => l.read)?.commit,
-      pulls: await mergedSince(project),
-    };
-  }
+  const beginning = async (project: DuckyProject, commit: string) => ({
+    commit,
+    from: looks.of(project.id).find((l) => l.read)?.commit,
+    pulls: await mergedSince(project),
+  });
 
   const afterOf = (projectId: string) =>
     garden.starts().find((s) => s.projectId === projectId)?.after;
@@ -246,11 +242,8 @@ export function createGarden(
         state: { kind: "waiting", queue: { since: createdAt } },
       };
     },
-    async begins(project) {
-      const found = await beginning(project);
-      if (!found) throw Error("Unknown default branch");
-      return found;
-    },
+    begins: async (project) =>
+      beginning(project, await reading.latest(project)),
   });
 
   async function look(projectId: string): Promise<Answer> {
@@ -266,15 +259,14 @@ export function createGarden(
     const hides = await unwritten(project, catalog);
     if (hides) return refuse(409, hides);
     if (!bot) return refuse(409, noGardener);
-    const begins = await beginning(project).catch((error: unknown) => {
+    const commit = await reading.latest(project);
+    const begins = await beginning(project, commit).catch((error: unknown) => {
       throw new Refusal(
         502,
         "Ducky could not read the merged pull requests. " +
           explain(codeName(project.repository), error),
       );
     });
-    if (!begins)
-      return refuse(409, "Ducky could not read the default branch. Try again.");
     // The click of the owner takes the place of the one that waits.
     if (last?.state.kind === "waiting") looks.remove(last.id);
     const value: GardenLook = {

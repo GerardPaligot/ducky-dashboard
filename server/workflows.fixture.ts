@@ -41,6 +41,7 @@ import {
 import { type Message } from "./push.ts";
 import { memory } from "./repositories.fixture.ts";
 import { reading } from "./keys.fixture.ts";
+import { makeWorkspace } from "./reading.fixture.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { type createGitHubLimits } from "../services/github/limits.ts";
@@ -333,7 +334,7 @@ export async function world(
       if (found instanceof Error) throw found;
       return structuredClone(found);
     },
-    createWorkspace: () => Promise.reject(Error()),
+    createWorkspace: makeWorkspace(id, { state, trees }),
     async launchIn(handle, input, ready) {
       const path =
         state.workspaces.find((w) => w.handle === handle)?.path ?? handle;
