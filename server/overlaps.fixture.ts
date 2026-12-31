@@ -1,3 +1,4 @@
+import { diskHere } from "./computers/disk.ts";
 import { folder, temporary } from "../testing/folder.ts";
 import { type TestContext } from "node:test";
 import { execFileSync } from "node:child_process";
@@ -155,7 +156,7 @@ export function start(
 ) {
   const before = new Set(stores());
   const overlaps = createOverlaps(
-    { git: { ...realGit, fetchCommit } },
+    { disk: diskHere, git: { ...realGit, fetchCommit } },
     () => (_, branch) => state.early[branch],
   );
   t.after(() => overlaps.close());
@@ -182,6 +183,7 @@ export function start(
         ...state.more,
       } as Snapshot,
       {
+        disk: diskHere,
         worktrees: realGit.worktrees,
         defaultBranch: (root) => defaultBranch(realGit, root),
       },

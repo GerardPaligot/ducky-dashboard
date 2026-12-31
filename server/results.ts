@@ -46,6 +46,7 @@ import { type Stores } from "./storage/index.ts";
 import { landingOf, writersOf } from "./suspects.ts";
 import { type Judgment, type SavedFinding } from "./storage/results.ts";
 import { type Move } from "./storage/workflows.ts";
+import { rootAt } from "./located.ts";
 
 // The code service is asked again after a failure, each time later.
 const retryAfter = 10 * 60_000;
@@ -327,7 +328,7 @@ export function createResults(
       const repository = project?.repository.toLowerCase();
       if (repository && number && !project!.services.code.pausedAt)
         wanted.set(urlOf(repository, number), {
-          ...{ repository, number, root: project!.sourceId },
+          ...{ repository, number, root: rootAt(projects, project!) },
         });
     }
     listed = new Map(data.prs.map((pr) => [pr.url.toLowerCase(), pr]));
@@ -750,7 +751,7 @@ export function createResults(
     // time.
     async toJudge(
       { number, url }: NonNullable<Run["pull"]>,
-      { repository, sourceId }: DuckyProject,
+      project: DuckyProject,
       stamp?: string,
       // What the code service just said, if the caller read it.
       known?: Findings,
@@ -760,9 +761,9 @@ export function createResults(
         const found =
           known ??
           (await services.readFindings(
-            ...([repository, number, "", "fresh"] as const),
+            ...([project.repository, number, "", "fresh"] as const),
           ));
-        await see(key, sourceId, found, stamp);
+        await see(key, rootAt(projects, project), found, stamp);
       }
       return findingsOf(key).flatMap((finding) => {
         const { id, kind, launch, number, review } = finding;
@@ -852,7 +853,7 @@ export function createResults(
         .find((r) => r.pull?.number === number && r.projectId === project.id);
       const url = urlOf(project.repository, number);
       const { git } = services;
-      const root = project.sourceId;
+      const root = rootAt(projects, project);
       const launches = projects.assignments(project.id);
       const asks = projects.allPublications();
       const author =

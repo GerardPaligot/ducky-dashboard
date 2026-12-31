@@ -5,7 +5,7 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
-import { hiddenIn } from "./linked.ts";
+import { awayFrom, hiddenIn } from "./linked.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Services } from "./services.ts";
 import { silent } from "./slots.ts";
@@ -40,11 +40,23 @@ export function createTurns(services: Services, stores: Stores) {
     const unconfirmed = lost(
       `The start was not confirmed, so Ducky does not try again. Check ${tool}.`,
     );
+    const away = awayFrom(catalog, record.computer, orchestrator);
+    if (away)
+      return {
+        ...{ kind: "working", unread: true },
+        ...{ away: away.computer, note: away.reason },
+      };
     if (silent(catalog, orchestrator))
       return {
         ...{ kind: "working", unread: true },
         note: `Ducky cannot check ${tool}.`,
       };
+    const unclear = services.unclear?.of(record);
+    if (unclear === "wait")
+      return working(
+        "The start was not confirmed, so Ducky looks for its agent.",
+      );
+    if (unclear === "nothing") return lost(services.unclear!.why(record));
     const id = agentId ?? existingAgentId;
     const agent = id && catalog.agents.find((a) => a.id === id);
     if (!agent) {

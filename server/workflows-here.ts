@@ -1,14 +1,14 @@
 import { shownFiles, type LocalWork } from "../shared/schema/local.ts";
-import { existsSync } from "node:fs";
 import { lastCheck } from "../shared/final.ts";
 import { launchBranch } from "../shared/launch.ts";
-import { type DuckyProject } from "../shared/schema/projects.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { endedAs } from "../shared/workflows-words.ts";
 import { type StackEngine } from "./early-stacks.ts";
 import { type EarlyReader } from "./early-updates.ts";
+import { exists } from "./computers/disk.ts";
 import { hiddenIn } from "./linked.ts";
+import { rootOfWork, type Rooted } from "./located.ts";
 import {
   isBehind,
   readReady,
@@ -51,11 +51,11 @@ export function createHere(
   async function localFacts(
     run: Run,
     facts: Facts,
-    project: DuckyProject,
+    project: Rooted,
     catalog: Catalog,
   ): Promise<LocalFacts> {
-    const { repository, sourceId } = project;
-    const { git } = services;
+    const { repository, root } = project;
+    const { disk, git } = services;
     const { early, late, local, next, result } = run;
     const { branch, reviewed, turns } = facts;
     const code = projects.assignment(run.id);
@@ -73,7 +73,7 @@ export function createHere(
       found.early = {
         below: await readEarlier({ id: run.id, early }, project),
       };
-    const place = { git, sourceId, path: code?.workspaceId, branch };
+    const place = { disk, git, root, path: code?.workspaceId, branch };
     const agent = catalog.agents.find((a) => a.id === code?.agentId);
     // It was seen to end well, so its turn does not say it.
     if (
@@ -160,11 +160,11 @@ export function createHere(
 
   // The branches of the agents in a folder without a code service, and the commits of its
   // default branch.
-  async function readFolder(sourceId: string) {
+  async function readFolder(root: string) {
     const { git } = services;
     const [refs, main] = await Promise.all([
-      git.refs(sourceId, [branches + launchBranch("")]),
-      branchHere(git, sourceId),
+      git.refs(root, [branches + launchBranch("")]),
+      branchHere(git, root),
     ]);
     return {
       commits: main?.commits ?? [],
@@ -197,7 +197,7 @@ export function createHere(
   // that Ducky saw.
   async function readHere(
     run: Run,
-    sourceId: string,
+    root: string,
     branch: string,
     { commits, heads }: Awaited<ReturnType<typeof readFolder>>,
   ): Promise<Exclude<Facts["here"], "unread">> {
@@ -211,7 +211,7 @@ export function createHere(
       },
       merged:
         commits.length > 0 &&
-        (await isIn(JSON.stringify([sourceId, head, commits]))),
+        (await isIn(JSON.stringify([root, head, commits]))),
     };
   }
 
@@ -220,23 +220,23 @@ export function createHere(
     const project = projects.list().find((p) => p.id === run.projectId);
     if (!project || !run.next.local?.stays || !run.local?.commit || !branch)
       return;
-    const { sourceId } = project;
-    return readFolder(sourceId)
-      .then((folder) => readHere(run, sourceId, branch, folder))
+    const root = rootOfWork(projects, project, run.id);
+    return readFolder(root)
+      .then((folder) => readHere(run, root, branch, folder))
       .catch(() => "unread");
   }
 
   // What the owner finds at the end of such work.
   async function noteEnd(
     run: Run,
-    sourceId: string,
+    root: string,
     { branch = "", head = "" }: Pull,
   ) {
     if (run.local!.end?.commit === head) return;
     const { git } = services;
-    const fork = await forkHere(git, sourceId, head);
+    const fork = await forkHere(git, root, head);
     const files = await git.statusSince(
-      sourceId,
+      root,
       fork?.beyond ? fork.start : run.local!.start!,
       head,
     );
@@ -246,7 +246,7 @@ export function createHere(
         ...workflows.run(run.id)!.local,
         end: {
           ...{ branch, commit: head, count: files.length },
-          path: path && existsSync(path) ? path : undefined,
+          path: path && (await exists(services.disk, path)) ? path : undefined,
           files: files.slice(0, shownFiles).map((f) => f.path),
         },
       },
@@ -279,13 +279,13 @@ export function createHere(
     return async (run: Run) => {
       const project = projects.list().find((p) => p.id === run.projectId);
       if (!project || !run.local?.commit) return;
-      const { sourceId } = project;
-      const reading = folders.get(sourceId) ?? readFolder(sourceId);
-      folders.set(sourceId, reading);
+      const root = rootOfWork(projects, project, run.id);
+      const reading = folders.get(root) ?? readFolder(root);
+      folders.set(root, reading);
       const folder = await reading;
-      const names = await branchesFor(run, sourceId, [...folder.heads.keys()]);
+      const names = await branchesFor(run, root, [...folder.heads.keys()]);
       if (names.length !== 1) return;
-      return readHere(run, sourceId, names[0], folder);
+      return readHere(run, root, names[0], folder);
     };
   }
   return { endHere, lookingHere, noteEnd, hereOf, localFacts };

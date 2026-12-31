@@ -1,6 +1,7 @@
 import { tasksIn } from "../../services/index.ts";
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { checkoutsIn } from "./checkouts.ts";
 import { createParsed } from "./parsed.ts";
 import { z } from "zod";
 import { type AccountDefault } from "../../shared/schema/accounts.ts";
@@ -16,6 +17,7 @@ import { type GlobalRequest } from "../../shared/schema/runs.ts";
 import { hasAgents } from "../../shared/services.ts";
 import { hasCode, hasList } from "../../shared/tasks.ts";
 import {
+  computers,
   garden,
   onThisMac,
   raiseFormat,
@@ -154,6 +156,7 @@ export function openProjects(path: string) {
     if (!hasColumn("globalRuns", name))
       db.exec(`ALTER TABLE globalRuns ADD COLUMN ${name} TEXT`);
   return {
+    ...checkoutsIn(db),
     globalRun(requestId: string) {
       return db
         .prepare("SELECT digest,agentId FROM globalRuns WHERE requestId=?")
@@ -262,6 +265,7 @@ export function openProjects(path: string) {
       raiseForUse(db, record.profile);
       raiseFormat(db, toolSince(record));
       if (record.cleanup) raiseFormat(db, garden);
+      if (record.computer) raiseFormat(db, computers);
       // An interrupted process cannot know whether the command was accepted.
       return (
         db

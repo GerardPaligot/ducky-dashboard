@@ -40,9 +40,12 @@ export const Over = ({
 // The icon beside a name that explains it.
 export function Explain({
   of,
+  on,
   children,
 }: {
   of: ExplanationId;
+  // The computer of the work, when it is not this Mac.
+  on?: string;
   // What the owner can do about it.
   children?: ReactNode;
 }) {
@@ -56,7 +59,9 @@ export function Explain({
         </button>
       }
     >
-      <Popover.Description>{text}</Popover.Description>
+      <Popover.Description>
+        {on ? text.replace("on this Mac", "on " + on) : text}
+      </Popover.Description>
       {chapter && (
         <a href={guideAt(chapter)} target="_blank" rel="noreferrer">
           Read the guide <ArrowUpRight />

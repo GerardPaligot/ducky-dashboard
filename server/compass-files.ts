@@ -13,6 +13,7 @@ import { hasCode } from "../shared/tasks.ts";
 import { tooLong } from "./git.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
+import { rootAt } from "./located.ts";
 
 // The version of a file, which a test and a proposal are about.
 export const versionOf = (text: string) =>
@@ -33,7 +34,7 @@ export type ProjectFiles = { commit?: string } & Record<
 
 type Known = {
   services: Pick<Services, "git">;
-  stores: Pick<Stores, "compass">;
+  stores: Pick<Stores, "compass" | "projects">;
 };
 
 // The commit of the default branch now, as this Mac knows it.
@@ -51,7 +52,7 @@ export async function filesOf(
 ): Promise<ProjectFiles | undefined> {
   if (!hasCode(project)) return;
   const paths = stores.compass.pathsOf(project.id);
-  const cwd = project.sourceId;
+  const cwd = rootAt(stores.projects, project);
   const commit = await defaultCommit({ git }, cwd);
   const read = async (kind: CompassKind): Promise<ProjectFile> => {
     const path = paths[kind];

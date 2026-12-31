@@ -379,6 +379,7 @@ h4.any-time {
   }
   .workflow-head .explain,
   .line-setting select,
+  .runs-on button,
   .workflow-switch,
   .workflow-standing :is(a, button),
   .line-content :is(button, select, summary, input:not([type="checkbox"])) {

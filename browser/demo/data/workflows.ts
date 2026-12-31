@@ -128,7 +128,12 @@ export const limits: Limits = {
 };
 
 // Two of its agents run, so another start waits.
-const { by, note } = noPlaceFor(source.id, limits, [source.id, source.id], [])!;
+const { by, note } = noPlaceFor(
+  { sourceId: source.id },
+  limits,
+  [{ sourceId: source.id }, { sourceId: source.id }],
+  [],
+)!;
 
 const none = { tasks: [], unchecked: 0 };
 

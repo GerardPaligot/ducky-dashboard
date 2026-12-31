@@ -1,6 +1,6 @@
-import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { longLived } from "../shared/links.ts";
+import { codeOf, type Disk } from "./computers/disk.ts";
 import { lines, mergeInside, mergesIn, withoutHooks } from "./git-joins.ts";
 
 // What Ducky asks origin, and where a branch goes there. `git.ts` is the only file that starts
@@ -22,7 +22,7 @@ export const notItsBranch = "Ducky force pushes only the branch of a task.";
 const pushFile = "ducky-push";
 const pushSettings = "[push]\n\tdefault = upstream\n";
 
-export function remotesOf(run: Run) {
+export function remotesOf(run: Run, disk: Disk) {
   // Exit code 5 means that there was nothing to remove.
   const unset = (cwd: string, ...args: string[]) =>
     run(cwd, ["config", "--unset-all", ...args]).catch((error) => {
@@ -34,8 +34,8 @@ export function remotesOf(run: Run) {
       ...["rev-parse", "--path-format=absolute", "--git-common-dir"],
     ]);
     const file = join(stdout.replace(/\n$/, ""), pushFile);
-    await writeFile(file, pushSettings, { flag: "wx" }).catch((error) => {
-      if (error.code !== "EEXIST") throw error;
+    await disk.write(file, pushSettings).catch((error) => {
+      if (codeOf(error) !== "EEXIST") throw error;
     });
   };
   return {

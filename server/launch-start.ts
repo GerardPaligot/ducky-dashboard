@@ -57,6 +57,7 @@ import { whyRepaired } from "./repairs.ts";
 import { silent } from "./slots.ts";
 import { hideFolder } from "./specs.ts";
 import { explained } from "./tools.ts";
+import { whileStarting } from "./unclear.ts";
 import { alone } from "./worktrees.ts";
 
 // Tells whether the instructions of a bot changed, and nothing about them.
@@ -166,7 +167,7 @@ export async function startAgent(
     // The approved design can name the one of the screens.
     const design =
       compares || reviewsInterface(profile)
-        ? giveDesign(
+        ? await giveDesign(
             services.git,
             { designs, projects },
             project,
@@ -188,7 +189,7 @@ export async function startAgent(
         ? seen
         : fillOpinion(fillFile(seen, file), opinion ?? "");
     const complete = early
-      ? fillEarly(known, early, project.repository)
+      ? fillEarly(known, early, project.repository, request.computer)
       : known;
     // Not every step of a workflow has its task.
     const run = planning.workflow
@@ -215,7 +216,7 @@ export async function startAgent(
       ? { taskIds: [first, ...more] }
       : { none: "It has no task: " + profile };
     const reporting =
-      planning.fill?.(complete) ??
+      (await planning.fill?.(complete)) ??
       (here && planning.fillReview!(requestId, complete, here.id)) ??
       (request.workflow && (repair || lessons)
         ? planning.fillReport?.(requestId, complete, profile, {
@@ -439,7 +440,7 @@ export async function startAgent(
     }
     // Its images must not look like work to keep. Without this rule, the test still works.
     if (testsProduct(profile))
-      await hideFolder(services.git, project.sourceId, screenshotFolder).catch(
+      await hideFolder(services, project.root, screenshotFolder).catch(
         () => {},
       );
     await checkPull();
@@ -449,6 +450,7 @@ export async function startAgent(
     const record: Assignment = {
       requestId,
       projectId,
+      computer: request.computer,
       taskId,
       botId: request.bot?.id,
       profile,
@@ -527,7 +529,10 @@ export async function startAgent(
         })
       : planning.design?.keep?.();
     try {
-      const { account: used, ...launched } = await start();
+      const { account: used, ...launched } = await whileStarting(
+        requestId,
+        start,
+      );
       const confirmed: Assignment = {
         ...record,
         ...launched,

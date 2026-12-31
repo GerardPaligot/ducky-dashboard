@@ -49,6 +49,10 @@ test("Each start of an agent and each message to one is known here", () => {
       // Between the check and the raw tool: it hands over each key as a file.
       "server/keys.ts": one,
       "server/launch-start.ts": one,
+      // Inside the raw tool: it chooses the computer, and then takes its name away.
+      "server/orchestrators/together.ts": {
+        ...{ launch: 2, launchIn: 2, reply: 1, send: 2 },
+      },
       // On the raw tool, after the check.
       "server/outside.ts": one,
       "server/publish.ts": { send: 1 },

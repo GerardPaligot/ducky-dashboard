@@ -33,6 +33,7 @@ import { isAtWork, isStarted, noCode, wait } from "./turns.ts";
 import { type Turns } from "./workflows-agents.ts";
 import { type Starts } from "./workflows-starts.ts";
 import { type Next, type Pull, type Round } from "./workflows-types.ts";
+import { rooted, rootOfWork } from "./located.ts";
 
 // The files of a commit, absent when the list is missing or incomplete. Or what the
 // workflow waits for, such as another commit.
@@ -86,9 +87,13 @@ export function createChoice(
   };
 
   // The question, with a new key for each start. Only its hash is kept.
-  function textOf(run: Run, choice: ReviewerChoice, branch: string) {
-    const project = projects.list().find((p) => p.id === run.projectId)!;
-    const { approved, how } = giveDesign(
+  async function textOf(run: Run, choice: ReviewerChoice, branch: string) {
+    const project = rooted(
+      projects,
+      projects.list().find((p) => p.id === run.projectId)!,
+      run.id,
+    );
+    const { approved, how } = await giveDesign(
       ...([git, { designs, projects }, project] as const),
       { branch, isCrossRepository: false },
     );
@@ -141,10 +146,10 @@ export function createChoice(
             {
               ...{ gate, workflow: run.id, asks: "reviewers" },
               blocked: { title: run.title },
-              fill: () =>
+              fill: async () =>
                 talking.message(
                   ...([run.id, choice.id, "reviewers"] as const),
-                  textOf(run, choice, facts.branch ?? ""),
+                  await textOf(run, choice, facts.branch ?? ""),
                 ),
             },
           ),
@@ -202,13 +207,13 @@ export function createChoice(
   // Which files this commit changes. Without an answer about every file, nobody can say
   // which reviewers it needs. A pull request also says when it has another commit now.
   async function read(run: Run, { head, number }: Work): Promise<Listed> {
-    const { repository, sourceId } = projects
-      .list()
-      .find((p) => p.id === run.projectId)!;
+    const project = projects.list().find((p) => p.id === run.projectId)!;
+    const { repository } = project;
     try {
       if (run.next.local) {
         const work = ownWork(run, head!);
-        return { files: (await ownChange(git, sourceId, work)).files };
+        const root = rootOfWork(projects, project, run.id);
+        return { files: (await ownChange(git, root, work)).files };
       }
       const files = await services.readChangedFiles(repository, number!);
       // Read last, so that the files are not from a commit before this one.

@@ -1,6 +1,7 @@
 import { codeOf } from "../services/index.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { type EarlySend, type EarlyStart } from "./schema/early.ts";
+import { hereIn, type ComputerId } from "./places.ts";
 import { taskLabel } from "./tasks.ts";
 
 // A task that starts from the code of another one, before that code is merged.
@@ -9,9 +10,9 @@ import { taskLabel } from "./tasks.ts";
 export const earlyDepth = 1;
 
 // Where a new worktree starts.
-export function startOf(repository?: string) {
+export function startOf(repository?: string, computer?: ComputerId) {
   return codeOf(repository).none
-    ? "the default branch of this folder on this Mac"
+    ? `the default branch of this folder on ${hereIn(computer)}`
     : `origin/HEAD of ${repository}`;
 }
 
@@ -40,10 +41,13 @@ export const fillEarly = (
   prompt: string,
   early: Pick<EarlyStart, "from" | "start">,
   repository?: string,
+  computer?: ComputerId,
 ) =>
   [
     prompt
-      .replace(startsAt(startOf(repository)), () => startsAt(early.start))
+      .replace(startsAt(startOf(repository, computer)), () =>
+        startsAt(early.start),
+      )
       .replace(
         continuesFrom(repository),
         "This worktree already has your branch. Fetch and merge nothing.",

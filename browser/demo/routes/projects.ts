@@ -29,7 +29,8 @@ import {
 } from "../../../shared/tasks.ts";
 import { tasksIn } from "../../../services/index.ts";
 import { folderRepository } from "../../../services/none/index.ts";
-import { folders } from "../data/folders.ts";
+import { foldersThere } from "../data/computers.ts";
+import { folders as here } from "../data/folders.ts";
 import { asanaProjects, pantry, parentTasks, tools } from "../data/projects.ts";
 import { privacySubtasks, shortcuts } from "../data/tasks.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -37,6 +38,8 @@ import { change, read } from "../state.ts";
 import { withChats } from "./chats.ts";
 import { withTalks } from "./talks.ts";
 import { usesTool, withServices } from "../../../shared/services.ts";
+
+const folders = [...here, ...foldersThere];
 
 function search(term: string): FoundList[] {
   const id = term.match(/\/(?:task|project)\/(\d+)\/?$/)?.[1] ?? term;

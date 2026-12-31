@@ -1,3 +1,4 @@
+import { codeOf } from "../services/index.ts";
 import { bugTestUses } from "./bug-tests.ts";
 import { chatJobs, chatPrompt, chatRules } from "./chat.ts";
 import { opinionMessage } from "./designs.ts";
@@ -5,6 +6,7 @@ import { globalPrompt, launchPrompt } from "./launch.ts";
 import { applyMethod } from "./lessons.ts";
 import { commitPrompt } from "./local.ts";
 import { agentName } from "./names.ts";
+import { placeOn } from "./places.ts";
 import { publishPrompt } from "./publish.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { canPost, profileOf, profiles } from "./schema/profiles.ts";
@@ -44,12 +46,17 @@ export function messages(
   { taskId, tasks } = lists[0],
   provider: LaunchRequest["provider"] = "codex",
   remote?: string,
+  {
+    computer,
+    repository = "example/app",
+  }: { computer?: string; repository?: string } = {},
 ) {
   const uuid = "11111111-1111-4111-8111-111111111111";
   const revision = "a".repeat(40);
   const url = "https://github.com/example/app/pull/13";
   const project = withServices({
-    ...{ id: uuid, name: "App", repository: "example/app", sourceId: "/app" },
+    ...{ id: uuid, name: "App", repository },
+    sourceId: placeOn(computer, "/app"),
     ...{ workspaceId: "/app", workspaceName: "Main" },
     tasks,
   });
@@ -91,7 +98,7 @@ export function messages(
       launchPrompt(
         {
           ...{ requestId: uuid, projectId: uuid, orchestrator: "paseo" },
-          ...{ ...base, ...more },
+          ...{ ...base, computer, ...more },
         },
         data,
         undecided,
@@ -103,7 +110,7 @@ export function messages(
       shared: { worktreeId: "/topic" },
     }))
       all.set(`${profile}, ${place}`, launch({ ...pull, ...more }));
-    if (canPost(profile)) {
+    if (canPost(profile) && !codeOf(repository).none) {
       const comments = { account: "robot", audience: "public" } as const;
       all.set(`${profile}, posts`, launch({ ...pull, comments }));
     }
@@ -113,7 +120,10 @@ export function messages(
     all.set(`${profile}, task`, launch({ taskId }));
     all.set(
       `${profile}, global`,
-      globalPrompt({ ...base, requestId: uuid, orchestrator: "paseo" }),
+      globalPrompt(
+        { ...base, requestId: uuid, orchestrator: "paseo" },
+        computer,
+      ),
     );
     for (const design of [
       { kind: "write", format: "Short." },

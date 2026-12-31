@@ -14,5 +14,6 @@ export const orca: Service = {
     activeAccount: true,
     onlyChats: true,
     launchFromBranch: true,
+    paired: true,
   },
 };

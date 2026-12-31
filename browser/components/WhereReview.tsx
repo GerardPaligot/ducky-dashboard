@@ -7,6 +7,7 @@ import { hasCode } from "../../shared/tasks.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { Choose } from "./Choose.tsx";
+import { nameOf, runsOnOf } from "../lib/computers.ts";
 import { Explain } from "./Explain.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
@@ -18,8 +19,11 @@ const places = (Object.keys(placeNames) as ReviewPlace["in"][]).map(
 // is.
 export function PlaceChoice({
   place,
+  on,
   choose,
 }: {
+  // Where the bots work.
+  on: string;
   place: ReviewPlace["in"];
   choose: (place: ReviewPlace["in"]) => void;
 }) {
@@ -43,8 +47,8 @@ export function PlaceChoice({
       </label>
       {noted && (
         <small id={noteId}>
-          The bots review and fix the work on this Mac first, so your team gets
-          one finished pull request, and CI starts later.
+          The bots review and fix the work on {on} first, so your team gets one
+          finished pull request, and CI starts later.
         </small>
       )}
     </>
@@ -75,7 +79,12 @@ export function WhereReview({ project }: { project: DuckyProject }) {
     <div {...area}>
       <Choose
         name={question}
-        explain={<Explain of="place" />}
+        explain={
+          <Explain
+            of="place"
+            on={nameOf(data, runsOnOf(data, project.sourceId))}
+          />
+        }
         options={places}
         value={saved.in}
         choose={(place) => act({ type: "place", ...saved, in: place }, form)}

@@ -1,7 +1,7 @@
 // The pull request of an early task on the branch of the task below it. `followStack` decides,
 // and `createStacks` reads and acts. `early.start` stays the only place that says where the
 // own commits of the task begin.
-import { existsSync } from "node:fs";
+import { exists } from "./computers/disk.ts";
 import { codeName } from "../services/index.ts";
 import { mergeFirst } from "../shared/early.ts";
 import { type Early, type Stack } from "../shared/schema/early.ts";
@@ -20,6 +20,7 @@ import {
   branchOf,
   defaultBranch,
 } from "./orchestrators/index.ts";
+import { rooted, type Rooted } from "./located.ts";
 import { isInside } from "./own-changes.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
@@ -230,10 +231,14 @@ export function createStacks(
   { lastSent }: Pick<ReturnType<typeof createEarly>, "lastSent">,
   updates: ReturnType<typeof createUpdates>,
 ) {
-  const { git } = services;
+  const { disk, git } = services;
   const { branches, projects, workflows } = stores;
-  const projectOf = ({ projectId }: Run) =>
-    projects.list().find((p) => p.id === projectId)!;
+  const projectOf = ({ id, projectId }: Run) =>
+    rooted(
+      projects,
+      projects.list().find((p) => p.id === projectId)!,
+      id,
+    );
   const earlyOf = (id: string) => workflows.run(id)!.early!;
   const note = (id: string, change: Partial<Stack>) => {
     const early = earlyOf(id);
@@ -244,22 +249,22 @@ export function createStacks(
   // Its name on the code service.
   const nameOf = (id: string, local: string) =>
     branches.of(id)?.remote ?? local;
-  const tipOf = (sourceId: string, branch: string) =>
-    git.commitAt(sourceId, "refs/heads/" + branch);
+  const tipOf = (root: string, branch: string) =>
+    git.commitAt(root, "refs/heads/" + branch);
 
   // A commit of the code service can be missing on this Mac.
   async function hasFrom(
-    sourceId: string,
+    root: string,
     remote: string,
     commit: string,
     head: string,
   ) {
-    if (await git.contains(sourceId, head, commit)) return true;
-    await fetch(sourceId, remote);
-    return isInside(git, sourceId, commit, head);
+    if (await git.contains(root, head, commit)) return true;
+    await fetch(root, remote);
+    return isInside(git, root, commit, head);
   }
-  const fetch = (sourceId: string, remote: string) =>
-    alone("fetch " + sourceId, () => git.fetchBranch(sourceId, remote));
+  const fetch = (root: string, remote: string) =>
+    alone("fetch " + root, () => git.fetchBranch(root, remote));
 
   // An old answer can only hold back an update for too long. Without such a rule, the update
   // goes out at once, so that answer is never kept.
@@ -277,7 +282,7 @@ export function createStacks(
 
   // What is in the way of an update, in one of the two.
   async function blocksOf(
-    { id, sourceId }: { id: string; sourceId: string },
+    { id, root }: { id: string; root: string },
     catalog: Catalog,
     name: string,
     branch: string | undefined,
@@ -293,8 +298,8 @@ export function createStacks(
         ...([projects.allAssignments(), projects.publications()] as const),
       );
     const tree =
-      path && existsSync(path)
-        ? (await git.worktrees(sourceId)).get(path)
+      path && (await exists(disk, path))
+        ? (await git.worktrees(root)).get(path)
         : undefined;
     return [
       pull && !pull.mine && `${name} is not your pull request.`,
@@ -322,53 +327,52 @@ export function createStacks(
     const { early, id, local } = run;
     const { start, stack } = early!;
     const project = projectOf(run);
-    const { repository, sourceId } = project;
+    const { repository, root } = project;
     try {
-      const main = await defaultBranch(git, sourceId);
+      const main = await defaultBranch(git, root);
       if (!main) return "unread";
       const [origin, here] = await Promise.all([
-        git.remoteBranches(sourceId),
-        tipOf(sourceId, branch),
+        git.remoteBranches(root),
+        tipOf(root, branch),
       ]);
       const remote = nameOf(id, branch);
       const there = origin.get(remote);
       const isOpen = below.kind === "open";
       const base = isOpen ? origin.get(below.pull.branch) : below.main;
       if (!base) return "unread";
-      const inHere = (commit: string) => isInside(git, sourceId, commit, here);
+      const inHere = (commit: string) => isInside(git, root, commit, here);
 
       let lowerFits = true;
       const blocks: string[] = [];
       if (isOpen) {
         const { launch, pull: lower } = below;
         const lowerRun = workflows.run(launch);
-        const names = lowerRun ? await branchesFor(lowerRun, sourceId) : [];
+        const names = lowerRun ? await branchesFor(lowerRun, root) : [];
         const lowerHere =
           names.length === 1
-            ? await tipOf(sourceId, names[0]).catch(() => undefined)
+            ? await tipOf(root, names[0]).catch(() => undefined)
             : undefined;
         lowerFits =
-          !lowerHere ||
-          (await hasFrom(sourceId, lower.branch, base, lowerHere));
+          !lowerHere || (await hasFrom(root, lower.branch, base, lowerHere));
         blocks.push(
           ...(await blocksOf(
-            ...([{ id: launch, sourceId }, catalog] as const),
+            ...([{ id: launch, root }, catalog] as const),
             ...([`#${lower.number}`, lowerHere && names[0]] as const),
             ...([!!lowerHere && lowerHere !== base, lower] as const),
           )),
         );
       }
       // Its commit is needed even without a branch here.
-      if (isOpen && !(await git.contains(sourceId, base, base)))
-        await fetch(sourceId, below.pull.branch);
+      if (isOpen && !(await git.contains(root, base, base)))
+        await fetch(root, below.pull.branch);
       const unsent = isUnsent(stack, pull);
       const hasThere =
         !there ||
         (unsent && there === stack!.head) ||
-        (await hasFrom(sourceId, remote, there, here));
+        (await hasFrom(root, remote, there, here));
       blocks.push(
         ...(await blocksOf(
-          ...([{ id, sourceId }, catalog] as const),
+          ...([{ id, root }, catalog] as const),
           ...([pull ? `#${pull.number}` : "This task", branch] as const),
           ...([!!there && here !== there && !unsent, pull] as const),
         )),
@@ -383,7 +387,7 @@ export function createStacks(
         (await Promise.all(below.commits.map(inHere))).every(Boolean);
       const fork = isOpen
         ? undefined
-        : await git.mergeBase(sourceId, below.main, here);
+        : await git.mergeBase(root, below.main, here);
       // An agent can have used an older head below.
       const sent = lastSent(run)?.onto;
       const news = isOpen ? [base, ...(sent ? [sent] : [])] : [];
@@ -392,10 +396,9 @@ export function createStacks(
         if (!onto && (await inHere(commit))) onto = commit;
       // The start already has it when the branch below lost commits, or when the task also
       // started from a later default branch.
-      if (onto && (await isInside(git, sourceId, onto, start)))
-        onto = undefined;
+      if (onto && (await isInside(git, root, onto, start))) onto = undefined;
       const merges = await git.hasMerges(
-        ...([sourceId, onto ?? (hasStart ? start : base), here] as const),
+        ...([root, onto ?? (hasStart ? start : base), here] as const),
       );
 
       const isBehind = isOpen && (start !== base || unsent);
@@ -441,16 +444,16 @@ export function createStacks(
   // cannot.
   async function moveTree(
     { id }: Run,
-    sourceId: string,
+    root: string,
     branch: string,
     { from, to }: { from: string; to: string },
   ): Promise<Next | undefined> {
-    const here = await tipOf(sourceId, branch);
-    if (await isInside(git, sourceId, to, here)) return;
+    const here = await tipOf(root, branch);
+    if (await isInside(git, root, to, here)) return;
     const path = projects.assignment(id)?.workspaceId;
     const tree =
-      path && existsSync(path)
-        ? (await git.worktrees(sourceId)).get(path)
+      path && (await exists(disk, path))
+        ? (await git.worktrees(root)).get(path)
         : undefined;
     const why = !tree
       ? `the worktree of this task is gone. Run \`git branch -f ${branch} ${to}\` in the project`
@@ -474,12 +477,12 @@ export function createStacks(
   // says what became of the last try.
   async function push(
     { facts, run }: Round,
-    { id, sourceId, branch }: { id: string; sourceId: string; branch: string },
+    { id, root, branch }: { id: string; root: string; branch: string },
   ): Promise<Next | "again"> {
     const { stack } = earlyOf(id);
     const { from, onto, refused, to, tries } = stack!.push!;
     const remote = nameOf(id, branch);
-    const at = async () => (await git.remoteBranches(sourceId)).get(remote);
+    const at = async () => (await git.remoteBranches(root)).get(remote);
     const there = await at();
     if (there !== to) {
       if (there !== from) return pushedBy(its(run.pull));
@@ -493,7 +496,7 @@ export function createStacks(
       const known = stack!.push!;
       note(id, { push: { ...known, tries: tries + 1, refused: undefined } });
       try {
-        await git.pushOver(sourceId, { branch: remote, from, to, onto });
+        await git.pushOver(root, { branch: remote, from, to, onto });
       } catch (error) {
         // The answer can be lost after a push that worked.
         if ((await at()) !== to) {
@@ -503,7 +506,7 @@ export function createStacks(
         }
       }
     }
-    const held = await moveTree(run, sourceId, branch, { from, to });
+    const held = await moveTree(run, root, branch, { from, to });
     if (held) return held;
     const early = earlyOf(id);
     const pull = facts.pull as Pull | undefined;
@@ -521,17 +524,17 @@ export function createStacks(
         },
       },
     );
-    await git.dropPush(sourceId, id).catch(() => {});
+    await git.dropPush(root, id).catch(() => {});
     return "again";
   }
 
   // Written before the push, so that a crash or another check cannot push something else.
   async function save(
     id: string,
-    sourceId: string,
+    root: string,
     push: Pick<NonNullable<Stack["push"]>, "from" | "to" | "onto">,
   ) {
-    await git.keepPush(sourceId, id, push.to);
+    await git.keepPush(root, id, push.to);
     note(id, {
       push: { ...push, at: new Date().toISOString(), tries: 0 },
     });
@@ -544,12 +547,12 @@ export function createStacks(
     const { facts, run } = round;
     const { id } = run;
     const project = projectOf(run);
-    const { repository, sourceId } = project;
+    const { repository, root } = project;
     const branch = facts.branch!;
     const pull = facts.pull as Pull | undefined;
     const early = earlyOf(id);
     const { stack } = early;
-    const place = { id, sourceId, branch };
+    const place = { id, root, branch };
     const group = services.stacksOf(repository);
     try {
       switch (action.do) {
@@ -589,8 +592,8 @@ export function createStacks(
         }
         case "replay": {
           const { commit: head, onto } = action;
-          const found = await alone("start " + sourceId, () =>
-            git.replayOnto(sourceId, { start: early.start, head, onto }),
+          const found = await alone("start " + project.sourceId, () =>
+            git.replayOnto(root, { start: early.start, head, onto }),
           );
           if ("conflicts" in found) {
             const next = { onto, way: "replay" as const, ...found };
@@ -625,14 +628,14 @@ export function createStacks(
           }
           const { commit } = found;
           if (pull) {
-            await save(id, sourceId, {
+            await save(id, root, {
               // What the code service has, when the solution of a conflict is new there.
               from: isUnsent(stack, pull) ? stack!.head! : head,
               ...{ to: commit, onto },
             });
             return await push(round, place);
           }
-          const held = await moveTree(run, sourceId, branch, {
+          const held = await moveTree(run, root, branch, {
             ...{ from: head, to: commit },
           });
           if (held) return held;
@@ -642,18 +645,18 @@ export function createStacks(
         case "adopt": {
           const { commit: there, head } = action;
           const remote = nameOf(id, branch);
-          await fetch(sourceId, remote);
+          await fetch(root, remote);
           const latest = await latestDefault(git, project);
           if ("reason" in latest) return wait(step, latest.reason);
-          const main = await defaultBranch(git, sourceId);
+          const main = await defaultBranch(git, root);
           const onto = await git.mergeBase(
-            ...([sourceId, "refs/remotes/" + main, there] as const),
+            ...([root, "refs/remotes/" + main, there] as const),
           );
-          const same = await isSame(sourceId, {
+          const same = await isSame(project, {
             ...{ start: early.start, head, onto, there },
           });
           if (!same) return pushedBy(its(pull));
-          await save(id, sourceId, { from: head, to: there, onto });
+          await save(id, root, { from: head, to: there, onto });
           return await push(round, place);
         }
         case "link": {
@@ -698,7 +701,7 @@ export function createStacks(
 
   // Whether the commits that the code service made are those of this task and nothing else.
   async function isSame(
-    sourceId: string,
+    { root, sourceId }: Rooted,
     {
       head,
       onto,
@@ -707,13 +710,13 @@ export function createStacks(
     }: { start: string; head: string; onto: string; there: string },
   ) {
     const ours = await alone("start " + sourceId, () =>
-      git.replayOnto(sourceId, { start, head, onto }),
+      git.replayOnto(root, { start, head, onto }),
     );
     if ("conflicts" in ours) return false;
-    if (await git.hasMerges(sourceId, onto, there)) return false;
+    if (await git.hasMerges(root, onto, there)) return false;
     const read = async (commit: string) => [
-      await git.treeOf(sourceId, commit),
-      ...(await git.marksOf(sourceId, onto, commit)).map((m) => m.mark),
+      await git.treeOf(root, commit),
+      ...(await git.marksOf(root, onto, commit)).map((m) => m.mark),
     ];
     const [one, two] = [await read(ours.commit), await read(there)];
     return JSON.stringify(one) === JSON.stringify(two);

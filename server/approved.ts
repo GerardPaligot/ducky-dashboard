@@ -1,15 +1,15 @@
 import { approvedAs } from "../shared/architecture.ts";
 import { isLaunchBranch } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
-import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { decisionOn } from "./decisions.ts";
 import { type Git } from "./git.ts";
 import { type Stores } from "./storage/index.ts";
+import { type Rooted } from "./located.ts";
 
 // How a reviewer reads the design that the owner approved last for a pull request. Its
 // file can have changed or be gone, and no agent may read the database of Ducky.
-export function giveDesign(
+export async function giveDesign(
   git: Git,
   {
     designs,
@@ -17,9 +17,9 @@ export function giveDesign(
   }: Pick<Stores, "projects"> & {
     designs: Pick<Stores["designs"], "all">;
   },
-  { repository, sourceId }: DuckyProject,
+  { repository, root }: Rooted,
   { branch, isCrossRepository }: Pick<PR, "branch" | "isCrossRepository">,
-): { how: string; approved?: Assignment["approved"] } {
+): Promise<{ how: string; approved?: Assignment["approved"] }> {
   const here = new Set(
     projects
       .list()
@@ -43,7 +43,7 @@ export function giveDesign(
     return {
       // Every worktree of the project can read it. No push sends it, and Git removes it
       // after some weeks.
-      how: approvedAs.object(git.keepText(sourceId, end.text)),
+      how: approvedAs.object(await git.keepText(root, end.text)),
       approved: { design: design!.id },
     };
   } catch {

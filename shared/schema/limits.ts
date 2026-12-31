@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { computerId } from "../places.ts";
 import { resourceId, text } from "./basics.ts";
 import { mostReviewers } from "./launch.ts";
 import { toolRef } from "./tools.ts";
@@ -31,6 +32,11 @@ export const limits = z.object({
   account: quotaLimit.default(90),
   // Only the projects that the owner changed.
   projects: z.array(projectLimits),
+  // The same for the other computers. One that is not here has the first limit.
+  // Absent until the owner changes one.
+  computers: z
+    .array(z.object({ id: computerId, running: macLimit }))
+    .optional(),
 });
 
 export type Limits = z.infer<typeof limits>;
@@ -38,6 +44,11 @@ export type Limits = z.infer<typeof limits>;
 // One value at a time, so that two devices do not undo each other.
 export const limitRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("mac"), running: macLimit }),
+  z.strictObject({
+    type: z.literal("computer"),
+    id: computerId,
+    running: macLimit,
+  }),
   z.strictObject({ type: z.literal("account"), account: quotaLimit }),
   z.strictObject({
     type: z.literal("project"),
@@ -71,7 +82,11 @@ export const queue = z.object({
     .optional(),
   // The tool that is missing, when that held it back. `by` is then absent too, and an older
   // release drops this field.
-  tool: toolRef.optional(),
+  tool: toolRef.extend({ computer: computerId.optional() }).optional(),
+  // The computer that does not answer, when that held it back. `by` is then absent.
+  computer: computerId.optional(),
+  // The other computer whose limit is reached. `by` is then "mac".
+  full: computerId.optional(),
 });
 
 export type Queue = z.infer<typeof queue>;

@@ -1,6 +1,7 @@
 // The workflows as a page shows them.
 import { setImmediate } from "node:timers/promises";
 import { countFindings } from "../shared/local.ts";
+import { type ComputerId } from "../shared/places.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type ShownRun, type Run } from "../shared/schema/workflows.ts";
 import { showRun } from "../shared/workflows-runs.ts";
@@ -19,6 +20,7 @@ export async function showRuns(
   { local, projects }: Stores,
   runs: Run[],
   assignments: Assignment[],
+  nameOf: (computer: ComputerId) => string,
 ): Promise<ShownRun[]> {
   const counts = local.counts();
   const reports = local.reportHeads();
@@ -40,15 +42,17 @@ export async function showRuns(
   for (const [i, run] of runs.entries()) {
     const own = reports.get(run.id) ?? [];
     const rows = run.dismissed && !own.length ? [] : rowsOf(known, run, own);
-    shown.push(
-      showRun(
+    const { computer } = assignment(run.id) ?? {};
+    shown.push({
+      ...showRun(
         run,
         (id) => !!assignment(id),
         counts.get(run.id) ?? countFindings([]),
         rows,
         countsOf(run, own, lists.get(run.id), rows.length > 0),
       ),
-    );
+      ...(computer && { on: nameOf(computer) }),
+    });
     await breathe(i);
   }
   return shown;

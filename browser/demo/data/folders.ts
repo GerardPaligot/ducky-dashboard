@@ -5,7 +5,7 @@ export const home = "/Users/sample";
 // Holds most of the sample projects, so the list of folders starts there.
 export const work = home + "/projects";
 
-interface SampleFolder {
+export interface SampleFolder {
   id: string;
   // The other folders are plain, or inside a repository.
   git?: boolean;

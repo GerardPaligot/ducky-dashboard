@@ -18,7 +18,8 @@ import { useDucky } from "../lib/ducky.ts";
 import { isUnsure } from "../lib/needs.ts";
 import { upNext } from "../lib/next.ts";
 import { roadmapsOf, takenTasks } from "../lib/steps.ts";
-import { queue, projectProblem, taskEntry } from "../lib/work.ts";
+import { formProblem } from "../lib/computers.ts";
+import { queue, taskEntry } from "../lib/work.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { Attention } from "./Attention.tsx";
@@ -45,7 +46,7 @@ export const ProjectOverview = (props: Props) => (
 // A bot tests if an idea is worth it, before anybody builds it.
 function Ideas({ project }: Pick<Props, "project">) {
   const { data, show } = useDucky();
-  const problem = projectProblem(project, data);
+  const problem = formProblem(project, data);
   return (
     <section aria-label="Ideas">
       <h2>
@@ -135,7 +136,7 @@ function ReadyToStart({ project, data }: Props) {
 // The work of a project without a task list. It leaves once it is done.
 function OwnWork({ project, data }: Props) {
   const { data: overview, open, show } = useDucky();
-  const problem = projectProblem(project, overview);
+  const problem = formProblem(project, overview);
   const work = data.tasks.filter((t) => !t.linkedOnly && !t.completed);
   const focus = useKeptFocus<HTMLElement>("h2");
   return (

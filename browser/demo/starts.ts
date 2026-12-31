@@ -3,6 +3,7 @@ import { noPlaceFor } from "../../shared/limits.ts";
 import { whoIsOn } from "../../shared/occupied.ts";
 import { pausedNote, planItem } from "../../shared/plans.ts";
 import { overQuota, quotaNote, quotaOf } from "../../shared/quotas.ts";
+import { type ComputerId } from "../../shared/places.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Queue } from "../../shared/schema/limits.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
@@ -21,6 +22,8 @@ type Ready = {
   id: string;
   projectId: string;
   queue: Queue;
+  // Absent for this Mac.
+  computer?: ComputerId;
   // The one of its launch.
   uses: Partial<AccountRef> & { model?: string };
 };
@@ -30,7 +33,12 @@ const readyPlans = ({ plans }: Snapshot) =>
     if (state.kind !== "waiting") return [];
     const queue = state.queue ?? (afterOthers && { since: createdAt });
     return queue
-      ? [{ id, projectId: request.projectId, queue, uses: request }]
+      ? [
+          {
+            ...{ id, projectId: request.projectId, queue, uses: request },
+            computer: request.computer,
+          },
+        ]
       : [];
   });
 
@@ -80,9 +88,21 @@ function heldByAccount(
 // What holds back a start, as on the server.
 function held(
   data: Snapshot,
-  { id, projectId, queue, uses }: Ready,
-): (Pick<Queue, "by" | "account" | "tool"> & { note: string }) | undefined {
+  { computer, id, projectId, queue, uses }: Ready,
+):
+  | (Pick<Queue, "by" | "account" | "tool" | "computer" | "full"> & {
+      note: string;
+    })
+  | undefined {
   if (data.plans!.paused) return { by: "switch", note: pausedNote };
+  const there = data.computers?.find((c) => c.id === computer);
+  if (computer && there?.state !== "ready")
+    return {
+      computer,
+      note: there
+        ? `${there.name} does not answer.`
+        : "Its computer is turned off in Settings.",
+    };
   const waits = heldByTool(uses) ?? heldByAccount(data, uses);
   if (waits) return waits;
   const sourceOf = (project: string) =>
@@ -99,10 +119,19 @@ function held(
     .filter((s) => s.id !== id && s.queue.by && s.queue.since < queue.since)
     .sort((a, b) => a.queue.since.localeCompare(b.queue.since));
   return noPlaceFor(
-    sourceOf(projectId) ?? "",
+    { sourceId: sourceOf(projectId) ?? "", computer },
     data.limits!,
-    taken.map((a) => sourceOf(a.projectId)),
-    earlier.flatMap((s) => sourceOf(s.projectId) ?? []),
+    taken.map((a) => ({
+      sourceId: sourceOf(a.projectId),
+      computer: a.computer,
+    })),
+    earlier.flatMap((s) => {
+      const sourceId = sourceOf(s.projectId);
+      return sourceId
+        ? [{ sourceId, computer: "computer" in s ? s.computer : undefined }]
+        : [];
+    }),
+    there?.name,
   );
 }
 

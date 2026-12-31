@@ -2,11 +2,16 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { firstRequests } from "../services/paseo/timeline.ts";
+import { type Ask, firstRequests } from "../services/paseo/timeline.ts";
 import { connect as connectAll, requestLinks } from "./connections.ts";
 import { agentPR, workspaceLinks, taskPRs } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+
+const askOf =
+  (db: DatabaseSync): Ask =>
+  async (sql, values) =>
+    db.prepare(sql).all(...values) as Awaited<ReturnType<Ask>>;
 
 // Ducky started none of the agents, unless a test says it.
 const connect = (
@@ -162,7 +167,7 @@ test("An agent links to every PR of its branch", () => {
   );
 });
 
-test("Paseo request lookup keeps only an unambiguous initial reference from eligible agents", () => {
+test("Paseo request lookup keeps only an unambiguous initial reference from eligible agents", async () => {
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(`CREATE TABLE timeline_scopes(id INTEGER,agent_id TEXT,subagent_id TEXT);
@@ -179,8 +184,8 @@ test("Paseo request lookup keeps only an unambiguous initial reference from elig
       [3, 1, url + "4"],
     ])
       insert.run(scope, seq, JSON.stringify({ item: { text } }));
-    const refs = requestLinks(
-      (ids) => firstRequests(db, ids),
+    const refs = await requestLinks(
+      (ids) => firstRequests(askOf(db), ids),
       [agent, { ...agent, id: "b" }, { ...agent, id: "c", branch: undefined }],
       () => true,
     );
@@ -230,7 +235,7 @@ test("Only a unique title can suggest a task, and only this repository's PR URL 
   );
 });
 
-test("A PR on the first line survives a related Asana link in a later sentence", () => {
+test("A PR on the first line survives a related Asana link in a later sentence", async () => {
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(`CREATE TABLE timeline_scopes(id INTEGER,agent_id TEXT,subagent_id TEXT);
@@ -248,11 +253,11 @@ test("A PR on the first line survives a related Asana link in a later sentence",
     );
     assert.deepEqual(
       [
-        ...requestLinks(
-          (ids) => firstRequests(db, ids),
+        ...(await requestLinks(
+          (ids) => firstRequests(askOf(db), ids),
           [agent],
           () => true,
-        ),
+        )),
       ],
       [["a", { prUrl }]],
     );
@@ -261,7 +266,7 @@ test("A PR on the first line survives a related Asana link in a later sentence",
   }
 });
 
-test("An issue on the first line, or on its own labelled line, links the agent", () => {
+test("An issue on the first line, or on its own labelled line, links the agent", async () => {
   const issue = "https://github.com/Org/Repo/issues/";
   const pr = "https://github.com/org/repo/pull/1";
   const asana = "https://app.asana.com/1/9/task/4";
@@ -287,8 +292,8 @@ test("An issue on the first line, or on its own labelled line, links the agent",
     db.prepare(
       "INSERT INTO timeline_rows VALUES (1,1,'user_message',NULL,?)",
     ).run(JSON.stringify({ item: { text } }));
-    const refs = requestLinks(
-      (ids) => firstRequests(db, ids),
+    const refs = await requestLinks(
+      (ids) => firstRequests(askOf(db), ids),
       [agent],
       (id) => !id.startsWith("else/"),
     );

@@ -10,6 +10,7 @@ import {
   type OrchestratorId,
   type Provider,
 } from "../../shared/schema/tools.ts";
+import { computerOf, type ComputerId } from "../../shared/places.ts";
 import { useChoices, useClick } from "../lib/clicking.ts";
 import { read } from "../lib/connection.ts";
 import { providerOf, toolName } from "../../shared/tool-names.ts";
@@ -17,14 +18,24 @@ import { ClickNote } from "./ClickNotes.tsx";
 
 // Where the default account comes from: a checkout, or wherever a run starts. My team and
 // a folder that is not in Ducky have none.
-export type Place =
+export type Place = (
   | { project: string }
   // A task that belongs to a project.
   | { run: string }
-  | Record<string, never>;
+  | Record<never, never>
+) & {
+  // Another computer, which has its own accounts, tools and models.
+  computer?: ComputerId;
+};
 
-export const placeOf = (sourceId: string): Place =>
-  sourceId === teamId ? {} : { project: sourceId };
+export const placeOf = (
+  sourceId: string,
+  // A project without a folder on this Mac has nothing to choose there.
+  computer = computerOf(sourceId),
+): Place => ({
+  ...(sourceId !== teamId && { project: sourceId }),
+  ...(computer && { computer }),
+});
 
 const readAccounts = (
   orchestrator: OrchestratorId,
@@ -34,7 +45,10 @@ const readAccounts = (
 ) =>
   read(
     "/api/accounts?" +
-      new URLSearchParams({ orchestrator, provider, ...place }),
+      new URLSearchParams({
+        ...{ orchestrator, provider },
+        ...JSON.parse(JSON.stringify(place ?? {})),
+      }),
     accountChoices,
     { signal, failure: "Cannot load the accounts." },
   );
@@ -48,7 +62,8 @@ export function useAccount({
   provider,
   place,
   enabled,
-  picked,
+  picked: chosen,
+  usual,
   pick,
 }: {
   orchestrator: OrchestratorId;
@@ -57,6 +72,8 @@ export function useAccount({
   enabled: boolean;
   // The account that the form was filled with, or that the user chose.
   picked?: string;
+  // The one of its bot, which another computer can have too.
+  usual?: string;
   pick: (id: string) => void;
 }) {
   const scope = accountScope(orchestrator, provider);
@@ -83,13 +100,17 @@ export function useAccount({
           data,
         ),
   });
+  const { accounts, preferred } = query.data ?? { accounts: [] };
+  const isThere = accounts.some((a) => a.id === usual && a.usable);
+  const picked = chosen ?? (place.computer && isThere ? usual : undefined);
+  // Ducky takes no account of another computer by itself, also when it is the only one.
+  const asks = place.computer && !picked && !preferred;
   return {
-    scope,
-    orchestrator,
-    provider,
-    query,
-    picked,
-    account: query.isSuccess ? accountFor(query.data, picked) : undefined,
+    ...{ scope, orchestrator, provider, query, picked },
+    // Who chose it, if somebody did.
+    chosen,
+    account:
+      query.isSuccess && !asks ? accountFor(query.data, picked) : undefined,
     pick,
   };
 }
@@ -129,7 +150,7 @@ export function accountProblem({
   if (!accounts.length)
     return `${tool} has no ${toolName({ orchestrator, provider })} account.`;
   if (!wanted)
-    return accounts.length > 1
+    return accounts.length > 1 || accounts[0].usable
       ? "Choose an account."
       : `The ${toolName({ orchestrator, provider })} account is signed out in ${tool}.`;
   return [
@@ -260,17 +281,20 @@ export function useAccountName({
   orchestrator,
   provider,
   account,
-}: Partial<AccountRef> & Pick<AccountRef, "orchestrator">): {
+  computer,
+}: Partial<AccountRef> &
+  Pick<AccountRef, "orchestrator"> & { computer?: ComputerId }): {
   name?: string;
   problem?: string;
 } {
   const known = !!provider && !!account;
   const query = useQuery({
     enabled: known,
-    queryKey: ["account-names", orchestrator, provider],
+    queryKey: ["account-names", orchestrator, provider, computer],
     staleTime: 60000,
     retry: false,
-    queryFn: ({ signal }) => readAccounts(orchestrator, provider!, signal),
+    queryFn: ({ signal }) =>
+      readAccounts(orchestrator, provider!, signal, computer && { computer }),
   });
   if (!known) return { problem: "Account unknown" };
   if (query.isPending) return { problem: "Loading account…" };
@@ -284,7 +308,10 @@ export function useAccountName({
 export function AgentAccount({ agent }: { agent: Agent }) {
   const { orchestrator, account } = agent;
   const provider = providerOf(agent);
-  const { name, problem } = useAccountName({ orchestrator, provider, account });
+  const { name, problem } = useAccountName({
+    ...{ orchestrator, provider, account },
+    computer: computerOf(agent.id),
+  });
   if (!name) return <>{problem}</>;
   return (
     <>

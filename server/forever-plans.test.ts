@@ -30,7 +30,8 @@ import {
   type PlanWorld,
 } from "./forever-plans.fixture.ts";
 import { report } from "./forever-prove.fixture.ts";
-import { closeWorld, openWorld, pass } from "./forever.fixture.ts";
+import { digest } from "./roadmaps-shape.ts";
+import { closeWorld, openWorld, other, pass } from "./forever.fixture.ts";
 import {
   decideStep,
   type StepFacts,
@@ -158,6 +159,14 @@ const kinds: [PlanKind, Limits?][] = [
   [{ name: "a step with a design", steps: [{ use: "design" }] }],
   [
     {
+      name: "a step on another computer",
+      steps: [alone, { use: "flow", after: [[1, "finished"]] }],
+      elsewhere: true,
+    },
+    few,
+  ],
+  [
+    {
       name: "a step that waits for the end of another",
       steps: [alone, { use: "flow", after: [[1, "finished"]] }],
     },
@@ -258,6 +267,36 @@ async function silence(nodes: Nodes) {
   return failures;
 }
 
+// The computer of the work is off for 20 days. Nothing stops because of that, or once it is
+// back.
+async function away(nodes: Nodes) {
+  const failures: Failed[] = [];
+  for (const node of nodes) {
+    if (!node.world.kind.elsewhere) return [];
+    if (planOf(node.world).state.kind !== "running") continue;
+    load({ ...node.world, outage: "computer" });
+    for (const minutes of [3, 61, 61, minutesOfDays(1), minutesOfDays(19)]) {
+      await check();
+      pass(minutes);
+    }
+    await check();
+    load({ ...now(), ...other.ended() });
+    for (let i = 0; i < 2; i++) {
+      await check();
+      pass(3);
+    }
+    const before = planOf(node.world).steps;
+    if (
+      planOf().steps.some(
+        ({ state }, i) =>
+          isTime(state) && digest(state) !== digest(before[i].state),
+      )
+    )
+      failures.push(failure(node, `20 days without it → ${shows(now())}`));
+  }
+  return failures;
+}
+
 // A new try goes on, and does not stop for the same reason. Neither does it stop because of a
 // time after the owner took 20 days.
 async function again(nodes: Nodes) {
@@ -333,6 +372,7 @@ for (const [kind, most] of kinds)
       "key: two situations with the same key differ": differences,
       ends: storiesOf(ends(nodes, (w) => !isSilent(w))),
       silence: storiesOf(await silence(nodes)),
+      away: storiesOf(await away(nodes)),
       again: storiesOf(await again(nodes)),
       asks: storiesOf(asks(nodes)),
       limits: storiesOf(limits(nodes)),

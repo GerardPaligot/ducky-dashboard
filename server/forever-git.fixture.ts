@@ -1,4 +1,5 @@
 // The commits of the world in memory, and the few questions that a workflow asks Git.
+import { type Disk } from "./computers/disk.ts";
 import { type Git } from "./git.ts";
 
 // The parents of each commit, and what tells the same change apart from another one.
@@ -111,3 +112,16 @@ export function gitOf(
   };
   return strict<Git>("git", has);
 }
+
+// These folders are there, and nothing else.
+export const diskOf = (
+  folders: string[],
+  strict: <T>(name: string, has: object) => T,
+) =>
+  strict<Disk>("disk", {
+    infos: async (places: string[]) =>
+      places.map((place) =>
+        folders.includes(place) ? {} : { code: "ENOENT" },
+      ),
+    real: async (place: string) => place,
+  });

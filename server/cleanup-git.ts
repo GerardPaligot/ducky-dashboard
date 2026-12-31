@@ -1,11 +1,25 @@
-import { existsSync } from "node:fs";
-import { lstat, readdir, readFile } from "node:fs/promises";
-import { basename, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
+import {
+  computerOf,
+  type ComputerId,
+  isFolder,
+  pathOf,
+} from "../shared/places.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import {
   type Worktree,
   type WorktreeList,
 } from "../shared/schema/worktrees.ts";
+import {
+  type Disk,
+  exists,
+  failure,
+  isGone,
+  isMissing,
+  readText,
+} from "./computers/disk.ts";
+import { isAway } from "./computers/away.ts";
+import { homeOf } from "./located.ts";
 import { type Git } from "./git.ts";
 import { uncheckedTools } from "./messages.ts";
 import {
@@ -16,7 +30,6 @@ import {
 } from "./orchestrators/index.ts";
 import { type Owners, type Standing } from "./owners.ts";
 import { type Projects } from "./services.ts";
-import { inBatches } from "./sources/cache.ts";
 import { type Push } from "./sources/roles.ts";
 
 export const restoreIt =
@@ -25,15 +38,8 @@ export const restoreIt =
 export const inside = (path: string, folder: string) =>
   path === folder || path.startsWith(folder + sep);
 
-// Any other error means that Ducky cannot tell, so it throws.
-export const isGone = (path: string) =>
-  lstat(path).then(
-    () => false,
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT" || error.code === "ENOTDIR") return true;
-      throw error;
-    },
-  );
+// What reads both Git and the files.
+export type Reads = { disk: Disk; git: Git };
 
 export interface Row {
   // As Git names it. `id` is the real path.
@@ -82,32 +88,41 @@ export interface Facts extends Row {
   standing?: Standing;
 }
 
-export async function listRows(git: Git, cwd: string): Promise<Row[]> {
+export async function listRows(
+  { disk, git }: Reads,
+  cwd: string,
+): Promise<Row[]> {
   return Promise.all(
     [...(await git.worktrees(cwd))].map(async ([path, row]) => ({
       ...row,
       path,
-      id: await real(path),
+      id: await real(disk, path),
     })),
   );
 }
 
 // Two projects can share a repository. Its main checkout names it.
 export async function findRepositories(
-  git: Git,
+  reads: Reads,
   catalog: Catalog,
   projects: Projects,
 ) {
-  const errors: (WorktreeList["errors"][number] & { sourceId: string })[] = [];
+  const { disk } = reads;
+  type Problem = WorktreeList["errors"][number] & { sourceId: string };
+  // `away` when only the computer of these worktrees did not answer.
+  const errors: (Problem & { away?: true })[] = [];
+  const silent = new Map<ComputerId, string>();
   const found = new Map<string, Repository>();
   const folders = [...catalog.workspaces.keys()];
-  const unlisted: string[] = [];
+  const unlisted: { name: string; computer?: ComputerId }[] = [];
   await Promise.all(
     catalog.sources.map(async (source) => {
       if (!source.git) return;
       const { enabled } = source;
       const { id, name } = source.project;
-      if (!isAbsolute(id)) {
+      const home = homeOf(projects, id);
+      const computer = computerOf(id);
+      if (!isFolder(id)) {
         if (enabled)
           errors.push({
             sourceId: id,
@@ -117,67 +132,95 @@ export async function findRepositories(
         return;
       }
       try {
-        const rows = await listRows(git, id);
+        const rows = await listRows(reads, id);
         for (const row of rows)
           // One that Ducky cannot look at may exist.
-          if (!(await isGone(row.id).catch(() => false))) folders.push(row.id);
+          if (!(await isGone(disk, row.id).catch(() => false)))
+            folders.push(row.id);
         if (!enabled || !rows.length) return;
         const [first] = rows;
         const known = found.get(first.id);
-        const sourceIds = [...(known?.sourceIds ?? []), id];
+        const sourceIds = [...(known?.sourceIds ?? []), home];
         found.set(
           first.id,
           known && id !== first.id
             ? { ...known, sourceIds }
             : { source, sourceIds, root: first.main ? first.id : id, rows },
         );
-      } catch {
-        if (!(await isGone(id).catch(() => false))) unlisted.push(name);
+      } catch (error) {
+        // Nothing there can be inside a worktree of another computer.
+        if (computer && isAway(error))
+          return void silent.set(computer, "Its computer does not answer.");
+        if (!(await isGone(disk, id).catch(() => false)))
+          unlisted.push({ name, computer });
         if (enabled)
           errors.push({
-            sourceId: id,
+            sourceId: home,
             project: name,
             reason: "Git could not list its worktrees. Check its folder.",
           });
       }
     }),
   );
+  const listed = new Set(
+    [...found.values()].flatMap((r) => computerOf(r.root)),
+  );
+  for (const { computer, reason } of catalog.away)
+    if (!listed.has(computer)) silent.set(computer, reason);
+  for (const { computer, home } of projects.checkouts()) {
+    const project = projects.list().find((p) => p.sourceId === home);
+    const reason = silent.get(computer);
+    if (project && reason)
+      errors.push({
+        ...{ sourceId: home, project: project.name, away: true },
+        reason: `${reason} Its worktrees there stay as Ducky last saw them.`,
+      });
+  }
   // A tool that is down hides the projects that only it knows.
   if (catalog.errors.length)
     for (const id of projects.enabled())
-      if (!catalog.sources.some((s) => s.project.id === id))
+      if (!catalog.sources.some((s) => s.home === id))
         errors.push({
           sourceId: id,
           project: basename(id),
           reason: uncheckedTools(catalog),
         });
-  return { repositories: [...found.values()], errors, folders, unlisted };
+  return {
+    ...{ errors, folders, unlisted },
+    repositories: [...found.values()],
+    away: [...silent.keys()],
+  };
 }
 
 // The folder that Git deletes with a worktree. It exists even when the worktree is gone.
-async function privateFolder(shared: Promise<string>, { main, path }: Row) {
+async function privateFolder(
+  disk: Disk,
+  shared: Promise<string>,
+  { main, path }: Row,
+) {
   const common = await shared;
-  if (main) return real(common);
+  if (main) return real(disk, common);
   const parent = join(common, "worktrees");
-  for (const name of await readdir(parent)) {
+  for (const { name } of await disk.list(parent)) {
     const dir = join(parent, name);
-    const link = await readFile(join(dir, "gitdir"), "utf8").catch(() => "");
-    if (link && resolve(dir, link.replace(/\n$/, "")) === join(path, ".git"))
-      return real(dir);
+    const link = await readText(disk, join(dir, "gitdir")).catch(() => "");
+    // Git writes a path of its own computer there.
+    const target = resolve(pathOf(dir), link.replace(/\n$/, ""));
+    if (link && target === pathOf(join(path, ".git"))) return real(disk, dir);
   }
   throw Error();
 }
 
 // A submodule name can contain slashes, and a submodule can have its own.
-async function findModules(folder: string): Promise<string[]> {
-  if (await isGone(folder)) return [];
-  const entries = await readdir(folder, { withFileTypes: true });
+async function findModules(disk: Disk, folder: string): Promise<string[]> {
+  if (await isGone(disk, folder)) return [];
+  const entries = await disk.list(folder);
   const names = entries.map((e) => e.name);
   if (names.includes("HEAD") && names.includes("objects"))
-    return [folder, ...(await findModules(join(folder, "modules")))];
-  const inner = entries.filter((e) => e.isDirectory());
+    return [folder, ...(await findModules(disk, join(folder, "modules")))];
+  const inner = entries.filter((e) => e.kind === "folder");
   return (
-    await Promise.all(inner.map((e) => findModules(join(folder, e.name))))
+    await Promise.all(inner.map((e) => findModules(disk, join(folder, e.name))))
   ).flat();
 }
 
@@ -201,12 +244,20 @@ async function countUnpushed(git: Git, module: string) {
 }
 
 // Work that no file shows, and that Git deletes with the worktree.
-async function readPrivate(git: Git, root: string, dir: string, facts: Facts) {
+async function readPrivate(
+  { disk, git }: Reads,
+  root: string,
+  dir: string,
+  facts: Facts,
+) {
   const names = ["rebase-merge", "rebase-apply", "MERGE_HEAD"];
-  if ([...names, "MERGE_AUTOSTASH"].some((n) => existsSync(join(dir, n))))
+  const states = [...names, "MERGE_AUTOSTASH"].map((n) =>
+    exists(disk, join(dir, n)),
+  );
+  if ((await Promise.all(states)).includes(true))
     facts.problem ??=
       "A rebase or a merge is not finished there. Finish or abort it.";
-  const modules = await findModules(join(dir, "modules"));
+  const modules = await findModules(disk, join(dir, "modules"));
   facts.submodules = modules.length > 0;
   for (const module of modules)
     facts.hidden += await countUnpushed(git, module);
@@ -226,22 +277,23 @@ async function readPrivate(git: Git, root: string, dir: string, facts: Facts) {
 
 // What the folder itself can tell. Facts that were read stay when a later one fails.
 export async function readFolder(
-  git: Git,
+  reads: Reads,
   root: string,
   common: Promise<string>,
   facts: Facts,
 ) {
+  const { disk, git } = reads;
   const { id } = facts;
-  if (await isGone(join(id, ".git"))) {
+  if (await isGone(disk, join(id, ".git"))) {
     facts.problem ??=
       "Its .git file is gone, so Git cannot check it. Look at what is left in the folder, then delete the folder.";
     return;
   }
   const { top, folder: dir, head } = await git.placeOf(id);
   // With a broken .git, Git could answer for the repository around it.
-  if ((await real(top)) !== id || head !== facts.head) throw Error();
-  const own = await privateFolder(common, facts);
-  if ((await real(dir)) !== own) {
+  if ((await real(disk, top)) !== id || head !== facts.head) throw Error();
+  const own = await privateFolder(disk, common, facts);
+  if ((await real(disk, dir)) !== own) {
     facts.problem ??=
       "Another repository is in its folder. Look at it, then move it elsewhere.";
     return;
@@ -253,44 +305,43 @@ export async function readFolder(
     facts.problem ??=
       "Git could not read everything there. Run git status there to see why.";
   facts.files = files.length;
-  await inBatches(files.slice(0, 1000), async (file) => {
-    // A deleted file has no date.
-    const stat = await lstat(join(id, file.slice(3))).catch(() => undefined);
-    if (stat) times.push(stat.mtimeMs);
-  });
+  const changed = files.slice(0, 1000).map((file) => join(id, file.slice(3)));
+  // A deleted file has no date.
+  for (const found of await disk.infos(changed))
+    if ("mtimeMs" in found) times.push(found.mtimeMs);
   facts.activeAt = Math.max(...times);
   const index = await git.indexed(id);
-  await inBatches(
-    index.filter((file) => /[a-zS]/.test(file.tag) || file.mode === "160000"),
-    async ({ tag, mode, name }) => {
-      const path = join(id, name);
-      // Git leaves out changes in files with these marks. In a sparse checkout, the
-      // marked files do not exist.
-      if (/[a-zS]/.test(tag) && !(await isGone(path)))
-        facts.problem ??=
-          "Git ignores changes in some files there, marked skip-worktree or assume-unchanged. Check them first.";
-      if (mode !== "160000") return;
-      const stat = await lstat(join(path, ".git")).catch(() => undefined);
-      if (stat?.isDirectory())
-        facts.problem ??=
-          "Another repository is inside it, and Ducky cannot check its commits. Look at that repository in a terminal first.";
-    },
-  );
-  await readPrivate(git, root, own, facts);
+  // Git leaves out changes in files with these marks. In a sparse checkout, the marked
+  // files do not exist.
+  const marked = index.filter(({ tag }) => /[a-zS]/.test(tag));
+  for (const found of await disk.infos(marked.map((f) => join(id, f.name)))) {
+    if ("code" in found && !isMissing(found)) throw failure(found.code);
+    if (!("code" in found))
+      facts.problem ??=
+        "Git ignores changes in some files there, marked skip-worktree or assume-unchanged. Check them first.";
+  }
+  const modules = index.filter(({ mode }) => mode === "160000");
+  const inner = modules.map(({ name }) => join(id, name, ".git"));
+  for (const found of await disk.infos(inner))
+    if ("kind" in found && found.kind === "folder")
+      facts.problem ??=
+        "Another repository is inside it, and Ducky cannot check its commits. Look at that repository in a terminal first.";
+  await readPrivate(reads, root, own, facts);
 }
 
 // What stays in Git when the folder is gone.
 export async function readMissing(
-  git: Git,
+  reads: Reads,
   root: string,
   common: Promise<string>,
   facts: Facts,
 ) {
+  const { disk, git } = reads;
   facts.activeAt = (await git.committedAt(root, facts.head)) * 1000;
-  const dir = await privateFolder(common, facts);
+  const dir = await privateFolder(disk, common, facts);
   // Reasons about the tools do not count, because Git removes this entry itself.
   facts.problem = undefined;
-  await readPrivate(git, root, dir, facts);
+  await readPrivate(reads, root, dir, facts);
   if (await git.hasStaged(root, dir))
     facts.problem ??= "It has staged changes that are in no commit.";
   if (facts.problem) facts.problem += restoreIt;

@@ -1,0 +1,53 @@
+# Another computer
+
+The agents of a project can work on another computer. Ducky stays on the Mac and asks there through one SSH process for each computer. The guide says [what the owner sees](../../../docs/guide.md#run-agents-on-another-computer).
+
+## Places
+
+`shared/places.ts` is the only code that builds or reads the name of a computer. This Mac is `undefined` and has no name, so its paths and IDs are those of always.
+
+- A folder elsewhere is `computer-1a2b3c4d:/path`, an agent is `computer-1a2b3c4d_<ID>`. `join`, `dirname` and `basename` work on a place. `isAbsolute` does not: use `isFolder`.
+- `sourceId` is the first folder of a project, its **home**. It stays the key of the settings, the limits, the history and `enabled()`.
+- `root` is its folder on the computer of the work. Git, the files, `catalog.sources` and the tools need this one. `located` and `rootAt` in `server/located.ts` give it. `server/located.test.ts` refuses a question to Git with a `sourceId`.
+- `computer` in a launch is the only place that says where a task works. A workflow, a design or a result reads it from the launch with its ID (`whereOfWork`). What follows a launch copies it, and `server/launch.ts` refuses another one. Without a launch, the project **Runs on** the checkout with `runs`, or on this Mac.
+
+## The connection
+
+1. `server/computers/link.ts` starts `ssh` without a shell and sends it `helper.py`, which speaks one JSON object on each line. Nothing is installed there. The helper needs only Python 3.
+2. `Disk` is the only way to the files of a project, and `Run` the only way to start a program. Both have one version for the Mac and one that goes through the helper. `server/computers/disk.test.ts` refuses `node:fs` in `server/`, except in the files about Ducky's own data.
+3. `server/computers/git.ts` sends each question to the Git of its computer. Its table has a line for each question, so a new one does not compile without it.
+4. `createOrcaAt` and `createPaseoAt` are the adapters for one computer. `server/orchestrators/together.ts` makes one tool of them.
+5. What another computer says can be a trap. `placeOn` and the list of a folder refuse `.` and `..`, and `diskOf` refuses a path without a computer that is not absolute, because `join` can take the name away.
+6. A computer that does not answer throws `ComputerAway`. Never turn it into "not there", because Ducky would then delete or repeat work. The pages read the last inventory from `computerStates`, and an action never does.
+7. After a lost connection, a question is refused and never asked again by itself.
+
+The log has the state and the number of the computer in the list, never a name, an address or a path.
+
+## The keys
+
+`createDucky` has a third HTTP server, `agents`, which never listens. The helper opens `~/.ducky-agents/<computer>/ducky.sock`, and each connection to it becomes one of this server. The server decides the rules, never a header: `admit` refuses each route that is not one of an agent key. `server/keys.ts` writes the file of a key on the Mac first, then there, and replaces the header in the prompt with `--unix-socket` and the file. `server/keys-end.ts` removes the one there first. While the computer is away, both stay.
+
+## Starts and waits
+
+- `slots.held` looks at the computer first. When it is away, the queue has `computer`, and it holds back nobody else. A full one has `by: "mac"` and `full`.
+- The time that a computer is away does not count for a limit. Each new wait goes in the [tables of the tests](../quality.md#how-to-add-a-state).
+- `awaySince` in the snapshot says since when the computer, or one of its tools, does not answer. **Needs you** and the waits read the same thing. A computer that SSH cannot reach is not asked in another way either.
+- A start that lost its answer is `uncertain`. `server/unclear.ts` waits 5 minutes, then reads the agents, the worktrees and the branches there. Only when nothing of it is there does it release the ID, and the next check starts it once. On the Mac, the owner looks. A message is never sent again.
+- The accounts of the Mac do not count there. `usualThere` in `server/launch-accounts.ts` chooses the usual one when a bot has an account that is only on the Mac.
+
+## Computers, checks and clones
+
+- `settings.json` has the computers, because their names and addresses are personal. Only `GET /api/computers` gives the SSH name, and never to a paired device.
+- `server/computers/check.ts` has one line for each check, with its help. A service adds its own with `elsewhere` in its adapter. The checks run again before the first start of each connection.
+- `server/computers/clone.ts` clones into a folder beside the last one, then renames it. Each step can be done again. A checkout is saved only once each tool there has the folder. For Orca, this also proves that SSH and Orca reach the same computer.
+- A computer or one of its tools cannot be turned off while work needs it (`held.ts`).
+
+## The page
+
+`browser/lib/computers.ts` answers where something is and what it is called. `whereName` gives "this Mac" or the name. A prompt has `hereIn`, which gives "this Mac" or "this computer" and never a name. The texts of the Mac must stay the same, because approved prompts are compared.
+
+A form that starts an agent uses `useWhichComputer`, and everything after it follows that computer: the tools, the accounts and the models.
+
+## Tests
+
+`pretend.fixture.ts` is a computer in memory, with a disk of its own, its own Git and its own answers of the tools. It can be away, slow, or lose an answer before or after the action. `helper.test.ts` starts the real helper with `python3`, without SSH. No test uses SSH, so try a change of `ssh.ts` or `helper.py` on a real computer, only with the owner.

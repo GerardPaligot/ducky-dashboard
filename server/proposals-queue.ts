@@ -5,6 +5,7 @@ import { type Bot } from "../shared/schema/bots.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type ProposalState } from "../shared/schema/proposals.ts";
 import { findLinked } from "./linked.ts";
+import { runsOn } from "./located.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type createProposals, type Proposing } from "./proposals.ts";
 import { type Item } from "./proposals-writing.ts";
@@ -86,6 +87,10 @@ export function createQueue<
         ["waiting"],
         stateOf({ kind: "waiting", note, queue: { since, ...queue } }),
       );
+    const known = projects.list().find((p) => p.id === projectId);
+    const silent =
+      known && slots.away(catalog, runsOn(projects, known).computer);
+    if (silent) return wait(silent);
     const project = findLinked(projects, catalog, projectId);
     if ("status" in project)
       return project.status === 404
@@ -99,6 +104,7 @@ export function createQueue<
       slots.held(catalog, {
         ...{ id, launcher: requestOf(id, projectId, bot), owner: id },
         sourceId: project.sourceId,
+        computer: runsOn(projects, project).computer,
       });
     const held = heldNow();
     if (held) return wait(held);

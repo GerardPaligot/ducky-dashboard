@@ -3,6 +3,7 @@ import { leadBlanks } from "./chat.ts";
 import { launchBranch } from "./launch.ts";
 import { hasSecret, leakIn } from "./lessons.ts";
 import { longLived } from "./links.ts";
+import { hereIn, type ComputerId } from "./places.ts";
 import { type SentName } from "./schema/branches.ts";
 import { type PR } from "./schema/pulls.ts";
 
@@ -150,8 +151,12 @@ export const remoteName = ({ branch, remote }: Pick<PR, "branch" | "remote">) =>
   remote ?? branch;
 
 // For the agents that work on a pull request, in a line of its own.
-export const bothNames = (local: string, remote: string) =>
-  `Its branch is \`${local}\` on this Mac, also in a shared worktree, and \`${remote}\` on origin.`;
+export const bothNames = (
+  local: string,
+  remote: string,
+  computer?: ComputerId,
+) =>
+  `Its branch is \`${local}\` on ${hereIn(computer)}, also in a shared worktree, and \`${remote}\` on origin.`;
 
 // How to push to this branch, for the middle of a prompt. A person can have given any name
 // there, and only a plain one goes in a command.

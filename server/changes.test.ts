@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { test, type TestContext } from "node:test";
+import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -33,14 +34,17 @@ function repository(t: TestContext) {
 
 test("Changes cover commits, edits and new files since the default branch", async (t) => {
   const { root, git, write } = repository(t);
-  assert.deepEqual((await readChanges(realGit, root)).files, []);
+  assert.deepEqual(
+    (await readChanges({ disk: diskHere, git: realGit }, root)).files,
+    [],
+  );
   write("edited.txt", "one\n2\nthree\n");
   git("commit", "-qam", "work");
   unlinkSync(join(root, "gone.txt"));
   write("new file.txt", "a\nb\n");
   write("picture.bin", Buffer.from([1, 0, 2]));
   write("secret.env", "TOKEN=1\n");
-  assert.deepEqual(await readChanges(realGit, root), {
+  assert.deepEqual(await readChanges({ disk: diskHere, git: realGit }, root), {
     base: "origin/main",
     files: [
       { path: "edited.txt", status: "changed", added: 2, removed: 1 },
@@ -76,8 +80,9 @@ test("Only files among the changes can be read", async (t) => {
     /hidden words/,
   );
   assert.equal(
-    (await readChanges(realGit, root)).files.find((f) => f.path === "link")
-      ?.added,
+    (await readChanges({ disk: diskHere, git: realGit }, root)).files.find(
+      (f) => f.path === "link",
+    )?.added,
     undefined,
   );
 });
@@ -89,7 +94,7 @@ test("A repository's own diff command never runs", async (t) => {
   git("config", "diff.evil.textconv", "touch " + ran + " #");
   write(".gitattributes", "*.txt diff=evil\n");
   write("edited.txt", "changed\n");
-  await readChanges(realGit, root);
+  await readChanges({ disk: diskHere, git: realGit }, root);
   assert.match(
     (await readPatch(realGit, root, "edited.txt"))!.patch,
     /^\+changed$/m,

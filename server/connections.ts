@@ -30,11 +30,14 @@ function headingOf(all: ReturnType<typeof taskServices>) {
   );
 }
 
-export function requestLinks(
-  read: (agentIds: string[]) => Map<string, string>,
+// The agents whose request can say what nothing else does.
+const isOpen = (a: Agent) => !!a.branch && !a.taskId && !a.prNumber;
+
+export async function requestLinks(
+  read: (agentIds: string[]) => Promise<Map<string, string>>,
   agents: Agent[],
   isTask: (id: string) => boolean,
-): References {
+): Promise<References> {
   const refs: References = new Map();
   // Those whose tasks are not in the repository first, because nobody mentions one of them
   // without a reason.
@@ -42,8 +45,8 @@ export function requestLinks(
     (a, b) => Number(!!a.repositoryOf) - Number(!!b.repositoryOf),
   );
   const heading = headingOf(named);
-  const open = agents.filter((a) => a.branch && !a.taskId && !a.prNumber);
-  const requests = read(open.map((a) => a.id));
+  const open = agents.filter(isOpen);
+  const requests = await read(open.map((a) => a.id));
   for (const a of open) {
     const prefix = requests.get(a.id);
     if (prefix === undefined) continue;
@@ -85,18 +88,18 @@ export function requestLinks(
   return refs;
 }
 
-// The references in the requests that a tool keeps on this Mac.
-export function localReferences(
+// The references in the requests that a tool keeps on the computer of the agent.
+export async function localReferences(
   tools: ToolReads[],
   agents: Agent[],
   isTask: (id: string) => boolean,
-): References {
+): Promise<References> {
   const refs: References = new Map();
   for (const { firstRequests, id } of tools) {
     const own = agents.filter((a) => a.orchestrator === id && !a.chat);
     if (!firstRequests || !own.length) continue;
     try {
-      for (const [agent, ref] of requestLinks(firstRequests, own, isTask))
+      for (const [agent, ref] of await requestLinks(firstRequests, own, isTask))
         refs.set(agent, ref);
     } catch {
       // A tool can have no record of its conversations here.
@@ -104,6 +107,15 @@ export function localReferences(
   }
   return refs;
 }
+
+// Those of these agents, which a launch can have linked since the references were read.
+export const referencesOf = (refs: References, agents: Agent[]): References =>
+  new Map(
+    agents.flatMap((a) => {
+      const ref = !a.launchId && isOpen(a) && !a.chat && refs.get(a.id);
+      return ref ? [[a.id, ref] as const] : [];
+    }),
+  );
 
 export function connect(
   data: Snapshot,

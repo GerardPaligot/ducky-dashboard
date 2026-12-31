@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { botOf } from "../../shared/bots.ts";
 import { progressLabel, progressTone } from "../../shared/progress.ts";
+import { computerOf } from "../../shared/places.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Picture } from "../../shared/schema/pictures.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
+import { nameOf } from "../lib/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
 import {
@@ -126,11 +128,13 @@ function AgentLine({ agent }: { agent: Agent }) {
   const start = data.assignments?.find(
     (a) => a.agentId === agent.id && !a.existingAgentId,
   );
+  const away = nameOf(data, computerOf(agent.id));
   return (
     <Line
       picture={bot?.picture}
       tool={agent.orchestrator}
       name={bot?.name ?? (start ? profileOf(start.profile).use : agent.title)}
+      detail={away && "On " + away}
       open={() => open(agentEntry(agent))}
     >
       <Status tone={progressTone(agent)}>{progressLabel(agent)}</Status>

@@ -1,3 +1,4 @@
+import { agentProblem, toolProblem } from "./computers.ts";
 import { askingBlock } from "../../shared/blocked.ts";
 import { describeCompletion } from "../../shared/completions.ts";
 import { designLabel } from "../../shared/designs.ts";
@@ -30,7 +31,6 @@ import {
   permissionLabel,
   planStatus,
   stateLabel,
-  toolProblem,
 } from "./work.ts";
 
 export type Words = {
@@ -129,21 +129,24 @@ export function runWords(run: ShownRun, { plans }: Snapshot): Words {
   };
 }
 
-// A tool that does not answer, so the card has what Ducky knew before.
-export function silenceOf(now: Now, subject: Subject) {
-  const { overview } = subject;
-  const tools =
+// A tool or a computer that does not answer, so the card has what Ducky knew before.
+export function silenceOf(now: Now, { agents, overview }: Subject) {
+  const { assignments } = overview;
+  if (now.kind === "design") {
+    const { designer, id, state } = now.design;
+    const start = assignments?.find((a) => a.requestId === id);
+    return state.kind === "working"
+      ? toolProblem(designer.orchestrator, overview, start?.computer)
+      : undefined;
+  }
+  const waiting =
     now.kind === "agent"
-      ? [now.agent.orchestrator]
-      : now.kind === "design"
-        ? now.design.state.kind === "working"
-          ? [now.design.designer.orchestrator]
-          : []
-        : now.kind === "agents" ||
-            (now.kind === "run" && now.run.state.kind === "waiting")
-          ? byProgress(subject.agents).left.map((a) => a.orchestrator)
-          : [];
-  return tools.flatMap((tool) => toolProblem(tool, overview) ?? []).at(0);
+      ? [now.agent]
+      : now.kind === "agents" ||
+          (now.kind === "run" && now.run.state.kind === "waiting")
+        ? byProgress(agents).left
+        : [];
+  return waiting.flatMap((a) => agentProblem(a, overview) ?? []).at(0);
 }
 
 export const completedBy = {

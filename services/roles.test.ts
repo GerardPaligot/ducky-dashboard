@@ -11,7 +11,10 @@ import { fromOutside } from "../shared/outside.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { pr } from "../shared/schema/pulls.ts";
 import { task, taskId, taskSource } from "../shared/schema/tasks.ts";
-import { type Cases } from "./cases.fixture.ts";
+import { agentOn, placeOn } from "../shared/places.ts";
+import { linux, pretend } from "../server/computers/pretend.fixture.ts";
+import { onComputer } from "../server/orchestrators/together.ts";
+import { type AgentsCase, type Cases } from "./cases.fixture.ts";
 import {
   agentServices,
   codeOf,
@@ -359,9 +362,43 @@ for (const words of codeServices()) {
   });
 }
 
-for (const { folder, id, name } of agentServices()) {
+const agentCases = agentServices().flatMap(({ folder, id, name }) => {
   const given = () => required(cases.get(folder)!.agents, folder);
+  return [
+    { folder, id, name, given },
+    {
+      ...{ folder, id },
+      name: name + " on another computer",
+      // Its commands never see the name of the computer.
+      given() {
+        const { agentId, createOn, root, run } = given();
+        const { id: computer } = linux;
+        const create: AgentsCase["create"] = (answer) => {
+          const there = pretend();
+          const tool = createOn(there, async (args) => {
+            assert.ok(!args.join(" ").includes(computer), args.join(" "));
+            try {
+              return await answer(args);
+            } catch (error) {
+              // One that says nothing is away.
+              if (error instanceof Error && !("code" in error))
+                there.become("away");
+              throw error;
+            }
+          });
+          return onComputer(tool, computer);
+        };
+        return {
+          ...{ create, createOn, run },
+          agentId: agentOn(computer, agentId),
+          root: placeOn(computer, root),
+        };
+      },
+    },
+  ];
+});
 
+for (const { folder, given, id, name } of agentCases) {
   test(`${name} lists its projects, worktrees and agents`, async () => {
     const { agentId, create, root, run } = given();
     assert.equal(toolOf(id).folder, folder);
@@ -393,12 +430,12 @@ for (const { folder, id, name } of agentServices()) {
   });
 
   test(`${name} is absent without its command, and never empty when it is silent`, async () => {
-    const { agentId, create } = given();
+    const { agentId, create, root } = given();
     const absent = create(async () => {
       throw Object.assign(Error("private"), { code: "ENOENT" });
     });
     assert.equal(await absent.inventory(), null);
-    assert.deepEqual(await absent.worktrees("/ducky-test/app"), []);
+    assert.deepEqual(await absent.worktrees(root), []);
 
     const tool = create(async () => {
       throw silent();
@@ -406,19 +443,19 @@ for (const { folder, id, name } of agentServices()) {
     await assert.rejects(tool.inventory());
     await assert.rejects(tool.accounts("codex"));
     await assert.rejects(tool.models("codex", "codex"));
-    await assert.rejects(tool.worktrees("/ducky-test/app"));
-    await assert.rejects(tool.removeWorktree("/ducky-test/app"));
+    await assert.rejects(tool.worktrees(root));
+    await assert.rejects(tool.removeWorktree(root));
     await assert.rejects(tool.rename(agentId, "Name"));
   });
 
   test(`${name} confirms what Ducky asks for, or the change fails`, async () => {
-    const { agentId, create } = given();
+    const { agentId, create, root } = given();
     const vague = create(async () => ({}));
     await assert.rejects(vague.rename(agentId, "Name"));
     const agent: Agent = {
       ...{ id: agentId, title: "Agent", provider: "codex", canStop: false },
       status: "idle",
-      ...{ updatedAt: "2026-01-01", cwd: "/ducky-test/app" },
+      ...{ updatedAt: "2026-01-01", cwd: root },
       ...{ orchestrator: id, reusable: true, unread: false, canOpen: false },
     };
     await assert.rejects(vague.send(agent, "Go on", async () => {}));

@@ -98,19 +98,19 @@ export function createPulls(
   // Ducky asked for.
   async function branchesFor(
     { id }: Run,
-    sourceId: string,
+    root: string,
     // Every branch of the folder, when the caller has them.
     all?: string[],
   ): Promise<string[]> {
     const asked = launchBranch(id);
     const found =
       all?.filter((branch) => isNumbered(asked, branch)) ??
-      (await services.git.branchesOf(sourceId, asked));
+      (await services.git.branchesOf(root, asked));
     if (found.length > 1) return found;
     const [branch = asked] = found;
     const place = projects.assignment(id)?.workspaceId;
     if (branch === asked || !place) return [branch];
-    const tree = (await services.git.worktrees(sourceId)).get(place);
+    const tree = (await services.git.worktrees(root)).get(place);
     // The agent is on another branch, so somebody else made this one.
     return [tree?.branch && tree.branch !== branch ? asked : branch];
   }
@@ -196,7 +196,7 @@ export function createPulls(
   // Whether its first agent left something that a pull request could have.
   async function workOf(
     { id, next }: Run,
-    sourceId: string,
+    root: string,
     { agents }: Catalog,
   ): Promise<Facts["work"]> {
     const { git } = services;
@@ -205,12 +205,12 @@ export function createPulls(
     const at = agents.find((a) => a.id === agentId)?.updatedAt;
     if (at && left.get(id) === at) return "some";
     try {
-      const tree = path && (await git.worktrees(sourceId)).get(path);
+      const tree = path && (await git.worktrees(root)).get(path);
       if (!tree) return "unread";
       const found = await Promise.all([
         git.uncommitted(path),
         next.local?.stays
-          ? countHere(git, sourceId, tree.head)
+          ? countHere(git, root, tree.head)
           : git.beyondOrigin(path, tree.head),
       ]);
       if (!found.some(Boolean)) return "none";

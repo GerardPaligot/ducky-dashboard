@@ -2,9 +2,15 @@
 import { withClick } from "../../shared/completions.ts";
 import { withCorrection } from "../../shared/goals.ts";
 import { withLimit } from "../../shared/limits.ts";
+import { type ComputerId } from "../../shared/places.ts";
 import { type AccountDefault } from "../../shared/schema/accounts.ts";
 import { type ChatRequest } from "../../shared/schema/chats.ts";
 import { type CompletionRequest } from "../../shared/schema/completions.ts";
+import {
+  type CloneRequest,
+  type ComputerRequest,
+  type RunsOnRequest,
+} from "../../shared/schema/computers.ts";
 import { type DesignRequest } from "../../shared/schema/designs.ts";
 import { type GardenRequest } from "../../shared/schema/garden.ts";
 import { type GoalRequest } from "../../shared/schema/goals.ts";
@@ -78,6 +84,10 @@ export type Requests = {
   talk: TalkStart;
   removal: Removal;
   notices: NoticesRequest;
+  computer: ComputerRequest;
+  checkComputer: { id: ComputerId };
+  clone: CloneRequest;
+  runsOn: RunsOnRequest;
   account: AccountDefault;
   taskPlace: { tracker: string; id: string };
   verdict: ResultsRequest;
@@ -326,6 +336,35 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
       choices ? { choices, subscription } : null,
     settle: ({ choices }) => (choices ? undefined : browser.unsubscribe()),
     own: () => readOwn(["notifications"]),
+  },
+  // The switch and the tools of a computer change without words.
+  computer: {
+    path: "/api/computers",
+    isChoice: ({ id }) => !!id,
+    own: () => readOwn(["computers"]),
+  },
+  checkComputer: {
+    path: "/api/computers/check",
+    own: () => readOwn(["computers"]),
+  },
+  clone: {
+    path: "/api/computers/clone",
+    happened: (data, { computer, projectId }) => {
+      const project = data.projects?.find((p) => p.id === projectId);
+      return !!data.checkouts?.some(
+        (c) => c.home === project?.sourceId && c.computer === computer,
+      );
+    },
+  },
+  runsOn: {
+    path: "/api/computers/runs-on",
+    isChoice: always,
+    apply: (data, { computer, sourceId }) => ({
+      ...data,
+      checkouts: data.checkouts?.map((c) =>
+        c.home === sourceId ? { ...c, runs: c.computer === computer } : c,
+      ),
+    }),
   },
   account: {
     path: "/api/accounts",

@@ -57,8 +57,8 @@ export const withoutTasks = (agents: boolean) =>
     ? "You write the title and the text of each piece of work. There are no plans of the Chief of Staff."
     : "Without an agent tool, there is no work to write.";
 
-const withoutCode =
-  "The work ends on this Mac, on its own branch, and you merge it. The bots review in Ducky. There is no pull request and no CI.";
+const withoutCode = (on: string) =>
+  `The work ends on ${on}, on its own branch, and you merge it. The bots review in Ducky. There is no pull request and no CI.`;
 
 // An empty list is no choice yet.
 export type Tools = OrchestratorId[] | "none";
@@ -383,10 +383,13 @@ export const CodeChoice = ({
   repository,
   chosen,
   notes,
+  on,
   open,
   toggle,
   onChange,
 }: Line & {
+  // Where the project runs.
+  on: string;
   // The one of the origin of the folder. Without it, there is nothing to choose.
   repository?: string;
   // Whether the project has it.
@@ -409,7 +412,7 @@ export const CodeChoice = ({
         <small>
           {chosen
             ? `${repository}, from the origin of the folder.`
-            : withoutCode}
+            : withoutCode(on)}
         </small>
         {notes}
       </>

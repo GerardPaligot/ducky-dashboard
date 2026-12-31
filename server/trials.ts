@@ -1,17 +1,11 @@
-import { type BigIntStats } from "node:fs";
-import {
-  access,
-  copyFile,
-  lstat,
-  mkdtemp,
-  readFile,
-  rm,
-  stat,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  type Disk,
+  exists,
+  type Info,
+  infoOf,
+  readText,
+} from "./computers/disk.ts";
 import { type Git } from "./git.ts";
 import { atMost, byKey, cached } from "./sources/cache.ts";
 
@@ -41,10 +35,10 @@ const keyOf = ({ commit, start }: Work) => [commit, start].join("/");
 const nanoseconds = 1_000_000_000n;
 
 // The date and size of a file, as the index has them.
-const recorded = ({ ctimeNs, mtimeNs, size }: BigIntStats) =>
+const recorded = ({ ctime, mtime, size }: Info) =>
   [
-    ...[ctimeNs, mtimeNs].flatMap((t) => [t / nanoseconds, t % nanoseconds]),
-    size,
+    ...[ctime, mtime].flatMap((t) => [t / nanoseconds, t % nanoseconds]),
+    BigInt(size),
   ]
     .map((value) => BigInt.asUintN(32, value))
     .join(" ");
@@ -63,16 +57,15 @@ const keep = <T>(
 
 // Tries merges in a throwaway repository that borrows the objects of the real one.
 export async function openTrials(
-  git: Pick<Git, "fetchCommit" | "openStore">,
+  { disk, git }: { disk: Disk; git: Pick<Git, "fetchCommit" | "openStore"> },
   root: string,
   signal: AbortSignal,
 ) {
   const openedAt = Date.now();
-  const store = await mkdtemp(join(tmpdir(), "ducky-trials-"));
+  const store = await disk.makeTemp(root, "ducky-trials-");
   const alternates = join(store, "objects/info/alternates");
   const ask = git.openStore(root, store, signal);
-  const remove = () =>
-    rm(store, { recursive: true, force: true, maxRetries: 3 });
+  const remove = () => disk.remove(store);
 
   const has = (commit: string) => ask.has(commit).then(() => true as const);
 
@@ -150,7 +143,7 @@ export async function openTrials(
 
   try {
     await ask.create();
-    await writeFile(alternates, await ask.objects());
+    await disk.write(alternates, await ask.objects());
   } catch (error) {
     await remove();
     throw error;
@@ -162,11 +155,7 @@ export async function openTrials(
     // The settings of the owner can change between two rounds.
     startRound: () => settingsOfRoot.forget(),
     // macOS cleans the temporary folder.
-    exists: () =>
-      access(alternates).then(
-        () => true,
-        () => false,
-      ),
+    exists: () => exists(disk, alternates),
     // Whether the store has this commit now. It fetches one that is not on this Mac.
     obtain: async (commit: string) => !!(await obtain(commit)),
     // Whether the owner's repository has it.
@@ -180,37 +169,31 @@ export async function openTrials(
       const settings = await ask.programs(worktree);
       const { filters } = settings;
       // The main checkout has a folder there.
-      const link = await readFile(join(worktree, ".git"), "utf8").catch(
-        () => "",
-      );
+      const link = await readText(disk, join(worktree, ".git")).catch(() => "");
       const { folder, head, headTree } =
         before?.link === link ? before : await ask.locate(worktree);
       const index = join(store, "index-" + crypto.randomUUID());
-      const info = await stat(join(folder, "index"));
+      const info = await infoOf(disk, join(folder, "index"));
       const copied = ask.withIndex(worktree, index, settings);
       try {
-        await copyFile(join(folder, "index"), index);
         // Git trusts a file that is older than the index. A newer copy would hide a
         // change made in the same second.
-        const second = Math.floor(info.mtimeMs / 1000);
-        await utimes(index, second, second);
+        await disk.copy(join(folder, "index"), index, { wholeSecond: true });
         // Another repository is listed as a folder. A file that became a folder must
         // leave the index before the files in it are added.
         const listed = (await copied.changed())
           .filter((path) => !path.endsWith("/"))
           .sort();
-        const files = await Promise.all(
-          listed.map(async (path) => {
-            const file = await lstat(join(worktree, path), {
-              bigint: true,
-            }).catch(() => null);
-            return {
-              path,
-              state: file && recorded(file),
-              mode: Number(file?.mode),
-            };
-          }),
-        );
+        const found = await disk.infos(listed.map((p) => join(worktree, p)));
+        const files = listed.map((path, i) => {
+          const file = found[i];
+          const known = "code" in file ? null : file;
+          return {
+            path,
+            state: known && recorded(known),
+            mode: Number(known?.mode),
+          };
+        });
         const stamp = JSON.stringify([head, info.size, info.mtimeMs, files]);
         if (before?.stamp === stamp) return before;
         if (await copied.isMerging()) throw new UnfinishedMerge();
@@ -237,7 +220,7 @@ export async function openTrials(
           tree === headTree ? head : await ask.commitTree(tree, head);
         return { commit, unread, stamp, head, headTree, folder, link };
       } finally {
-        await rm(index, { force: true });
+        await disk.remove(index);
       }
     },
     // Whether there is something to compare. Undefined when Git could not tell.

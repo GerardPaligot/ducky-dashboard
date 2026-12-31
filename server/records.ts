@@ -1,9 +1,10 @@
-import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { type Usage } from "../shared/prices.ts";
+import { computerOf, type ComputerId, placeOn } from "../shared/places.ts";
 import { type Provider } from "../shared/schema/tools.ts";
+import { type Disk, infoOf, isMissing } from "./computers/disk.ts";
 import { type AgentRecord } from "./orchestrators/index.ts";
 import { inBatches } from "./sources/cache.ts";
 
@@ -254,9 +255,6 @@ function* linesWith(chunk: Buffer, markers: Buffer[]) {
   }
 }
 
-const isMissing = (error: unknown) =>
-  ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
-
 const orNothing =
   <T>(nothing: T) =>
   (error: unknown) => {
@@ -264,30 +262,31 @@ const orNothing =
     throw error;
   };
 
-async function readHead(path: string): Promise<Head | undefined> {
-  const handle = await open(path);
-  try {
-    for (let size = 64 * 1024; ; size *= 4) {
-      const buffer = Buffer.allocUnsafe(size);
-      const { bytesRead } = await handle.read(buffer, 0, size, 0);
-      const end = buffer.subarray(0, bytesRead).indexOf(10);
-      if (end < 0 && bytesRead === size) continue;
-      if (end < 0) return;
-      const { payload } = codexHead.parse(
-        JSON.parse(buffer.toString("utf8", 0, end)),
-      );
-      return {
-        parent: payload.parent_thread_id ?? undefined,
-        start: payload.subagent_history_start_ordinal ?? undefined,
-      };
-    }
-  } finally {
-    await handle.close();
+async function readHead(disk: Disk, link: string): Promise<Head | undefined> {
+  const path = await disk.real(link);
+  for (let size = 64 * 1024; ; size *= 4) {
+    const { bytes } = await disk.read(path, { limit: size });
+    const end = bytes.indexOf(10);
+    if (end < 0 && bytes.length === size) continue;
+    if (end < 0) return;
+    const { payload } = codexHead.parse(
+      JSON.parse(bytes.toString("utf8", 0, end)),
+    );
+    return {
+      parent: payload.parent_thread_id ?? undefined,
+      start: payload.subagent_history_start_ordinal ?? undefined,
+    };
   }
 }
 
-// `home` has the usual folder of each provider.
-export function openRecords(home = homedir()) {
+// `home` has the usual folder of each provider, and `homeOn` says it for another computer.
+export function openRecords(
+  disk: Disk,
+  home = homedir(),
+  homeOn: (computer: ComputerId) => string | undefined = () => undefined,
+) {
+  const namesIn = async (folder: string, recursive = false) =>
+    (await disk.list(folder, { recursive })).map(({ name }) => name);
   // The first line of a file never changes.
   const heads = new Map<string, Head>();
 
@@ -296,9 +295,9 @@ export function openRecords(home = homedir()) {
     const root = join(folder, "projects");
     const found = new Map<string, string>();
     await Promise.all(
-      (await readdir(root).catch(orNothing([]))).map(async (name) => {
+      (await namesIn(root).catch(orNothing([]))).map(async (name) => {
         const project = join(root, name);
-        for (const file of await readdir(project).catch(orNothing([])))
+        for (const file of await namesIn(project).catch(orNothing([])))
           if (file.endsWith(".jsonl"))
             found.set(basename(file, ".jsonl"), project);
       }),
@@ -311,9 +310,9 @@ export function openRecords(home = homedir()) {
     folder: string,
   ): Promise<RecordFile[]> {
     const own = join(folder, session);
-    const inside = await readdir(join(own, "subagents"), {
-      recursive: true,
-    }).catch(orNothing([]));
+    const inside = await namesIn(join(own, "subagents"), true).catch(
+      orNothing([]),
+    );
     return [
       { key: session, path: own + ".jsonl", provider: "claude" },
       ...inside.flatMap((file): RecordFile[] => {
@@ -330,9 +329,7 @@ export function openRecords(home = homedir()) {
     const found = new Map<string, string>();
     for (const name of ["archived_sessions", "sessions"]) {
       const root = join(folder, name);
-      const files = await readdir(root, { recursive: true }).catch(
-        orNothing([]),
-      );
+      const files = await namesIn(root, true).catch(orNothing([]));
       for (const file of files) {
         const id = basename(file).match(/^rollout-.*?([\da-f-]{36})\.jsonl$/);
         if (id) found.set(id[1], join(root, file));
@@ -355,7 +352,9 @@ export function openRecords(home = homedir()) {
     await inBatches(
       later.filter((id) => !heads.has(id)),
       async (id) => {
-        const head = await readHead(threads.get(id)!).catch(() => undefined);
+        const head = await readHead(disk, threads.get(id)!).catch(
+          () => undefined,
+        );
         if (head) heads.set(id, head);
       },
     );
@@ -401,9 +400,16 @@ export function openRecords(home = homedir()) {
     // The files of each agent, with those of the agents that it started itself.
     async locate(records: AgentRecord[]): Promise<Map<AgentRecord, Located>> {
       const located = new Map<AgentRecord, Located>();
+      const folderOf = ({ agentId, home: own, provider }: AgentRecord) => {
+        const computer = computerOf(agentId);
+        const base = computer ? homeOn(computer) : home;
+        const folder = own ?? (base && join(base, "." + provider));
+        // Nobody knows where to look before the first answer of that computer.
+        return folder ? placeOn(computer, folder) : "";
+      };
       const groups = Map.groupBy(
         records,
-        (r) => r.provider + " " + (r.home ?? join(home, "." + r.provider)),
+        (r) => r.provider + " " + folderOf(r),
       );
       for (const [group, records] of groups) {
         const [{ provider }] = records;
@@ -413,7 +419,8 @@ export function openRecords(home = homedir()) {
         let unlisted: true | undefined;
         try {
           const wanted = records.flatMap((r) => r.sessions);
-          if (search) files = await search(folder, wanted);
+          if (!folder) unlisted = true;
+          else if (search) files = await search(folder, wanted);
         } catch {
           unlisted = true;
         }
@@ -436,7 +443,9 @@ export function openRecords(home = homedir()) {
     ) {
       // One that was read before Ducky counted the compactions is read once more.
       const before = file.inside || known?.compactions ? known : undefined;
-      const found = await stat(file.path).catch(orNothing(undefined));
+      const found = await infoOf(disk, file.path, { follow: true }).catch(
+        orNothing(undefined),
+      );
       if (!found || found.size === before?.offset) return;
       const { markers, read } = formats.get(file.provider)!;
       // One that is smaller was cut or written again.
@@ -444,40 +453,35 @@ export function openRecords(home = homedir()) {
         before && before.offset < found.size
           ? { ...before }
           : { offset: 0, ...(!file.inside && { compactions: true }) };
-      const handle = await open(file.path);
-      try {
-        let size = chunkSize;
-        while (state.offset < found.size) {
-          const length = Math.min(size, found.size - state.offset);
-          const buffer = Buffer.allocUnsafe(length);
-          const { bytesRead } = await handle.read(
-            ...[buffer, 0, length, state.offset],
-          );
-          const chunk = buffer.subarray(0, bytesRead);
-          const end = chunk.lastIndexOf(10) + 1;
-          const isLast = state.offset + bytesRead >= found.size || !bytesRead;
-          if (!end && !isLast) {
-            size *= 2;
-            continue;
-          }
-          const messages: RecordMessage[] = [];
-          const compactions: RecordCompaction[] = [];
-          for (const line of linesWith(chunk.subarray(0, end), markers))
-            try {
-              const item = read(JSON.parse(line) as Line, file, state);
-              if (!item) continue;
-              if ("model" in item) messages.push(item);
-              else compactions.push(item);
-            } catch {
-              state.failed = true;
-            }
-          state.offset += end;
-          if (end) save({ messages, compactions }, { ...state });
-          // The end of the last line is not written yet.
-          if (isLast) break;
+      const path = await disk.real(file.path);
+      let size = chunkSize;
+      while (state.offset < found.size) {
+        const length = Math.min(size, found.size - state.offset);
+        const { bytes: chunk } = await disk.read(path, {
+          ...{ start: state.offset, limit: length },
+        });
+        const end = chunk.lastIndexOf(10) + 1;
+        const isLast =
+          state.offset + chunk.length >= found.size || !chunk.length;
+        if (!end && !isLast) {
+          size *= 2;
+          continue;
         }
-      } finally {
-        await handle.close();
+        const messages: RecordMessage[] = [];
+        const compactions: RecordCompaction[] = [];
+        for (const line of linesWith(chunk.subarray(0, end), markers))
+          try {
+            const item = read(JSON.parse(line) as Line, file, state);
+            if (!item) continue;
+            if ("model" in item) messages.push(item);
+            else compactions.push(item);
+          } catch {
+            state.failed = true;
+          }
+        state.offset += end;
+        if (end) save({ messages, compactions }, { ...state });
+        // The end of the last line is not written yet.
+        if (isLast) break;
       }
     },
   };

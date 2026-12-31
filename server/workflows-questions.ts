@@ -14,6 +14,7 @@ import { resumedState } from "../shared/workflows-runs.ts";
 import { whyOwner } from "./blocks.ts";
 import { type DesignEngine } from "./designs.ts";
 import { accessTo } from "./linked.ts";
+import { whereOf } from "./located.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { ok } from "./route.ts";
 import { heldSince } from "./overdue.ts";
@@ -56,7 +57,10 @@ export function createQuestions(
     const work = design.build.requestId;
     if (!found || !project || pausedReason(project, "code")) return;
     const { agent, last, place, state } = found;
-    const access = accessTo(projects, catalog, design.projectId);
+    const access = accessTo(
+      ...([projects, catalog, design.projectId, undefined] as const),
+      whereOf(projects, design.id),
+    );
     const none: Turn = { kind: "none" };
     const turn = await turnOf(last, catalog);
     const facts: Facts = {

@@ -1,0 +1,359 @@
+import { type SQLInputValue } from "node:sqlite";
+import { Duplex } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
+import { z } from "zod";
+import { type ComputerId } from "../../shared/places.ts";
+import { waits, patience } from "../sources/cache.ts";
+import { ComputerAway } from "./away.ts";
+import { type Disk } from "./disk.ts";
+import { diskOver } from "./disk-there.ts";
+import { type Run } from "./run.ts";
+import { helper, reasonIn, startSsh, type Child, type Reason } from "./ssh.ts";
+
+// One connection to another computer, with the helper of Ducky at its end. Everything here has
+// paths without the name of the computer.
+
+export type LinkState = {
+  // `missing` when it answers, and lacks what the helper needs.
+  kind: "connecting" | "ready" | "away" | "missing";
+  // Since when it is so.
+  since: string;
+  reason?: Reason;
+};
+
+const hello = z.object({
+  home: z.string().startsWith("/"),
+  platform: z.string(),
+  path: z.string(),
+});
+
+const listening = z.object({ socket: z.string(), keys: z.string() });
+
+// What Ducky knows about a computer once it answers.
+export type There = z.infer<typeof hello> & z.infer<typeof listening>;
+
+export type Row = Record<string, string | number | null>;
+
+export type Query = (
+  path: string,
+  sql: string,
+  values?: SQLInputValue[],
+) => Promise<Row[]>;
+
+export interface Link {
+  readonly computer: ComputerId;
+  readonly run: Run;
+  readonly disk: Disk;
+  // One SELECT on a SQLite file.
+  readonly query: Query;
+  // Fails when something has the new name.
+  rename(from: string, to: string): Promise<void>;
+  state(): LinkState;
+  // Undefined until it answered once.
+  there(): There | undefined;
+  // Tries to connect now, when it does not answer.
+  again(): void;
+  close(): void;
+}
+
+export type Events = {
+  changed(): void;
+  // An agent there reached Ducky.
+  connected(stream: Duplex): void;
+};
+
+export type Ask = (
+  op: string,
+  args: Record<string, unknown>,
+  limits?: { timeout?: number; signal?: AbortSignal },
+) => Promise<unknown>;
+
+const answer = z.union([
+  z.object({ id: z.number(), ok: z.unknown() }),
+  z.object({ id: z.number(), error: z.object({ name: z.string() }) }),
+  z.object({ open: z.number() }),
+  z.object({ conn: z.number(), data: z.string() }),
+  z.object({ end: z.number() }),
+]);
+
+const mostConnections = 16;
+const part = 64 * 1024;
+// An answer has 64 MB at most, and nothing else has a longer line.
+const longest = 70 * 1024 * 1024;
+
+export const defaults = {
+  // In seconds. The last one repeats.
+  retries: [1, 2, 4, 8, 15, 30],
+  // How long the helper can take to begin. A login shell is a part of it.
+  begins: 25_000,
+  // How long a question can take that has no limit of its own.
+  answers: 60_000,
+  page: patience,
+};
+
+const packed = (text: string | Buffer) => Buffer.from(text).toString("base64");
+
+// The other side can read its input in any encoding, so this has only ASCII.
+const lineOf = (message: object | string) =>
+  JSON.stringify(message).replace(
+    /[^\x00-\x7e]/g,
+    (sign) => "\\u" + sign.charCodeAt(0).toString(16).padStart(4, "0"),
+  ) + "\n";
+
+const failed = (code: string) =>
+  Object.assign(Error("The other computer could not do it: " + code), { code });
+
+const ran = z.object({
+  code: z.number().nullable(),
+  stdout: z.string(),
+  stderr: z.string(),
+  signal: z.string().optional(),
+  killed: z.boolean().optional(),
+  name: z.string().optional(),
+});
+
+export function createLink(
+  computer: ComputerId,
+  ssh: string,
+  events: Events,
+  start: (ssh: string) => Child = startSsh,
+  times = defaults,
+): Link {
+  let state: LinkState = {
+    kind: "connecting",
+    since: new Date().toISOString(),
+  };
+  let there: There | undefined;
+  let closed = false;
+  let tries = 0;
+  let retry: NodeJS.Timeout | undefined;
+  // What the current connection is, so that an older one can change nothing any more.
+  let current: { child: Child; lost(reason: Reason): void } | undefined;
+  let send: ((message: object) => void) | undefined;
+
+  let next = 0;
+  const asked = new Map<
+    number,
+    { resolve(value: unknown): void; reject(error: Error): void }
+  >();
+  const streams = new Map<number, Duplex>();
+
+  function become(kind: LinkState["kind"], reason?: Reason) {
+    if (state.kind === kind && state.reason === reason) return;
+    state = { kind, reason, since: new Date().toISOString() };
+    events.changed();
+  }
+
+  // A question is never sent again by itself, because the first one can have changed something.
+  const question = (
+    op: string,
+    args: Record<string, unknown>,
+    { signal, timeout = times.answers }: Parameters<Ask>[2] = {},
+  ) =>
+    new Promise<unknown>((resolve, reject) => {
+      const sending = send;
+      if (!sending) return reject(new ComputerAway(computer));
+      const id = ++next;
+      const store = waits.getStore();
+      const isPage = !!store && !store.unhurried;
+      const cancel = () => {
+        sending({ cancel: id });
+        done(() =>
+          reject(
+            Object.assign(Error("Stopped"), {
+              ...{ name: "AbortError", code: "ABORT_ERR" },
+            }),
+          ),
+        );
+      };
+      const timer = setTimeout(
+        () => done(() => reject(new ComputerAway(computer))),
+        isPage ? times.page : timeout,
+      );
+      const done = (end: () => void) => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", cancel);
+        asked.delete(id);
+        end();
+      };
+      asked.set(id, {
+        resolve: (value) => done(() => resolve(value)),
+        reject: (error) => done(() => reject(error)),
+      });
+      sending({ id, op, args });
+      if (signal?.aborted) return cancel();
+      signal?.addEventListener("abort", cancel, { once: true });
+    });
+
+  const ask: Ask = (op, args, limits) =>
+    state.kind === "ready"
+      ? question(op, args, limits)
+      : Promise.reject(new ComputerAway(computer));
+
+  function open(id: number) {
+    const sending = send!;
+    if (streams.size >= mostConnections)
+      return sending({ conn: id, end: true });
+    let isOver = false;
+    const end = () => {
+      if (isOver) return;
+      isOver = true;
+      sending({ conn: id, end: true });
+    };
+    const stream = new Duplex({
+      read() {},
+      write(data: Buffer, _, ready) {
+        for (let at = 0; at < data.length; at += part)
+          sending({ conn: id, data: packed(data.subarray(at, at + part)) });
+        ready();
+      },
+      final(ready) {
+        end();
+        ready();
+      },
+      destroy(error, ready) {
+        end();
+        streams.delete(id);
+        ready(error);
+      },
+    });
+    // A connection that breaks is the business of the agent that opened it.
+    stream.on("error", () => {});
+    streams.set(id, stream);
+    events.connected(stream);
+  }
+
+  function hear(line: string) {
+    let value: unknown;
+    try {
+      value = JSON.parse(line);
+    } catch {
+      // Such as what the shell of the account writes at each login.
+      return;
+    }
+    const { data } = answer.safeParse(value);
+    if (!data) return;
+    if ("open" in data) open(data.open);
+    else if ("conn" in data)
+      streams.get(data.conn)?.push(Buffer.from(data.data, "base64"));
+    else if ("end" in data) streams.get(data.end)?.push(null);
+    // An answer that comes too late has nobody who waits for it.
+    else if ("error" in data)
+      asked.get(data.id)?.reject(failed(data.error.name));
+    else asked.get(data.id)?.resolve(data.ok);
+  }
+
+  // The limit of the page that wanted it is not for the connection.
+  const connect = () => waits.exit(begin);
+
+  function begin() {
+    clearTimeout(retry);
+    if (closed || current) return;
+    let isLost = false;
+    let said = "";
+    const lost = (reason: Reason) => {
+      if (isLost) return;
+      isLost = true;
+      clearTimeout(slow);
+      // One that Ducky closes first cleans up at its end.
+      if (closed) setTimeout(() => child.kill(), 5000).unref();
+      else child.kill();
+      current = undefined;
+      send = undefined;
+      for (const one of [...asked.values()])
+        one.reject(new ComputerAway(computer));
+      for (const stream of [...streams.values()]) stream.destroy();
+      if (closed) return;
+      const seconds =
+        times.retries[Math.min(tries++, times.retries.length - 1)];
+      retry = setTimeout(connect, seconds * 1000);
+      retry.unref();
+      become(reason === "python" ? "missing" : "away", reason);
+    };
+    const slow = setTimeout(() => lost("silent"), times.begins);
+    const child = start(ssh);
+    current = { child, lost };
+    child.on("error", () => lost("ssh"));
+    child.on("close", (code) => lost(reasonIn(code, said)));
+    // It can end at any moment, and `close` says so.
+    child.stdin.on("error", () => {});
+    child.stderr.on("data", (data: Buffer) => {
+      said = (said + data).slice(-4096);
+    });
+    const text = new StringDecoder("utf8");
+    let parts: string[] = [];
+    let size = 0;
+    child.stdout.on("data", (data: Buffer) => {
+      if (isLost) return;
+      const [first, ...rest] = text.write(data).split("\n");
+      parts.push(first);
+      size += first.length;
+      if (size > longest) return lost("silent");
+      for (const piece of rest) {
+        hear(parts.join(""));
+        parts = [piece];
+        size = piece.length;
+      }
+    });
+    send = (message) => void (isLost || child.stdin.write(lineOf(message)));
+    child.stdin.write(lineOf(helper()));
+    void (async () => {
+      const said = hello.parse(await question("hello", {}));
+      const where = listening.parse(await question("listen", { computer }));
+      if (isLost) return;
+      clearTimeout(slow);
+      there = { ...said, ...where };
+      tries = 0;
+      become("ready");
+    })().catch(() => lost("silent"));
+  }
+  connect();
+
+  const run: Run = async ({ signal, stdin, timeout, ...command }) => {
+    const { code, name, stderr, stdout, ...end } = ran.parse(
+      await ask(
+        "run",
+        {
+          ...{ ...command, timeout },
+          stdin: stdin === undefined ? undefined : packed(stdin),
+        },
+        // The helper stops the command itself, and its answer needs a moment more.
+        { signal, timeout: timeout ? timeout + 15_000 : 24 * 3_600_000 },
+      ),
+    );
+    const found = {
+      stdout: Buffer.from(stdout, "base64").toString("utf8"),
+      stderr: Buffer.from(stderr, "base64").toString("utf8"),
+    };
+    if (code === 0 && !name && !end.killed) return found;
+    throw Object.assign(Error("A command on another computer failed"), {
+      ...{
+        code: name ?? code,
+        killed: !!end.killed,
+        signal: end.signal ?? null,
+      },
+      ...found,
+    });
+  };
+
+  return {
+    ...{ computer, run, disk: diskOver(ask) },
+    query: (path, sql, values = []) =>
+      ask("query", { path, sql, values }) as Promise<Row[]>,
+    rename: async (from, to) => void (await ask("rename", { from, to })),
+    state: () => state,
+    there: () => there,
+    again() {
+      if (closed || state.kind === "ready") return;
+      tries = 0;
+      connect();
+    },
+    close() {
+      closed = true;
+      clearTimeout(retry);
+      // The helper then lets a running command end, and stops.
+      current?.child.stdin.end();
+      current?.lost("silent");
+    },
+  };
+}

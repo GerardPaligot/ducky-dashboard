@@ -9,15 +9,17 @@ import { type Context } from "../context.ts";
 import { notInDucky } from "../messages.ts";
 import { branchOf, defaultBranch } from "../orchestrators/index.ts";
 import { ok, refuse, type Answer, type Routes } from "../route.ts";
+import { rootAt } from "../located.ts";
 
 type Ducky = Pick<Context, "projects" | "services" | "workflows">;
 
 // Whether the pull request of an early task can open on the one before it, from an answer of
 // now.
 async function check(
-  { services, workflows }: Ducky,
-  { repository, sourceId }: DuckyProject,
+  { projects, services, workflows }: Ducky,
+  project: DuckyProject,
 ): Promise<CanStack> {
+  const { repository, sourceId } = project;
   const no = (why: string) => ({ can: false as const, why });
   const stacks = services.stacksOf(repository);
   if (!stacks) return no(`Only for a project on ${codeName()}.`);
@@ -26,7 +28,7 @@ async function check(
   try {
     if (!(await stacks.has(repository)))
       return no(`${codeName()} does not offer stacks in this repository.`);
-    const base = await defaultBranch(services.git, sourceId);
+    const base = await defaultBranch(services.git, rootAt(projects, project));
     if (!base) throw Error("no default branch");
     const rules = await Promise.all(
       [branchOf(base), launchBranch("early")].map((branch) =>

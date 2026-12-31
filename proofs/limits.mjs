@@ -14,8 +14,8 @@ const timer = "projects/recipes/tasks/example%2Frecipes%2341";
 const change = "Change this limit";
 
 const parts = ({ page, map, now }) => ({
-  // The limit of the Mac on Settings, or the one of a project in its tab.
-  running: map.getByLabel("Agents at the same time"),
+  // The limit of the Mac on Settings, above those of the other computers, or the one of a project in its tab.
+  running: map.getByLabel("Agents at the same time").first(),
   reviewing: map.getByLabel("Reviewers for one task"),
   slow: map.getByText(
     "Several agents at the same time can make the Mac slow.",

@@ -1,5 +1,6 @@
 import { type Findings } from "../../shared/findings.ts";
 import { type Commenter } from "../../shared/schema/comments.ts";
+import { type SavedComputer } from "../../shared/schema/computers.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type MergeMethod } from "../../shared/schema/merges.ts";
 import { type Origin } from "../../shared/schema/outside.ts";
@@ -12,6 +13,8 @@ import {
 } from "../../shared/schema/rules.ts";
 import { type Written } from "../../shared/schema/written.ts";
 import { type FoundList, type Task } from "../../shared/schema/tasks.ts";
+import { type Computers } from "../computers/index.ts";
+import { type Link } from "../computers/link.ts";
 import { type Orchestrator } from "../orchestrators/index.ts";
 import { Refusal } from "../refusal.ts";
 import { type Way } from "../../services/ways.ts";
@@ -410,10 +413,27 @@ export interface Limits {
   hourly(): string | undefined;
 }
 
+// What Ducky needs from a service on another computer.
+export interface Elsewhere {
+  // The computers that the service can reach already, for the owner to choose from.
+  pairings?(): Promise<{ id: string; name: string }[]>;
+  check: {
+    what: string;
+    help(name: string): string;
+    // Rejects when it cannot be used there.
+    run(saved: SavedComputer, link: Link): Promise<unknown>;
+  };
+  // Copies a repository into a folder that is not there yet.
+  clone?(repository: string, folder: string): [string, ...string[]];
+  // The address of the repository in this folder, as the service sees it there. Only for one
+  // that Ducky does not ask over SSH, because it could be on another computer.
+  originOf?(saved: SavedComputer, folder: string): Promise<string | undefined>;
+}
+
 // What the server half of a service exports. `services/index.ts` has the other half.
 export interface Adapter {
   // For the role agents, which reads nothing with these tools.
-  agents?(): Orchestrator;
+  agents?(computers?: Computers): Orchestrator;
   create?(tools: Tools): {
     tasks?: TasksReads;
     code?: CodeReads;
@@ -425,6 +445,8 @@ export interface Adapter {
     // Only for the public command.
     variables(): Variables;
   }): Read;
+  // Only for a service that Ducky also uses on another computer.
+  elsewhere?: Elsewhere;
   // Only for a service that counts what the owner asks it.
   limits?(): Limits;
 }

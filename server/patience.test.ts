@@ -2,11 +2,8 @@ import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
-import {
-  keepInventories,
-  type Inventory,
-  type Orchestrator,
-} from "./orchestrators/index.ts";
+import { keepInventories, type Orchestrator } from "./orchestrators/index.ts";
+import { type Inventory } from "./orchestrators/inventory.ts";
 import { examinerOf } from "./publish.ts";
 import { memory } from "./repositories.fixture.ts";
 import {

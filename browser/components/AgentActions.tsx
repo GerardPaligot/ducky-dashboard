@@ -1,6 +1,7 @@
 import { codeName } from "../../services/index.ts";
 import { Bot, Plus } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
+import { formProblem } from "../lib/computers.ts";
 import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
 import { Reason } from "./ui.tsx";
 import { botsOf } from "../../shared/bots.ts";
@@ -138,10 +139,10 @@ export function AgentActions({
   source: Source;
 }) {
   const { data: overview, show } = useDucky();
-  const problem = projectProblem(project, overview);
+  const problem = formProblem(project, overview);
   const pr = source.kind === "PR" ? source.value : undefined;
   const refusal =
-    problem ??
+    projectProblem(project, overview) ??
     reuseProblem(
       data,
       project,

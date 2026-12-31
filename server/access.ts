@@ -105,6 +105,9 @@ export interface Gate {
   // Set for the listener of the paired devices. The listener decides which rules
   // apply, never a header.
   publicOrigin?: string;
+  // Set for the connections of the agents on other computers, with the address of the
+  // listener of this Mac. Only what a key opens is there.
+  agentsOnly?: { address: string };
   // The page token.
   csrf: string;
   // The ID of the paired device that has this token.
@@ -179,6 +182,7 @@ export async function admit(
   req: IncomingMessage,
   {
     publicOrigin,
+    agentsOnly,
     csrf,
     findDevice,
     findLead,
@@ -199,7 +203,10 @@ export async function admit(
     routes,
   }: Gate,
 ): Promise<Admitted | Answer> {
-  const origin = publicOrigin ?? "http://127.0.0.1:" + req.socket.localPort;
+  const origin =
+    publicOrigin ??
+    agentsOnly?.address ??
+    "http://127.0.0.1:" + req.socket.localPort;
   if (
     req.headers.host !== new URL(origin).host ||
     (req.headers.origin && req.headers.origin !== origin) ||
@@ -213,6 +220,11 @@ export async function admit(
     return params ? [{ route, params }] : [];
   });
   const match = found.find(({ route }) => route.method === req.method);
+  if (
+    agentsOnly &&
+    (!byKey.includes(match?.route.access?.only ?? "") || req.headers.origin)
+  )
+    return refuse(403, "Only an agent with its key reaches Ducky here.");
   // With another method nothing runs, and the address decides what to answer.
   const access = (match ?? found[0])?.route.access;
   let device: Admitted["device"];

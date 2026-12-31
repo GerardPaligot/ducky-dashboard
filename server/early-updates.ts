@@ -7,10 +7,10 @@ import {
   type EarlyWay,
 } from "../shared/schema/early.ts";
 import { launchBranch } from "../shared/launch.ts";
-import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { latestDefault } from "./default-branch.ts";
 import { type Git } from "./git.ts";
+import { rootOfWork, type Rooted } from "./located.ts";
 import { branchOf, defaultBranch } from "./orchestrators/index.ts";
 import { isInside } from "./own-changes.ts";
 import { type Services } from "./services.ts";
@@ -109,7 +109,7 @@ export function createEarly(
   // any more.
   async function mergeOf(
     { id }: From,
-    { repository, sourceId }: DuckyProject,
+    { repository, root }: Rooted,
     main: string,
   ): Promise<
     { commit: string } | { reason: string } | { pull: Pull } | undefined
@@ -117,7 +117,7 @@ export function createEarly(
     const known = merges.get(id);
     if (known) return { commit: known };
     const run = workflows.run(id);
-    const names = run ? await branchesFor(run, sourceId) : [];
+    const names = run ? await branchesFor(run, root) : [];
     const pull =
       run &&
       (await readPull(
@@ -152,16 +152,16 @@ export function createEarly(
     lower: Pull,
     commits: string[],
     main: string,
-    { repository, sourceId }: DuckyProject,
+    { repository, root }: Rooted,
   ): Promise<Extract<Below, { kind: "open" }> | undefined> {
     if (!services.stacksOf(repository)) return;
     const branch = branches.of(launch)?.remote ?? lower.branch!;
     const ref = "refs/remotes/origin/" + branch;
-    const known = await git.commitAt(sourceId, ref).catch(() => undefined);
+    const known = await git.commitAt(root, ref).catch(() => undefined);
     if (known !== lower.head)
-      await alone("fetch " + sourceId, () => git.fetchBranch(sourceId, branch));
+      await alone("fetch " + root, () => git.fetchBranch(root, branch));
     for (const commit of commits)
-      if (!(await git.contains(sourceId, lower.head!, commit))) return;
+      if (!(await git.contains(root, lower.head!, commit))) return;
     const own = branches.of(run.id)?.remote ?? launchBranch(run.id);
     for (const name of [branchOf(main), own])
       if (await needsSignature(JSON.stringify([repository, name]))) return;
@@ -169,26 +169,26 @@ export function createEarly(
   }
 
   // Also when this Mac does not have one of these commits at all.
-  const misses = async (sourceId: string, main: string, commits: string[]) => {
+  const misses = async (root: string, main: string, commits: string[]) => {
     for (const commit of commits)
-      if (!(await git.contains(sourceId, main, commit))) return true;
+      if (!(await git.contains(root, main, commit))) return true;
     return false;
   };
 
-  const hasAll = async (sourceId: string, head: string, commits: string[]) => {
+  const hasAll = async (root: string, head: string, commits: string[]) => {
     for (const commit of commits)
-      if (!(await isInside(git, sourceId, commit, head))) return false;
+      if (!(await isInside(git, root, commit, head))) return false;
     return true;
   };
 
   async function readEarlier(
     run: Pick<Run, "id"> & { early: Early },
-    project: DuckyProject,
+    project: Rooted,
   ): Promise<Below | "unread"> {
     const { from, opens, stack } = run.early;
-    const { sourceId } = project;
+    const { root } = project;
     try {
-      const main = await defaultBranch(git, sourceId);
+      const main = await defaultBranch(git, root);
       if (!main) return "unread";
       const found = await Promise.all(
         from.map((entry) => mergeOf(entry, project, main)),
@@ -225,10 +225,10 @@ export function createEarly(
           note: `Its code is ready. It waits for the merge of ${named(waiting)}.`,
         };
       const ref = "refs/remotes/" + main;
-      if (await misses(sourceId, ref, commits)) {
+      if (await misses(root, ref, commits)) {
         const latest = await latestDefault(git, project);
         if ("reason" in latest) return { kind: "waits", note: latest.reason };
-        if (await misses(sourceId, ref, commits))
+        if (await misses(root, ref, commits))
           return {
             kind: "waits",
             note: `Its code is ready. This Mac does not have the merge of ${named(from)} yet.`,
@@ -237,7 +237,7 @@ export function createEarly(
       return {
         kind: "merged",
         commits,
-        main: await git.commitAt(sourceId, ref),
+        main: await git.commitAt(root, ref),
       };
     } catch {
       return "unread";
@@ -246,55 +246,55 @@ export function createEarly(
 
   // Only `sends` says how it was updated. Without one, somebody can have done it by hand.
   async function wayOf(
-    sourceId: string,
+    root: string,
     { from, start }: Early,
     main: string,
     head: string,
   ): Promise<EarlyWay> {
-    if (!(await isInside(git, sourceId, start, head))) return "replay";
+    if (!(await isInside(git, root, start, head))) return "replay";
     if (
       await hasAll(
-        sourceId,
+        root,
         main,
         from.map((f) => f.commit),
       )
     )
       return "merge";
-    return (await git.hasMerges(sourceId, start, head)) ? "merge" : "replay";
+    return (await git.hasMerges(root, start, head)) ? "merge" : "replay";
   }
 
   async function readUpdate(
     { early, local }: Run,
     { commits, main }: Extract<Below, { kind: "merged" }>,
-    { sourceId }: DuckyProject,
+    { root }: Rooted,
     branch: string,
   ): Promise<Update | "unread"> {
     try {
       const sends = startedOf(early!, projects);
       const [first] = sends;
-      const head = await git.commitAt(sourceId, "refs/heads/" + branch);
-      const way = first?.way ?? (await wayOf(sourceId, early!, main, head));
+      const head = await git.commitAt(root, "refs/heads/" + branch);
+      const way = first?.way ?? (await wayOf(root, early!, main, head));
       const { start } = early!;
       const isDone =
-        !(await isInside(git, sourceId, head, main)) &&
-        (await hasAll(sourceId, head, commits)) &&
+        !(await isInside(git, root, head, main)) &&
+        (await hasAll(root, head, commits)) &&
         (way === "replay"
-          ? !(await isInside(git, sourceId, start, head))
-          : await isInside(git, sourceId, first?.head ?? local!.commit!, head));
+          ? !(await isInside(git, root, start, head))
+          : await isInside(git, root, first?.head ?? local!.commit!, head));
       const conflicts =
         first?.conflicts ??
         (isDone
           ? []
           : (
               await git.tryJoin(
-                ...([sourceId, main, head] as const),
+                ...([root, main, head] as const),
                 way === "replay" ? start : undefined,
               )
             ).paths);
       return {
         ...{ head, isDone, lastBy: sends.at(-1)?.by },
         // Before that, Git can have several, and none of them says something.
-        reached: isDone ? await git.mergeBase(sourceId, main, head) : undefined,
+        reached: isDone ? await git.mergeBase(root, main, head) : undefined,
         hadConflict: [...new Set([...(early!.conflicts ?? []), ...conflicts])],
         next: { onto: first?.onto ?? main, way, conflicts },
       };
@@ -315,17 +315,17 @@ export type EarlyReader = ReturnType<typeof createEarly>;
 // The commits that Ducky keeps about a run, and the ones that took their place.
 async function movedIn(
   git: Git,
-  sourceId: string,
+  root: string,
   kept: Set<string>,
   { commit: head, onto }: Pick<End, "commit" | "onto">,
 ) {
-  const marks = await git.marksOf(sourceId, onto, head);
+  const marks = await git.marksOf(root, onto, head);
   const now = new Set(marks.map((m) => m.id));
   const moved = new Map<string, string>();
   for (const old of kept) {
     // From a finish that a crash cut.
     if (now.has(old)) continue;
-    const mark = await git.markOf(sourceId, old).catch(() => undefined);
+    const mark = await git.markOf(root, old).catch(() => undefined);
     moved.set(old, marks.findLast((m) => m.mark === mark)?.id ?? head);
   }
   return moved;
@@ -336,11 +336,15 @@ export function createUpdates(
   { local, projects, workflows }: Stores,
   { startLocal }: Pick<Starts, "startLocal">,
 ) {
-  const sourceOf = ({ projectId }: Pick<Run, "projectId">) =>
-    projects.list().find((p) => p.id === projectId)!.sourceId;
+  const rootOf = ({ id, projectId }: Pick<Run, "id" | "projectId">) =>
+    rootOfWork(
+      projects,
+      projects.list().find((p) => p.id === projectId)!,
+      id,
+    );
 
-  const filesIn = async (sourceId: string, from: string, to: string) =>
-    (await git.statusSince(sourceId, from, to)).map((f) => f.path);
+  const filesIn = async (root: string, from: string, to: string) =>
+    (await git.statusSince(root, from, to)).map((f) => f.path);
 
   // Written before the start, so that a crash or another check cannot ask twice.
   async function sendUpdate(
@@ -352,14 +356,14 @@ export function createUpdates(
     const { catalog, change, checkedAt, facts, now, run } = round;
     const early = workflows.run(run.id)!.early!;
     const started = startedOf(early, projects);
-    const sourceId = sourceOf(run);
+    const root = rootOf(run);
     // What the first one said about both sides stays true after a fix of its conflicts.
     const sides = started[0] ?? { ...next, head: commit };
     let files: string[];
     try {
       const [merged, own] = await Promise.all([
-        filesIn(sourceId, early.start, sides.onto),
-        filesIn(sourceId, early.start, sides.head),
+        filesIn(root, early.start, sides.onto),
+        filesIn(root, early.start, sides.head),
       ]);
       files = own.filter((path) => merged.includes(path));
     } catch {
@@ -413,8 +417,8 @@ export function createUpdates(
         ]),
       ...[...local.reviews(id), ...local.reports(id)].map((r) => r.commit),
     ].filter((c) => c !== undefined);
-    const sourceId = sourceOf({ projectId });
-    const moved = await movedIn(git, sourceId, new Set(kept), end);
+    const root = rootOf({ id, projectId });
+    const moved = await movedIn(git, root, new Set(kept), end);
     local.moveCommits(id, moved);
     const now = (commit: string) => moved.get(commit) ?? commit;
     return {
@@ -432,7 +436,7 @@ export function createUpdates(
   ) {
     const run = workflows.run(id)!;
     const work = await movedWork(run, to);
-    await git.keepCommit(sourceOf(run), id, to.onto);
+    await git.keepCommit(rootOf(run), id, to.onto);
     workflows.change(id, {
       local: work,
       early: { ...run.early!, start: to.onto, sends: undefined, ...more },
@@ -452,7 +456,7 @@ export function createUpdates(
       early: { ...run.early!, end: { ...end, at: new Date().toISOString() } },
       ...(work && { local: work }),
     });
-    await git.dropCommit(sourceOf(run), id).catch(() => {});
+    await git.dropCommit(rootOf(run), id).catch(() => {});
     return true;
   }
   return { finish, moveRecords, sendUpdate };

@@ -1,4 +1,4 @@
-import { isHeldBack } from "../shared/waiting.ts";
+import { isSuspended } from "../shared/waiting.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { pausedReason } from "../shared/services.ts";
 import { isDeepStrictEqual } from "node:util";
@@ -317,14 +317,14 @@ export function createWorkflows(
         ? { ...next, queue: { since: queue.since } }
         : next;
     };
-    const wasHeld = run.state.kind === "waiting" && isHeldBack(run.state.queue);
+    const wasHeld = isSuspended(run.state);
     const save = (next: Next, waits: Run["waits"], dismissed?: true) =>
       workflows.change(run.id, {
         state: withTime(next),
         waits,
         // Only once it goes on, because each change makes the pages read again.
         ...(wasHeld &&
-          !(next.kind === "waiting" && isHeldBack(next.queue)) && {
+          !isSuspended(next) && {
             heldUntil: now,
           }),
         // Nothing was read when its project does not answer.

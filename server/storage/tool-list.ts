@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { type ComputerId } from "../../shared/places.ts";
 import {
   orchestratorId,
   provider,
@@ -17,57 +18,87 @@ const row = z.object({
   problem: z.enum(["terminal", "old", "runtime"]).nullable(),
 });
 
+const columns = `orchestrator TEXT NOT NULL, provider TEXT NOT NULL,
+  name TEXT NOT NULL, problem TEXT`;
+
 // The tools that each orchestrator listed, with the reason why one has no chat. One that is
-// gone stays, because its name still says what an older agent ran in.
+// gone stays, because its name still says what an older agent ran in. Those of the other
+// computers have a table of their own, because the key of the first one cannot change.
 export function openToolList(path: string) {
   const db = new DatabaseSync(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS toolList (
-      orchestrator TEXT NOT NULL, provider TEXT NOT NULL, name TEXT NOT NULL,
-      problem TEXT, PRIMARY KEY (orchestrator, provider)
+      ${columns}, PRIMARY KEY (orchestrator, provider)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS computerTools (
+      ${columns}, computer TEXT NOT NULL,
+      PRIMARY KEY (computer, orchestrator, provider)
     ) STRICT;
   `);
-  const all = () =>
-    db
-      .prepare("SELECT * FROM toolList")
-      .all()
+  // The table of a computer, with the condition and the values that its rows need.
+  const at = (computer?: ComputerId) =>
+    computer
+      ? {
+          ...{ table: "computerTools", where: "computer=?", more: ",?" },
+          own: [computer],
+        }
+      : { table: "toolList", where: "true", more: "", own: [] };
+  const all = (computer?: ComputerId) => {
+    const { own, table, where } = at(computer);
+    return db
+      .prepare(`SELECT * FROM ${table} WHERE ${where}`)
+      .all(...own)
       .map((found) => row.parse(found));
+  };
   return {
     names() {
       const names: ToolNames = {};
-      for (const { orchestrator, provider, name } of all())
+      const elsewhere = db
+        .prepare("SELECT * FROM computerTools")
+        .all()
+        .map((found) => row.parse(found));
+      // The names of this Mac win.
+      for (const { orchestrator, provider, name } of [...elsewhere, ...all()])
         (names[orchestrator] ??= {})[provider] = name;
       return names;
     },
-    problem: ({ orchestrator, provider }: ToolRef) =>
-      all().find(
+    problem: ({ orchestrator, provider }: ToolRef, computer?: ComputerId) =>
+      all(computer).find(
         (t) => t.orchestrator === orchestrator && t.provider === provider,
       )?.problem ?? undefined,
     // What the orchestrator listed. What Ducky learned about a tool stays while it is there.
-    save(orchestrator: OrchestratorId, tools: FoundTool[]) {
+    save(
+      orchestrator: OrchestratorId,
+      tools: FoundTool[],
+      computer?: ComputerId,
+    ) {
+      const { more, own, table, where } = at(computer);
       const add = db.prepare(
-        `INSERT INTO toolList VALUES (?,?,?,NULL)
+        `INSERT INTO ${table} VALUES (?,?,?,NULL${more})
          ON CONFLICT DO UPDATE SET name=excluded.name`,
       );
       const here = JSON.stringify(tools.map(({ id }) => id));
       transaction(db, () => {
-        for (const { id, name } of tools) add.run(orchestrator, id, name);
+        for (const { id, name } of tools)
+          add.run(orchestrator, id, name, ...own);
         // One that comes back can have a chat.
         db.prepare(
-          `UPDATE toolList SET problem=NULL WHERE orchestrator=?
+          `UPDATE ${table} SET problem=NULL WHERE ${where} AND orchestrator=?
            AND provider NOT IN (SELECT value FROM json_each(?))`,
-        ).run(orchestrator, here);
+        ).run(...own, orchestrator, here);
       });
     },
     setProblem(
       { orchestrator, provider }: ToolRef,
       name: string,
       problem: NoChat | null,
+      computer?: ComputerId,
     ) {
+      const { more, own, table } = at(computer);
       db.prepare(
-        `INSERT INTO toolList VALUES (?,?,?,?)
+        `INSERT INTO ${table} VALUES (?,?,?,?${more})
          ON CONFLICT DO UPDATE SET problem=excluded.problem`,
-      ).run(orchestrator, provider, name, problem);
+      ).run(orchestrator, provider, name, problem, ...own);
     },
     close: () => db.close(),
   };

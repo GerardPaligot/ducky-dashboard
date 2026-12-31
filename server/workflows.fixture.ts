@@ -30,11 +30,13 @@ import { firstWorkflow } from "../shared/workflows-bots.ts";
 import { stepsAfter, followedBy } from "../shared/workflows-steps.ts";
 import {
   type Asking,
-  type Inventory,
-  type InventoryAgent,
   type LaunchInput,
   type Orchestrator,
 } from "./orchestrators/index.ts";
+import {
+  type Inventory,
+  type InventoryAgent,
+} from "./orchestrators/inventory.ts";
 import { type Message } from "./push.ts";
 import { memory } from "./repositories.fixture.ts";
 import { reading } from "./keys.fixture.ts";

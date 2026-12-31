@@ -19,6 +19,7 @@ export function overviewOf(
   const { compass, garden, plans, publications, roadmaps, workflows } = data;
   return {
     ...{ clicks: data.clicks, findings, fixes, overlaps, publications },
+    ...{ checkouts: data.checkouts, computers: data.computers },
     outside: data.outside,
     health: projectId
       ? [healthOf(project?.repository, data) ?? []].flat()

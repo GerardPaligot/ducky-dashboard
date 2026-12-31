@@ -5,20 +5,17 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
-import { isHeldBack } from "../shared/waiting.ts";
+import { isSuspended } from "../shared/waiting.ts";
 import { type Verdict } from "./plans-steps.ts";
 import { heldUntil, type Held } from "./slots.ts";
 import { type Start } from "./starts.ts";
 
 // Ready but for a place. It keeps its rank until it starts.
-export const queue = (
-  { state }: Start,
-  { account, by, note, tool }: Held,
-): Verdict => {
+export const queue = ({ state }: Start, { note, ...why }: Held): Verdict => {
   const since =
     (state.kind === "waiting" && state.queue?.since) ||
     new Date().toISOString();
-  return { kind: "waiting", note, queue: { since, by, account, tool } };
+  return { kind: "waiting", note, queue: { since, ...why } };
 };
 
 // Something else can hold back a start that waited for a place. It then holds back no
@@ -43,7 +40,7 @@ export function withHold(plan: Start, next: PlanState): PlanState {
   if (
     next.kind === "unconfirmed" ||
     (next.kind === "stopped" && !next.asks) ||
-    (next.kind === "waiting" && isHeldBack(next.queue))
+    isSuspended(next)
   )
     return next;
   const until = heldUntil(heldOf(plan), Date.now());

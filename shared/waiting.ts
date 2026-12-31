@@ -1,4 +1,5 @@
 import { resultItem } from "./completions.ts";
+import { type ComputerId } from "./places.ts";
 import { designItem } from "./designs.ts";
 import { gardenItem } from "./garden.ts";
 import { lessonItem } from "./lessons.ts";
@@ -10,8 +11,17 @@ import { type Snapshot } from "./schema/snapshot.ts";
 import { runItem } from "./workflows-words.ts";
 
 // Something that can last much longer than a limit of Ducky holds it back: its account is
-// almost used, or its tool is missing. It then keeps nobody else waiting.
-export const isHeldBack = (queue?: Queue) => !!(queue?.account || queue?.tool);
+// almost used, its tool is missing, or its computer does not answer. It then keeps nobody else
+// waiting.
+export const isHeldBack = (queue?: Queue) =>
+  !!(queue?.account || queue?.tool || queue?.computer);
+
+// The same for a state, whose agent can also work on a computer that does not answer.
+export const isSuspended = (state: {
+  kind: string;
+  queue?: Queue;
+  away?: ComputerId;
+}) => state.kind === "waiting" && (isHeldBack(state.queue) || !!state.away);
 
 // Every start that waits, with the item of its notification. `of` has its project.
 function starts({
@@ -70,34 +80,37 @@ export const waitingForAccount = (data: Snapshot) =>
     ),
   );
 
+// The starts, and the designs and the results that go on later.
+const allWaits = (data: Snapshot) => [
+  ...starts(data),
+  ...(data.designs ?? []).flatMap((design) =>
+    design.queue
+      ? [
+          {
+            ...{ item: designItem(design.id), of: design },
+            ...{ title: design.title, detail: design.note },
+            queue: design.queue,
+          },
+        ]
+      : [],
+  ),
+  ...(data.completions ?? []).flatMap((result) =>
+    result.hold?.queue
+      ? [
+          {
+            ...{ item: resultItem(result.id), of: result },
+            ...{ title: result.title, detail: result.hold.note },
+            queue: result.hold.queue,
+          },
+        ]
+      : [],
+  ),
+];
+
 // What waits for a tool that is missing, the longest first.
 export const waitingForTool = (data: Snapshot) =>
   longestFirst(
-    [
-      ...starts(data),
-      ...(data.designs ?? []).flatMap((design) =>
-        design.queue
-          ? [
-              {
-                ...{ item: designItem(design.id), of: design },
-                ...{ title: design.title, detail: design.note },
-                queue: design.queue,
-              },
-            ]
-          : [],
-      ),
-      ...(data.completions ?? []).flatMap((result) =>
-        result.hold?.queue
-          ? [
-              {
-                ...{ item: resultItem(result.id), of: result },
-                ...{ title: result.title, detail: result.hold.note },
-                queue: result.hold.queue,
-              },
-            ]
-          : [],
-      ),
-    ].flatMap(({ of, queue, ...start }) =>
+    allWaits(data).flatMap(({ of, queue, ...start }) =>
       queue.tool
         ? [
             {
@@ -108,3 +121,23 @@ export const waitingForTool = (data: Snapshot) =>
         : [],
     ),
   );
+
+const longAway = 24 * 3_600_000;
+
+// The computers that did not answer for a day, each with the work that waits for it. The work
+// of a computer that is back sooner needs nobody.
+export const waitingForComputer = (data: Snapshot, now = Date.now()) =>
+  (data.computers ?? []).flatMap((computer) => {
+    const { awaySince, id } = computer;
+    if (!awaySince || now - Date.parse(awaySince) < longAway) return [];
+    const items = [
+      ...allWaits(data).filter(({ queue }) => queue.computer === id),
+      // Its agent works there.
+      ...(data.workflows?.runs ?? []).flatMap((run) =>
+        run.state.kind === "waiting" && run.state.away === id
+          ? [{ item: runItem(run.id), of: run, title: run.title }]
+          : [],
+      ),
+    ].map(({ item, of, title }) => ({ item, projectId: of.projectId, title }));
+    return items.length ? [{ ...computer, awaySince, items }] : [];
+  });

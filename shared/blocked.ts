@@ -4,6 +4,7 @@ import { askRules } from "./asking.ts";
 import { botsOf } from "./bots.ts";
 import { leadBlanks } from "./chat.ts";
 import { quotedLines } from "./final.ts";
+import { hereIn, type ComputerId } from "./places.ts";
 import {
   questionLimit,
   type AnswererChoice,
@@ -138,11 +139,13 @@ export const turnAnswer = (
 export const answerPrompt = (
   { by, talk, text }: Pick<Event<"sent">, "by" | "talk" | "text">,
   {
+    computer,
     design,
     opens,
     stays,
     step,
   }: {
+    computer?: ComputerId;
     // It writes a design.
     design?: boolean;
     // Its first message lets it open its pull request itself.
@@ -172,7 +175,7 @@ export const answerPrompt = (
             opens
               ? "Commit your work there, and open the pull request as your first message says."
               : stays
-                ? "Commit your work there, and do not push it: it stays on this Mac."
+                ? `Commit your work there, and do not push it: it stays on ${hereIn(computer)}.`
                 : "Commit your work there, and do not push it: its pull request comes after your turn.",
           ]),
     "If you still need an answer, end your turn with your question. Do not ask again what these lines answer.",

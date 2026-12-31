@@ -43,6 +43,10 @@ const allowed: Record<string, { why: string; says: string[] }> = {
     why: "How a secret of GitHub begins, so that no text with one is kept.",
     says: ["gh", "github"],
   },
+  "shared/schema/computers.ts": {
+    why: "The fields of settings.json that turn on a tool on another computer.",
+    says: ["orca", "paseo"],
+  },
   "shared/schema/local.ts": {
     why: "The stored name of a place, from before the services.",
     says: ["github"],

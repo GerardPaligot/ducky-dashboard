@@ -230,7 +230,7 @@ const projects = proveDemo(async (demo) => {
   // Its main checkout is taken now, so other tasks need another place.
   await button("Projects").click();
   await project("tools").waitFor();
-  assert.equal(await count.innerText(), "11");
+  assert.equal(await count.innerText(), "12");
   await button("Add project").click();
   await pickFolder("tools");
   await dialog.getByText("Settings", { exact: true }).click();
@@ -301,7 +301,7 @@ const projects = proveDemo(async (demo) => {
   await remove("recipes");
   await button("Confirm removal").click();
   await recipes.waitFor({ state: "detached" });
-  assert.equal(await count.innerText(), "9");
+  assert.equal(await count.innerText(), "10");
   await page.goto(page.url().replace(/#.*/, "#projects/recipes"));
   await map.getByText("It is not in Ducky any more.").waitFor();
   await shot("removed");

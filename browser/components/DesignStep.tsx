@@ -8,6 +8,7 @@ import {
 } from "../../shared/schema/launch.ts";
 import { hasUse } from "../../shared/schema/kinds.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
+import { type ComputerId } from "../../shared/places.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../../shared/workflows-bots.ts";
 import { approverOf } from "../../shared/workflows-deciders.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { placeOf } from "./Accounts.tsx";
 import { type AgentChoice } from "./AgentFields.tsx";
 import {
   BotAlert,
@@ -34,11 +36,13 @@ export const designJob = profiles.find((p) => designs(p.id))!.id;
 // Whether a bot first writes a design that somebody approves, and which bot. The workflow of
 // the project decides, until the owner does it for this task.
 export function useDesignStep({
+  computer,
   project,
   planned,
   offered,
   tools,
 }: {
+  computer?: ComputerId;
   project?: DuckyProject;
   // The launch of a plan that is changed.
   planned?: ApprovedLaunch;
@@ -61,7 +65,7 @@ export function useDesignStep({
   const designer = useBotChoice({
     name: "designer",
     ...{ sourceId, tools },
-    place: { project: sourceId ?? "" },
+    place: placeOf(sourceId ?? "", computer),
     enabled: on,
     // The owner chooses between several, unless the workflow says which one.
     initial: planned?.designer

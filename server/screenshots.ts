@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { lastCheck } from "../shared/final.ts";
 import { endOf } from "../shared/launches.ts";
@@ -26,10 +25,11 @@ import {
   videoLimit,
 } from "../shared/screenshots.ts";
 import { testsProduct } from "../shared/testing.ts";
+import { type Disk, failure, infoOf, isMissing } from "./computers/disk.ts";
 import { imageIn } from "./images.ts";
 import { unsureTools } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
-import { codeOf, readReal, type Wrong } from "./real-files.ts";
+import { readReal, type Wrong } from "./real-files.ts";
 import { type Services } from "./services.ts";
 import { type Kept, type Stored } from "./storage/screenshots.ts";
 import { type Stores } from "./storage/index.ts";
@@ -111,22 +111,22 @@ const plural = (count: number, one: string, more: string) =>
 
 // What a launch left in the folder. Undefined without a file of its own. A worktree that is
 // used again can still have those of an earlier launch.
-async function look(worktree: string, since: number) {
+async function look(disk: Disk, worktree: string, since: number) {
   const folder = join(worktree, screenshotFolder);
   try {
-    const place = await lstat(folder);
-    if (place.isSymbolicLink())
+    const place = await infoOf(disk, folder);
+    if (place.kind === "link")
       return place.mtimeMs < since
         ? undefined
         : { version: "link", names: [], link: true };
-    const files = await Promise.all(
-      (await readdir(folder))
-        .filter((name) => !name.startsWith("."))
-        .map(async (name) => {
-          const { mtimeMs, size } = await lstat(join(folder, name));
-          return { name, mtimeMs, size };
-        }),
-    );
+    const inside = (await disk.list(folder))
+      .map(({ name }) => name)
+      .filter((name) => !name.startsWith("."));
+    const infos = await disk.infos(inside.map((name) => join(folder, name)));
+    const files = infos.map((info, i) => {
+      if ("code" in info) throw failure(info.code);
+      return { name: inside[i], mtimeMs: info.mtimeMs, size: info.size };
+    });
     const own = files.filter(({ mtimeMs }) => mtimeMs >= since);
     if (!own.length) return;
     return {
@@ -138,16 +138,17 @@ async function look(worktree: string, since: number) {
         .digest("hex"),
     };
   } catch (error) {
-    if (["ENOENT", "ENOTDIR"].includes(codeOf(error) ?? "")) return;
+    if (isMissing(error)) return;
     throw error;
   }
 }
 
-async function readPairs(worktree: string, names: string[]) {
+async function readPairs(disk: Disk, worktree: string, names: string[]) {
   const { pairs, others } = pairsOf(names);
   const images = new Map<string, Kept>();
   const read = async (name: string) => {
     const file = await readReal(
+      disk,
       worktree,
       screenshotFolder,
       join(screenshotFolder, basename(name)),
@@ -188,6 +189,7 @@ async function readPairs(worktree: string, names: string[]) {
 
 // The first video of a test, and why Ducky left it or another one out.
 async function readVideo(
+  disk: Disk,
   worktree: string,
   names: string[],
   of: Pick<Video, "commit" | "from">,
@@ -201,7 +203,7 @@ async function readVideo(
       ? `The test has ${names.length} videos. Ducky keeps the first one.`
       : undefined;
   const file = await readReal(
-    ...([worktree, screenshotFolder] as const),
+    ...([disk, worktree, screenshotFolder] as const),
     join(screenshotFolder, basename(name)),
     videoLimit,
   );
@@ -229,7 +231,7 @@ const ofRun = (url: string) =>
 // Copies the images that the agents of the tests leave in their worktrees, so that they
 // stay when a worktree goes.
 export function createScreenshots(
-  { readOutcomes }: Pick<Services, "readOutcomes">,
+  { disk, readOutcomes }: Pick<Services, "disk" | "readOutcomes">,
   {
     projects,
     screenshots,
@@ -250,7 +252,7 @@ export function createScreenshots(
   // Whether the launch left something new, or what is stored already.
   async function take(url: string, launch: Assignment, known?: Stored) {
     const { createdAt, requestId, revision, workspaceId } = launch;
-    const found = await look(workspaceId!, Date.parse(createdAt));
+    const found = await look(disk, workspaceId!, Date.parse(createdAt));
     // Its worktree can be gone, and the copies stay.
     if (!found) return false;
     const { version } = found;
@@ -266,12 +268,13 @@ export function createScreenshots(
           note: `The folder ${screenshotFolder} is a link, and Ducky opens only a real one.`,
         }
       : await readPairs(
+          disk,
           workspaceId!,
           found.names.filter((name) => !isVideo(name)),
         );
     const film = isLink
       ? {}
-      : await readVideo(workspaceId!, found.names.filter(isVideo), of);
+      : await readVideo(disk, workspaceId!, found.names.filter(isVideo), of);
     const note = [rest.note, film.note].filter(Boolean).join(" ") || undefined;
     const before = known?.record;
     const noVideo = film.wrong

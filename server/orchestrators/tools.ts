@@ -10,6 +10,18 @@ export type FoundTool = {
   unread?: true;
 };
 
+// Whether a skill is installed. "unknown" when nobody can tell for this tool.
+export type FoundSkill = "there" | "missing" | "unknown";
+
+// The skills that a start needs in an agent tool.
+export type SkillsAsked = {
+  provider: Provider;
+  account?: string;
+  // The folder of the project.
+  root: string;
+  names: string[];
+};
+
 // Why a tool has no chat: it only opens in a terminal, its command is too old, or the
 // orchestrator misses what runs its chat.
 export type NoChat = "terminal" | "old" | "runtime";

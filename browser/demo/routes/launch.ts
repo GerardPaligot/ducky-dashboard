@@ -1,5 +1,6 @@
 import { finishHere } from "./written.ts";
 import { linksTask } from "../../../shared/links.ts";
+import { agentOn } from "../../../shared/places.ts";
 import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import {
@@ -65,7 +66,7 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
     data.agents.find(
       (a) => launch.worktreeId && a.workspace?.id === launch.worktreeId,
     );
-  const agentId = previous?.id ?? "demo-" + requestId;
+  const agentId = previous?.id ?? agentOn(launch.computer, "demo-" + requestId);
   const createdAt = ago(0);
   const pr = data.prs.find((p) => p.number === prNumber);
   // A pull request can link the task that the launch does not name.
@@ -125,6 +126,7 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
         agentId,
         existingAgentId: launch.existingAgentId,
         workspaceId: run.workspace?.id,
+        computer: launch.computer,
         createdAt,
         status: "started",
         findings:
