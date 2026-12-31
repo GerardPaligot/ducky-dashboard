@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
 import { gardenItem } from "../../shared/garden.ts";
-import { healthOf } from "../../shared/health.ts";
 import { withPaths } from "../../shared/history.ts";
 import { lessonItem, needsDecision } from "../../shared/lessons.ts";
 import { planItem } from "../../shared/plans.ts";
@@ -14,8 +13,9 @@ import { clickOn } from "../../shared/state/clicked.ts";
 import { read, readSnapshot, Refused, setChecking } from "./connection.ts";
 import { Unreachable } from "./connection.ts";
 import { designerOf } from "../../shared/state/designs.ts";
-import { overviewOf, projectView } from "../../shared/state/held.ts";
-import { useHistory, withHistory } from "./history.ts";
+import { projectView } from "../../shared/state/held.ts";
+import { pageOf, withHistory } from "../../shared/state/page.ts";
+import { useHistory } from "./history.ts";
 import { isGone, useTask } from "./task.ts";
 import {
   agentEntry,
@@ -230,62 +230,7 @@ export function useSnapshots(
       ? undefined
       : info.data && withLatest({ ...empty, tasks: [info.data.task] }).tasks[0];
   const task = own ?? alone;
-  const health = healthOf(project?.repository, data);
-  // Only the overview knows every agent of a worktree or a pull request.
-  const known: Snapshot = {
-    ...listed,
-    // Without a health, the page would look as if the branch passed.
-    errors:
-      projectId && !health && data.errors.health
-        ? { ...listed.errors, health: data.errors.health }
-        : listed.errors,
-    // Not one of the list on the page, like any task that only an agent brings.
-    tasks: alone
-      ? [
-          ...listed.tasks.filter((t) => t.id !== alone.id),
-          { ...alone, linkedOnly: true },
-        ]
-      : listed.tasks,
-    ...overviewOf(data, listed.tasks, projectId),
-    // Each of the two answers can be the older one.
-    clicks: [
-      ...(data.clicks ?? []),
-      ...(listed.clicks ?? []).filter(
-        (c) => !data.clicks?.some(({ id }) => id === c.id),
-      ),
-    ],
-    // Its workflows come from the overview, so their launches do too.
-    ...(projectId && {
-      assignments: [
-        ...(listed.assignments ?? []),
-        ...(data.assignments ?? []).filter(
-          (a) =>
-            a.projectId === projectId &&
-            !listed.assignments?.some((b) => b.requestId === a.requestId),
-        ),
-      ],
-    }),
-    agents: listed.agents.map((a) => {
-      const latest = data.agents.find((b) => b.id === a.id);
-      if (!latest) return a;
-      // Read together, so that they agree.
-      const { asksInTask, status, unread, updatedAt } = latest;
-      const { progress, unpushed, unsent, cleared, chat, talk } = latest;
-      return {
-        ...a,
-        asksInTask,
-        status,
-        unread,
-        updatedAt,
-        progress,
-        unpushed,
-        unsent,
-        cleared,
-        chat,
-        talk,
-      };
-    }),
-  };
+  const known = pageOf(data, listed, projectId, alone);
   const tasks = known.tasks.filter((t) => !t.linkedOnly);
   const checked: Snapshot =
     task && (info.isError || info.data?.partial)
