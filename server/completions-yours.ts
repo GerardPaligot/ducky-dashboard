@@ -8,6 +8,8 @@ import {
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
+import { uncovered } from "../shared/splits.ts";
+import { endedSplit } from "./splits-end.ts";
 import { askWhyClick } from "./merge.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
@@ -48,6 +50,9 @@ export function createYours({
       );
     if (!mergesFor(sourceId, judged.at))
       return found("You complete the tasks of this project.");
+    const split = endedSplit(stores, value.id);
+    if (split && uncovered(split).length)
+      return found("You left out some criteria of this task.");
     try {
       if (await askWhyClick(services, [value.taskId]))
         return found(

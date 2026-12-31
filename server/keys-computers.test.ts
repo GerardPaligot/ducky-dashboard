@@ -206,6 +206,7 @@ test("A valid key opens its route there, and nothing else", async () => {
     ...{ findDesignCheck: missing, findReview: missing, findFix: missing },
     ...{ findName: missing, findEnd: missing, findJudge: missing },
     findComparison: missing,
+    findSplit: missing,
     findCheck: (key: string) => (key === "valid" ? known : undefined),
     routes: [route("/api/check", "check"), route("/api/computers", "mac")],
     agentsOnly: { address: "http://127.0.0.1:4000" },
@@ -255,7 +256,7 @@ test("An agent there reaches only what a key opens", async (t) => {
     return response.statusCode as number;
   };
   const withKey = (path: string) =>
-    /^\/api\/(branch|lead|check|compass\/agent|design-check|garden\/agent|lesson|blocked|talk|review|review-choice|fixes|end|judge|comparison)(\/|$)/.test(
+    /^\/api\/(branch|lead|check|compass\/agent|design-check|garden\/agent|lesson|blocked|talk|review|review-choice|fixes|end|judge|comparison|split)(\/|$)/.test(
       path,
     );
   let opened = 0;

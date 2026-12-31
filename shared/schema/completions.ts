@@ -186,6 +186,8 @@ export const shownCompletion = completion.extend({
   comment: z.string().optional(),
   // It ended, and its long texts are only there when somebody reads them.
   cut: z.literal(true).optional(),
+  // The end of a task that was split. No agent gets a message about it.
+  split: z.literal(true).optional(),
 });
 
 export type ShownCompletion = z.infer<typeof shownCompletion>;

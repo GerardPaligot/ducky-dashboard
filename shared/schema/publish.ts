@@ -18,6 +18,8 @@ export const unsent = z.object({
   // The open pull request of the branch, if there is one.
   prNumber: z.number().optional(),
   taskId: text.optional(),
+  // The whole task, when that one is a sub task. The pull request must not close it.
+  partOf: text.optional(),
   // Present when the work was reviewed in Ducky: what its pull request says about that.
   // Absent in it when the project wants no summary.
   reviewed: z.object({ summary: text.optional() }).optional(),

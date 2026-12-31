@@ -147,6 +147,8 @@ export const asana: Service = {
       partial: "Asana was not read completely, so tasks can be missing or old.",
       where: ({ tasks }) => where(tasks),
       link: (id) => "Asana: https://app.asana.com/0/0/" + id,
+      // An address would tie the pull request to the whole task.
+      partOf: () => "",
     },
   },
 };

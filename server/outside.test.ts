@@ -58,6 +58,7 @@ function setup(ready = true) {
       outside: openOutside(":memory:"),
       projects: { allAssignments: () => state.assignments },
       workflows: { run: (id: string) => state.runs[id] },
+      written: { get: () => undefined },
     } as unknown as Stores,
   });
   const confirm = async () =>

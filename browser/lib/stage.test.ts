@@ -28,6 +28,7 @@ import { pictures } from "../../shared/schema/pictures.ts";
 import { read } from "../demo/state.ts";
 import { overviewOf } from "./held.ts";
 import { type LineId } from "./navigation.ts";
+import { onSplitCard } from "./splits.fixture.ts";
 import { lastCommitOf } from "./stage-line-comments.ts";
 import { settle } from "./stage-lines.ts";
 import { versionOf } from "./stage-now.ts";
@@ -955,11 +956,11 @@ test("every task of the demo says on its screen what the lists say", () => {
     const needs = queue(view, overview);
     for (const task of tasks) {
       const from = { view, overview, busy, pulls: overview.prs };
-      const stage = stageOf(subjectOf({ task }, from));
-      const { free, lines, now, others, path, words } = stage;
+      const subject = subjectOf({ task }, from);
+      const { free, lines, now, others, path, words } = stageOf(subject);
       seen.add(now.kind);
       const texts = [
-        ...(free ? ["Ready"] : []),
+        ...[...onSplitCard(task.id, overview), ...(free ? ["Ready"] : [])],
         ...[words.label, ...others.map((o) => o.reason)],
         ...lines.map((l) => l.result),
       ].join(" · ");

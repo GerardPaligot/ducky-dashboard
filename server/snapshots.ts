@@ -52,6 +52,8 @@ import { createProgress, isOver } from "./progress.ts";
 import { examinerOf, readWork } from "./publish.ts";
 import { findSameModel } from "./same-model.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
+import { type SplitEngine } from "./splits.ts";
+import { type StepState } from "../shared/schema/roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
 import { type Services } from "./services.ts";
 import { inBatches, quietly, type LateIn } from "./sources/cache.ts";
@@ -66,7 +68,13 @@ import { homeOf, rootAt } from "./located.ts";
 
 // The repositories where the next step of a workflow or of a plan depends on an answer about
 // the code.
-function waitingForCode({ plans, projects, roadmaps, workflows }: Stores) {
+function waitingForCode({
+  plans,
+  projects,
+  roadmaps,
+  splits,
+  workflows,
+}: Stores) {
   const ids = new Set([
     ...workflows
       .runs()
@@ -86,6 +94,10 @@ function waitingForCode({ plans, projects, roadmaps, workflows }: Stores) {
       .list()
       .filter((r) => r.state.kind === "running")
       .map((r) => r.projectId),
+    ...splits
+      .list()
+      .filter((s) => s.state.kind === "running")
+      .map((s) => s.projectId),
   ]);
   return projects
     .list()
@@ -120,6 +132,7 @@ export function createSnapshots(
   showOverlaps: ShowOverlaps,
   showScreenshots: ReturnType<typeof createScreenshots>["shown"],
   showRoadmaps: RoadmapEngine["shown"],
+  showSplits: SplitEngine["shown"],
   // What Ducky learns about the projects, and the texts from outside.
   showLearned: (
     visible: DuckyProject[],
@@ -609,6 +622,7 @@ export function createSnapshots(
     // From the lists that were just read. The page of a project has more than these.
     const starts = projects.starts();
     const learned = showLearned(visible);
+    const shownSplits = showSplits(visible);
     const heldRead = designsRead.then((shownDesigns) =>
       Promise.all(
         visible.map(async (project) => {
@@ -630,6 +644,7 @@ export function createSnapshots(
               { ...listed, agents: rows, prs: lastKnown(listed.prs) },
               {
                 ...{ completions, designs: shownDesigns, prs: result.prs },
+                splits: shownSplits,
                 ...{ tasks: result.tasks, workflows: { runs, saved: [] } },
                 outside: learned.outside,
               },
@@ -656,6 +671,17 @@ export function createSnapshots(
       .checkouts()
       .filter((c) => enabled.has(c.home))
       .map((c) => ({ ...c, name: nameIn(services, c.computer) }));
+    // The computer where the owner merges the work of a project without a code service.
+    const placeOf = ({ projectId }: { projectId: string }) =>
+      checkouts.find(
+        (c) =>
+          c.runs &&
+          visible.some((p) => p.id === projectId && p.sourceId === c.home),
+      )?.name;
+    const mergedOn = <T extends { state: StepState }>(step: T, on: string) =>
+      step.state.kind === "ready" && step.state.here
+        ? { ...step, state: { ...step.state, on } }
+        : step;
     return snapshot.parse({
       ...result,
       errors: { ...result.errors, screenshots: imageProblem },
@@ -669,6 +695,7 @@ export function createSnapshots(
         rules: workflows.rules(),
         places: workflows.places(),
         stacking: workflows.stacking(),
+        refining: workflows.refining(),
         history: historyOf(workflows.checked(), projects.list()),
       },
       ...learned,
@@ -688,25 +715,17 @@ export function createSnapshots(
       completions,
       goals,
       designs: shownDesigns,
-      roadmaps: showRoadmaps(visible).map((roadmap) => {
-        const { name: on } =
-          checkouts.find(
-            (c) =>
-              c.runs &&
-              visible.some(
-                (p) => p.id === roadmap.projectId && p.sourceId === c.home,
-              ),
-          ) ?? {};
+      roadmaps: showRoadmaps(visible).map((plan) => {
+        const on = placeOf(plan);
         return on
-          ? {
-              ...roadmap,
-              steps: roadmap.steps.map((step) =>
-                step.state.kind === "ready" && step.state.here
-                  ? { ...step, state: { ...step.state, on } }
-                  : step,
-              ),
-            }
-          : roadmap;
+          ? { ...plan, steps: plan.steps.map((s) => mergedOn(s, on)) }
+          : plan;
+      }),
+      splits: shownSplits.map((split) => {
+        const on = placeOf(split);
+        return on
+          ? { ...split, parts: split.parts.map((p) => mergedOn(p, on)) }
+          : split;
       }),
       screenshots,
       bots: bots.list(),

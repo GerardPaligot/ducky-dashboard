@@ -58,6 +58,7 @@ import { providerOf } from "./tool-names.ts";
 import { reviewsSecurity, securityMethod } from "./security.ts";
 import { openingOf } from "./skills.ts";
 import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
+import { preparesSplit, splitMethodOf } from "./splitting.ts";
 import { talkJob, talkPlace, talkPrompt } from "./talks.ts";
 import { codeName, codeOf, tasksOf } from "../services/index.ts";
 import { isWritten, privateTasks, readTask, taskInstruction } from "./tasks.ts";
@@ -617,7 +618,8 @@ export function launchPrompt(
       finishes ||
       inTalk ||
       alone ||
-      evaluatesIdea(request.profile)
+      evaluatesIdea(request.profile) ||
+      preparesSplit(request.profile)
         ? readTask(taskId, data.tasks)
         : taskInstruction(taskId, data.tasks)),
     worktreeId && `This worktree is shared with other agents. ${onBranch}`,
@@ -695,6 +697,7 @@ export function launchPrompt(
                 openingOf(request.profile, request.provider).kind === "skill",
               ),
             evaluatesIdea(request.profile) && ideaMethod,
+            splitMethodOf(request.profile),
             performanceMethod(request.profile, code),
             documentationMethod(request.profile, code),
             securityMethod(request.profile, comments?.audience, code, computer),

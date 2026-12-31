@@ -291,9 +291,12 @@ export function stepsAfter(
     comments,
     local,
     ids,
+    partOf,
     tasks,
   }: {
     workflow: Workflow;
+    // The whole task, when this one is a sub task.
+    partOf?: string;
     // The task, when only Ducky has its text.
     tasks?: Task[];
     bots?: Bot[];
@@ -428,7 +431,7 @@ export function stepsAfter(
               {
                 ...{ repository, branch, base, files: 0, draft: false },
                 asks: true,
-                taskId: request.taskId,
+                ...{ taskId: request.taskId, partOf },
                 reviewed: inDucky
                   ? {
                       summary: local?.summary ? localBlanks.summary : undefined,

@@ -13,6 +13,7 @@ import { ProjectServices } from "../components/ProjectServices.tsx";
 import { ProjectTabs } from "../components/ProjectTabs.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
 import { Roadmaps } from "../components/Roadmap.tsx";
+import { isPart } from "../lib/splits.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { AgentRow, Agents } from "../components/Agents.tsx";
 import { FinishedAgents } from "../components/Progress.tsx";
@@ -53,7 +54,8 @@ export function ProjectDetail({
     if (tab !== "results") setToAnswers(false);
   }, [tab]);
   const link = sourceLink(project);
-  const tasks = data.tasks.filter((t) => !t.linkedOnly);
+  // A sub task that only Ducky has is on the screen of its whole task.
+  const tasks = data.tasks.filter((t) => !t.linkedOnly && !isPart(t));
   const bots = botsOf(overview.bots, project.sourceId);
   const tabs: { id: ProjectTab; name: string; count?: number }[] = [
     { id: "overview", name: "Overview" },

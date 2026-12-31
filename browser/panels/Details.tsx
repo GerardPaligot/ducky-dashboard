@@ -42,6 +42,7 @@ import { MergeState } from "../components/Merge.tsx";
 import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { Screenshots } from "../components/Screenshots.tsx";
+import { SplitCard } from "../components/SplitCard.tsx";
 import { StartsAfter } from "../components/TaskPlans.tsx";
 import { TaskHead, TaskScreen } from "../components/TaskScreen.tsx";
 import { Checks, Reason, Status } from "../components/ui.tsx";
@@ -292,6 +293,13 @@ function Inspect({ entry: asked, linked }: Props) {
       <>
         <Dialog.Title>Item no longer available</Dialog.Title>
         <ClickNote on={[key(asked)]} />
+      </>
+    );
+  if (entry.kind === "Split")
+    return (
+      <>
+        <Dialog.Title>{entry.value.title}</Dialog.Title>
+        <SplitCard split={entry.value} source={entry} />
       </>
     );
   if (entry.kind === "Plan") return <PlanDetails plan={entry.value} />;

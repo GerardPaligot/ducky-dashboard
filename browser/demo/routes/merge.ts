@@ -16,6 +16,7 @@ import { change, read } from "../state.ts";
 import { afterRepair } from "./health.ts";
 import { afterMerge } from "./plans.ts";
 import { follow } from "./roadmaps.ts";
+import { followSplits } from "./splits.ts";
 import { checkAfter } from "./worktrees.ts";
 
 // Whether a pull request is in the notes, whose repository has its own rules.
@@ -67,17 +68,19 @@ export function mergePull(url: string, by: "ducky" | "you") {
   const pr = read().prs.find((p) => p.url === url)!;
   const closed = closes.map(({ id }) => id);
   change((old) =>
-    follow(
-      afterMerge(
-        {
-          ...afterRun(old, url, by),
-          prs: old.prs.filter((p) => p.url !== url),
-          tasks: old.tasks.map((t) =>
-            closed.includes(t.id) ? { ...t, completed: true } : t,
-          ),
-        },
-        url,
-        closed,
+    followSplits(
+      follow(
+        afterMerge(
+          {
+            ...afterRun(old, url, by),
+            prs: old.prs.filter((p) => p.url !== url),
+            tasks: old.tasks.map((t) =>
+              closed.includes(t.id) ? { ...t, completed: true } : t,
+            ),
+          },
+          url,
+          closed,
+        ),
       ),
     ),
   );

@@ -18,6 +18,7 @@ import { talkJob } from "../shared/talks.ts";
 import { requestOf } from "./completions.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
+import { endedSplit } from "./splits-end.ts";
 import { type Stores } from "./storage/index.ts";
 
 // How much of a long text of an ended task the pages always have.
@@ -30,7 +31,8 @@ export function showCompletions(
     completions,
     designs,
     projects,
-  }: Pick<Stores, "completions" | "designs" | "projects">,
+    splits,
+  }: Pick<Stores, "completions" | "designs" | "projects" | "splits">,
   { agents }: Pick<Catalog, "agents">,
   visible: Pick<DuckyProject, "id">[],
   tasks: Task[],
@@ -78,7 +80,11 @@ export function showCompletions(
       .map((c): ShownCompletion => {
         if (isOver(c)) return withoutTexts(c);
         const comment = commentOf(c);
-        return comment && !isWritten(c) ? { ...c, comment } : c;
+        return {
+          ...c,
+          ...(comment && !isWritten(c) && { comment }),
+          ...(endedSplit({ splits }, c.id) && { split: true as const }),
+        };
       }),
   ];
 }

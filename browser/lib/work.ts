@@ -75,6 +75,7 @@ import {
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type ShownSplit } from "../../shared/schema/splits.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { isTeamId } from "../../shared/schema/team.ts";
 import {
@@ -109,8 +110,10 @@ import {
 } from "../../shared/workflows-runs.ts";
 import { runLabel, endedAs } from "../../shared/workflows-words.ts";
 import { below } from "../../shared/stacks.ts";
+import { splitSpeaksFor, takingSplits } from "../../shared/splits.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { projectView } from "./held.ts";
+import { queueOfSplits, splitNote } from "./splits.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
 // branch or from the branch that Ducky gave to one of its launches.
@@ -194,6 +197,7 @@ export function busyTasks(...views: Snapshot[]) {
       ...(data.completions ?? [])
         .filter((c) => !hasEnded(c))
         .map((c) => c.taskId),
+      ...takingSplits(data.splits).map((s) => s.taskId),
       ...(data.roadmaps ?? []).flatMap(({ state, steps }) =>
         state.kind === "running"
           ? steps.flatMap((s) => (isOver(s.state) ? [] : [s.taskId]))
@@ -385,6 +389,11 @@ export function withWorkflow(
     const others = known.approving?.filter((a) => a.sourceId !== sourceId);
     return { ...known, approving: [...(others ?? []), { by, sourceId }] };
   }
+  if (request.type === "refining") {
+    const { on, sourceId } = request;
+    const others = known.refining?.filter((s) => s.sourceId !== sourceId) ?? [];
+    return { ...known, refining: on ? others : [...others, { sourceId }] };
+  }
   if (request.type === "stacking") {
     const { on, sourceId } = request;
     const others = known.stacking?.filter((s) => s.sourceId !== sourceId) ?? [];
@@ -508,6 +517,8 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
     const tone = click.tone === "passed" ? "done" : click.tone;
     return { text: click.label, tone, stuck: false };
   }
+  const split = splitNote(task.id, data);
+  if (split) return split;
   const state = taskState(task, data, busy);
   const prs = taskPRs(task.id, data);
   const stuck = prs.filter((p) => p.conflicts);
@@ -577,6 +588,7 @@ export type Entry =
   | { kind: "Design"; value: ShownDesign }
   | { kind: "Result"; value: ShownCompletion }
   | { kind: "Roadmap"; value: ShownRoadmap & { title: string } }
+  | { kind: "Split"; value: ShownSplit }
   | { kind: "Lesson"; value: Lesson & { title: string } }
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
   | { kind: "Garden"; value: GardenHead }
@@ -831,6 +843,7 @@ export function projectFor(e: Entry, data: Snapshot) {
     e.kind === "Design" ||
     e.kind === "Result" ||
     e.kind === "Roadmap" ||
+    e.kind === "Split" ||
     e.kind === "Lesson" ||
     e.kind === "Compass" ||
     e.kind === "Garden"
@@ -866,6 +879,7 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Design" ||
     e.kind === "Result" ||
     e.kind === "Roadmap" ||
+    e.kind === "Split" ||
     e.kind === "Lesson" ||
     e.kind === "Compass" ||
     e.kind === "Garden" ||
@@ -957,6 +971,7 @@ export function splitQueue(page: Snapshot, overview = page) {
         reason: need.reason,
       });
   }
+  items.push(...queueOfSplits(data));
   items.push(...lessonQueue(data), ...compassQueue(data), ...gardenQueue(data));
   items.push(...outsideNeeds(data));
   const reviews = (data.designs ?? []).filter(needsReview);
@@ -982,6 +997,7 @@ export function splitQueue(page: Snapshot, overview = page) {
       needsOwner(a) &&
       !told(a) &&
       !speaksFor(a, data.designs) &&
+      !splitSpeaksFor(a, data.splits) &&
       // The result of an older release has its own item.
       !unread.some((c) =>
         data.assignments?.some(
@@ -1081,32 +1097,3 @@ export const ago = (date?: string) => age(date).replace(/\d+.$/, "$& ago");
 
 // The same after a verb, such as "read just now".
 export const since = (date?: string) => ago(date).replace("now", "just now");
-
-export function events(data: Snapshot) {
-  const agents = data.agents.filter((a) => !a.chat);
-  return [...agents.map(agentEntry), ...data.prs.map(prEntry)]
-    .flatMap((entry) => {
-      if (
-        (entry.kind !== "Agent" && entry.kind !== "PR") ||
-        !entry.value.updatedAt
-      )
-        return [];
-      const text =
-        entry.kind === "Agent"
-          ? entry.value.provider + " · " + progressLabel(entry.value)
-          : label(entry, data) +
-            (entry.value.ci ? " · CI " + entry.value.ci : "");
-      return [
-        {
-          entry,
-          label: text,
-          at: entry.value.updatedAt,
-          tone:
-            entry.kind === "Agent"
-              ? progressTone(entry.value)
-              : (entry.value.ci ?? "idle"),
-        },
-      ];
-    })
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-}

@@ -3,6 +3,7 @@ import { linksTask } from "./links.ts";
 import { type Held } from "./schema/held.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
+import { isOpenSplit } from "./splits.ts";
 import { below } from "./stacks.ts";
 
 // What the overview keeps of the page of a project. It leaves out the pull requests and the
@@ -12,7 +13,13 @@ export function heldBy(
   { agents, prs, tasks }: Pick<Snapshot, "agents" | "prs" | "tasks">,
   overview: Pick<
     Snapshot,
-    "completions" | "designs" | "outside" | "prs" | "tasks" | "workflows"
+    | "completions"
+    | "designs"
+    | "outside"
+    | "prs"
+    | "splits"
+    | "tasks"
+    | "workflows"
   >,
 ): Held {
   const isWanted = (pr: PR) =>
@@ -26,6 +33,7 @@ export function heldBy(
     ...(overview.workflows?.runs ?? []).map((run) => run.taskId),
     ...(overview.designs ?? []).map((design) => design.taskId),
     ...(overview.completions ?? []).map((ended) => ended.taskId),
+    ...(overview.splits ?? []).filter(isOpenSplit).map((s) => s.taskId),
     ...(overview.outside?.asked ?? []).map((asked) => asked.taskId),
   ]);
   const about = tasks.filter(

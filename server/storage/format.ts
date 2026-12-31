@@ -106,6 +106,9 @@ export const anyTool = 35;
 // Until this format, every project and every agent was on this Mac.
 export const computers = 36;
 
+// Until this format, no task became a few sub tasks.
+export const splits = 37;
+
 // What older releases can read. It is a fact about them, not a list of the tools.
 const olderTools = ["claude", "codex"];
 const olderOption = /^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/;
@@ -160,6 +163,8 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "test-checker": testChecks,
   "idea-evaluator": ideas,
   "cleanup-finder": garden,
+  "task-researcher": splits,
+  "task-splitter": splits,
 };
 
 // The same for each kind, without those that came with the kinds.

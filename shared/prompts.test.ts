@@ -93,6 +93,12 @@ const choosing = {
   "compass-writer": "9cf8eeb6ff924db4",
 };
 
+// The uses that read a big task and split it.
+const splitting = {
+  "task-researcher": "113da4b07ff16dd7",
+  "task-splitter": "bf7aa72703313981",
+};
+
 test("The prompt of each use stays as the owner knows it", () => {
   const uses: Record<string, unknown[]> = {};
   for (const message of messages())
@@ -109,7 +115,7 @@ test("The prompt of each use stays as the owner knows it", () => {
   assert.deepEqual(digests, {
     ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
     ...{ ...guarding, ...approving, ...looking, ...breaking, ...choosing },
-    ...{ ...evaluating, ...cleaning },
+    ...{ ...evaluating, ...cleaning, ...splitting },
   });
 });
 
@@ -117,7 +123,7 @@ const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
 // Everything that an agent reads, by the list of the project, as it was before each
-// service had its own folder, with the uses that came since, without `choosing`.
+// service had its own folder, with the uses that came since, without `choosing` and `splitting`.
 const everything = {
   "GitHub Issues": "59ba4171adfa0451",
   "Asana project": "e1c6fea04d0293cf",
@@ -131,7 +137,7 @@ test("Every message stays the same for each kind of task list", () => {
         list.name,
         digest(
           [...messages(list), ...rareMessages(list)].filter(
-            ([name]) => !(name.split(",")[0] in choosing),
+            ([name]) => !(name.split(",")[0] in { ...choosing, ...splitting }),
           ),
         ),
       ]),
@@ -142,7 +148,10 @@ test("Every message stays the same for each kind of task list", () => {
 
 // The same messages for Claude, whose skills start with another mark.
 test("Every message stays the same for Claude", () => {
-  assert.equal(digest([...messages(lists[0], "claude")]), "70a0013b75af151a");
+  const known = [...messages(lists[0], "claude")].filter(
+    ([name]) => !(name.split(",")[0] in splitting),
+  );
+  assert.equal(digest(known), "70a0013b75af151a");
 });
 
 // The uses that only read what others did.

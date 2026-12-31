@@ -288,7 +288,7 @@ export const requests = covers<WorkflowRequest["type"]>()({
   guard: setting,
   place: setting,
   rule: setting,
-  ...{ stacking: setting },
+  ...{ stacking: setting, refining: setting },
   stop: { by: ["no reviewer"], event: "stops the task" },
   done: { by: ["stays on this Mac"], event: "has the work" },
   dismiss: { by: ["no reviewer"], event: "dismisses it" },

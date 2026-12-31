@@ -5,6 +5,7 @@ import { taskPRs } from "../../shared/links.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { clickOn } from "./clicks.ts";
+import { isPart } from "./splits.ts";
 import { blockers, taskState } from "./work.ts";
 
 export type Suggestion = { task: Task; reason: string; overdue: boolean };
@@ -46,7 +47,12 @@ export function upNext(data: Snapshot, busy: Set<string>, now = new Date()) {
   // The server marks the other tasks, so these are the owner's in linked projects. One with
   // a click is not free, such as one whose agent starts.
   const open = data.tasks.filter(
-    (t) => !t.linkedOnly && !t.completed && !clickOn(["Task:" + t.id], data),
+    (t) =>
+      !t.linkedOnly &&
+      !t.completed &&
+      // Only its split starts a sub task that Ducky has.
+      !isPart(t) &&
+      !clickOn(["Task:" + t.id], data),
   );
   const inState = (kind: "ready" | "blocked") =>
     open.filter((t) => taskState(t, data, busy)?.kind === kind);

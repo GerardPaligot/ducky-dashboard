@@ -5,14 +5,13 @@ import { firstOf, launchPrompt, unreadCommenter } from "../shared/launch.ts";
 import { occupiedBy } from "../shared/occupied.ts";
 import { inOrder, stepUse } from "../shared/roadmaps.ts";
 import { rulesOf } from "../shared/rules.ts";
+import { takingSplits } from "../shared/splits.ts";
 import { taskIds } from "../shared/links.ts";
-import { type Bot } from "../shared/schema/bots.ts";
 import {
   approvedLaunch,
   type ApprovedLaunch,
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
-import { type ProfileId } from "../shared/schema/profiles.ts";
 import {
   roadmap as schema,
   type Proposal,
@@ -71,6 +70,167 @@ const checkedEvery = 5 * 60_000;
 
 const taskChanged = "Its task changed.";
 
+// What is the same for every launch of a project: who continues the work, and how.
+export async function readTeam(
+  services: Services,
+  { bots, projects, workflows }: Stores,
+  project: DuckyProject,
+) {
+  const base = await defaultBranch(
+    services.git,
+    rootAt(projects, project),
+  ).catch(() => {
+    throw new Unread("Ducky cannot check Git.");
+  });
+  if (!base) throw new Refusal(409, noDefaultBranch(hasCode(project)));
+  const workflow = followedBy(project, workflows.list());
+  const reviewers = workflow.on ? botsAt("review", workflow, bots.list()) : [];
+  const place = workflows.placeOf(project.sourceId);
+  const inDucky = !hasCode(project) || place.in === "ducky";
+  const comments =
+    !inDucky && reviewers.some((b) => b.comments)
+      ? await services.readCommenter(project.repository).catch(() => {
+          throw new Unread(unreadCommenter(project.repository));
+        })
+      : undefined;
+  return {
+    ...{ project, workflow, reviewers, comments, bots: bots.list() },
+    designer: designerAt(workflow, bots.list()),
+    local: inDucky ? { summary: place.summary } : undefined,
+    base: branchOf(base),
+    ...{
+      rules: workflows.rules(),
+      corrects: place.corrects ?? ("all" as const),
+      chooses: place.chooses ?? ("all" as const),
+    },
+  };
+}
+
+export type Team = Awaited<ReturnType<typeof readTeam>>;
+
+// `tasks` have the text of those that only Ducky has.
+export const promptFor = (
+  request: LaunchRequest,
+  project: DuckyProject,
+  tasks: Task[] = [],
+) =>
+  launchPrompt(request, {
+    ...{ agents: [], errors: {}, prs: [], tasks },
+    projects: [project],
+  });
+
+// The launch that the owner approves. It keeps its IDs, so the same plan stays the same.
+export function launchFor(
+  work: Omit<LaunchRequest, "requestId">,
+  {
+    base,
+    bots,
+    comments,
+    designer: designs,
+    local,
+    project,
+    reviewers,
+    workflow,
+  }: Team,
+  {
+    final = {},
+    known,
+    tasks = [],
+    update,
+    withDesign,
+    without,
+  }: {
+    // Whether it has the final check, and whether the owner merges it anyway.
+    final?: Parameters<typeof stepsAfter>[1]["ids"]["final"] | false;
+    known?: ApprovedLaunch;
+    // The text of its task, when only Ducky has it.
+    tasks?: Task[];
+    // Whether it can start from code that is not merged yet.
+    update?: boolean;
+    withDesign?: string[];
+    // Why it needs no design.
+    without?: string;
+  },
+): ApprovedLaunch {
+  const request: LaunchRequest = {
+    ...work,
+    requestId: known?.requestId ?? randomUUID(),
+  };
+  const first = canFollow(request) ? designs : undefined;
+  const designer =
+    first && !without
+      ? designRequest(
+          ...([request, first, request.instructions] as const),
+          known?.designer?.requestId ?? randomUUID(),
+        )
+      : undefined;
+  // The design holds the direction of the lead then.
+  const build: LaunchRequest = designer
+    ? { ...request, instructions: "", design: { kind: "follow" } }
+    : request;
+  const { open, review, fix, conflicts } = known?.workflow ?? {};
+  return approvedLaunch.parse({
+    ...build,
+    prompt: promptFor(build, project, tasks),
+    designer: designer && {
+      ...designer,
+      prompt: promptFor(designer, project, tasks),
+    },
+    undesigned: first && without,
+    workflow:
+      workflow.on && canFollow(build)
+        ? stepsAfter(build, {
+            ...{ workflow, bots, project, base, comments, tasks },
+            partOf: tasks.find((t) => t.id === build.taskId)?.parentId,
+            local,
+            ids: {
+              commit: known?.workflow?.local?.requestId ?? randomUUID(),
+              open: open?.requestId ?? randomUUID(),
+              review: Object.fromEntries(
+                reviewers.map(({ id }) => [
+                  id,
+                  review?.find((r) => r.bot?.id === id)?.requestId ??
+                    randomUUID(),
+                ]),
+              ),
+              fix: fix?.requestId ?? randomUUID(),
+              conflicts:
+                conflicts?.requestIds ??
+                [1, 2, 3].map(() => randomUUID() as string),
+              ...{ final: final || undefined, update, withDesign },
+            },
+          })
+        : undefined,
+  });
+}
+
+// When its reviewers are needed. By their bots, because another try gets new IDs.
+export function rulesFor(
+  { workflow }: ApprovedLaunch,
+  { project: { sourceId }, rules }: Pick<Team, "project" | "rules">,
+) {
+  const reviewers = workflow?.review ?? [];
+  const found = rulesOf(reviewers, rules, sourceId);
+  return (
+    found &&
+    reviewers.flatMap(({ bot, requestId }) =>
+      found[requestId]
+        ? [{ sourceId, botId: bot!.id, ...found[requestId] }]
+        : [],
+    )
+  );
+}
+
+// One reviewer alone always reviews.
+export const choosesFor = (
+  { workflow }: ApprovedLaunch,
+  { chooses }: Pick<Team, "chooses">,
+) => ((workflow?.review?.length ?? 0) > 1 ? chooses : ("all" as const));
+
+// Only where it is not this Mac, because the page compares a launch with all its fields.
+export const onComputer = (computer?: LaunchRequest["computer"]) =>
+  computer ? { computer } : {};
+
 // Checks each step of a plan, and prepares its launch.
 export function createPreparing(
   services: Services,
@@ -78,7 +238,7 @@ export function createPreparing(
   linkedAgents: Agents["linkedAgents"],
   start: DesignEngine["start"],
 ) {
-  const { bots, plans, projects, roadmaps, workflows } = stores;
+  const { bots, plans, projects, roadmaps, splits, workflows } = stores;
 
   const checkedAt = new Map<string, number>();
 
@@ -128,26 +288,7 @@ export function createPreparing(
     if (paused) throw new Unread(paused);
     const seen = seenBy(project, catalog);
     if (seen.errors.length) throw new Unread(uncheckedTools(seen));
-    const base = await defaultBranch(
-      services.git,
-      rootAt(projects, project),
-    ).catch(() => {
-      throw new Unread("Ducky cannot check Git.");
-    });
-    if (!base) throw new Refusal(409, noDefaultBranch(hasCode(project)));
-    const workflow = followedBy(project, workflows.list());
-    const designer = designerAt(workflow, bots.list());
-    const reviewers = workflow.on
-      ? botsAt("review", workflow, bots.list())
-      : [];
-    const place = workflows.placeOf(project.sourceId);
-    const inDucky = !hasCode(project) || place.in === "ducky";
-    const comments =
-      !inDucky && reviewers.some((b) => b.comments)
-        ? await services.readCommenter(project.repository).catch(() => {
-            throw new Unread(unreadCommenter(project.repository));
-          })
-        : undefined;
+    const team = await readTeam(services, stores, project);
     // The same facts as just before the start, or a step could stop for what the owner
     // did not see here.
     const others = await readOthers(
@@ -155,111 +296,12 @@ export function createPreparing(
     );
     if ("unread" in others) throw new Unread(others.unread);
     return {
-      ...{ project, catalog, workflow, reviewers, comments, seen: others },
-      designer,
-      local: inDucky ? { summary: place.summary } : undefined,
-      base: branchOf(base),
+      ...{ ...team, catalog, seen: others },
       assignments: projects.allAssignments(),
-      ...{
-        rules: workflows.rules(),
-        corrects: place.corrects ?? ("all" as const),
-        chooses: place.chooses ?? ("all" as const),
-      },
     };
   }
 
   type Ground = Awaited<ReturnType<typeof readGround>>;
-
-  const promptFor = (request: LaunchRequest, project: DuckyProject) =>
-    launchPrompt(request, {
-      ...{ agents: [], errors: {}, prs: [], tasks: [] },
-      projects: [project],
-    });
-
-  // The launch that the owner approves. It keeps its IDs, so the same plan stays the same.
-  function launchFor(
-    { after, taskId, direction, without }: ProposedStep,
-    bot: Bot,
-    profile: ProfileId,
-    ground: Ground,
-    known?: ApprovedLaunch,
-    // The computer of the step whose code it starts from. Without one, it goes where the
-    // project runs.
-    where = runsOn(projects, ground.project),
-  ): ApprovedLaunch {
-    const { base, comments, local, project, reviewers, workflow } = ground;
-    const work: LaunchRequest = {
-      requestId: known?.requestId ?? randomUUID(),
-      ...{ projectId: project.id, taskId, profile },
-      ...(where.computer && { computer: where.computer }),
-      ...bot.settings,
-      bot: { id: bot.id, instructions: bot.instructions },
-      ...{ includeRelated: false, instructions: direction },
-    };
-    const designs = canFollow(work) ? ground.designer : undefined;
-    const designer =
-      designs && !without
-        ? designRequest(
-            ...([work, designs, direction] as const),
-            known?.designer?.requestId ?? randomUUID(),
-          )
-        : undefined;
-    // The design holds the direction of the lead then.
-    const request: LaunchRequest = designer
-      ? { ...work, instructions: "", design: { kind: "follow" } }
-      : work;
-    const { open, review, fix, conflicts } = known?.workflow ?? {};
-    return approvedLaunch.parse({
-      ...request,
-      prompt: promptFor(request, project),
-      designer: designer && {
-        ...designer,
-        prompt: promptFor(designer, project),
-      },
-      undesigned: designs && without,
-      workflow:
-        workflow.on && canFollow(request)
-          ? stepsAfter(request, {
-              ...{ workflow, bots: bots.list(), project, base, comments },
-              local,
-              ids: {
-                commit: known?.workflow?.local?.requestId ?? randomUUID(),
-                open: open?.requestId ?? randomUUID(),
-                review: Object.fromEntries(
-                  reviewers.map(({ id }) => [
-                    id,
-                    review?.find((r) => r.bot?.id === id)?.requestId ??
-                      randomUUID(),
-                  ]),
-                ),
-                fix: fix?.requestId ?? randomUUID(),
-                conflicts:
-                  conflicts?.requestIds ??
-                  [1, 2, 3].map(() => randomUUID() as string),
-                final: {},
-                update: after.some((a) => a.until === "code"),
-              },
-            })
-          : undefined,
-    });
-  }
-
-  // When its reviewers are needed. By their bots, because another try gets new IDs.
-  function rulesFor(
-    { workflow }: ApprovedLaunch,
-    { project: { sourceId }, rules }: Ground,
-  ) {
-    const reviewers = workflow?.review ?? [];
-    const found = rulesOf(reviewers, rules, sourceId);
-    return (
-      found &&
-      reviewers.flatMap(({ bot, requestId }) =>
-        found[requestId]
-          ? [{ sourceId, botId: bot!.id, ...found[requestId] }]
-          : [],
-      )
-    );
-  }
 
   // Why its task cannot get one more agent. `own` are the launches of this plan.
   function takenBy(
@@ -277,6 +319,7 @@ export function createPreparing(
       ...{ bots: bots.list(), projects: projects.list() },
       publications: projects.publications(),
       designs: waitingDesigns(stores),
+      splits: takingSplits(splits.list()),
     });
     if (occupied) return occupied;
     if (plans.list().some((p) => p.request.taskId === taskId))
@@ -339,8 +382,25 @@ export function createPreparing(
     const launch =
       bot && use
         ? launchFor(
-            ...([wanted, bot, use, ground, known?.launch] as const),
-            before && { computer: before.launch.computer },
+            {
+              ...{ projectId: project.id, taskId, profile: use },
+              // The computer of the step whose code it starts from. Without one, it goes
+              // where the project runs.
+              ...onComputer(
+                before
+                  ? before.launch.computer
+                  : runsOn(projects, project).computer,
+              ),
+              ...bot.settings,
+              bot: { id: bot.id, instructions: bot.instructions },
+              ...{ includeRelated: false, instructions: direction },
+            },
+            ground,
+            {
+              known: known?.launch,
+              update: after.some((a) => a.until === "code"),
+              without: wanted.without,
+            },
           )
         : known?.launch;
     // Nothing can be made for a teammate that nobody knows. `propose` says it.
@@ -368,9 +428,7 @@ export function createPreparing(
       digest: task?.digest ?? known?.digest,
       rules: rulesFor(launch, ground),
       corrects: ground.corrects,
-      // One reviewer alone always reviews.
-      chooses:
-        (launch.workflow?.review?.length ?? 0) > 1 ? ground.chooses : "all",
+      chooses: choosesFor(launch, ground),
       changes: [],
       state: { kind: "waiting" },
       since: new Date().toISOString(),

@@ -276,6 +276,7 @@ export function createSlots(
     projects,
     quotas,
     roadmaps,
+    splits,
     workflows,
   }: Pick<
     Stores,
@@ -291,6 +292,7 @@ export function createSlots(
     | "projects"
     | "quotas"
     | "roadmaps"
+    | "splits"
     | "workflows"
   >,
   // Why this tool cannot start now.
@@ -305,7 +307,7 @@ export function createSlots(
   // What the owner calls another computer.
   nameOf: (computer: ComputerId) => string = () => "another computer",
 ) {
-  const starts = createStarts({ plans, roadmaps });
+  const starts = createStarts({ plans, roadmaps, splits });
   const works = () => worksOf({ designs, projects, workflows });
   const isUndecided = (work: string) => {
     const design = designs.ofWork(work);

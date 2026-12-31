@@ -256,6 +256,11 @@ export function onLaunch(
 
 export const onRoadmap = (id: string) => ["Roadmap:" + id];
 
+export const onSplit = ({ id, taskId }: Work) => [
+  "Split:" + id,
+  ...taskKey(taskId),
+];
+
 export const onProject = (sourceId: string) => ["Project:" + sourceId];
 
 // The place of one conversation. A link adds the agent that the owner picked.

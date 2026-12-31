@@ -22,10 +22,11 @@ await proveDemo(async (demo) => {
   // The starred project comes first, then the others, then the folders without tasks.
   assert.deepEqual(await names(), [
     ...["notes", "Browser", tablets, "recipes", "plants", "songs"],
+    "letters",
     ...["poems", "invoices", "clock", "lighthouse", "Journal", "Sketches"],
   ]);
   const count = nav.getByRole("button", { name: "Projects" }).locator("code");
-  assert.equal(await count.innerText(), "12");
+  assert.equal(await count.innerText(), "13");
   const texts = await cards.allInnerTexts();
   assert.deepEqual(
     texts.map((text) => text.split(/\s*\n\s*/).filter(Boolean)),
@@ -36,6 +37,7 @@ await proveDemo(async (demo) => {
       ["R", "recipes", "GitHub"],
       ["P", "plants", "GitHub"],
       ["S", "songs", "GitHub"],
+      ["L", "letters", "GitHub"],
       ["P", "poems", "GitHub"],
       ["I", "invoices", "GitHub"],
       ["C", "clock", "This Mac"],
@@ -145,13 +147,13 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "hidden" });
   await map.locator(".more:focus").waitFor();
   assert(await focused(more("Browser")));
-  assert.equal(await cards.count(), 12);
+  assert.equal(await cards.count(), 13);
   await more("Browser").click();
   await item("Remove from Ducky").click();
   await button("Confirm removal").click();
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual((await names()).slice(0, 2), ["notes", "recipes"]);
-  assert.equal(await count.innerText(), "10");
+  assert.equal(await count.innerText(), "11");
 
   // A folder without tasks opens the form to choose them, from its whole card.
   await open("Journal").focus();

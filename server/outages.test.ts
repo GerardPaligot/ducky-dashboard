@@ -46,6 +46,7 @@ import { withServices } from "../shared/services.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openScreenshots } from "./storage/screenshots.ts";
+import { splitWorld } from "./splits.fixture.ts";
 import { looking, looks } from "./unblock.fixture.ts";
 import { uuid } from "./workflows.fixture.ts";
 
@@ -897,6 +898,15 @@ async function inApproval(t: TestContext): Promise<Scene> {
   };
 }
 
+// The Assistant reads a big task, for a proposal to split it.
+async function inSplit(t: TestContext): Promise<Scene> {
+  const s = await splitWorld(t);
+  await s.refine();
+  const { prompt } = s.launchOf(await s.current())!;
+  const key = bearer(keyOf(prompt));
+  return { w: s.w, asked: [["/api/split", "/api/split", key], everything] };
+}
+
 // A reviewer reads the work before its pull request, and another one sent a finding.
 async function inLocalReview(t: TestContext): Promise<Scene> {
   const l = await inReview(t, { settings: { review: [uuid(2), uuid(5)] } });
@@ -977,7 +987,15 @@ const reasonsIn = (value: unknown, isReason = false): string[] =>
       : [];
 
 const scenes = {
-  ...{ inFinalCheck, inPlan, inDesign, inApproval, inLesson, inCompass },
+  ...{
+    inFinalCheck,
+    inPlan,
+    inDesign,
+    inApproval,
+    inSplit,
+    inLesson,
+    inCompass,
+  },
   ...{ inBugTest, inLocalReview, inLocalFix, inResultCheck, inGarden },
 };
 

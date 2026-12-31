@@ -14,6 +14,7 @@ import { type LaunchRequest } from "../../shared/schema/launch.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Run } from "../../shared/schema/workflows.ts";
+import { splits } from "../demo/data/splits.ts";
 import { showRun } from "../../shared/workflows-runs.ts";
 
 Object.assign(globalThis, { location: { hostname: "127.0.0.1", search: "" } });
@@ -89,6 +90,25 @@ test("A bot that goes away names the planned agents that start it, also later", 
   );
   assert.deepEqual(
     leaving((_, writer) => plan({ workflow: finalBy(writer) })),
+    [],
+  );
+});
+
+test("A bot that goes away names the sub tasks that it starts later", () => {
+  const [, atWork] = splits;
+  const having = (botId: string) => ({
+    splits: [
+      {
+        ...{ ...atWork, title: "Paint" },
+        parts: atWork.parts.map((p) => ({ ...p, botId })),
+      },
+    ],
+  });
+  assert.deepEqual(leaving(having), [
+    "The split of “Paint” starts it later for “Share a folder”, with the settings that it has now.",
+  ]);
+  assert.deepEqual(
+    leaving((_, writer) => having(writer)),
     [],
   );
 });

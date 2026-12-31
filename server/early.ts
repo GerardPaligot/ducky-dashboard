@@ -16,17 +16,17 @@ import { type Rooted } from "./located.ts";
 
 type Known = Pick<
   Stores,
-  "designs" | "plans" | "projects" | "roadmaps" | "workflows"
+  "designs" | "plans" | "projects" | "roadmaps" | "splits" | "workflows"
 >;
 
 // Removes the commits that `keepCommit` and `keepPush` hold for tasks that are over: they have
 // the merged code, their start was refused or given up, or their worktree is gone.
 export async function dropStarts(
   { disk, git }: Pick<Services, "disk" | "git">,
-  { designs, plans, projects, roadmaps, workflows }: Known,
+  { designs, plans, projects, roadmaps, splits, workflows }: Known,
   root: string,
 ) {
-  const starts = createStarts({ plans, roadmaps });
+  const starts = createStarts({ plans, roadmaps, splits });
   const isOver = async (id: string) => {
     if (workflows.run(id)?.early?.end) return true;
     if (starts.get(id)?.state.kind === "waiting") return false;

@@ -29,6 +29,7 @@ const notices: Record<
   rule: "Choice saved",
   review: "The review starts soon",
   place: "Choice saved",
+  refining: "Choice saved",
   stacking: "Choice saved",
   improve: "The author corrects them soon",
   resend: "The findings go out again soon",

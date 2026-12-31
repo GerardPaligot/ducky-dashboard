@@ -34,6 +34,7 @@ export { results } from "./results.ts";
 export { roadmaps } from "./roadmaps.ts";
 export { runs } from "./runs.ts";
 export { snapshot } from "./snapshot.ts";
+export { splits } from "./splits.ts";
 export { stacks } from "./stacks.ts";
 export { stars } from "./stars.ts";
 export { talks } from "./talks.ts";

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type PR } from "../../shared/schema/pulls.ts";
+import { criteriaOf } from "../../shared/criteria.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import {
   byKey,
@@ -300,6 +301,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       return {
         ...toTask(issue, homeOf(id), login),
         digest: issueDigest(issue.title, issue.body),
+        criteria: criteriaOf(issue.body ?? undefined),
       };
     },
     async state(id) {
