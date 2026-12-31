@@ -1,7 +1,7 @@
 import { type Difference, type TeamEffect } from "../../shared/schema/team.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { changesOf, groupsOf, keptBy } from "../lib/effects.ts";
-import { folderName } from "../lib/follow.ts";
+import { folderName } from "../../shared/state/follow.ts";
 
 const listed = new Intl.ListFormat("en");
 

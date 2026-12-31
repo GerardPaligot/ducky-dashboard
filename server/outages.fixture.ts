@@ -1,4 +1,4 @@
-// For `outages.test.ts`: three scenes, with the agents that propose something for a project,
+// For `outages.test.ts`: four scenes, with the agents that propose something for a project,
 // and what the services answer.
 import assert from "node:assert/strict";
 import { type TestContext } from "node:test";
@@ -8,9 +8,10 @@ import { gardenPath } from "../shared/garden.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { hub } from "../services/github/hub.fixture.ts";
 import { garden, goalsText, many, principlesText } from "./compass.fixture.ts";
-import { keyOf } from "./final.fixture.ts";
+import { checking, keyOf } from "./final.fixture.ts";
 import { cleanup, gardener } from "./garden.fixture.ts";
 import { type Read } from "./sources/run.ts";
+import { openTaskCommands } from "./storage/task-commands.ts";
 import {
   thread,
   uuid,
@@ -38,6 +39,7 @@ export const commandName = (command: string, args: string[]) =>
   ].join(" ");
 
 const corrections = "/api/lessons/corrections";
+const followed = "/api/lessons/rules";
 
 // An agent learns from the reviews.
 export async function inLesson(t: TestContext): Promise<Scene> {
@@ -65,6 +67,7 @@ export async function inLesson(t: TestContext): Promise<Scene> {
     asked: [
       ["/api/lesson", "/api/lesson", bearer(key)],
       [corrections, `${corrections}?project=${w.project.id}`],
+      [followed, `${followed}?project=${w.project.id}`],
       everything,
     ],
   };
@@ -176,5 +179,31 @@ export function outside({ state }: Pick<Work, "state">): Read {
     if (what === "typeahead") return { data: [project] };
     const one = what === "projects" ? project : task;
     return { data: how === "get" ? { ...one, workspace } : [one] };
+  };
+}
+
+// The answers about the work, which only read what the two pages before them kept.
+export async function inWork(t: TestContext): Promise<Scene> {
+  const w = await checking(t);
+  w.services.shared = true;
+  const about = "?project=" + w.project.id;
+  const task = encodeURIComponent(w.request.taskId!);
+  // A list of the owner, whose commands only the page here reads.
+  const lists = openTaskCommands(w.dbPath);
+  const { id } = lists.save({
+    ...{ name: "List", list: "list", writers: "me", confirmed: true },
+  })!;
+  lists.close();
+  return {
+    w,
+    asked: [
+      everything,
+      ["/api/projects/:id", "/api/projects/" + w.project.id],
+      ["/api/needs", "/api/needs"],
+      ["/api/needs", "/api/needs" + about],
+      ["/api/work", "/api/work"],
+      ["/api/work/:task", "/api/work/" + task],
+      ["/api/task-commands", "/api/task-commands?id=" + id],
+    ],
   };
 }

@@ -5,9 +5,9 @@ import { toolNames } from "../../services/index.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSplitChange } from "../lib/split-clicks.ts";
-import { asPlan } from "../lib/splits.ts";
-import { agentsAtWork, waitingFor } from "../lib/steps.ts";
-import { type Entry } from "../lib/work.ts";
+import { asPlan } from "../../shared/state/splits.ts";
+import { agentsAtWork, waitingFor } from "../../shared/state/steps.ts";
+import { type Entry } from "../../shared/state/work.ts";
 import { type ShownSplit } from "../../shared/schema/splits.ts";
 
 type Props = {

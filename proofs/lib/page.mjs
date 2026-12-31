@@ -182,7 +182,7 @@ export function tools(page) {
     async runOutside() {
       await button("Pull requests").click();
       await map.locator(".pull").filter({ hasText: "#8421" }).click();
-      await button("Run with dstack").click();
+      await button("Start an agent").click();
     },
     // The form that starts an agent.
     field,

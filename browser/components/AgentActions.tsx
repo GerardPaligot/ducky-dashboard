@@ -1,8 +1,12 @@
 import { codeName } from "../../services/index.ts";
 import { Bot, Plus } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
-import { formProblem } from "../lib/computers.ts";
-import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
+import { formProblem } from "../../shared/state/computers.ts";
+import {
+  projectProblem,
+  reusableAgents,
+  type Entry,
+} from "../../shared/state/work.ts";
 import { Reason } from "./ui.tsx";
 import { botsOf } from "../../shared/bots.ts";
 import { canFixFeedback } from "../../shared/launch.ts";
@@ -60,7 +64,7 @@ export const feedback = `The agent reads the latest PR comments and applies vali
 // does it.
 const reviewButtons: { use: ProfileId; label: string; always?: true }[] = [
   { use: "reviewer", label: "Review PR", always: true },
-  { use: "challenger", label: "Interrogate", always: true },
+  { use: "challenger", label: "Challenge PR", always: true },
   { use: "perf-reviewer", label: "Review performance" },
   { use: "architecture-reviewer", label: "Review architecture" },
   { use: "simplifier", label: "Simplify PR" },

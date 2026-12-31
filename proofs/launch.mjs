@@ -396,7 +396,6 @@ try {
     request: {
       ...create.request,
       ...other,
-      prompt: approved.replace("$dstack:", "/dstack:"),
     },
     createdAt: new Date().toISOString(),
     state: { kind: "stopped", reason: "The agent it waited for failed." },

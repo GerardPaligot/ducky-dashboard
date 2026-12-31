@@ -84,7 +84,8 @@ export function FinishedWork({ run }: { run: ShownRun }) {
 
 // How the owner takes it.
 export function TakeWork({ run }: { run: ShownRun }) {
-  const { notify, report } = useDucky();
+  const { data, notify, report } = useDucky();
+  const copyPath = useCopy("Path copied");
   const copy = useCopy("Branch name copied");
   const { mutate, isPending } = useMutation({
     mutationFn: () =>
@@ -101,16 +102,24 @@ export function TakeWork({ run }: { run: ShownRun }) {
   return (
     <>
       {/* Only the Mac can show it. */}
-      {end.path && !remote && !run.on && (
-        <button
-          className="secondary"
-          disabled={isPending}
-          onClick={() => mutate()}
-        >
-          <FolderOpen />
-          Open the folder
-        </button>
-      )}
+      {end.path &&
+        !remote &&
+        !run.on &&
+        (data.cannotShow?.folder ? (
+          <button className="secondary" onClick={() => copyPath(end.path!)}>
+            <Copy />
+            Copy the path
+          </button>
+        ) : (
+          <button
+            className="secondary"
+            disabled={isPending}
+            onClick={() => mutate()}
+          >
+            <FolderOpen />
+            Open the folder
+          </button>
+        ))}
       <button className="secondary" onClick={() => copy(end.branch)}>
         <Copy />
         Copy the branch name

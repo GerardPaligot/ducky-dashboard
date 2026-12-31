@@ -13,6 +13,7 @@ const ducky = [
   ...["/api/bots", "/api/stars", "/api/limits", "/api/quiet"],
   ...["/api/show-again", "/api/notifications", "/api/devices/remove"],
   ...[
+    "/api/harness",
     "/api/pair",
     "/api/worktrees/dismiss",
     "/api/results",

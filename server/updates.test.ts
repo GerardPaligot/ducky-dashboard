@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +18,8 @@ import { backUp, releaseCopy } from "./storage/backups.ts";
 import { lockReleases, writeProgress } from "./storage/release.ts";
 import { openUpdates, startJob, startPreparation } from "./updates.ts";
 
+import { pretendLinux, skip as notLinux } from "../deploy/linux.fixture.ts";
+import { manager } from "../deploy/service.mjs";
 import { ask, id, live, older, own, world } from "./updates.fixture.ts";
 
 test("An update lists the pull requests between the live version and the offer", async (t) => {
@@ -420,6 +423,70 @@ esac
   await assert.rejects(startJob(home, ["release.mjs", "update", "three"]));
   assert.equal(existsSync(plist), false);
 });
+
+test(
+  "Linux gets one job, and none that it refused",
+  { skip: notLinux },
+  async (t) => {
+    const f = await pretendLinux(t);
+    const { HOME, PATH, XDG_RUNTIME_DIR } = process.env;
+    t.after(() => {
+      Object.assign(process.env, { HOME, PATH });
+      if (XDG_RUNTIME_DIR) Object.assign(process.env, { XDG_RUNTIME_DIR });
+      else delete process.env.XDG_RUNTIME_DIR;
+    });
+    const { HOME: home, PATH: path, XDG_RUNTIME_DIR: run } = f.env;
+    Object.assign(process.env, { HOME: home, PATH: path });
+    process.env.XDG_RUNTIME_DIR = run;
+    mkdirSync(f.live);
+    const script = join(f.home, "release.mjs");
+    writeFileSync(
+      script,
+      `import { appendFileSync } from "node:fs";
+console.log("output of " + process.argv[2]);
+appendFileSync(process.env.HOME + "/ran", process.argv[2] + "\\n");
+setTimeout(() => {}, 60_000);`,
+    );
+    const ran = () =>
+      existsSync(join(f.home, "ran"))
+        ? readFileSync(join(f.home, "ran"), "utf8")
+        : "";
+    const wait = async (text: string) => {
+      for (const end = Date.now() + 20_000; ran() !== text;) {
+        assert.ok(Date.now() < end, ran());
+        await new Promise((done) => setTimeout(done, 20));
+      }
+    };
+    const label = "local.ducky.update";
+    await startJob(f.live, [script, "one"]);
+    await wait("one\n");
+    const first = (await manager!.state(label))!;
+    assert.equal(first.env!.HOME, home);
+    // It is never started twice, and the next one has its own output.
+    await startJob(f.live, [script, "two"]);
+    await wait("one\ntwo\n");
+    assert.throws(() => process.kill(first.pid!, 0));
+    assert.deepEqual(f.loaded(), [label]);
+    const output = join(f.live, "update-output.log");
+    assert.equal(readFileSync(output, "utf8"), "output of two\n");
+    assert.equal(statSync(output).mode & 0o777, 0o600);
+    // A restart of the computer starts it again, until its script forgets it.
+    const file = manager!.fileOf(label);
+    assert.match(readFileSync(file, "utf8"), /^Restart=no$/m);
+    await manager!.forget(label);
+    assert.equal(existsSync(file), false);
+    assert.deepEqual(f.loaded(), [label]);
+
+    await manager!.stop(label);
+    f.tool(
+      "systemctl",
+      "#!/bin/sh\ncase $2 in show) echo ActiveState=inactive ;; start) exit 1 ;; esac\n",
+    );
+    await assert.rejects(startJob(f.live, [script, "three"]));
+    assert.equal(existsSync(file), false);
+    assert.equal(ran(), "one\ntwo\n");
+  },
+);
 
 test("A restart waits for a launch and refuses the next one", async (t) => {
   let finish = () => {};

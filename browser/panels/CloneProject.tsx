@@ -6,7 +6,7 @@ import { FormNote } from "../components/ClickNotes.tsx";
 import { ComputerField } from "../components/WhichComputer.tsx";
 import { ActButton, Reason } from "../components/ui.tsx";
 import { useClick, useOff } from "../lib/clicking.ts";
-import { onClone, placesOf, whereName } from "../lib/computers.ts";
+import { onClone, placesOf, whereName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useForm, useKept } from "../lib/forms.ts";
 import { type Popup } from "../lib/popup.ts";

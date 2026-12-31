@@ -3,7 +3,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { runItem } from "../../shared/workflows-words.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useHistory } from "../lib/history.ts";
-import { runEntry } from "../lib/work.ts";
+import { runEntry } from "../../shared/state/work.ts";
 import { FinalCheck } from "./FinalChecks.tsx";
 import { CostState } from "./TaskCosts.tsx";
 

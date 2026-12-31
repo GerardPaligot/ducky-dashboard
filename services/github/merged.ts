@@ -4,9 +4,9 @@ import {
   type MergedChanges,
 } from "../../shared/schema/rules.ts";
 import { atMost } from "../../server/sources/cache.ts";
-import { graphql } from "./api.ts";
+import { graphql, nodesOf, notFoundAnswer } from "./api.ts";
 import { isRepository } from "./index.ts";
-import { type Ended } from "../../server/sources/roles.ts";
+import { type Ended, type PullStart } from "../../server/sources/roles.ts";
 import { type createMerges } from "./merges.ts";
 import { type Read } from "../../server/sources/run.ts";
 
@@ -144,4 +144,63 @@ export async function readEnded(
       byYou: !!mergedAt && mergedBy?.login.toLowerCase() === you,
     }))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
+const oid = z.object({ oid: z.string() });
+
+const started = z.object({
+  mergedAt: time.nullable(),
+  mergeCommit: oid.nullable(),
+  commits: nodesOf(
+    z.object({
+      commit: z.object({ authoredDate: time, parents: nodesOf(oid) }),
+    }),
+  ),
+});
+
+// How many pull requests one question is about.
+const mostStarts = 60;
+
+// Where the work of each pull request began: the first of its commits.
+export async function readStarts(
+  read: Read,
+  repository: string,
+  numbers: number[],
+): Promise<PullStart[]> {
+  if (!isRepository(repository)) throw Error("Invalid repository");
+  const found: PullStart[] = [];
+  for (let i = 0; i < numbers.length; i += mostStarts) {
+    const part = numbers.slice(i, i + mostStarts);
+    const fields = part.map(
+      (number) =>
+        `p${number}: pullRequest(number: ${number}) { mergedAt mergeCommit { oid } commits(first: 1) { nodes { commit { authoredDate parents(first: 1) { nodes { oid } } } } } }`,
+    );
+    const { data } = z
+      .object({
+        data: z.object({
+          repository: z.record(z.string(), started.nullable()),
+        }),
+      })
+      .parse(
+        await graphql(
+          ...([read, repository] as const),
+          `repository(owner: $owner, name: $name) { ${fields.join(" ")} }`,
+          "Starts",
+        ).catch(notFoundAnswer),
+      );
+    for (const number of part) {
+      const pull = data.repository["p" + number];
+      if (pull === undefined) throw Error("Incomplete answer");
+      if (!pull) continue;
+      const first = pull.commits.nodes.at(0)?.commit;
+      found.push({
+        number,
+        mergedAt: pull.mergedAt ?? undefined,
+        commit: pull.mergeCommit?.oid,
+        start: first?.parents.nodes.at(0)?.oid,
+        startedAt: first?.authoredDate,
+      });
+    }
+  }
+  return found;
 }

@@ -3,44 +3,47 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lists, messages } from "./prompts.fixture.ts";
 import { profiles } from "./schema/profiles.ts";
-import { lacksSkill, openingOf, stepLacksSkill } from "./skills.ts";
+import { setHarnesses } from "./harness.ts";
+import { type Harness } from "./schema/harness.ts";
+import { type ProfileId } from "./schema/profiles.ts";
+import { openingOf } from "./skills.ts";
 
-const sample = { orchestrator: "orca", provider: "sample" } as const;
+const custom: Harness = {
+  kind: "custom",
+  plugins: { claude: "workbench", codex: "bench" },
+  uses: {
+    build: { skill: "build", note: "Be brief." },
+    design: { skill: "draw" },
+  },
+};
 
-test("A tool without the skills starts every use that needs none", () => {
-  const refused = profiles
-    .map(({ id }) => id)
-    .filter((id) => lacksSkill(id, sample));
-  assert.deepEqual(refused.sort(), [
-    ...["architect", "auto", "challenger", "perf-improver"],
-  ]);
-  assert.equal(
-    lacksSkill("auto", sample),
-    "This use starts with instructions that Sample does not have. Choose another tool or another use.",
-  );
-  for (const provider of ["claude", "codex"])
+test("Without a harness, no use starts with a skill", () => {
+  setHarnesses(() => ({}));
+  for (const provider of ["claude", "codex", "sample"])
     for (const { id } of profiles)
-      assert.equal(lacksSkill(id, { ...sample, provider }), undefined);
-  assert.deepEqual(openingOf("auto", "claude"), {
-    ...{ kind: "skill", text: "/dstack:auto" },
+      assert.deepEqual(openingOf(id, provider, "/demo"), { kind: "none" });
+});
+
+test("A use starts with the skill of its harness, with the mark of its tool", () => {
+  setHarnesses(() => ({ harnesses: [{ place: "/demo", harness: custom }] }));
+  const opening = (id: ProfileId, provider: string) =>
+    openingOf(id, provider, "/demo");
+  assert.deepEqual(opening("auto", "claude"), {
+    ...{ kind: "skill", text: "/workbench:build", note: "Be brief." },
   });
+  assert.deepEqual(opening("architect", "codex"), {
+    ...{ kind: "skill", text: "$bench:draw" },
+  });
+  // It has no skill for this use, and no plugin for this tool.
+  assert.deepEqual(opening("challenger", "claude"), { kind: "none" });
+  assert.deepEqual(opening("auto", "sample"), { kind: "none" });
+  assert.deepEqual(opening("custom", "claude"), { kind: "none" });
 });
 
 test("No prompt for another tool names a skill", () => {
+  setHarnesses(() => ({ harnesses: [{ place: "my-team", harness: custom }] }));
   const all = messages(lists[0], "sample");
   assert.ok(all.size);
-  for (const [name, text] of all) assert.doesNotMatch(text, /[/$]dstack/, name);
-});
-
-test("A bot that continues the work needs its skill too", () => {
-  const step = (profile: "auto" | "custom") => ({
-    ...{ ...sample, profile, prompt: "" },
-    bot: { id: "11111111-1111-4111-8111-111111111111", instructions: "" },
-  });
-  const review = [step("custom")];
-  assert.equal(stepLacksSkill({ workflow: { review } } as never), undefined);
-  assert.match(
-    stepLacksSkill({ workflow: { review, fix: step("auto") } } as never)!,
-    /Sample does not have/,
-  );
+  for (const [name, text] of all)
+    assert.doesNotMatch(text, /^[/$][\w.-]+:/, name);
 });

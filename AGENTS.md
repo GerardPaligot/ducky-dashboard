@@ -1,11 +1,11 @@
 # Ducky
 
-A dashboard for coding agents, tasks (Asana, GitHub Issues or a list of the owner) and GitHub pull requests. It runs on the owner's Mac.
+A dashboard for coding agents, tasks (Asana, GitHub Issues or a list of the owner) and GitHub pull requests. It runs on the owner's Mac, or on their computer with Ubuntu 24.04 or later.
 
 - `browser/` is the React page: `pages/`, `panels/` (dialogs), `components/`, `lib/`, `demo/`, `styles/`.
 - `server/` is the Node server: `routes/`, `orchestrators/`, `sources/`, `storage/` (SQLite).
 - `services/` has one folder for each service: Asana, GitHub, Paseo, Orca and the list of the owner (`mylist`). Nothing outside names one.
-- `shared/` holds the schemas, prompts and link rules that both sides use.
+- `shared/` holds the schemas, prompts and link rules that both sides use. `shared/state/` has the rules for what needs the owner and where a task is.
 - `relay/` is the small program on a server that joins Ducky and the paired computers. It cannot read what it passes, and runs alone in its container.
 - `command/` is the `ducky` command.
 - `proofs/` drives the page in Chrome. `deploy/` prepares access from other devices.

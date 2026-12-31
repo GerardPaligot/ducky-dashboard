@@ -4,7 +4,7 @@ import { folder } from "../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { queue } from "../browser/lib/work.ts";
+import { queue } from "../shared/state/work.ts";
 import { globalPrompt } from "../shared/launch.ts";
 import { publishPrompt } from "../shared/publish.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";

@@ -4,15 +4,13 @@ import { useRef, useState } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
 import { type ExplanationId } from "../lib/explanations.ts";
-import { nameOf, runsOnOf } from "../lib/computers.ts";
+import { nameOf, runsOnOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { cannotWork, setupOf, workflowLines } from "../lib/workflowLines.ts";
 import {
-  cannotWork,
-  setupOf,
-  workflowLines,
   type WorkflowLine as LineState,
   type WorkflowLineId,
-} from "../lib/workflowLines.ts";
+} from "../../shared/state/setup-line.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { BotPicture, BotTag } from "./BotTag.tsx";
 import { CoveredParts } from "./CoveredParts.tsx";

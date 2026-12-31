@@ -87,12 +87,13 @@ import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
+import { setHarnesses } from "../shared/harness.ts";
 import { createToolReader } from "./tools.ts";
 import {
+  recordsIn,
   touchNames,
   touchOf,
   touching,
-  type Records,
   type Touch,
 } from "./touched.ts";
 import { createLeaving, isGoingOn } from "./leaving.ts";
@@ -118,6 +119,11 @@ export function createContext(
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(given.dbPath);
+  // Each prompt reads them again, so a choice of the owner counts at once.
+  setHarnesses(() => ({
+    harnesses: stores.harnesses.list(),
+    follows: stores.team.follows(),
+  }));
   given.computers?.keepIn(stores.computerStates);
   // Code is a choice for the whole folder. The agent tools are one for each project.
   const isAlone = (root: string) => {
@@ -211,7 +217,6 @@ export function createContext(
     stores,
     (ref, where) => services.tools?.missing(ref, where),
     given.computers?.nameOf,
-    (ref, where) => !!services.tools?.lacksAccount(ref, where),
   );
   // What the reads of the background need to know after each change of the projects.
   function followServices() {
@@ -515,6 +520,7 @@ export function createContext(
     slots,
     () => overview.recent(),
     correctionEngine,
+    resultEngine,
   );
   const gardenEngine = createGarden(proposing, slots, () => overview.recent());
   const compassEngine = createCompass(proposing, choiceEngine, () =>
@@ -629,25 +635,7 @@ export function createContext(
     (sourceId) => listWorktrees(cleanup, sourceId),
     { sizes: computers && createSizes(measureWith(computers.run)) },
   );
-  const records: Records = {
-    projects: () => projects.list(),
-    projectOf: (id) =>
-      projects.assignment(id)?.projectId ??
-      [
-        workflows.runs(),
-        designs.latest(),
-        plans.list(),
-        roadmaps.list(),
-        splits.list(),
-        stores.lessons.list(),
-        stores.compass.proposals.list(),
-        stores.compass.tests.list(),
-        stores.garden.looks.list(),
-        stores.garden.cleanups.list(),
-      ]
-        .flatMap((list): { id?: string; projectId?: string }[] => list)
-        .find((record) => record.id === id)?.projectId,
-  };
+  const records = recordsIn(stores);
   const worktreeRemover = createRemover(
     stores.removals,
     worktreeCheck,
@@ -745,8 +733,7 @@ export function createContext(
     roadmapEngine,
     splitEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
-    ...{ correctionEngine, endEngine, gardenEngine, listEngine },
-    quotaReader,
+    ...{ correctionEngine, endEngine, gardenEngine, listEngine, quotaReader },
     slots,
     address,
     findBlock: (key: string) => findBlock(stores, key),

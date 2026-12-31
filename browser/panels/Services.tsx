@@ -22,7 +22,7 @@ import {
 } from "../components/ListCommands.tsx";
 import { client, holding } from "../lib/client.ts";
 import { read, Refused, send } from "../lib/connection.ts";
-import { placeName } from "../lib/computers.ts";
+import { placeName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";

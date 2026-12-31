@@ -34,6 +34,7 @@ const repositoryReads = [
   "readOutcomes",
   "readPersonComments",
   "readPublished",
+  "readStarts",
   "rerunChecks",
   "wrotePull",
 ] as const satisfies (keyof CodeReads)[];

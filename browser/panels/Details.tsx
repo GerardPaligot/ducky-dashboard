@@ -16,7 +16,7 @@ import {
   formProblem,
   nameOf,
   whereName,
-} from "../lib/computers.ts";
+} from "../../shared/state/computers.ts";
 import { demoMode, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { CostState } from "../components/TaskCosts.tsx";
@@ -48,12 +48,12 @@ import { TaskEndCard } from "../components/TaskEnd.tsx";
 import { TaskHead, TaskScreen } from "../components/TaskScreen.tsx";
 import { Checks, Reason, Status } from "../components/ui.tsx";
 import { conversationsOf } from "../lib/chats.ts";
-import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
+import { reviewLabel, unresolvedLabel } from "../../shared/state/labels.ts";
 import { taskHash } from "../lib/navigation.ts";
 import { type Popup } from "../lib/popup.ts";
 import { placesProblem } from "../lib/run-places.ts";
 import { type Linked } from "../lib/screen.ts";
-import { subjectOf } from "../lib/stage-subject.ts";
+import { subjectOf } from "../../shared/state/stage-subject.ts";
 import { above, below } from "../../shared/stacks.ts";
 import {
   key,
@@ -62,8 +62,8 @@ import {
   prEntry,
   projectFor,
   type Entry,
-} from "../lib/work.ts";
-import { subjectOf as talkSubject } from "../lib/talks.ts";
+} from "../../shared/state/work.ts";
+import { subjectOf as talkSubject } from "../../shared/state/talks.ts";
 import {
   activityLabels,
   prReasons,
@@ -552,7 +552,7 @@ function Details({
             onClick={() => show({ kind: "start", entry })}
           >
             <Zap />
-            Run with dstack
+            Start an agent
           </button>
           <Reason>{problem}</Reason>
         </>

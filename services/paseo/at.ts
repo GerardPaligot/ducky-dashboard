@@ -13,7 +13,10 @@ import { launchModels } from "../../shared/schema/launch.ts";
 import { taskServices, tasksOf } from "../index.ts";
 import { NotStarted, Refusal } from "../../server/refusal.ts";
 import { skillsIn } from "../../server/computers/skills.ts";
-import { type SkillsAsked } from "../../server/orchestrators/tools.ts";
+import {
+  type FoundSkill,
+  type SkillsAsked,
+} from "../../server/orchestrators/tools.ts";
 import { createProviders } from "./providers.ts";
 import {
   askedLast,
@@ -43,6 +46,8 @@ export interface Place {
   data(): Promise<string>;
   // The home of the account, for a path that begins with "~". Absent for this Mac.
   home?(): string;
+  // The same for the skills of its tools, also on this Mac.
+  accountHome(): string;
   // `PASEO_HOST`, which is only for this Mac.
   host?(): string | undefined;
 }
@@ -275,6 +280,7 @@ export function createPaseoAt({
   ask,
   data,
   home,
+  accountHome,
   host = () => undefined,
 }: Place): Orchestrator {
   const { accounts, baseOf, placeOf, quotas, tools } = createProviders(run);
@@ -561,17 +567,21 @@ export function createPaseoAt({
       }),
     accounts,
     tools,
-    ...(home && {
-      async skills({ account, names, provider, root }: SkillsAsked) {
-        const place = await placeOf(account ?? provider);
-        const settings = place?.home && expand(place.home);
-        return skillsIn(
-          disk,
-          { provider, root, home: home(), ...(settings && { settings }) },
-          names,
-        );
-      },
-    }),
+    async skills({ names, provider, account = provider, root }: SkillsAsked) {
+      const unknown = names.map((): FoundSkill => "unknown");
+      // Another host keeps its files.
+      if (host()) return unknown;
+      const place = await placeOf(account);
+      // Paseo did not answer, and the usual folder can be the one of another account.
+      if (!place) throw Error("Paseo did not say where this account is");
+      if (!place.home && account !== provider) return unknown;
+      const settings = place.home && expand(place.home);
+      return skillsIn(
+        disk,
+        { provider, root, home: accountHome(), ...(settings && { settings }) },
+        names,
+      );
+    },
     async models(provider, account = provider) {
       return launchModels.parse(
         await run(["provider", "models", account, "--json"]),

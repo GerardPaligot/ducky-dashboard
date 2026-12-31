@@ -29,7 +29,7 @@ import {
 } from "./choices.fixture.ts";
 import { checkers, pushes } from "./final.fixture.ts";
 import { studio } from "./designs.fixture.ts";
-import { toStart } from "./slots.ts";
+import { toStart } from "./slots-launchers.ts";
 import { setPlace } from "./local.fixture.ts";
 import {
   automatic,

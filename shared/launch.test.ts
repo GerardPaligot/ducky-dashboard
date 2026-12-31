@@ -1,5 +1,6 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
+import { useWorkbench } from "./harness.fixture.ts";
 import assert from "node:assert/strict";
 import { approvedAs, approvedBlank, fillApproved } from "./architecture.ts";
 import { globalPrompt, lacksInstructions, launchPrompt } from "./launch.ts";
@@ -15,12 +16,11 @@ import { profiles, type ProfileId } from "./schema/profiles.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { withServices } from "./services.ts";
 
+useWorkbench();
+
 const projectId = "11111111-1111-4111-8111-111111111111";
 const data: Snapshot = {
-  agents: [],
-  tasks: [],
-  prs: [],
-  errors: {},
+  ...{ agents: [], tasks: [], prs: [], errors: {} },
   projects: [
     withServices({
       id: projectId,
@@ -151,13 +151,13 @@ const fromTask = { taskId: "42", prNumber: undefined, revision: undefined };
 
 test("The job that improves performance has its whole method", () => {
   const text = prompt("perf-improver", undefined, fromTask);
-  assert.ok(text.startsWith("$dstack:auto Reproduce a slowdown"));
+  assert.ok(text.startsWith("$workbench:build Reproduce a slowdown"));
   const claude = { ...fromTask, provider: "claude" as const };
   assert.ok(
-    prompt("perf-improver", undefined, claude).startsWith("/dstack:auto "),
+    prompt("perf-improver", undefined, claude).startsWith("/workbench:build "),
   );
   const rules = [
-    /playbook of dstack:auto, its playbook for performance issues/,
+    /part of workbench:build for slow code/,
     /Before you change any code, reproduce the slowness and measure it\. If you cannot reproduce it, stop, change nothing/,
     /work to remove before you make work faster\. Change one thing at a time/,
     /Keep a change only if its gain is larger than the noise/,
@@ -188,7 +188,7 @@ test("The job that reviews performance reports only what it measured", () => {
       /Without a proven slowdown, post nothing and say here what you checked/,
     ])
       assert.match(text, rule);
-    assert.doesNotMatch(text, /dstack:|undefined/);
+    assert.doesNotMatch(text, /workbench:|undefined/);
   }
   assert.match(local, /Report findings locally/);
   assert.match(local, /Do not publish, push/);
@@ -215,7 +215,7 @@ test("The job that simplifies reports only what it tried", () => {
       /Without a finding, post nothing and say here what you checked/,
     ])
       assert.match(text, rule);
-    assert.doesNotMatch(text, /dstack:|undefined/);
+    assert.doesNotMatch(text, /workbench:|undefined/);
   }
   assert.match(local, /Report findings locally/);
   assert.match(local, /Do not publish, push/);
@@ -244,7 +244,7 @@ test("The job that tests a pull request has its whole method", () => {
       /screenshot each changed screen, wide and phone size, before \(base branch\) and after, same state and data: 6 pairs at most, main first\. Leave them unpublished in `ducky-screenshots\/` here, .* like `1-home-wide-before\.png` and `1-home-wide-after\.png`, then `2-home-phone-…`/,
     ])
       assert.match(text, rule);
-    assert.doesNotMatch(text, /dstack:|undefined/);
+    assert.doesNotMatch(text, /workbench:|undefined/);
   }
   assert.match(local, /Report findings locally/);
   assert.match(local, /Do not publish, push/);
@@ -271,7 +271,7 @@ test("The job that reviews the architecture reports only what a rule or the desi
       /Without a finding, post nothing and say here what you checked/,
     ])
       assert.match(text, rule);
-    assert.doesNotMatch(text, /dstack:|undefined/);
+    assert.doesNotMatch(text, /workbench:|undefined/);
   }
   assert.match(local, /Report findings locally/);
   assert.doesNotMatch(local, /You may publish|gh api/);
@@ -303,7 +303,7 @@ test("The job that reviews the interface compares what it saw, and guesses nothi
     ])
       assert.match(text, rule);
     // The images of a task stay those of its test.
-    assert.doesNotMatch(text, /dstack:|undefined|ducky-screenshots/);
+    assert.doesNotMatch(text, /workbench:|undefined|ducky-screenshots/);
   }
   assert.match(local, /Report findings locally/);
   assert.doesNotMatch(local, /You may publish|gh api|text of the review/);

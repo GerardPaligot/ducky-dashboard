@@ -11,8 +11,8 @@ import { type Link } from "../../server/computers/link.ts";
 import { type Provider } from "../../shared/schema/tools.ts";
 import { system } from "./accounts.ts";
 
-// The folder of the settings that the Orca of another computer gives a tool. An account that
-// Orca manages has its own. Orca has no command that says it from here.
+// The folder of the settings that an Orca gives a tool, on this computer and on another one. An
+// account that Orca manages has its own. Orca has no command that says it.
 
 const index = z.object({ activeProfileId: z.string().regex(/^[\w-]+$/) });
 
@@ -61,7 +61,7 @@ async function managed(
   return z.string().optional().parse(row?.home);
 }
 
-// `data` is where Orca keeps its data there. Undefined when Orca changed how it says this.
+// `data` is where that Orca keeps its data. Undefined when Orca changed how it says this.
 export async function settingsThere(
   link: Pick<Link, "disk" | "query">,
   home: string,

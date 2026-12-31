@@ -2,7 +2,13 @@ import { basename, join } from "node:path";
 import { z } from "zod";
 import { type Provider } from "../../shared/schema/tools.ts";
 import { type FoundSkill } from "../orchestrators/tools.ts";
-import { type Disk, failure, isMissing, readText } from "./disk.ts";
+import {
+  bestOf,
+  codexPlugins,
+  codexSkill,
+  namedFolders,
+} from "./codex-plugins.ts";
+import { type Disk, entriesIn, foldersIn, hasOne, textIn } from "./disk.ts";
 
 // The skills of an agent tool in the folders of a computer. No orchestrator lists those of
 // another computer.
@@ -33,31 +39,19 @@ const manifest = z.object({
   commands: z.never().optional(),
 });
 
-const textIn = (disk: Disk, place: string) =>
-  readText(disk, place).catch((error) => {
-    if (isMissing(error)) return;
-    throw error;
-  });
-
-// Whether one of these files is there. Rejects when nobody can tell.
-async function hasOne(disk: Disk, files: string[]) {
-  const found = await disk.infos(files, { follow: true });
-  if (found.some((info) => !("code" in info))) return true;
-  const unread = found.find((info) => !isMissing(info));
-  if (unread) throw failure("code" in unread ? unread.code : "");
-  return false;
-}
-
 // The plugins of Claude Code in this project, and if it loads each one. Undefined when Claude
 // Code changed the format of its files.
-async function pluginsIn(disk: Disk, settings: string, root: string) {
+async function pluginsIn(disk: Disk, settings: string, root?: string) {
   const [list, ...files] = await Promise.all(
     [
       join(settings, "plugins/installed_plugins.json"),
       // A later file decides over an earlier one.
       join(settings, "settings.json"),
-      join(root, ".claude/settings.json"),
-      join(root, ".claude/settings.local.json"),
+      ...(root
+        ? ["settings.json", "settings.local.json"].map((name) =>
+            join(root, ".claude", name),
+          )
+        : []),
     ].map((place) => textIn(disk, place)),
   );
   if (list === undefined) return [];
@@ -110,7 +104,7 @@ async function skillOfPlugin(
     join(folder, path, name, "SKILL.md"),
     ...(basename(path) === name ? [join(folder, path, "SKILL.md")] : []),
   ]);
-  return others.length && (await hasOne(disk, others)) ? "there" : "missing";
+  return others.length && (await hasOne(disk, others)) ? "there" : "noSkill";
 }
 
 // Rejects when a folder cannot be read, because a skill is then not missing.
@@ -139,14 +133,21 @@ export async function skillsIn(
     ...[".claude/skills", ".agents/skills"].map((path) => join(root, path)),
   ];
   // Once for all of them, because each file is a question to the other computer.
+  const isAsked = names.some((name) => name.includes(":"));
   const plugins =
-    provider === "claude" && names.some((name) => name.includes(":"))
+    isAsked && provider === "claude"
       ? await pluginsIn(disk, settings, root)
+      : undefined;
+  const ofCodex =
+    isAsked && provider === "codex"
+      ? await codexPlugins(disk, settings, root)
       : undefined;
   return Promise.all(
     names.map(async (name): Promise<FoundSkill> => {
       const [plugin, own] = name.split(":");
       if (own !== undefined) {
+        if (provider === "codex")
+          return codexSkill(disk, settings, ofCodex, plugin, own);
         if (!plugins) return "unknown";
         const known = plugins.filter(({ id }) => id.startsWith(plugin + "@"));
         if (!known.length) return "missing";
@@ -155,13 +156,110 @@ export async function skillsIn(
         const found = await Promise.all(
           folders.map((folder) => skillOfPlugin(disk, folder, own)),
         );
-        return (
-          (["there", "unknown"] as const).find((s) => found.includes(s)) ??
-          "missing"
-        );
+        return bestOf(found);
       }
       const files = folders.map((folder) => join(folder, name, "SKILL.md"));
       return (await hasOne(disk, files)) ? "there" : "missing";
     }),
   );
+}
+
+// The names of the skills in these folders of skills.
+async function skillsUnder(disk: Disk, folders: string[]) {
+  const lists = await Promise.all(
+    folders.map(async (folder) => {
+      const names = await foldersIn(disk, folder);
+      const found = await disk.infos(
+        names.map((name) => join(folder, name, "SKILL.md")),
+        { follow: true },
+      );
+      return names.filter((_, i) => !("code" in found[i]));
+    }),
+  );
+  return lists.flat();
+}
+
+// The folders that a plugin of Claude Code names. Each one has skills, or is a skill itself.
+// Undefined when nobody can read what it says about itself.
+async function namedIn(disk: Disk, folder: string) {
+  const text = await textIn(disk, join(folder, ".claude-plugin/plugin.json"));
+  if (text === undefined) return [];
+  try {
+    const { skills } = manifest.parse(JSON.parse(text));
+    return skills.map((path) => join(folder, path));
+  } catch {
+    return undefined;
+  }
+}
+
+// Those of these folders that are a skill.
+async function themselves(disk: Disk, folders: string[]) {
+  const found = await disk.infos(
+    folders.map((folder) => join(folder, "SKILL.md")),
+    { follow: true },
+  );
+  return folders
+    .filter((_, i) => !("code" in found[i]))
+    .map((f) => basename(f));
+}
+
+export type InstalledPlugin = { name: string; skills: string[] };
+
+// The plugins that are on for the usual account, whatever a project says, each with its skills.
+// Undefined when nobody can tell.
+export async function installedPlugins(
+  disk: Disk,
+  home: string,
+  provider: "claude" | "codex",
+): Promise<InstalledPlugin[] | undefined> {
+  const settings = join(home, usual.get(provider)!);
+  const found =
+    provider === "claude"
+      ? await pluginsIn(disk, settings)
+      : (await codexPlugins(disk, settings))?.map(({ id, on, versions }) => ({
+          ...{ id, on, folders: versions },
+        }));
+  if (!found) return;
+  const all = await Promise.all(
+    found
+      .filter(({ folders, on }) => on && folders.length)
+      .map(async ({ folders, id }) => {
+        const namesOf = provider === "codex" ? namedFolders : namedIn;
+        const named = (
+          await Promise.all(folders.map((folder) => namesOf(disk, folder)))
+        ).flatMap((list) => list ?? []);
+        const skills = [
+          ...(await skillsUnder(disk, [
+            ...folders.map((folder) => join(folder, "skills")),
+            ...named,
+          ])),
+          ...(await themselves(disk, named)),
+        ];
+        const commands =
+          provider === "claude"
+            ? await Promise.all(
+                folders.map((folder) =>
+                  entriesIn(disk, join(folder, "commands")),
+                ),
+              )
+            : [];
+        return {
+          name: id.slice(0, Math.max(id.lastIndexOf("@"), 0)) || id,
+          skills: [
+            ...skills,
+            ...commands
+              .flat()
+              .filter(({ name }) => name.endsWith(".md"))
+              .map(({ name }) => name.slice(0, -".md".length)),
+          ],
+        };
+      }),
+  );
+  const names = [...new Set(all.map(({ name }) => name))].sort();
+  return names.map((name) => ({
+    name,
+    skills: [
+      ...new Set(all.flatMap((p) => (p.name === name ? p.skills : []))),
+    ].sort(),
+  }));
 }

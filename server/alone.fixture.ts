@@ -16,8 +16,11 @@ export async function aloneWorld(
     remote,
     settings,
     without = { code: "none" },
+    shows = true,
   }: Partial<Pick<Home, "remote" | "without">> & {
     settings?: Partial<Workflow>;
+    // Whether the computer can show a folder.
+    shows?: boolean;
   } = {},
 ) {
   const commands: string[] = [];
@@ -35,7 +38,7 @@ export async function aloneWorld(
     tasks: withoutList,
     idOf: (n) => "example/app#" + n,
     reads: without.code
-      ? { ...lists, openFolder }
+      ? { ...lists, openFolder: shows ? openFolder : undefined }
       : {
           ...{ followWritten, lastListed, readTaskDetail },
           ...{ readTaskState, writtenTasks },

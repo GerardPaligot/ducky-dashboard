@@ -9,7 +9,7 @@ Somebody who is not in the project can write an issue or a comment in a public r
    A task that no command of the agent can read, and that is not from outside, gets its text there too (`givenPrompt`). Only [a list of the owner](own-lists.md) has such tasks. The guard reads the text once, and the agent gets exactly what it checked.
 5. A message to an agent that already works on the task passes after a change of the text. `worksOn` looks for its launch.
 6. The table `outsideTexts` has the last text that the owner confirmed for each task. The routes of `server/routes/outside.ts` read and confirm it. Only the page has access, never the key of an agent. A confirmation has the digest that the owner read, and is refused if the text is another one now.
-7. What waits is `asked` in the snapshot. It is only in memory, because planned work asks again each minute. A workflow waits too, and never stops for this reason. `outsideNeeds` in `browser/lib/outside.ts` puts it in [Needs you](needs.md).
+7. What waits is `asked` in the snapshot. It is only in memory, because planned work asks again each minute. A workflow waits too, and never stops for this reason. `outsideNeeds` in `shared/state/outside.ts` puts it in [Needs you](needs.md).
 
 On the page, the note of a refused start has **Read and confirm** (`confirm` of a [click](clicks.md#rules)). A form that starts an agent then opens again with the text in its own place, so that it keeps what the owner wrote. Any other start opens the dialog of the text.
 

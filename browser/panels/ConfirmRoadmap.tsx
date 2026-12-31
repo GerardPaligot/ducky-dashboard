@@ -7,7 +7,7 @@ import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
-import { agentsAtWork, waitingFor } from "../lib/steps.ts";
+import { agentsAtWork, waitingFor } from "../../shared/state/steps.ts";
 
 type Props = {
   id: string;

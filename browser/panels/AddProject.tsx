@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { AddProjectChoices } from "../components/AddProjectChoices.tsx";
 import { FolderPicker } from "../components/FolderPicker.tsx";
 import { client, holding } from "../lib/client.ts";
-import { folderQuery } from "../lib/computers.ts";
+import { folderQuery } from "../../shared/state/computers.ts";
 import { computerOf } from "../../shared/places.ts";
 import { read, Refused, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";

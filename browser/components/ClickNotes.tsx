@@ -23,7 +23,8 @@ import {
   useFailed,
   type Noted,
 } from "../lib/clicking.ts";
-import { clickOn, type Click } from "../lib/clicks.ts";
+import { type Click } from "../lib/clicks.ts";
+import { clickOn } from "../../shared/state/clicked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useForm } from "../lib/forms.ts";
 import { AccountReason } from "./Accounts.tsx";

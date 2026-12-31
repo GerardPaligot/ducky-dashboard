@@ -1,5 +1,6 @@
 import { type ComputerId } from "./places.ts";
 import { type Agent } from "./schema/agents.ts";
+import { type MissingPlugin } from "./schema/limits.ts";
 import {
   orchestratorNames,
   provider,
@@ -31,9 +32,21 @@ export const toolItem = ({
   account,
   computer,
   orchestrator,
+  plugin,
   provider,
-}: ToolRef & { account?: string; computer?: ComputerId }) =>
-  `Tool:${orchestrator}/${provider}${account ? "/" + account : ""}${computer ? "@" + computer : ""}`;
+}: ToolRef & {
+  account?: string;
+  computer?: ComputerId;
+  plugin?: Pick<MissingPlugin, "account" | "name">;
+}) =>
+  [
+    `Tool:${orchestrator}/${provider}`,
+    account && "/" + account,
+    plugin && `/plugin/${plugin.name}/${plugin.account ?? ""}`,
+    computer && "@" + computer,
+  ]
+    .filter(Boolean)
+    .join("");
 
 // Why nothing can start with a tool that its orchestrator does not list.
 export const goneTool = (ref: ToolRef) =>

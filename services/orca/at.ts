@@ -38,18 +38,18 @@ export interface Place {
   disk: Disk;
   // The rows of `recordsQuery`. Undefined without the file.
   records(sql: string, values: string[]): Promise<Row[] | undefined>;
+  // The home there, and the folder of the settings that Orca gives this tool for an account, when
+  // it is not the usual one. Without an account, the active one counts. Undefined when nobody
+  // can tell which one it is.
+  settings(
+    provider: Provider,
+    account?: string,
+  ): Promise<{ home: string; settings?: string } | undefined>;
   // The folder where Orca keeps its data.
   data(): string;
   // Only for another computer, whose Orca is asked through the one of this Mac.
   there?: {
-    // The home there, and the folder of the settings that Orca gives this tool for an account,
-    // when it is not the usual one. Without an account, the active one counts. Undefined when
-    // nobody can tell which one it is.
-    settings(
-      provider: Provider,
-      account?: string,
-    ): Promise<{ home: string; settings?: string } | undefined>;
-    open(path: string): Promise<void>;
+    open(agent: Agent): Promise<void>;
     openFile(): Promise<void>;
   };
 }
@@ -239,7 +239,7 @@ export function createOrcaAt(
   place: Place,
   { turns, unsettled }: Turns = createTurns(),
 ): Orchestrator {
-  const { disk, run, there } = place;
+  const { disk, run, settings, there } = place;
   // A start that Orca refuses for sure can be sent again.
   const begin = (args: string[]) =>
     run(args).catch((error) => {
@@ -447,17 +447,15 @@ export function createOrcaAt(
         .filter(({ id }) => id !== teams)
         .map(({ id, name }) => ({ id, name }));
     },
-    ...(there && {
-      async skills({ account, names, provider, root }: SkillsAsked) {
-        const place = await there.settings(
-          provider,
-          account === active.id ? undefined : account,
-        );
-        return place
-          ? skillsIn(disk, { provider, root, ...place }, names)
-          : names.map((): FoundSkill => "unknown");
-      },
-    }),
+    async skills({ account, names, provider, root }: SkillsAsked) {
+      const found = await settings(
+        provider,
+        account === active.id ? undefined : account,
+      );
+      return found
+        ? skillsIn(disk, { provider, root, ...found }, names)
+        : names.map((): FoundSkill => "unknown");
+    },
     accounts: (provider): Promise<KnownAccount[]> =>
       readAccounts(provider).then(
         ({ accounts }) => accounts,
@@ -650,7 +648,7 @@ export function createOrcaAt(
       await run(["worktree", "rm", "--worktree", "path:" + path]);
     },
     async open(agent) {
-      if (there) return there.open(agent.workspace!.id);
+      if (there) return there.open(agent);
       await run([
         "worktree",
         "activate",

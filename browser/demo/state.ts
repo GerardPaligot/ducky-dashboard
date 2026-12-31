@@ -22,6 +22,7 @@ import { prs } from "./data/pulls.ts";
 import { screenshots } from "./data/screenshots.ts";
 import { tasks } from "./data/tasks.ts";
 import * as judged from "./data/results.ts";
+import { followed } from "./data/learned-rules.ts";
 import * as learned from "./data/lessons.ts";
 import * as looked from "./data/garden.ts";
 import * as alone from "./data/alone.ts";
@@ -117,7 +118,7 @@ let data = team.withFollowers({
   garden: { looks: [looked.look], cleanups: looked.cleanups, starts: [] },
   goals: plants.goals,
   health,
-  lessons: { list: learned.lessons, weekly: [] },
+  lessons: { list: learned.lessons, weekly: [], followed },
   limits: {
     ...recipes.limits,
     projects: [...recipes.limits.projects, team.limits],
@@ -184,6 +185,7 @@ let data = team.withFollowers({
   splits: letters.splits,
   starred: ["notes"],
   suggestions,
+  harnesses: added.harnesses,
   teams: team.teams,
   taskEnds: [own.end],
   tasks: [

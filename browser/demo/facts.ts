@@ -2,7 +2,7 @@ import { type Facts } from "../../shared/follow-sync.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
-import { factsOf } from "../lib/follow.ts";
+import { factsOf } from "../../shared/state/follow.ts";
 import { known } from "./data/accounts.ts";
 
 // What the server knows about the projects, with the accounts.

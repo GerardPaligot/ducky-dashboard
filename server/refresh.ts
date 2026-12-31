@@ -53,6 +53,20 @@ export interface Shown<T> {
   json(): string;
 }
 
+// What is there now, for who neither waits nor starts anything.
+export type Last = {
+  // What a page gets, as JSON.
+  text: string;
+  // When its oldest part was read.
+  at: number;
+  // Something changed since.
+  behind: boolean;
+  // The last refresh failed.
+  failing: boolean;
+  // From before the restart.
+  restarted?: true;
+};
+
 // A page from before the restart.
 export type Saved<T> = { value: T; text: string; at: number };
 
@@ -63,6 +77,9 @@ interface Result<T> {
   order: number;
   startedAt: number;
   endedAt: number;
+  // When its oldest part was read. A touched one takes the rest from the full refresh before
+  // it.
+  restAt: number;
   // It read only what was touched.
   touched: boolean;
   json(): string;
@@ -130,10 +147,14 @@ export function share<T>(
     const change = changes.count();
     const order = ++started;
     const startedAt = Date.now();
+    // Another full refresh can end during this build.
+    const before = readAt;
     const value = await build(touch);
+    const endedAt = Date.now();
     let made: string | undefined;
     return {
-      ...{ value, change, order, startedAt, endedAt: Date.now() },
+      ...{ value, change, order, startedAt, endedAt },
+      restAt: touch ? before : endedAt,
       touched: !!touch,
       json: () => (made ??= text(value)),
     };
@@ -308,6 +329,24 @@ export function share<T>(
     },
     // The last full refresh, without a wait.
     peek: () => seen,
+    // The newest that is there, also from before a change or the restart. It starts nothing.
+    last(): Last | undefined {
+      // A full refresh that ended after a change is not shown, but can be the newer one.
+      const result =
+        done && full && full.order > done.order ? full : (done ?? full);
+      if (result)
+        return {
+          ...{ text: result.json(), at: result.restAt, failing },
+          behind: !isCurrent(result),
+        };
+      before ??= kept ? saved?.() : undefined;
+      return (
+        before && {
+          ...{ text: before.text, at: before.at, failing },
+          ...{ behind: changes.count() > 0, restarted: true },
+        }
+      );
+    },
     // A refresh that starts now.
     next: async () => (await start().result).value,
     close() {

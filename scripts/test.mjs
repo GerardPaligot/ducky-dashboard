@@ -5,7 +5,6 @@ import { availableParallelism } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { startApart } from "../testing/live.ts";
 import { testFiles } from "./choose.mjs";
-import { full } from "./full.mjs";
 import { root } from "./git.mjs";
 import { guarded, limit as runLimit, resultOf } from "./guarded.mjs";
 import { limit } from "./processes.mjs";
@@ -44,7 +43,7 @@ function countGit() {
   console.log(`Git processes: ${total}`);
 }
 
-async function run(hold) {
+async function run() {
   const [command, args] = startApart(process.execPath, [
     ...["--import", "tsx"],
     // Also for a test file that forgets it.
@@ -60,7 +59,6 @@ async function run(hold) {
   const end = await guarded({
     command,
     args,
-    hold,
     seconds: everything ? runLimit : 0,
     env: {
       ...process.env,
@@ -76,6 +74,6 @@ async function run(hold) {
   return resultOf(end);
 }
 
-if (!everything) await run(() => {});
 // With an option, it can be some of the tests.
-else await (given.length ? full : unlessPassed)("tests", run);
+if (given.length) await run();
+else await unlessPassed("tests", run);

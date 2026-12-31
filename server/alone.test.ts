@@ -458,6 +458,16 @@ test("The Mac opens the folder of finished work, while it is there", async (t) =
   assert.equal(l.opened.length, 1);
 });
 
+test("Where nothing can show a folder, Ducky says to copy its path", async (t) => {
+  const l = await finished(t, { shows: false });
+  const { id } = await l.task();
+  const { body, status } = await l.post("workflows/folder", { id });
+  assert.deepEqual(
+    [status, body.error],
+    [409, "This computer cannot show a folder. Copy its path instead."],
+  );
+});
+
 test("Only its project starts another agent for the text of the owner", async (t) => {
   const l = await finished(t);
   const request = {

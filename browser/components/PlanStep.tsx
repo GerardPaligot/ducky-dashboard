@@ -14,8 +14,8 @@ import {
 } from "../../shared/schema/roadmaps.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
-import { type Subject } from "../lib/stage-subject.ts";
-import { nowOfStep } from "../lib/step-row.ts";
+import { type Subject } from "../../shared/state/stage-subject.ts";
+import { nowOfStep } from "../../shared/state/step-row.ts";
 import {
   earlierSteps,
   namesOf,
@@ -24,8 +24,8 @@ import {
   stacksIn,
   stepOfWork,
   waitingFor,
-} from "../lib/steps.ts";
-import { offIn, roadmapEntry, taskEntry } from "../lib/work.ts";
+} from "../../shared/state/steps.ts";
+import { offIn, roadmapEntry, taskEntry } from "../../shared/state/work.ts";
 import { OutsideLabel } from "./Outside.tsx";
 import { ActButton, Reason } from "./ui.tsx";
 

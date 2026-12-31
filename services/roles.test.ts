@@ -377,6 +377,7 @@ for (const words of codeServices()) {
       readHealth: () => code.readHealth(repository, "fresh"),
       readAftermath: () =>
         code.readAftermath(repository, "2026-01-01T00:00:00.000Z", [head]),
+      readStarts: () => code.readStarts(repository, [number]),
       readMerge: () => code.readMerge(repository, number),
       readMergeFacts: () => code.readMergeFacts(repository, number),
       readChangedFiles: () => code.readChangedFiles(repository, number),

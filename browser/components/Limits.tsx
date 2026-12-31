@@ -12,7 +12,7 @@ import {
   type Limits,
   type Queue,
 } from "../../shared/schema/limits.ts";
-import { nameOf, runsOnOf } from "../lib/computers.ts";
+import { nameOf, runsOnOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { limitForm, useLimitChange } from "../lib/limits.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";

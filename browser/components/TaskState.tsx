@@ -5,7 +5,7 @@ import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { tasksOf } from "../../services/index.ts";
 import { unknownBlocks } from "../../shared/tasks.ts";
 import { type Open } from "../lib/navigation.ts";
-import { blockers, taskEntry, taskNote } from "../lib/work.ts";
+import { blockers, taskEntry, taskNote } from "../../shared/state/work.ts";
 
 // The tasks with a working agent. A project's own data leaves out the agents
 // that were started outside its workspace.

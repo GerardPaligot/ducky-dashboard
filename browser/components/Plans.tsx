@@ -27,8 +27,8 @@ import {
   projectFor,
   projectProblem,
   type Entry,
-} from "../lib/work.ts";
-import { toolProblem, nameOf } from "../lib/computers.ts";
+} from "../../shared/state/work.ts";
+import { toolProblem, nameOf } from "../../shared/state/computers.ts";
 import { LimitLink, limitName } from "./Limits.tsx";
 import { StepList } from "./NextSteps.tsx";
 import { GoesOn } from "./Quotas.tsx";

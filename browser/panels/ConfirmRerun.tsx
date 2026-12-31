@@ -2,7 +2,7 @@ import { FormNote } from "../components/ClickNotes.tsx";
 import { ActButton, Reason } from "../components/ui.tsx";
 import { useClick, useOff } from "../lib/clicking.ts";
 import { useForm } from "../lib/forms.ts";
-import { branchEntry, key } from "../lib/work.ts";
+import { branchEntry, key } from "../../shared/state/work.ts";
 import { codeName } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { type Health } from "../../shared/schema/health.ts";

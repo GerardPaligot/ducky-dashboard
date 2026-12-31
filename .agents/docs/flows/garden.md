@@ -12,7 +12,7 @@ A Gardener reads the whole project and proposes three cleanups at most, each wit
 | `server/proposals.ts`         | The engine of the agent that proposes. The lessons and the [compass](compass.md) share it |
 | `server/proposals-writing.ts` | The engine of the pull request that has what the owner accepted                           |
 | `server/proposals-queue.ts`   | The start without a click, after enough events                                            |
-| `browser/lib/garden.ts`       | The words of its line and of **Needs you**                                                |
+| `shared/state/garden.ts`      | The words of its line and of **Needs you**                                                |
 
 ## The two parts to use again
 

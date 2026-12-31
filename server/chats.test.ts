@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { queue } from "../browser/lib/work.ts";
+import { queue } from "../shared/state/work.ts";
 import { eligibleAgents, globalPrompt } from "../shared/launch.ts";
 import { firstLimits } from "../shared/limits.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";

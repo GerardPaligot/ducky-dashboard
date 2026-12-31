@@ -40,7 +40,7 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type WorkflowRequest } from "../../shared/schema/workflows.ts";
 import { withStar } from "../../shared/stars.ts";
 import { client } from "./client.ts";
-import { withGarden } from "./garden.ts";
+import { withGarden } from "../../shared/state/garden.ts";
 import { withRerun } from "./health.ts";
 import {
   isStarted,
@@ -49,11 +49,11 @@ import {
   refreshAccounts,
   type Choices,
 } from "./launch.ts";
-import { withLesson } from "./lessons.ts";
+import { withLesson } from "../../shared/state/lessons.ts";
 import { browser } from "./push.ts";
 import { learnEnd } from "./replace.ts";
-import { withEnd } from "./task-ends.ts";
-import { withDesigner, withWorkflow } from "./work.ts";
+import { withEnd } from "../../shared/state/task-ends.ts";
+import { withDesigner, withWorkflow } from "../../shared/state/work.ts";
 import { ownRemoval, removalBody, type Removal } from "./worktrees.ts";
 
 export type NoticesRequest = {

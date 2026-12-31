@@ -28,11 +28,15 @@ export function world() {
     writeFileSync(at("changed"), list(changed));
     writeFileSync(at("new"), list(untracked));
   };
+  // The default branch is merged into this one, without a commit yet.
+  const merging = () => writeFileSync(at("merging"), "");
   git({});
   command(
     "git",
     `case "$*" in
-  "merge-base HEAD origin/HEAD") echo ba5e0000 ;;
+  "merge-base HEAD origin/HEAD") [ -e "${at("merging")}" ] && echo 01d00000 || echo ba5e0000 ;;
+  "merge-base origin/HEAD HEAD MERGE_HEAD") echo ba5e0000 ;;
+  "rev-parse --verify --quiet MERGE_HEAD") [ -e "${at("merging")}" ] ;;
   "diff --name-only -z --no-renames ba5e0000") cat "${at("changed")}" ;;
   "ls-files -z --others --exclude-standard") cat "${at("new")}" ;;
   "rev-parse --path-format=absolute --git-common-dir")
@@ -90,7 +94,7 @@ esac
           cwd: app,
           encoding: "utf8",
           env: { ...env, ...more },
-          // A run that waits for a place that is never free.
+          // A run that never ends.
           timeout: 60_000,
         }),
       // For a run that the test looks at before its end. A failed test leaves it, so
@@ -130,6 +134,7 @@ esac
     top,
     worktree,
     git,
+    merging,
     noGit: () => command("git", "exit 1\n"),
     command,
     npm,

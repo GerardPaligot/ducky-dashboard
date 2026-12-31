@@ -5,9 +5,9 @@ import { isOver } from "../../shared/completions.ts";
 import { type ShownTaskEnd } from "../../shared/schema/task-ends.ts";
 import { useClick, useOff } from "../lib/clicking.ts";
 import { remote } from "../lib/connection.ts";
-import { live, type Subject } from "../lib/stage-subject.ts";
-import { describeEnd, endEntry, endOf } from "../lib/task-ends.ts";
-import { ago, key, taskEntry } from "../lib/work.ts";
+import { live, type Subject } from "../../shared/state/stage-subject.ts";
+import { describeEnd, endEntry, endOf } from "../../shared/state/task-ends.ts";
+import { ago, key, taskEntry } from "../../shared/state/work.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { ActButton, Reason, Status } from "./ui.tsx";
 
