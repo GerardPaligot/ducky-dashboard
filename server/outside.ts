@@ -32,10 +32,10 @@ const isTooLong = ({ body, title }: { body: string; title: string }) =>
 
 export function createOutside({
   services,
-  stores: { outside, projects, workflows },
+  stores: { outside, projects, workflows, written },
 }: {
   services: Pick<Services, "readOrigin">;
-  stores: Pick<Stores, "outside" | "projects" | "workflows">;
+  stores: Pick<Stores, "outside" | "projects" | "workflows" | "written">;
 }) {
   // What wanted to start and waits for the confirmation. Planned work asks again after a
   // restart, so nothing keeps it.
@@ -232,14 +232,14 @@ export function createOutside({
     },
     // Why only a click of the owner merges or closes these tasks, also after a confirmation.
     async whyClick(taskIds: string[]) {
-      const found = await Promise.all([...new Set(taskIds)].map(read)).catch(
-        () => {
-          throw new NotYet(
-            502,
-            "Ducky could not read who wrote this task. Nothing was merged.",
-          );
-        },
-      );
+      // A sub task comes from the text of its whole task.
+      const ids = taskIds.map((id) => written.get(id)?.parent ?? id);
+      const found = await Promise.all([...new Set(ids)].map(read)).catch(() => {
+        throw new NotYet(
+          502,
+          "Ducky could not read who wrote this task. Nothing was merged.",
+        );
+      });
       return found.some(Boolean)
         ? "Somebody who is not in the project wrote this task, so you confirm this merge yourself."
         : undefined;

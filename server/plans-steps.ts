@@ -1,9 +1,11 @@
 import { earlyDepth } from "../shared/early.ts";
 import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
 import { type Condition, type PlanState } from "../shared/schema/plans.ts";
+import { type Task } from "../shared/schema/tasks.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type StepCondition } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
+import { createWalks } from "./walks.ts";
 import { type Located } from "./linked.ts";
 
 // A step whose code is not merged yet, with the launch of its builder.
@@ -20,15 +22,16 @@ export const stop = (reason: string): Verdict => ({ kind: "stopped", reason });
 export function createStepCheck(
   {
     projects,
-    roadmaps,
     workflows,
-  }: Pick<Stores, "projects" | "roadmaps" | "workflows">,
+    ...stores
+  }: Pick<Stores, "projects" | "roadmaps" | "splits" | "workflows">,
   checkCondition: (
     condition: Condition,
     project: Located,
     catalog: Catalog,
   ) => Promise<{ verdict: Verdict }>,
 ) {
+  const walks = createWalks(stores);
   // Whether every step before this one is done. A step that needs the owner never stops
   // the ones that wait for it. They start once the owner solved it.
   return async function checkBefore(
@@ -36,7 +39,8 @@ export function createStepCheck(
     project: Located,
     catalog: Catalog,
   ): Promise<Verdict> {
-    const steps = withoutLeft(roadmaps.get(roadmap)?.steps ?? []);
+    const walk = walks.get(roadmap);
+    const steps = withoutLeft(walk?.steps ?? []);
     const own = steps.find((s) => s.key === step);
     const after = own?.after ?? [];
     const merges: number[] = [];
@@ -67,6 +71,8 @@ export function createStepCheck(
         else held ??= wait();
         continue;
       }
+      // The owner said that this part needs no change.
+      if (walk?.split && state.kind === "done" && !pull) continue;
       // The owner merges such work, or says that it is done, and nothing names its commit.
       if (until === "merged" && run?.next.local?.stays && run.local?.done)
         continue;
@@ -91,5 +97,35 @@ export function createStepCheck(
       commits.push(...(verdict.commits ?? []));
     }
     return { kind: "ready", commits, early };
+  };
+}
+
+// Whether the task of a part is still the one that the owner approved.
+export function createWholeCheck(
+  { splits }: Pick<Stores, "splits">,
+  readTask: (
+    id: string,
+    repository: string,
+    catalog: Catalog,
+  ) => Promise<Task | Verdict>,
+) {
+  return async (
+    { roadmap, step }: StepCondition,
+    { repository }: Located,
+    catalog: Catalog,
+  ): Promise<Verdict | undefined> => {
+    const split = splits.get(roadmap);
+    if (!split?.parts.some((p) => p.key === step)) return;
+    const whole = await readTask(split.taskId, repository, catalog);
+    if ("kind" in whole) return whole;
+    if (whole.completed) return stop("Its task is completed.");
+    const now = splits.get(roadmap);
+    if (!now) return;
+    const { digest = now.digest } = whole;
+    const changed = digest === now.digest ? undefined : digest;
+    if (now.state.kind === "running" && now.changed !== changed)
+      splits.save({ ...now, changed, version: now.version + 1 });
+    if (changed)
+      return wait("The task changed. Look at it before the next part starts.");
   };
 }

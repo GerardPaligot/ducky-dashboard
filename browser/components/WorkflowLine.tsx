@@ -31,6 +31,7 @@ import { Explain } from "./Explain.tsx";
 import { CompassEntry } from "./Compass.tsx";
 import { Garden } from "./Garden.tsx";
 import { Learning } from "./Learning.tsx";
+import { RefineBig } from "./RefineFirst.tsx";
 import { ReviewerLimit } from "./Limits.tsx";
 import { ReviewRule } from "./ReviewRules.tsx";
 import { SameModel } from "./SameModel.tsx";
@@ -73,7 +74,12 @@ export function WorkflowLine({
         </>
       );
     case "code":
-      return <p>You choose this bot when you start a task.</p>;
+      return (
+        <>
+          <p>You choose this bot when you start a task.</p>
+          <RefineBig project={project} inTeam={inTeam} />
+        </>
+      );
     case "pull":
       return (
         <>

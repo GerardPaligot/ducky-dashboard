@@ -31,7 +31,7 @@ const context = () =>
   ({
     ...{ designs: stores.designs, projects: stores.projects },
     ...{ bots: stores.bots, checks: stores.checks, roadmaps: stores.roadmaps },
-    workflows: stores.workflows,
+    ...{ splits: stores.splits, workflows: stores.workflows },
     ...createEngines(),
     directory: async () => base.catalog(),
   }) as unknown as Context;

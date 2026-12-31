@@ -196,7 +196,8 @@ export function examinerOf(git: Git) {
 // `sent` holds the agents whose worktree has nothing left. A worktree that could
 // not be read is in neither.
 export async function readWork(
-  services: Pick<Services, "branchNameOf" | "disk" | "git" | "readBranch">,
+  services: Pick<Services, "branchNameOf" | "disk" | "git" | "readBranch"> &
+    Partial<Pick<Services, "writtenTasks">>,
   projects: Projects,
   catalog: Catalog,
   rows: Agent[],
@@ -312,6 +313,8 @@ export async function readWork(
       )
       .catch(() => undefined);
     if (files === undefined) return;
+    const taskId = workTaskOf(agent);
+    const [part] = taskId ? (services.writtenTasks?.(taskId) ?? []) : [];
     const seen = seenAt(projects, catalog, sourceId);
     unsent.set(agent.id, {
       repository,
@@ -322,7 +325,7 @@ export async function readWork(
       ...(below && { below: { number: below.number, branch: below.branch } }),
       files,
       prNumber: remote?.prNumber,
-      taskId: workTaskOf(agent),
+      ...{ taskId, partOf: part?.parentId },
       ...(here?.reviewed && { reviewed: here.reviewed }),
       draft: projects.prefersDraft(sourceId),
       blocked: seen.errors.length

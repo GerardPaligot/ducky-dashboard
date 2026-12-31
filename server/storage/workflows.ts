@@ -6,6 +6,7 @@ import { reviewPlace, type ReviewPlace } from "../../shared/schema/local.ts";
 import { reviewRule, type ReviewRule } from "../../shared/schema/rules.ts";
 import {
   run,
+  refining,
   stacking,
   stepId,
   workflow,
@@ -119,6 +120,7 @@ export function openWorkflows(path: string) {
     ) STRICT;
     -- The checkouts where the pull request of an early task opens on the one before it.
     CREATE TABLE IF NOT EXISTS stacking (sourceId TEXT PRIMARY KEY) STRICT;
+    CREATE TABLE IF NOT EXISTS refining (sourceId TEXT PRIMARY KEY) STRICT;
     -- What each run waited for, for the results of the bots. A row for each change.
     CREATE TABLE IF NOT EXISTS runMoves (
       seq INTEGER PRIMARY KEY, runId TEXT NOT NULL, at TEXT NOT NULL,
@@ -178,6 +180,20 @@ export function openWorkflows(path: string) {
         .array(stacking)
         .parse(
           db.prepare("SELECT sourceId FROM stacking ORDER BY rowid").all(),
+        ),
+    // The projects where the owner turned off the suggestion to refine a big task first.
+    setRefining(sourceId: string, on: boolean) {
+      db.prepare(
+        on
+          ? "DELETE FROM refining WHERE sourceId=?"
+          : "INSERT OR IGNORE INTO refining VALUES (?)",
+      ).run(sourceId);
+    },
+    refining: () =>
+      z
+        .array(refining)
+        .parse(
+          db.prepare("SELECT sourceId FROM refining ORDER BY rowid").all(),
         ),
     list: (): Workflow[] =>
       db

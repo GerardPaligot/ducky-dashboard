@@ -26,6 +26,7 @@ import {
   type CompletionEvent,
   type ShownCompletion,
 } from "../../shared/schema/completions.ts";
+import { isOpenSplit, partOfTask } from "../../shared/splits.ts";
 import { decisionLabels } from "../../shared/evaluations.ts";
 import { type Evaluation } from "../../shared/schema/ideas.ts";
 import { tasksOf } from "../../services/index.ts";
@@ -98,6 +99,7 @@ export function ResultCard({
         : undefined,
   );
   const can = choicesFor(completion);
+  const part = partOfTask(taskId, data.splits);
   const field = chosen ?? firstField(completion);
   const state = completionState(completion);
   const at = seenAt(completion);
@@ -321,6 +323,14 @@ export function ResultCard({
         )}
       </div>
       <Reason>{off}</Reason>
+      {part && can.done && (
+        <p>
+          This part needs no change.
+          {isOpenSplit(part.split) &&
+            part.split.parts.some((p) => p.state.kind === "waiting") &&
+            " The next part can then start."}
+        </p>
+      )}
       {can.start && <Reason projectId={projectId}>{problem}</Reason>}
     </>
   );

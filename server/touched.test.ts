@@ -39,6 +39,7 @@ const named = [
     "/api/lessons",
   ],
   ...["/api/merge", "/api/plans", "/api/publish", "/api/roadmaps"],
+  "/api/splits",
   ...["/api/talks", "/api/team", "/api/update", "/api/update/repository"],
   ...["/api/workflows", "/api/workflows/folder", "/api/worktrees/keep"],
   ...["/api/worktrees/remove", "/api/written", "/api/written/done"],
@@ -53,7 +54,7 @@ const bots = [
     "/api/garden/agent",
     "/api/branch",
   ],
-  ...["/api/judge", "/api/lead"],
+  ...["/api/judge", "/api/lead", "/api/split"],
   ...["/api/lesson", "/api/review", "/api/review-choice", "/api/talk"],
 ];
 for (const path of ducky) expected[path] = "ducky";

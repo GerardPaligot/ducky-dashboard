@@ -45,7 +45,7 @@ import { listOf } from "./proofs.ts";
 import { problemsIn, toReport, workOf } from "./reports.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
-import { readTitles, titlesOfRuns } from "./titles.ts";
+import { readTitles, titlesHere } from "./titles.ts";
 import { isAtWork } from "./turns.ts";
 import { rooted, rootOfWork, type Rooted } from "./located.ts";
 
@@ -396,7 +396,7 @@ export const titlesFor = async (ducky: Context, project: DuckyProject) => {
         ...([ducky.services, ducky, () => ducky.overview.recent()] as const),
         project,
       )
-    : titlesOfRuns(ducky);
+    : titlesHere(ducky);
 };
 
 export const uncheckedTitles = () =>

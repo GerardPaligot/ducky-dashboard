@@ -27,15 +27,17 @@ function SearchPanel() {
         label:
           e.kind === "PR"
             ? label(e, shown)
-            : e.kind === "Roadmap"
-              ? "Plan"
-              : e.kind === "Lesson"
-                ? "Rules"
-                : e.kind === "Compass"
-                  ? "Principles"
-                  : e.kind === "Garden"
-                    ? "Cleanups"
-                    : e.kind,
+            : e.kind === "Split"
+              ? "Sub tasks"
+              : e.kind === "Roadmap"
+                ? "Plan"
+                : e.kind === "Lesson"
+                  ? "Rules"
+                  : e.kind === "Compass"
+                    ? "Principles"
+                    : e.kind === "Garden"
+                      ? "Cleanups"
+                      : e.kind,
         title: e.value.title,
         choose: () => open(e),
       })),

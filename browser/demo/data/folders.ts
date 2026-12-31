@@ -44,6 +44,7 @@ export const folders: SampleFolder[] = [
   { id: work + "/garden-paths", git: true, main: work + "/garden" },
   clone("invoices", "client/invoices"),
   clone("journal"),
+  clone("letters"),
   clone("notes", notes),
   clone("pantry", owner + "/pantry"),
   clone("plants"),

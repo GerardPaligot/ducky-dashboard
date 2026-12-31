@@ -2,7 +2,6 @@ import { noPlans } from "../shared/chat.ts";
 import { hasList } from "../shared/tasks.ts";
 import { randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
-import { firstOf } from "../shared/launch.ts";
 import { needsOwner, stepUses, withoutStep } from "../shared/roadmaps.ts";
 import { kindOf } from "../shared/schema/kinds.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
@@ -12,10 +11,8 @@ import {
   type Roadmap,
   type RoadmapRequest,
 } from "../shared/schema/roadmaps.ts";
-import { decisionOn } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
-import { findLinked, seenBy } from "./linked.ts";
-import { uncheckedTools } from "./messages.ts";
+import { findLinked } from "./linked.ts";
 import { type Directory } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { type Following } from "./roadmaps-follow.ts";
@@ -25,10 +22,10 @@ import {
   notEarlyIn,
   type Problem,
   wantedOf,
-  withNewIds,
 } from "./roadmaps-shape.ts";
 import { errorIn, ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
+import { createSolving } from "./walks-solve.ts";
 import { alone } from "./worktrees.ts";
 
 export const changed =
@@ -44,10 +41,11 @@ export function createAnswers(
   preparing: Preparing,
   following: Following,
 ) {
-  const { bots, designs, projects, roadmaps, workflows } = stores;
+  const { bots, projects, roadmaps } = stores;
   const { checkedAt, fixedIn, prepare, renew, revisedBy, versionOf } =
     preparing;
   const { catchUp } = following;
+  const solving = createSolving(stores, directory);
 
   const inTurn = <T>(projectId: string, work: () => Promise<T>) =>
     alone("roadmap " + projectId, work);
@@ -293,83 +291,24 @@ export function createAnswers(
   }
 
   // The owner looked at a step that needs them.
-  async function solve(
+  function solve(
     type: "retry" | "leave",
     id: string,
     launchId: string,
   ): Promise<Answer> {
-    const find = () => {
-      const value = roadmaps.get(id);
-      const step = value?.steps.find((s) => s.launch.requestId === launchId);
-      return value?.state.kind === "running" && step && needsOwner(step.state)
-        ? step
-        : undefined;
-    };
-    const step = find();
-    if (!step) return refuse(409, stepChanged);
-    if (type === "leave") {
-      roadmaps.changeStep(id, launchId, { state: { kind: "left" } });
-      return ok();
-    }
-    const again = {
-      ...{ state: { kind: "waiting" as const }, again: true as const },
-      since: new Date().toISOString(),
-    };
-    const first = projects.assignment(firstOf(step.launch).requestId);
-    const design = projects.assignment(launchId)
-      ? undefined
-      : designs.ofWork(launchId);
-    if (design && !decisionOn(design, projects))
-      return refuse(
-        409,
-        "The design of this step has no approval yet. Decide about it first, or stop it.",
-      );
-    // Nothing started, so there is nothing to start twice.
-    if (step.state.kind === "stopped" && !first) {
-      roadmaps.changeStep(id, launchId, again);
-      return ok();
-    }
-    const catalog = await directory();
-    const linked = projects
-      .list()
-      .find((p) => p.id === roadmaps.get(id)?.projectId);
-    const { errors, reasons } = linked ? seenBy(linked, catalog) : catalog;
-    if (errors.length)
-      return refuse(502, uncheckedTools({ ...catalog, errors, reasons }));
-    const launched = [launchId, first?.requestId];
-    const agentIds = launched.map(
-      (id) => id && projects.assignment(id)?.agentId,
-    );
-    if (
-      catalog.agents.some(
-        (a) =>
-          (agentIds.includes(a.id) ||
-            (a.launchId && launched.includes(a.launchId))) &&
-          ["running", "waiting"].includes(a.status),
-      )
-    )
-      return refuse(409, "Its agent still works. Stop it first, or wait.");
-    const value = roadmaps.get(id)!;
-    const late = await catchUp(value, step, catalog);
-    if (!late)
-      return refuse(
-        502,
-        "Ducky could not check what became of this step. Try again in a minute.",
-      );
-    if (!find()) return refuse(409, stepChanged);
-    // Its work can have gone on since the last check.
-    if (!needsOwner(late.state)) {
-      roadmaps.changeStep(id, launchId, late);
-      return refuse(409, stepChanged);
-    }
-    const launch = withNewIds(step.launch);
-    roadmaps.changeStep(id, launchId, {
-      ...{ ...again, launch, finished: undefined, pull: undefined },
+    return solving(type, launchId, {
+      changed: stepChanged,
+      projectId: () => roadmaps.get(id)?.projectId,
+      find() {
+        const value = roadmaps.get(id);
+        const step = value?.steps.find((s) => s.launch.requestId === launchId);
+        return value?.state.kind === "running" && step && needsOwner(step.state)
+          ? step
+          : undefined;
+      },
+      changeStep: (change) => roadmaps.changeStep(id, launchId, change),
+      catchUp: (step, catalog) => catchUp(roadmaps.get(id)!, step, catalog),
     });
-    // What started from its code waits for the new one, or it would wait forever.
-    workflows.moveEarly(launchId, launch.requestId);
-    designs.moveEarly(launchId, launch.requestId);
-    return ok();
   }
   return { approve, edit, failed, inTurn, propose, send, shownAs, solve };
 }

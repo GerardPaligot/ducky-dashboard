@@ -37,7 +37,6 @@ import {
   agentEntry,
   busyTasks,
   designEntry,
-  events,
   isApproved,
   key,
   label,
@@ -55,6 +54,7 @@ import {
   taskState,
   withWorkflow,
 } from "./work.ts";
+import { events } from "./stage-line-history.ts";
 import { pullUrls } from "./stage-line-screens.ts";
 import { lessonNeed } from "./lessonsWork.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";

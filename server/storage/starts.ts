@@ -22,6 +22,7 @@ import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { talk } from "../../shared/schema/talks.ts";
 import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
 import { hasStarted, inOrder, withoutLeft } from "../../shared/roadmaps.ts";
+import { isOpenSplit } from "../../shared/splits.ts";
 import { triggers } from "../../shared/workflows-bots.ts";
 import { canShare } from "../../shared/workflows-steps.ts";
 import { restoredReason } from "../../shared/workflows-words.ts";
@@ -36,10 +37,13 @@ import {
   knowsUse,
   longWaits,
   mostWaits,
+  raiseForLaunch,
   raiseFormat,
+  splits as splitFormat,
   talks,
 } from "./format.ts";
 import { setPaused } from "./plans.ts";
+import { readSplit, splitLaunches } from "./splits.ts";
 import { takeBranches } from "./starts-branches.ts";
 import { takeLocal, takeLocalIds } from "./starts-local.ts";
 import { has, insert, liveRuns, recordOf, type Row } from "./starts-rows.ts";
@@ -157,6 +161,33 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
       const short = shortened(value);
       if (short) add.run(row.id, JSON.stringify(short));
     } else add.run(row.id, row.record);
+  }
+  return lost;
+}
+
+const splitsOf = (db: DatabaseSync) =>
+  !has(db, "splits")
+    ? []
+    : db.prepare("SELECT record FROM splits").all().map(readSplit);
+
+// The same for the splits, with the start of the whole task in each one.
+function takeSplits(db: DatabaseSync, theirs: DatabaseSync) {
+  // An older release never made this table, and does not get them.
+  if (!has(db, "splits") || !has(theirs, "splits")) return false;
+  const linked = projectsOf(db);
+  db.exec("DELETE FROM splits");
+  let lost = false;
+  for (const row of theirs
+    .prepare("SELECT * FROM splits ORDER BY rowid")
+    .all()) {
+    const value = readSplit(row);
+    if (linked.includes(value.projectId)) {
+      insert(db, "splits", row);
+      raiseFormat(db, splitFormat);
+      raiseForLaunch(db, ...splitLaunches(value));
+    }
+    // Its project was added after the copy, so no page can show it.
+    else lost ||= isOpenSplit(value);
   }
   return lost;
 }
@@ -483,7 +514,8 @@ function hold(db: DatabaseSync) {
   if (
     runs.length ||
     plansOf(db).length ||
-    roadmapsOf(db).some((r) => r.state.kind === "running")
+    roadmapsOf(db).some((r) => r.state.kind === "running") ||
+    splitsOf(db).some(isOpenSplit)
   )
     pause(db);
 }
@@ -525,7 +557,10 @@ function takeMoves(db: DatabaseSync, theirs: DatabaseSync, id: string) {
 function takeWritten(db: DatabaseSync, theirs: DatabaseSync) {
   if (!has(db, "writtenWorks") || !has(theirs, "writtenWorks")) return;
   for (const row of theirs.prepare("SELECT * FROM writtenWorks").all()) {
-    written.parse(recordOf(row));
+    const { parent } = written.parse(recordOf(row));
+    // An older release cannot read a sub task.
+    if (parent && !has(db, "splits")) continue;
+    if (parent) raiseFormat(db, splitFormat);
     insert(db, "writtenWorks", row, "OR REPLACE");
   }
 }
@@ -556,7 +591,10 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   if (!lacks("workflowRuns")) takeLocalIds(db, theirs);
   const runs = liveRuns(db);
   const plans = plansOf(db);
-  const lost = !tried && takeRoadmaps(db, theirs);
+  const lost =
+    !tried &&
+    // Both, also when the first one lost something.
+    [takeRoadmaps(db, theirs), takeSplits(db, theirs)].some(Boolean);
   if (!tried) takeDesigns(db, theirs);
   const designs = designsOf(db);
   const launches = [
@@ -565,6 +603,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
       ...(message ? [message.launch] : []),
     ]),
     ...designs.map((d) => d.build),
+    ...splitsOf(db).flatMap(splitLaunches),
   ];
   const steps = [
     ...runs.map(({ early, id, improved, next, local }) =>

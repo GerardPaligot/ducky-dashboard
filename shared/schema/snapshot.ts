@@ -37,6 +37,7 @@ import { publication } from "./publish.ts";
 import { pr } from "./pulls.ts";
 import { task } from "./tasks.ts";
 import { following, team } from "./team.ts";
+import { shownSplit } from "./splits.ts";
 import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
 import { stepTimes } from "./step-times.ts";
@@ -143,6 +144,8 @@ export const snapshot = z.object({
   // One at most for each pull request. Only the overview has them.
   screenshots: z.array(screenshots).optional(),
   sources: z.array(sourceProject).optional(),
+  // The tasks that are split into sub tasks. Only the overview has them.
+  splits: z.array(shownSplit).optional(),
   // The IDs of the starred projects. One can be unavailable. Only the overview has them.
   starred: z.array(text).optional(),
   // What a new bot starts with. Only the overview has them.

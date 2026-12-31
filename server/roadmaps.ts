@@ -65,6 +65,8 @@ export function createRoadmaps(
   }
 
   return {
+    // For the parts of a split, which go on in the same way.
+    following,
     propose,
     shown: (visible: Pick<DuckyProject, "id">[]) =>
       roadmaps

@@ -119,6 +119,7 @@ export const stores = strict<Stores>("stores", {
   ...{ bots: known.bots, plans: known.plans, limits: known.limits },
   team: known.team,
   ...{ quotas: known.quotas, roadmaps: known.roadmaps },
+  splits: known.splits,
   ...{ lessons: known.lessons, bugTests: known.bugTests },
   ...{ garden: known.garden, branches: known.branches },
   ...{ compass: known.compass, merges: known.merges, local: known.local },

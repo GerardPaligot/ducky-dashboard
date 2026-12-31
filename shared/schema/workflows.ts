@@ -68,6 +68,9 @@ export type Workflow = z.infer<typeof workflow>;
 // team does not copy it.
 export const stacking = z.object({ sourceId: resourceId });
 
+// Only the checkouts where the form does not suggest to refine a big task first.
+export const refining = z.object({ sourceId: resourceId });
+
 // `commit` is only for a task that is reviewed in Ducky before its pull request, and `update`
 // only for one that started from code that was not merged yet.
 export const stepId = z.enum([
@@ -365,6 +368,8 @@ export const shownWorkflows = z.object({
   places: z.array(reviewPlace).optional(),
   // The same for the pull request of an early task.
   stacking: z.array(stacking).optional(),
+  // Only where the owner turned the suggestion off.
+  refining: z.array(refining).optional(),
   // Only the checkouts with an answer.
   history: z.array(checkHistory).optional(),
 });
@@ -407,6 +412,11 @@ export const workflowRequest = z.discriminatedUnion("type", [
   // When the pull request of an early task opens. A task keeps the choice it started with.
   z.strictObject({
     type: z.literal("stacking"),
+    ...{ sourceId: resourceId, on: z.boolean() },
+  }),
+  // Whether the form suggests to refine a big task first.
+  z.strictObject({
+    type: z.literal("refining"),
     ...{ sourceId: resourceId, on: z.boolean() },
   }),
   z.strictObject({ type: z.literal("guard"), sourceId: resourceId, guarded }),

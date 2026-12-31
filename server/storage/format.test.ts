@@ -11,6 +11,7 @@ import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
 import { leadWorld, step } from "../roadmaps.fixture.ts";
+import { splitWorld } from "../splits.fixture.ts";
 import { broken, guarded, lead, mainAt } from "../workflows.fixture.ts";
 import { openActivity } from "./activity.ts";
 import { openLessons } from "./lessons.ts";
@@ -504,4 +505,23 @@ test("A cleanup and its final check, a look, and a rule that is a structure or a
     );
     db.close();
   }
+});
+
+test("A split needs a newer release", async (t) => {
+  const s = await splitWorld(t);
+  s.w.sql("PRAGMA user_version = 8");
+  backUp(s.w.dbPath, releaseCopy("older"));
+  const needsCopy = () => outgrown(s.w.dbPath, "older");
+  // An older release only ignores the setting.
+  const { sourceId } = s.w.project;
+  const { status } = await s.w.post("workflows", {
+    ...{ type: "refining", sourceId, on: false },
+  });
+  assert.equal(status, 200);
+  assert.equal(needsCopy(), false);
+  await s.refine();
+  assert.equal(needsCopy(), true);
+  const db = new DatabaseSync(s.w.dbPath);
+  assert.equal(formatOf(db), 37);
+  db.close();
 });

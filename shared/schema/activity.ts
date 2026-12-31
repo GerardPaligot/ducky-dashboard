@@ -25,6 +25,8 @@ export const activityKind = z.enum([
   "result-ready",
   "roadmap-attention",
   "roadmap-proposed",
+  "split-attention",
+  "split-proposed",
   "tool-missing",
   "workflow-asks",
   "workflow-merged",

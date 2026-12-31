@@ -287,6 +287,7 @@ export const stores = strict<Stores>("stores", {
   }),
   quotas: strict("quotas", { get: () => ({ accounts: [] }) }),
   roadmaps: strict("roadmaps", { list: nothing }),
+  splits: strict("splits", { list: nothing, openOf: () => undefined }),
   lessons: strict("lessons", { list: nothing, get: () => undefined }),
   bugTests: strict("bugTests", { running: nothing }),
   // No bot asked for another name.

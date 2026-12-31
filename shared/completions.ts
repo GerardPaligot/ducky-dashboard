@@ -1,3 +1,4 @@
+import { fillWith } from "./fill.ts";
 import { privateNames, tasksOf } from "../services/index.ts";
 // The end of a task that needs no pull request: what its agent and its check are told, where
 // the task is, and what Ducky writes on the issue.
@@ -50,13 +51,6 @@ export const judgeBlanks = {
   address: leadBlanks.address,
   key: "<key of this check>",
 };
-
-const fillWith =
-  (blanks: { address: string; key: string }) =>
-  (prompt: string, address: string, key: string) =>
-    prompt
-      .replaceAll(blanks.address, () => address)
-      .replaceAll(blanks.key, () => key);
 
 export const fillEnd = fillWith(endBlanks);
 
@@ -487,7 +481,7 @@ export function describeCompletion(
 export function choicesFor(
   value: Pick<
     ShownCompletion,
-    "events" | "hold" | "restored" | "taskId" | "unread"
+    "events" | "hold" | "restored" | "split" | "taskId" | "unread"
   >,
 ) {
   const state = completionState(value);
@@ -513,7 +507,11 @@ export function choicesFor(
     // The owner wrote the task in Ducky.
     done: decides && !!own,
     send:
-      decides && !value.unread && !value.restored && state.kind !== "evaluated",
+      decides &&
+      !value.unread &&
+      !value.restored &&
+      !value.split &&
+      state.kind !== "evaluated",
     // After the evaluation of an idea.
     start: isIdea,
     leave: isIdea && !state.left,

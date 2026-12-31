@@ -718,7 +718,10 @@ export function createWorkflows(
     },
     // With `talk`, the owner asked for it in the conversation of the task.
     handle(
-      request: Exclude<WorkflowRequest, WorkEdit | { type: "stacking" }>,
+      request: Exclude<
+        WorkflowRequest,
+        WorkEdit | { type: "refining" | "stacking" }
+      >,
       talk?: true,
     ) {
       if (request.type === "answering") return setAnswering(request);

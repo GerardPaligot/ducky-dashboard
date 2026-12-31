@@ -7,12 +7,13 @@ const relation = { tasks: [], unchecked: 0 };
 export const toTask = (
   work: Pick<
     Written,
-    "doneAt" | "id" | "projectId" | "sourceId" | "text" | "title"
+    "doneAt" | "id" | "parent" | "projectId" | "sourceId" | "text" | "title"
   >,
 ): Task => ({
   ...{ id: work.id, title: work.title, text: work.text, url: "" },
   // Its folder is its list, and its project keeps it when that list changes.
   projects: [work.sourceId, work.projectId].map((id) => ({ id, name: "" })),
+  parentId: work.parent,
   completed: !!work.doneAt,
   relations: { blockedBy: relation, blocking: relation },
   openSubtasks: 0,

@@ -54,6 +54,7 @@ await proveDemo(async (demo) => {
   await removed("recipes");
   await removed("plants");
   await removed("songs");
+  await removed("letters");
   await removed("poems");
   await removed("invoices");
   await removed("clock");

@@ -34,6 +34,8 @@ export async function observe(ducky: Context) {
     roadmapEngine,
     roadmaps,
     services,
+    splitEngine,
+    splits,
     workflowEngine,
     workflows,
   } = ducky;
@@ -58,6 +60,7 @@ export async function observe(ducky: Context) {
         plans.list(),
         projects.unattended(),
         roadmaps.list(),
+        splits.list(),
         workflows.runs(),
       ]
         .flatMap((list): object[] => list)
@@ -79,6 +82,9 @@ export async function observe(ducky: Context) {
   // what the workflows do below at the next check.
   await patiently(() => roadmapEngine.tick(listed)).catch(() =>
     process.stderr.write("Ducky could not check the plans of the leads.\n"),
+  );
+  await patiently(() => splitEngine.tick(listed)).catch(() =>
+    process.stderr.write("Ducky could not check the split tasks.\n"),
   );
   // Before the snapshot, so that what it starts or stops is in this refresh. A source
   // that fails below must not hold it back either.

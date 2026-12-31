@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { computerId } from "../shared/places.ts";
 import { jobsOf } from "../shared/bug-tests.ts";
 import { lastEvent } from "../shared/completions.ts";
-import { type KeyKind, type ReviewKey } from "./access.ts";
+import { type KeyKind, type ReviewKey, type SplitKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { type Link } from "./computers/link.ts";
 import { type KeyFiles } from "./keys.ts";
@@ -40,6 +40,7 @@ function findersOf(ducky: Context): Record<KeyKind, (key: string) => unknown> {
     lesson: ducky.findLesson,
     garden: ducky.findGarden,
     compass: ducky.findCompass,
+    split: ducky.findSplit,
   };
 }
 
@@ -92,6 +93,7 @@ function countsAgain(
     // For one answer, a refusal is final.
     ...{ judge: never, check: never, choice: never, block: never },
     ...{ design: never, review: never, compare: never, fix: never },
+    split: never,
   };
 }
 
@@ -134,6 +136,8 @@ function hasAnswer(
       completions
         .get(id)
         ?.events.some((e) => e.kind === "judged" && e.requestId === requestId),
+    split: (id, { splitId }: SplitKey) =>
+      ducky.splits.get(splitId)?.answered?.launchId === id,
     lesson: never,
     garden: never,
     compass: never,

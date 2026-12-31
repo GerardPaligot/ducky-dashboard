@@ -5,14 +5,14 @@ import { agentIdOf } from "../shared/launches.ts";
 import { type Design } from "../shared/schema/designs.ts";
 import {
   type Roadmap,
-  type Step,
   type StepState,
   type Until,
 } from "../shared/schema/roadmaps.ts";
+import { type WalkStep } from "../shared/schema/splits.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { pausedReason, resumedAt } from "../shared/services.ts";
 import { codeOf } from "../services/index.ts";
-import { endOf } from "./completions.ts";
+import { endOf } from "./completions-end.ts";
 import { type DesignEngine } from "./designs.ts";
 import { accessTo, awayFrom } from "./linked.ts";
 import { unanswered } from "./messages.ts";
@@ -39,8 +39,15 @@ import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createWorkflows } from "./workflows.ts";
 
+// A step with the others that can wait for it, in a plan or in a split.
+type Steps = Pick<Roadmap, "projectId"> & { steps: WalkStep[] };
+
+type ChangeStep = (requestId: string, change: Partial<WalkStep>) => void;
+
 // What became of a step. `unseen` while its agent or its pull request does not answer.
-type Followed = Pick<Step, "finished" | "pull" | "state"> & { unseen?: true };
+type Followed = Pick<WalkStep, "finished" | "pull" | "state"> & {
+  unseen?: true;
+};
 
 const unseen = `Ducky could not check it for ${agentHours} hours. Check its agent.`;
 
@@ -63,7 +70,7 @@ export function createFollowing(
 
   // The pull request from the branch of a step. Throws when the code service does not
   // answer.
-  async function pullOf(step: Step, repository: string, fresh?: "fresh") {
+  async function pullOf(step: WalkStep, repository: string, fresh?: "fresh") {
     const { requestId } = step.launch;
     const known = step.pull ?? workflows.run(requestId)?.pull;
     const read = (item: string | number) =>
@@ -84,7 +91,7 @@ export function createFollowing(
   }
 
   const readPull = (
-    step: Step,
+    step: WalkStep,
     repository: string,
     needsMerge: boolean,
   ): Promise<StepPull> =>
@@ -130,9 +137,11 @@ export function createFollowing(
   // What became of a step that started. Undefined while something does not answer, so
   // that nothing is decided from half of the facts.
   async function follow(
-    { projectId, steps }: Roadmap,
-    step: Step,
+    { projectId, steps }: Steps,
+    step: WalkStep,
     catalog: Catalog,
+    // Whether it is over only after its merge, also when nothing waits for it.
+    { needsMerge }: { needsMerge?: true } = {},
   ): Promise<Followed | undefined> {
     const { requestId } = step.launch;
     const record = projects.assignment(requestId);
@@ -201,6 +210,7 @@ export function createFollowing(
       here: run?.next.local?.stays && (run.local?.done ? "done" : "open"),
       // A step that starts from its code, or that did, needs its merge later.
       needsMerge:
+        !!needsMerge ||
         waited.merged ||
         isWaitedFor("code") ||
         steps.some(({ after, launch }) => {
@@ -225,11 +235,11 @@ export function createFollowing(
   // What a check changes about a step. One that Ducky cannot check needs the owner after
   // some hours, and goes on by itself after that.
   function changeOf(
-    { finished, launch, pull, state, unseenSince }: Step,
+    { finished, launch, pull, state, unseenSince }: WalkStep,
     found: Followed | undefined,
     now: number,
     catalog: Catalog,
-  ): Partial<Step> {
+  ): Partial<WalkStep> {
     const next = found ? without(found) : { finished, pull, state };
     // It keeps its time while it needs the owner for this.
     if (found && !found.unseen) return { ...next, unseenSince: undefined };
@@ -248,9 +258,15 @@ export function createFollowing(
   }
 
   // What a step that needs the owner is now, just before it starts again.
-  async function catchUp(value: Roadmap, step: Step, catalog: Catalog) {
+  async function catchUp(
+    value: Steps,
+    step: WalkStep,
+    catalog: Catalog,
+    followIt: () => ReturnType<typeof follow> = () =>
+      follow(value, step, catalog),
+  ) {
     if (hasStarted(step.state)) {
-      const found = await follow(value, step, catalog);
+      const found = await followIt();
       return found && without(found);
     }
     const project = accessTo(
@@ -274,13 +290,13 @@ export function createFollowing(
 
   // The start of an agent can end after the owner stopped the plan. Its launch record
   // says that there is one.
-  function settle({ id, steps }: Roadmap) {
+  function settle({ steps }: Pick<Steps, "steps">, changeStep: ChangeStep) {
     for (const { launch, state } of steps) {
       const record = projects.assignment(firstOf(launch).requestId);
       if (!record || !["waiting", "stopped"].includes(state.kind)) continue;
       const unclear = services.unclear?.of(record);
       if (unclear === "wait") continue;
-      roadmaps.changeStep(id, launch.requestId, {
+      changeStep(launch.requestId, {
         state:
           record.status === "started"
             ? { kind: "working" }
@@ -296,7 +312,7 @@ export function createFollowing(
   }
 
   // A merge is final, and after a stop nothing waits for an agent that ended.
-  const canChange = (value: Roadmap, { pull, state }: Step) =>
+  const canChange = (value: Roadmap, { pull, state }: WalkStep) =>
     hasStarted(state) &&
     !(state.kind === "done" && (pull || value.state.kind === "stopped"));
 
@@ -326,7 +342,8 @@ export function createFollowing(
         ...known,
         state: { kind: "stopped", at: new Date().toISOString() },
       });
-    if (known.state.kind === "stopped") settle(known);
+    if (known.state.kind === "stopped")
+      settle(known, (...change) => roadmaps.changeStep(id, ...change));
     const value = roadmaps.get(id)!;
     if (value.state.kind === "proposed") {
       if (catalog && isDue(id)) await renew(value, catalog).catch(() => {});
@@ -367,7 +384,7 @@ export function createFollowing(
         state: { kind: "done", at: new Date().toISOString() },
       });
   }
-  return { advance, catchUp, needsAgents };
+  return { advance, catchUp, changeOf, follow, needsAgents, settle };
 }
 
 export type Following = ReturnType<typeof createFollowing>;

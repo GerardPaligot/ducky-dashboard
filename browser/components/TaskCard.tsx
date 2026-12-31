@@ -19,6 +19,7 @@ import {
 import { askedByDesigner } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { isStep } from "../lib/planned.ts";
+import { isPart } from "../lib/splits.ts";
 import { type Need, type Now } from "../lib/stage-now.ts";
 import { placesProblem } from "../lib/run-places.ts";
 import { isLanded } from "../lib/stage-subject.ts";
@@ -403,6 +404,9 @@ function PullCard({ pr, ...props }: Of<"pull"> & Props) {
   );
 }
 
+// A second agent would do its work twice.
+const startsInSplit = "Ducky starts its agent in the split of the whole task.";
+
 // How a new agent starts on this task. Without `start`, `reason` says why it cannot. The
 // page of its project has a form of its own.
 function useStart({ project, source, subject: { task, view } }: PartProps): {
@@ -413,6 +417,7 @@ function useStart({ project, source, subject: { task, view } }: PartProps): {
 } {
   const { data, projectId, show } = useDucky();
   if (!task) return {};
+  if (isPart(task)) return { reason: startsInSplit };
   if (project)
     return {
       start: () => show({ kind: "launch", reuse: false, task, from: source }),
@@ -563,6 +568,7 @@ function More({
       {/* A workflow that ends on this Mac has its own end. */}
       {task &&
         isWritten(task.id) &&
+        !isPart(task) &&
         !task.completed &&
         !run?.local?.stays &&
         stage.now.kind !== "start" && (

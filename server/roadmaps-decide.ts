@@ -1,7 +1,7 @@
 import { type Step, type StepState } from "../shared/schema/roadmaps.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { finalAnswer } from "../shared/workflows-runs.ts";
-import { type endOf } from "./completions.ts";
+import { type endOf } from "./completions-end.ts";
 import { agentHours, whyOverdue } from "./overdue.ts";
 import { type Turn } from "./workflows-types.ts";
 
