@@ -233,6 +233,19 @@ await proveDemo(async (demo) => {
   assert.equal(await items.locator("img, a, strong").count(), 0);
   assert.equal(await button("Send again").count(), 0);
   await views("in-review", dialog, found);
+  // Another reviewer still works, and the author already corrects. Both have their line.
+  await now.getByText("Tuner is working.").waitFor();
+  await now
+    .getByText("Drummer corrects 1 finding. 1 more waits until its turn ends.")
+    .waitFor();
+  await openLine("Steps");
+  const lines = dialog.locator(".run-steps li");
+  const slow = lines.filter({ hasText: "Tuner" });
+  await slow.getByText("Working", { exact: true }).waitFor();
+  const fixing = lines.filter({ hasText: "Corrects 1 finding" });
+  await fixing.getByText("Now", { exact: true }).waitFor();
+  await fixing.getByText("1 more finding waits until its turn ends").waitFor();
+  await views("both-at-work", dialog, fixing);
   await visit("projects/songs/tasks");
   await rows
     .filter({ hasText: "Show the chords above the words" })

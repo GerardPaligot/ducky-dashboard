@@ -191,10 +191,18 @@ export function toStart(
       return local && !projects.publication(local.requestId) ? [undefined] : [];
     case "open":
       return open && !projects.publication(open.requestId) ? [undefined] : [];
-    case "review":
-      return reviewersOfRun(run)
-        .filter(missing)
-        .map((r) => withOwner(run, r.requestId, r));
+    case "review": {
+      // In Ducky, the first findings can go out before the last reviewer ended.
+      const send = local && run.local?.sends?.at(-1);
+      return [
+        ...reviewersOfRun(run)
+          .filter(missing)
+          .map((r) => withOwner(run, r.requestId, r)),
+        ...(fix && send && !send.failed && missing(send)
+          ? [launcherOf(fix)]
+          : []),
+      ];
+    }
     case "fix": {
       // In Ducky, each message to who fixes the findings has its own ID.
       const requestId = local

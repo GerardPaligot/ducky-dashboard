@@ -2,9 +2,9 @@ import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { results, type Results } from "../shared/schema/results.ts";
-import { resultsOf } from "../shared/results.ts";
+import { projectResults, resultsOf, workflowIn } from "../shared/results.ts";
 import { answer, ask, merge, mergeable, verdictOf } from "./final.fixture.ts";
-import { found, inReview, type Local } from "./local.fixture.ts";
+import { found, inReview, type Local, slow } from "./local.fixture.ts";
 import { lead, thread, uuid } from "./workflows.fixture.ts";
 
 const url = "https://github.com/example/app/pull/7";
@@ -90,4 +90,46 @@ test("The final check reads the findings of Ducky and judges them", async (t) =>
   await answer(l, merge);
   await l.observe();
   assert.equal((await show(l)).findings.length, 3);
+});
+
+test("A review and a correction that overlap count once", async (t) => {
+  const l = await inReview(t, slow());
+  l.services.readAssignedPR = async () => undefined;
+  l.state.listed = true;
+  const minute = 60_000;
+  const began = Date.now();
+  // Each end of an agent is a minute later.
+  l.pass(4);
+  await l.reviews([found("The list is empty.")]);
+  await l.observe();
+  assert.equal(Date.now() - began, 5 * minute);
+  l.pass(7);
+  await l.fixes();
+  await l.observe();
+  assert.equal(Date.now() - began, 13 * minute);
+  // Ducky notes an end once the agent rests.
+  l.pass(3);
+  await l.observe();
+  await l.noted();
+  await l.reviews([], 1);
+  await l.observe();
+  assert.equal(Date.now() - began, 17 * minute);
+  await l.opens({ unresolved: 0, ...mergeable });
+  const mergedAt = new Date().toISOString();
+  Object.assign(l.state, { pullState: "MERGED", mergedAt });
+  await l.observe();
+  const all = await show(l);
+  const [work] = all.works;
+  const steps = workflowIn(all, l.project.id);
+  const worked = (step: string) => steps.find((s) => s.step === step)?.worked;
+  // Two reviews of 5 and 17 minutes, and a correction of 8 of them.
+  assert.deepEqual(
+    [worked("review"), worked("fix")],
+    [(5 + 17) * (minute / 2), 8 * minute],
+  );
+  // The whole time is the one of the clock, without the 8 minutes twice.
+  assert.equal(
+    projectResults(all, l.project.id).now.toMerge,
+    Date.parse(mergedAt) - Date.parse(work.startedAt),
+  );
 });

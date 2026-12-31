@@ -10,6 +10,7 @@ import {
   type SentReview,
   type TaskReview,
 } from "../shared/schema/local.ts";
+import { kindFor } from "../shared/schema/kinds.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { ask, keyOf } from "./final.fixture.ts";
@@ -187,6 +188,28 @@ export async function local(
 }
 
 export type Local = Awaited<ReturnType<typeof local>>;
+
+export type Given = NonNullable<Parameters<typeof local>[1]>;
+
+// These bots run the product, so each one gets a folder of its own.
+export const testers =
+  (...ids: string[]) =>
+  async (w: Pick<World, "bots" | "post">) => {
+    for (const bot of w.bots)
+      if (ids.includes(bot.id)) bot.kind = kindFor("tester");
+    const { status } = await w.post("bots", { type: "save", bots: w.bots });
+    assert.equal(status, 200);
+  };
+
+// The first reviewer works in the folder of the author, and the second one is slow.
+export const slow = (more: Given = {}): Given => ({
+  ...more,
+  settings: { review: [uuid(2), uuid(5)], ...more.settings },
+  async prepare(w) {
+    await testers(uuid(5))(w);
+    await more.prepare?.(w);
+  },
+});
 
 // The second reviewer does not read a change this small, unless the owner starts it.
 export const skipping: Parameters<typeof local>[1] = {

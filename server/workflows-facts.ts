@@ -9,7 +9,7 @@ import { whyNotAgain, whyOwner } from "./blocks.ts";
 import { type EarlyReader } from "./early-updates.ts";
 import { accessTo } from "./linked.ts";
 import { whereOf } from "./located.ts";
-import { heard } from "./local.ts";
+import { heard, worksInFolder } from "./local.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { goOf } from "./returns.ts";
 import { type Services } from "./services.ts";
@@ -143,7 +143,13 @@ export function createFacts(
     const { repository } = project;
     if (next.local) {
       const sent = sentTo(run.id);
-      facts.reviews = facts.reviews.map((r) => heard(r, sent));
+      const author = projects.assignment(run.id);
+      facts.reviews = facts.reviews.map((r, i) => ({
+        ...heard(r, sent),
+        inFolder: worksInFolder(
+          ...([reviewers[i], of(reviewers[i]), author, catalog] as const),
+        ),
+      }));
     }
     const writer = turns.open.kind === "none" ? turns.code : turns.open;
     if (

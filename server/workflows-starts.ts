@@ -399,9 +399,15 @@ export function createStarts(
   function startLocal(
     run: Run,
     {
+      at,
       commit,
       step,
-    }: { step: "review" | "fix" | "update" | "final"; commit: string },
+    }: {
+      step: "review" | "fix" | "update" | "final";
+      commit: string;
+      // The step that the task shows, when that is another one.
+      at?: "review";
+    },
     approved: ApprovedLaunch,
     branch: string,
     catalog: Catalog,
@@ -412,12 +418,13 @@ export function createStarts(
     const code = projects.assignment(run.id)!;
     const message = !approved.bot;
     const { requestId, orchestrator, prompt } = approved;
+    const shown = at ?? step;
     const starting: Starting = {
-      ...{ step, requestId, orchestrator },
+      ...{ step: shown, requestId, orchestrator },
       agentId: message ? (code.agentId ?? "") : undefined,
       launcher: approved.bot && withOwner(run, requestId, approved),
       hold: (note) =>
-        step === "final" ? wait(step, note) : still(run, step, note),
+        step === "final" ? wait(step, note) : still(run, shown, note),
       off: (sourceId) => whyOff(sourceId, step),
       wasStarted: () => !!wasStarted(step, requestId),
       begin: (gate) =>

@@ -163,7 +163,11 @@ export function runLabel(run: ShownRun): {
               `${state.note ? "Waiting for the merge of" : "Getting the code of"} #${run.stack.number}`
             : "Getting the merged code",
         open: "Opening the pull request",
-        review: pull ? `Reviewing #${pull.number}` : "Reviewing",
+        review: run.local?.correcting
+          ? "Reviewing and fixing the findings"
+          : pull
+            ? `Reviewing #${pull.number}`
+            : "Reviewing",
         fix: "Fixing the findings",
         final:
           checking === "sent"
@@ -232,6 +236,14 @@ export function stepState(run: ShownRun, id: StepId) {
   }
   // The owner can open the pull request during the review.
   if (id === "open" && run.local && run.pull) return "done";
+  // In Ducky, the first findings can go out before the last reviewer ended.
+  if (
+    id === "fix" &&
+    state.kind === "waiting" &&
+    state.step === "review" &&
+    local?.sends.length
+  )
+    return local.correcting ? "now" : local.queued ? "next" : "done";
   const place = steps.findIndex((s) => s.id === id);
   // A reviewer started after the fix, so it does not come again.
   const { earlier } = steps[place] ?? {};

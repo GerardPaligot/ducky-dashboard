@@ -363,7 +363,7 @@ test("nobody guesses what became of a pull request that is not open", () => {
 });
 
 test("a review in Ducky that did not end well is not called clean", () => {
-  const local = { ...countFindings([]), sends: [] };
+  const local = { ...countFindings([]), sends: [], correcting: 0, queued: 0 };
   const said = (review: "done" | "failed" | "working") =>
     line(
       shown({

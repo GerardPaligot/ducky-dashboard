@@ -93,14 +93,21 @@ export async function farWorld(
         ...change,
       },
     );
-  // Each question goes over the connection, so the switches of `there` count for it.
+  // Each question goes over the connection, so the switches of `there` count for it. Two can
+  // be on their way at once, so each command names its own.
+  const questions = new Map<string, () => void>();
+  let asked = 0;
   const ask = async <T>(id: OrchestratorId, answer: () => T): Promise<T> => {
     let found: { value: T } | undefined;
-    there.programs[id] = () => {
+    const question = String(++asked);
+    questions.set(question, () => {
       found = { value: answer() };
+    });
+    there.programs[id] = ({ argv }) => {
+      questions.get(argv[1])!();
       return {};
     };
-    await there.link.run({ argv: [id] });
+    await there.link.run({ argv: [id, question] });
     return found!.value;
   };
   const work = (

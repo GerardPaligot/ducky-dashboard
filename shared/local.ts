@@ -282,6 +282,23 @@ export const unansweredIn = (
       !(anyway && Date.parse(f.askedAt ?? f.at) <= Date.parse(anyway)),
   );
 
+// How many findings the last message has without an answer, and how many wait for the next
+// one. None before the first message.
+export function countSent(
+  local: LocalWork | undefined,
+  findings: LocalFinding[],
+): { correcting: number; queued: number } {
+  const { sends = [] } = local ?? {};
+  const last = sends.at(-1);
+  if (!last) return { correcting: 0, queued: 0 };
+  const sent = new Set(sends.flatMap((s) => s.findings));
+  const open = unansweredIn(findings, local);
+  return {
+    correcting: open.filter((f) => last.findings.includes(f.id)).length,
+    queued: open.filter((f) => !sent.has(f.id)).length,
+  };
+}
+
 // What keeps Ducky from opening or merging the pull request by itself.
 export function secretNote({ secrets }: Pick<FindingCounts, "secrets">) {
   if (!secrets) return;

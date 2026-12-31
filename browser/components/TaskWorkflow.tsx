@@ -131,6 +131,17 @@ export function byHandOn({ lessons, local, pull, repair, state }: ShownRun) {
   return byHand[step];
 }
 
+// How the corrections go while a reviewer still works. Undefined at any other time.
+function correcting(run: ShownRun, step: ShownRun["steps"][number]) {
+  const { local, state } = run;
+  return step.id === "fix" &&
+    state.kind === "waiting" &&
+    state.step === "review" &&
+    local?.correcting
+    ? { count: local.correcting, queued: local.queued }
+    : undefined;
+}
+
 // Where a reviewer works, once it started.
 function Place({
   requestId,
@@ -368,6 +379,19 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
       (a) => ids.has(a.id) && progressOf(a).kind === "needs-you",
     );
   };
+  // Its message can still wait, or its agent ended without an answer.
+  const lookOf = (step: ShownRun["steps"][number]) => {
+    const look = stateOf(run, step);
+    if (!correcting(run, step)) return look;
+    if (!data.assignments?.some((a) => a.requestId === step.requestId))
+      return reviews.waiting;
+    const ids = agentsOf({ steps: [step] }, data.assignments);
+    return data.agents.some(
+      (a) => ids.has(a.id) && progressOf(a).kind === "working",
+    )
+      ? look
+      : { ...look, tone: "waiting", label: "No answer yet" };
+  };
   return (
     <div className="run-steps">
       {run.choosing && (
@@ -388,10 +412,11 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
         {run.steps.map((step) => {
           const { id, by, left, reason, requestId, review, use } = step;
           const nothing = id === "fix" ? uncorrected(run) : undefined;
+          const fixing = correcting(run, step);
           const look = asksYou(step)
             ? needsYou
             : {
-                ...(nothing ? states.skipped : stateOf(run, step)),
+                ...(nothing ? states.skipped : lookOf(step)),
                 ...(nothing && { label: nothing.label }),
               };
           return (
@@ -405,6 +430,20 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
               </small>
               {review && <Place requestId={requestId} inDucky={!!local} />}
               {nothing && <small>{nothing.detail}</small>}
+              {fixing && (
+                <small>
+                  Corrects {fixing.count}{" "}
+                  {fixing.count === 1 ? "finding" : "findings"}
+                </small>
+              )}
+              {!!fixing?.queued && (
+                <small>
+                  {fixing.queued === 1
+                    ? "1 more finding waits"
+                    : `${fixing.queued} more findings wait`}{" "}
+                  until its turn ends
+                </small>
+              )}
               {reason && <small>{left ? reason : `Skipped: ${reason}`}</small>}
               {reason && requestId && canReview(run) && (
                 <ActButton

@@ -10,6 +10,7 @@ import { exists } from "./computers/disk.ts";
 import { hiddenIn } from "./linked.ts";
 import { rootOfWork, type Rooted } from "./located.ts";
 import {
+  correctsNow,
   isBehind,
   readReady,
   readTree,
@@ -101,14 +102,16 @@ export function createHere(
               }
             : undefined,
       });
+    if (!local?.commit) return found;
     const works = [turns.fix, ...facts.reviews.map((r) => r.turn)];
-    if (
-      !local?.commit ||
-      works.some(isAtWork) ||
-      !facts.reviews.every(isStarted)
-    )
-      return found;
     const unsent = unsentIn(run, findings);
+    const last = local.sends?.at(-1);
+    const toSend = unsent.length > 0 || (!!last && turns.fix.kind === "none");
+    if (works.some(isAtWork) || !facts.reviews.every(isStarted)) {
+      if (toSend && correctsNow(run, facts))
+        found.tree = await readTree(place, run, pull);
+      return found;
+    }
     const below = found.early?.below;
     const isMerged = typeof below === "object" && below.kind === "merged";
     if (isMerged && !pull && !unsent.length)
@@ -130,12 +133,10 @@ export function createHere(
       workflows.change(run.id, {
         early: { ...early!, conflicts: update.hadConflict },
       });
-    const last = local.sends?.at(-1);
     if (!pull && !stays)
       found.opening = await openingByHand(run, code, catalog);
     if (
-      unsent.length ||
-      (last && turns.fix.kind === "none") ||
+      toSend ||
       (stays && !result) ||
       update ||
       // While the owner is asked, nothing changes what Ducky does.

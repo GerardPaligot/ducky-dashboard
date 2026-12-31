@@ -143,7 +143,11 @@ export function decide(run: Run, facts: Facts): Decided {
       run.next.local &&
       run.restored &&
       (decision.kind === "start" || decision.kind === "local")
-        ? stop(decision.step, restoredHere)
+        ? stop(
+            // Its reviewers can still send their review.
+            "during" in decision && decision.during ? "review" : decision.step,
+            restoredHere,
+          )
         : decision,
     result: reached,
   };

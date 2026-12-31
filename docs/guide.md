@@ -1685,7 +1685,7 @@ The rest is the same: the bots, the rules of each reviewer, the limits, the fina
 
 1. The bot that wrote the code runs the checks of the project and commits its work. It pushes nothing.
 2. The reviewers read this commit. The task says **In review on this Mac** until its pull request is open.
-3. The bot that fixes the findings gets them in one message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). It fixes each one and names the commit, or refuses it and gives the reason.
+3. The bot that fixes the findings gets them in a message: all of them, or [only the bugs and the missing tests](#choose-what-the-author-corrects). It fixes each one and names the commit, or refuses it and gives the reason. It starts once [no reviewer needs the worktree of the task any more](#where-the-reviewers-of-a-workflow-work), also while a slower one still works in its own worktree. What that one finds later waits until the bot ends its turn, and then goes out together. Meanwhile the task shows both: who still reviews, and how many findings the bot corrects and how many wait.
 4. Only a task that [started from code that was not merged yet](#what-a-step-can-wait-for) then has the step **Get the merged code**.
 5. The pull request opens when every finding that it got has an answer. If the line **Pull request** says **You**, the task waits until you choose **Open PR**.
 
@@ -1766,7 +1766,7 @@ Open a project, choose **Workflow**, open the line **Review**, then choose **Rev
 - When this number of bots review, the other bots cannot be selected, and the line says why. Remove a bot, or choose a higher number.
 - You cannot choose a number below the bots that are there. The menu says how many to remove first.
 - A new number applies to the next tasks. A workflow that already runs, and a planned agent, keep the reviewers that you approved.
-- This number and **Agents at the same time** are two settings. Six reviewers with room for three agents start in two groups. Ducky still sends the findings of all of them once.
+- This number and **Agents at the same time** are two settings. Six reviewers with room for three agents start in two groups. On GitHub, Ducky still sends the findings of all of them once. In a [review in Ducky](#what-happens-to-a-task), the corrections can start before.
 
 Two projects with the same checkout share both settings, as they share their bots and their workflow.
 
@@ -1779,7 +1779,8 @@ In the line **Steps** of a task, each reviewer that started has **Worktree of th
 - Just before each start, Ducky checks [the same conditions as for an agent that you start](#share-the-worktree-of-a-pull-request). The other reviewers of the same workflow can work there, if they only read. Any other agent at work there prevents it.
 - If a condition is not met, the reviewer gets a new worktree and the task says why. The workflow does not stop for this.
 - Each reviewer has its own conversation, and its own state on the task. The prompt that you approve says what to do in a shared worktree and in a new one.
-- Ducky sends nothing to the agent that wrote the code before every reviewer has ended. It also starts no agent that can edit there before.
+- Ducky sends nothing to the agent that wrote the code while a reviewer works in its worktree, or will work there once it starts. It also starts no agent that can edit there before.
+- When the review is on GitHub, that agent waits until every reviewer has ended. In a [review in Ducky](#what-happens-to-a-task), it does not wait for a reviewer that has its own worktree.
 
 After the last review, Ducky checks the shared worktree. It must be on the same branch and at the same commit, without uncommitted or untracked files. Ducky does this before it sends the findings, or before the task is ready when there is nothing to send.
 

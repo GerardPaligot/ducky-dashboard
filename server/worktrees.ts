@@ -20,6 +20,9 @@ import {
   countHere,
 } from "./orchestrators/index.ts";
 
+export const isInside = (path: string, id: string) =>
+  path === id || path.startsWith(id + sep);
+
 // Whether an agent works in this worktree, or is about to. The mates do not count.
 export function busy(
   catalog: Catalog,
@@ -40,8 +43,7 @@ export function busy(
       id,
     ) ||
     catalog.working.some(
-      ({ path, agentId }) =>
-        counts(agentId) && (path === id || path.startsWith(id + sep)),
+      ({ path, agentId }) => counts(agentId) && isInside(path, id),
     )
   );
 }

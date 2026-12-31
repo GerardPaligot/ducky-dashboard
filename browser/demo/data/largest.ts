@@ -122,7 +122,13 @@ export const run = withReports(
     ...{ botId: gardener.id, createdAt: ago(420), pull: link },
     state: { kind: "ready", at: ago(30), ...result },
     ...{ result, checks },
-    local: { ...countFindings(findings), commit, sends: [fix] },
+    local: {
+      ...countFindings(findings),
+      correcting: 0,
+      queued: 0,
+      commit,
+      sends: [fix],
+    },
     conflicts: { by: gardener.id, requestIds: [solve] },
     steps: [
       { id: "code", by: gardener.id, requestId: id },

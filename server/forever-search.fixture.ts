@@ -152,6 +152,8 @@ export function keyOf(world = now()) {
       run.reviews?.[r.requestId]?.end,
       !!run.skipped?.reasons[r.requestId],
       !!run.late?.includes(r.requestId),
+      // Whether it holds the folder of the author.
+      !!launches.find((l) => l.requestId === r.requestId)?.worktreeId,
     ]),
     result: run.result && {
       ...{ fixed: run.result.fixed, solved: run.result.solved },
@@ -244,6 +246,7 @@ export function keyOf(world = now()) {
       findings.map((f) => [
         ...[f.answer?.kind, f.toRead, !!f.askedAt, f.secret, !!f.replacedAt],
         !!run.local?.sends?.at(-1)?.findings.includes(f.id),
+        !!run.local?.sends?.some((s) => s.findings.includes(f.id)),
       ]),
     ),
     commits: {

@@ -359,13 +359,14 @@ function Unanswered({
 }
 
 function GoingOn({ run, see, subject }: Props) {
-  const { botId, conflicts, state, steps } = run;
+  const { botId, conflicts, local, state, steps } = run;
   const step = "step" in state ? state.step : undefined;
   const here = steps.filter((s) => s.id === step);
   const reviews = here.filter((s) => s.review);
   const working = reviews.filter((s) => s.review === "working");
   const left = reviews.filter((s) => isOver(s.review));
   const by = step === "conflicts" ? conflicts?.by : here[0]?.by;
+  const fixer = steps.find((s) => s.id === "fix")?.by;
   const agent = subject.agents.find((a) => progressOf(a).kind === "working");
   const bot = useBotOf()(agent ?? { id: "" });
   const comments = step === "review" ? see("comments") : undefined;
@@ -383,6 +384,15 @@ function GoingOn({ run, see, subject }: Props) {
               <StepBot by={s.by} /> is working.{" "}
             </span>
           ))}
+          {!!local?.correcting && (
+            <span>
+              <StepBot by={fixer === author ? botId : fixer} /> corrects{" "}
+              {local.correcting}{" "}
+              {local.correcting === 1 ? "finding" : "findings"}.{" "}
+              {!!local.queued &&
+                `${local.queued} more ${local.queued === 1 ? "waits" : "wait"} until its turn ends. `}
+            </span>
+          )}
           {!!unanswered &&
             (unanswered === 1
               ? "1 comment is open."

@@ -44,7 +44,15 @@ import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
 import { toStart, type Slots } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
-import { git as unreadGit, noCode, still, stop, wait } from "./turns.ts";
+import {
+  git as unreadGit,
+  isAtWork,
+  isStarted,
+  noCode,
+  still,
+  stop,
+  wait,
+} from "./turns.ts";
 import { createTalking } from "./talking.ts";
 import { type Talks } from "./talks.ts";
 import { createUnblock } from "./unblock.ts";
@@ -273,6 +281,13 @@ export function createWorkflows(
         run.next.fix?.requestId !== fixOf(run)
       )
         return false;
+      // A late review gets another message.
+      if (
+        id === "fix" &&
+        run.next.local &&
+        facts.reviews.some(({ turn }) => turn.kind === "none" || isAtWork(turn))
+      )
+        return false;
       const turn = facts.turns[id];
       return (
         turn.kind === "done" ||
@@ -455,12 +470,20 @@ export function createWorkflows(
         return change(
           (next.kind !== "ready" && (await unblocked(next))) || next,
         );
-      case "local":
-        return decision.step === "review"
+      case "local": {
+        if (decision.step === "review") return reviewHere(round);
+        if (decision.step === "update")
+          return updates.sendUpdate(round, decision);
+        const next = await fixHere(round, decision);
+        const sent = round.run.local?.sends?.at(-1);
+        // The message could not start, so a reviewer that waits still can.
+        return decision.during &&
+          !(sent && projects.assignment(sent.requestId)) &&
+          !facts.reviews.every(isStarted) &&
+          workflows.run(run.id)?.state.kind === "waiting"
           ? reviewHere(round)
-          : decision.step === "update"
-            ? updates.sendUpdate(round, decision)
-            : fixHere(round, decision);
+          : change(next);
+      }
       case "stack": {
         const next = await stacks.act(round, decision);
         if (!next) return;

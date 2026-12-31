@@ -473,7 +473,8 @@ export function createReviews(
       (!late &&
         !!next.fix &&
         (next.local
-          ? !!run.local?.sends?.length
+          ? !!run.local?.sends?.length &&
+            reviewersOfRun(run).every((r) => run.reviews?.[r.requestId]?.end)
           : !!wasStarted("fix", next.fix.requestId)));
     const waiting = late?.filter((r) => !over || !wasStarted("review", r));
     const more: Partial<Run> = {
