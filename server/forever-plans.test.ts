@@ -267,19 +267,26 @@ async function silence(nodes: Nodes) {
   return failures;
 }
 
-// The computer of the work is off for 20 days. Nothing stops because of that, or once it is
-// back.
-async function away(nodes: Nodes) {
+const waitsForPlugin = (state: StepState) =>
+  state.kind === "waiting" && !!state.queue?.tool?.plugin;
+
+// The computer of the work is off for 20 days, or the plugin of its next starts is missing.
+// Nothing stops because of that, or once it is back.
+async function away(nodes: Nodes, outage: "computer" | "plugin" = "computer") {
   const failures: Failed[] = [];
   for (const node of nodes) {
-    if (!node.world.kind.elsewhere) return [];
+    if (outage === "computer" && !node.world.kind.elsewhere) return [];
     if (planOf(node.world).state.kind !== "running") continue;
-    load({ ...node.world, outage: "computer" });
-    for (const minutes of [3, 61, 61, minutesOfDays(1), minutesOfDays(19)]) {
-      await check();
-      pass(minutes);
-    }
+    load({ ...node.world, outage });
     await check();
+    // The agent of a step that started goes on without the plugin, with its own limits.
+    const held = planOf().steps.map(
+      ({ state }) => outage === "computer" || waitsForPlugin(state),
+    );
+    for (const minutes of [3, 61, 61, minutesOfDays(1), minutesOfDays(19)]) {
+      pass(minutes);
+      await check();
+    }
     load({ ...now(), ...other.ended() });
     for (let i = 0; i < 2; i++) {
       await check();
@@ -289,7 +296,10 @@ async function away(nodes: Nodes) {
     if (
       planOf().steps.some(
         ({ state }, i) =>
-          isTime(state) && digest(state) !== digest(before[i].state),
+          held[i] &&
+          ((isTime(state) && digest(state) !== digest(before[i].state)) ||
+            // Without its project, nothing starts anyway.
+            (!now().gone && waitsForPlugin(state))),
       )
     )
       failures.push(failure(node, `20 days without it → ${shows(now())}`));
@@ -373,6 +383,7 @@ for (const [kind, most] of kinds)
       ends: storiesOf(ends(nodes, (w) => !isSilent(w))),
       silence: storiesOf(await silence(nodes)),
       away: storiesOf(await away(nodes)),
+      plugin: storiesOf(await away(nodes, "plugin")),
       again: storiesOf(await again(nodes)),
       asks: storiesOf(asks(nodes)),
       limits: storiesOf(limits(nodes)),

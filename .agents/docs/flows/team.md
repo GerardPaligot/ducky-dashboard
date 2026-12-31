@@ -15,6 +15,8 @@ A team is one more place in the tables of the bots, the workflows, the rules, th
 
   The choice goes through `/api/workflows` and not `/api/team`, because it changes no bot and no workflow. The request has the checkouts that the confirmation named, in `named`. If the Chief of Staff would answer in another one, the server saves nothing, and the page shows the new list.
 
+- Its [harness](launch.md#the-harness) is a row of the table `harnesses` with the ID of the team. Nothing copies it either, so a change counts at once, and `/api/harness` refuses it unless `named` has exactly the projects that change. `stop` writes the harness that the project had as its own row, `follow` removes a row that is the same as the one of the new team, and `remove` deletes the one of the team. The row `my-team` stays, because it also counts for the projects without a team.
+
 ## What follows
 
 The bots and the workflow of a project that follows stay in their usual tables, with IDs of their own. Nothing that starts an agent knows about a team, so a run and an approved plan keep what they had, and only the next starts use a change. A planned agent keeps its bots and its steps too, but reads the [rules of its reviewers](workflows.md) when it starts, as in every project. `rules` of an effect lets the question say so.

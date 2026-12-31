@@ -49,13 +49,13 @@ const allowed: Record<string, { why: string; uses: string[] }> = {
     why: "The text of a final check and its fields.",
     uses: ["finalAnswer", "toTryOf"],
   },
+  "browser/components/LaunchNotes.tsx": {
+    why: "The failure that the form of a repair shows.",
+    uses: ["redOf"],
+  },
   "browser/components/Merge.tsx": {
     why: "Whether the button that merges shows, and what it warns about.",
     uses: ["mergeRefusal", "redOf", "repairOf"],
-  },
-  "browser/components/NewAgent.tsx": {
-    why: "The failure that the form of a repair shows.",
-    uses: ["redOf"],
   },
   "browser/components/PlanStep.tsx": {
     why: "The buttons of a step that stands still.",

@@ -182,6 +182,7 @@ let data = team.withFollowers({
   splits: letters.splits,
   starred: ["notes"],
   suggestions,
+  harnesses: added.harnesses,
   teams: team.teams,
   tasks: [
     ...tasks,

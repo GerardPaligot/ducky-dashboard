@@ -29,7 +29,7 @@ function asking(f = fixture()) {
 
 const input = (more: Partial<LaunchInput>): LaunchInput => ({
   ...{ requestId: "one", provider: "codex", account: "system" },
-  ...{ name: "Name", prompt: "$dstack:auto Do it.", ...more },
+  ...{ name: "Name", prompt: "$workbench:build Do it.", ...more },
 });
 
 const agentOn = (provider: string): Agent => ({
@@ -63,7 +63,7 @@ test("The commands for Claude and Codex are those of before", async () => {
           ...["--branch", "ducky/one", "--base-branch", "origin/main"],
           ...["--no-parent", "--agent", provider, "--surface", "chat"],
           ...["--model", model, "--effort", effort],
-          ...["--prompt", "$dstack:auto Do it."],
+          ...["--prompt", "$workbench:build Do it."],
         ],
         list,
       ],
@@ -77,7 +77,7 @@ test("The commands for Claude and Codex are those of before", async () => {
         [
           ...["agent", "launch", "--agent", provider],
           ...["--worktree", "path:/work", "--surface", "chat"],
-          ...["--prompt", "$dstack:auto Do it."],
+          ...["--prompt", "$workbench:build Do it."],
         ],
         list,
       ],

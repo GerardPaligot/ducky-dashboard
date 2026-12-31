@@ -74,7 +74,7 @@ const reasons: Record<Entry["kind"], string[]> = {
   ],
   Garden: ["2 cleanups to decide"],
   Branch: ["Broken", "Not tested"],
-  Tool: ["Tool missing"],
+  Tool: ["Tool missing", "Plugin missing"],
   Computer: ["Computer away"],
 };
 

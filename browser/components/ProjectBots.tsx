@@ -24,6 +24,7 @@ import {
   type BotNumbers,
 } from "./BotNumbers.tsx";
 import { BotState, setupKey } from "./BotState.tsx";
+import { HarnessSetting } from "./Harness.tsx";
 import { MergedBots } from "./MergedBots.tsx";
 import { NewNames } from "./NewNames.tsx";
 import { BesideName, BotPicture, BotTag } from "./BotTag.tsx";
@@ -39,6 +40,7 @@ export const ProjectBots = ({ project }: { project: DuckyProject }) =>
   ) : (
     <>
       <CountedBots project={project} />
+      <HarnessSetting project={project} />
       {hasCode(project) && <Reviewers project={project} />}
     </>
   );
