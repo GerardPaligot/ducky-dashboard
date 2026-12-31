@@ -218,6 +218,21 @@ export interface TasksWords {
     // The name of the choice between the places that an account has, when it has several.
     places?: string;
   };
+  // The owner gives the commands that read this list. Only the page of this computer changes
+  // them.
+  commands?: {
+    // What the form calls the list, and what to know before.
+    label: string;
+    hint: string;
+    // One line of the output, as an example.
+    line: string;
+    // What the owner can paste to a bot that writes the commands.
+    forBot: string;
+    // What the owner confirms.
+    rights: string;
+  };
+  // The list is read this often at most, in seconds, whoever asks.
+  readEvery?: number;
   // For a list that another project of the folder has already, in the form and at the end.
   taken: { chosen: string; linked: string };
   words: {

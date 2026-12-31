@@ -220,11 +220,11 @@ To take a project out of Ducky, choose **⋯** on its card, then **Remove from D
 
 A project says which services it uses, and Ducky reads only those. Each one is optional. Only a Git folder is needed. Two projects with the same repository or task list share one read.
 
-| Service    | What it can be                            | Can be paused |
-| ---------- | ----------------------------------------- | ------------- |
-| **Agents** | Paseo, Orca, both, or none                | No            |
-| **Tasks**  | GitHub Issues, Asana, or none             | Yes           |
-| **Code**   | GitHub, from the folder's origin, or none | Yes           |
+| Service    | What it can be                               | Can be paused |
+| ---------- | -------------------------------------------- | ------------- |
+| **Agents** | Paseo, Orca, both, or none                   | No            |
+| **Tasks**  | GitHub Issues, Asana, your own list, or none | Yes           |
+| **Code**   | GitHub, from the folder's origin, or none    | Yes           |
 
 ### See how the services are
 
@@ -238,12 +238,90 @@ The page of a project has its services at the right. Each one says when Ducky re
 2. Choose **Change** on a line.
 3. Choose **Save**. Ducky checks everything first. If something cannot be used, the form says why and nothing is saved.
 
-This works from your Mac and from a paired device.
+This works from your Mac and from a paired device. Only the page on the computer of Ducky can choose [your own list](#use-your-own-task-list).
 
 - **Another task list.** The bots, the workflow, the conversations, the history, and the worktrees stay. An agent that worked on a task of the old list stays on the page, with the link to its task. The list cannot change while a plan, a planned agent, a design, or a workflow of the project still needs it. The form names what must end first. Work that [you wrote yourself](#write-the-work-yourself) needs no list, so it goes on.
 - **An agent tool that you add.** Ducky adds the folder to this tool.
 - **An agent tool that you remove.** Its agents stay on the page until they end, and nothing new starts there. A bot or a planned agent that uses this tool says so and waits until you choose another one. If the project works in the main checkout, Ducky opens it in the tool that stays. If it works in a worktree, a tool cannot leave while it is the only one that has this worktree.
 - **Code.** The work in progress ends in the way that it started, and only the next work changes. You cannot choose **None** while a plan, a planned agent, a design or a workflow of the project still needs its pull request. The form names what must end first. An agent without a workflow keeps its commits in its worktree. To open its pull request, choose **GitHub** again. **Code** is one choice for the whole folder, so its other projects change too.
+
+### Use your own task list
+
+Your tasks can be anywhere: in a file, in another service, or in a program of yours. You give Ducky one command that lists them. A second command can mark a task as done. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/kites), which runs no command.
+
+1. In **Add project** or in the [services of the project](#change-the-services), open **Tasks** and choose **My own list**. This works only on the computer of Ducky, never on a paired device.
+2. Give the list a name. In **List the tasks**, write the command. In **Mark as done**, write the second one, or leave it empty.
+3. Say who can write in the list. With **Other people too**, you [read each text and confirm it](#a-task-from-outside) before an agent gets it.
+4. Read the commands and tick the box. They run on this computer with your rights, also when you are not there. After each change of a command, tick it again.
+5. Choose **Try it**. Ducky runs the first command once and shows the number of tasks, the first five, and each line that it does not understand. It saves nothing.
+6. Choose **Save**, or **Add** for a new project.
+
+#### Write the commands
+
+**With a bot.** Choose **Copy a text for a bot that writes them**, and give the text to a bot. It has all the rules below. Read what the bot wrote before you use it.
+
+**With an example.** Two programs are in the folder [`docs/examples`](examples): `markdown-list.mjs` for a list in a Markdown file, and `github-issues.sh` for the issues with a label. If a repository has an example, read it and copy it yourself. Ducky never takes commands from a repository. For example, after you copied the first one to `~/bin`:
+
+```sh
+node ~/bin/markdown-list.mjs ~/lists/work.md list
+node ~/bin/markdown-list.mjs ~/lists/work.md done "$1"
+```
+
+The first command prints one JSON object on each line, and nothing else:
+
+```json
+{
+  "id": "12",
+  "title": "Fix the total",
+  "text": "The total is wrong.",
+  "state": "open",
+  "url": "https://example.com/12",
+  "labels": ["bug"],
+  "assignee": "Sam",
+  "blockedBy": ["9"],
+  "changedAt": "2026-01-31T09:00:00Z"
+}
+```
+
+| Field       | What it is                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | Needed, and always the same for one task. Letters, numbers and `- _ . / # :`, at most 128. It cannot start with `-`, `.` or `/`       |
+| `title`     | Needed. One line of at most 500 characters                                                                                            |
+| `text`      | At most 19,000 characters                                                                                                             |
+| `state`     | `open` or `done`. Without it, the task is open                                                                                        |
+| `url`       | Begins with `https://` or `http://`                                                                                                   |
+| `labels`    | At most 20 texts                                                                                                                      |
+| `assignee`  | A name                                                                                                                                |
+| `blockedBy` | The IDs of the tasks that must be done first, or `[]`. Without it, Ducky does not know what blocks the task, so it is never **Ready** |
+| `changedAt` | A date with a time zone, such as `2026-01-31T09:00:00Z`                                                                               |
+
+- Both commands run with `/bin/sh` in your home folder. They have 20 seconds. Then Ducky stops them and all that they started.
+- The list has at most 1,000 tasks and 2 MB.
+- Keep a done task in the list as `done` while a `blockedBy` names it, or leave it out of `blockedBy`. If a blocker is not in the list, Ducky does not know if it is done, and the task is not **Ready**.
+- The exit code 0 means that it worked. After another one, Ducky shows the last line that the command wrote to stderr. Never write a secret there.
+- `$1` is the ID of the task. Write it as `"$1"`.
+- Ducky gives the commands none of its keys and few variables. A program that needs a token reads it itself.
+- **Keep the program outside every project.** Ducky refuses a command that names a file of a project, because a bot or a pull request can change it. Ducky cannot see which files your program opens itself.
+
+#### When Ducky reads the list
+
+Ducky runs the first command every 5 minutes at most, also after a failure. **Refresh** on the computer of Ducky runs it at once. If it fails, the last list stays, with its age and the reason. A line that Ducky does not understand is skipped, and the services of the project say its number. A task that leaves your list is not done for Ducky.
+
+An agent cannot read your list, so it gets the text of the task with its instructions.
+
+#### Mark a task as done
+
+When the work on a task is over, Ducky runs the second command for it, once. This is after the merge of its workflow, after you complete its result, or after you choose **Mark as done** on the task. It waits while other work is on the task. A pull request that only names the task starts nothing.
+
+Before that, Ducky looks in its last list, which can be 5 minutes old. If the task is done there, nothing runs. If you closed the task after that list, the command still runs. If the task is not there and a line was not understood, Ducky waits. If the command does not work, the task is in **Needs you**:
+
+- **Mark as done failed**, with the reason. Choose **Try again**, or close the task in your list and choose **I closed it**.
+- **Ducky does not know if Mark as done worked**, for example after 20 seconds without an end. Look at the task first. **Try again** asks you before it runs the command once more.
+- **Close the task in your list**, when you gave no second command.
+
+Ducky never runs the command again by itself. When your list says that the task is done, the item goes away. A paired device shows these items without the buttons.
+
+After you [restore the database](#restore-the-database) or return to an older version, Ducky runs no command until you confirm them again in the services of the project.
 
 ### Use a project without GitHub
 
@@ -1595,6 +1673,7 @@ Otherwise the task shows **Result ready**, and you choose **Complete the task** 
 - Ducky writes the result in one comment on the issue, marked as written by a robot. If the agent already wrote it there, Ducky adds only what you write yourself. If that comment is not there or is not from your account, Ducky writes the result itself. If you chose **Complete the task** with an empty comment, Ducky tells you first instead. You can change the comment before you choose **Complete the task**. An empty comment writes nothing.
 - Before Ducky writes a result by itself, it asks you if there is a mention in it, such as `@name`, or a line that starts with `/`. Such a text can call somebody or start a bot.
 - Ducky refuses a comment that has a secret, a path of your Mac or the title of an Asana task or of work that [you wrote](#write-the-work-yourself). It cannot find a private fact that is written in other words, so read the comment in a public repository.
+- **Your own list has no comment.** You always complete the task yourself, and Ducky then [marks it as done](#mark-a-task-as-done) there.
 - **Ducky never writes to Asana.** The task shows **Result ready** with a link, and you complete it there.
 - **Stop**, on the task, stops the check and the end. **Start planned agents** holds them too.
 

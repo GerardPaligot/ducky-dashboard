@@ -68,46 +68,8 @@ import { type Talks } from "./talks.ts";
 import { homeOf, rootAt } from "./located.ts";
 import { repairingNow, saveList } from "./lists.ts";
 import { listKey } from "../shared/tasks.ts";
+import { waitingForCode } from "./scopes.ts";
 import { createProjectSnapshot } from "./project-snapshot.ts";
-
-// The repositories where the next step of a workflow or of a plan depends on an answer about
-// the code.
-function waitingForCode({
-  plans,
-  projects,
-  roadmaps,
-  splits,
-  workflows,
-}: Stores) {
-  const ids = new Set([
-    ...workflows
-      .runs()
-      .filter(
-        ({ dismissed, next, state }) =>
-          !dismissed &&
-          (state.kind === "waiting" ||
-            // A new commit or a conflict wakes it.
-            (state.kind === "ready" && (next.conflicts || next.final))),
-      )
-      .map((run) => run.projectId),
-    ...plans
-      .list()
-      .filter((p) => p.state.kind === "waiting" && p.condition.type !== "agent")
-      .map((p) => p.request.projectId),
-    ...roadmaps
-      .list()
-      .filter((r) => r.state.kind === "running")
-      .map((r) => r.projectId),
-    ...splits
-      .list()
-      .filter((s) => s.state.kind === "running")
-      .map((s) => s.projectId),
-  ]);
-  return projects
-    .list()
-    .filter((p) => ids.has(p.id))
-    .map((p) => p.repository);
-}
 
 // What the page shows, with the page token.
 export function createSnapshots(
@@ -607,6 +569,13 @@ export function createSnapshots(
           (s) => s.state.kind !== "over" || atWork.projectIds.has(s.projectId),
         )
       : showSplits(visible);
+    const taskEnds = stores.taskEnds
+      .shown()
+      .filter((end) =>
+        (atWork ? enabledProjects : visible).some(
+          (p) => p.id === end.projectId,
+        ),
+      );
     // What the page of each project at work has of this answer. The page of a project has
     // more than these.
     const heldRead = designsRead.then((shownDesigns) =>
@@ -626,7 +595,7 @@ export function createSnapshots(
               },
               {
                 ...{ completions, designs: shownDesigns, prs: result.prs },
-                splits: shownSplits,
+                ...{ splits: shownSplits, taskEnds },
                 ...{ tasks: result.tasks, workflows: { runs, saved: [] } },
                 outside: learned.outside,
               },
@@ -673,6 +642,7 @@ export function createSnapshots(
         ...(learned.garden?.looks ?? []),
         ...(result.plans?.list ?? []).map((p) => p.request),
         ...stored,
+        ...stores.taskEnds.shown(),
       ].map((record) => record.projectId),
     );
     const shownProjects = [
@@ -734,6 +704,7 @@ export function createSnapshots(
       chats: chats.shown(catalog, own ? visible : linked.visible),
       talks: talks.shown(catalog, own ? visible : linked.visible),
       completions,
+      ...(taskEnds.length && { taskEnds }),
       goals,
       designs: atWork
         ? shownDesigns.filter(

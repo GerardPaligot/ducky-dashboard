@@ -25,7 +25,7 @@ export const snapshot: Routes = ({ work, services, run, csrf }) => [
     path: "/api/snapshot",
     async answer({ device, query, remember }) {
       if (device) remember(device.token);
-      if (isNow(query)) services.pace.clicked();
+      if (isNow(query)) services.pace.clicked(!device);
       return shown(run, csrf, await work.show(isNow(query)));
     },
   },

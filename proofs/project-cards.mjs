@@ -23,10 +23,11 @@ await proveDemo(async (demo) => {
   assert.deepEqual(await names(), [
     ...["notes", "Browser", tablets, "recipes", "plants", "songs"],
     "letters",
-    ...["poems", "invoices", "clock", "lighthouse", "Journal", "Sketches"],
+    ...["poems", "invoices", "clock", "Kites", "lighthouse"],
+    ...["Journal", "Sketches"],
   ]);
   const count = nav.getByRole("button", { name: "Projects" }).locator("code");
-  assert.equal(await count.innerText(), "13");
+  assert.equal(await count.innerText(), "14");
   const texts = await cards.allInnerTexts();
   assert.deepEqual(
     texts.map((text) => text.split(/\s*\n\s*/).filter(Boolean)),
@@ -41,6 +42,7 @@ await proveDemo(async (demo) => {
       ["P", "poems", "GitHub"],
       ["I", "invoices", "GitHub"],
       ["C", "clock", "This Mac"],
+      ["K", "Kites", "My own list"],
       ["L", "lighthouse", "GitHub"],
       ["J", "Journal", "Choose tasks"],
       ["S", "Sketches", "No agent tool has it"],
@@ -147,7 +149,7 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "hidden" });
   await map.locator(".more:focus").waitFor();
   assert(await focused(more("Browser")));
-  assert.equal(await cards.count(), 13);
+  assert.equal(await cards.count(), 14);
   await more("Browser").click();
   await item("Remove from Ducky").click();
   await button("Confirm removal").click();
@@ -155,7 +157,7 @@ await proveDemo(async (demo) => {
   // The dialog can close before the list is read again.
   await more("Browser").waitFor({ state: "detached" });
   assert.deepEqual((await names()).slice(0, 2), ["notes", "recipes"]);
-  assert.equal(await count.innerText(), "11");
+  assert.equal(await count.innerText(), "12");
 
   // A folder without tasks opens the form to choose them, from its whole card.
   await open("Journal").focus();

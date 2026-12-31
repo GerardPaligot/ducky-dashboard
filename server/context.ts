@@ -90,8 +90,10 @@ import { createTalks, findTalk, withoutTalks } from "./talks.ts";
 import { setHarnesses } from "../shared/harness.ts";
 import { createToolReader } from "./tools.ts";
 import { toolsByProject } from "./tools-of.ts";
-import { touchNames, touchOf, type Records } from "./touched.ts";
+import { recordsIn, touchNames, touchOf } from "./touched.ts";
 import { createLeaving, isGoingOn } from "./leaving.ts";
+import { createTaskCommands } from "./task-commands.ts";
+import { createTaskEnds } from "./task-ends.ts";
 import { createUnclear } from "./unclear.ts";
 import { createChecks } from "./computers/check.ts";
 import { createClones } from "./computers/clone.ts";
@@ -272,6 +274,7 @@ export function createContext(
   services.restoreAnswers(answers.list());
   services.gate.follow(projects.list());
   services.followWritten(stores.written);
+  const listEngine = createTaskCommands(services, stores);
   const { elsewhere, isUsed, wasUsed } = usedTools(given, stores);
   const quotaReader = createQuotas(services, stores.quotas, isUsed);
   services.tools = createToolReader(
@@ -524,6 +527,11 @@ export function createContext(
     projectSnapshot: (project, catalog) =>
       snapshots.projectSnapshot(project, catalog),
   });
+  const endEngine = createTaskEnds({
+    ...{ directory, services, stores },
+    readProject,
+    moved: () => changes.add({ kind: "ducky" }),
+  });
   const {
     keptView,
     lastView,
@@ -557,25 +565,7 @@ export function createContext(
     (sourceId) => listWorktrees(cleanup, sourceId),
     { sizes: computers && createSizes(measureWith(computers.run)) },
   );
-  const records: Records = {
-    projects: () => projects.list(),
-    projectOf: (id) =>
-      projects.assignment(id)?.projectId ??
-      [
-        workflows.runs(),
-        designs.latest(),
-        plans.list(),
-        roadmaps.list(),
-        splits.list(),
-        stores.lessons.list(),
-        stores.compass.proposals.list(),
-        stores.compass.tests.list(),
-        stores.garden.looks.list(),
-        stores.garden.cleanups.list(),
-      ]
-        .flatMap((list): { id?: string; projectId?: string }[] => list)
-        .find((record) => record.id === id)?.projectId,
-  };
+  const records = recordsIn(stores);
   const worktreeRemover = createRemover(
     stores.removals,
     worktreeCheck,
@@ -700,8 +690,7 @@ export function createContext(
     roadmapEngine,
     splitEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
-    ...{ correctionEngine, gardenEngine },
-    quotaReader,
+    ...{ correctionEngine, endEngine, gardenEngine, listEngine, quotaReader },
     slots,
     address,
     findBlock: (key: string) => findBlock(stores, key),
@@ -737,6 +726,7 @@ export function createContext(
     // Waits for the comparisons of pull requests that run.
     compared: overlaps.idle,
     close() {
+      endEngine.close();
       closeViews();
       reviewRequests.close();
       worktreeCheck.close();

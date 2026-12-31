@@ -91,11 +91,14 @@ export function ProjectDetail({
           </>
         ) : (
           <>
-            {listed && (
-              <a target="_blank" rel="noreferrer" href={link.url}>
-                {link.label} <ArrowUpRight />
-              </a>
-            )}
+            {listed &&
+              (link.url ? (
+                <a target="_blank" rel="noreferrer" href={link.url}>
+                  {link.label} <ArrowUpRight />
+                </a>
+              ) : (
+                <span>{link.label}</span>
+              ))}
             {link.create && (
               <a target="_blank" rel="noreferrer" href={link.create}>
                 New {tasksIn(project.tasks).words.noun} <ArrowUpRight />

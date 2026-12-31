@@ -138,7 +138,7 @@ await proveDemo(async (demo) => {
   }
 
   // The top bar is the same on every page. Agents start from their work.
-  const needs = /^Needs you, \d+ items$/;
+  const needs = /^Needs you, \d+ items(, may be incomplete)?$/;
   const bar = ["Search", "Update available", "Light mode", "Needs you"];
   for (const [resize, expected] of [
     [wide, ["Toggle sidebar", ...bar]],

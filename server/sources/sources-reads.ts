@@ -160,12 +160,26 @@ export function createReads(
   // The stores open after this.
   let written: Tools["written"] = () => [];
   let work: (id: string) => Written | undefined = () => undefined;
+  let lists: Tools["lists"] = {
+    get: () => undefined,
+    kept: () => undefined,
+    keep() {},
+    closedSince: () => new Set(),
+    whyRefused: async () => undefined,
+  };
   const made = new Map(
     [...services, none].flatMap(({ folder, name }) => {
       const reads = adapters.get(folder)!.create?.({
         ...{ read, gate, pace, linked, watched: watchedBy(name) },
         repositories: gate.repositories,
         written: () => written(),
+        lists: {
+          get: (id) => lists.get(id),
+          kept: (id) => lists.kept(id),
+          keep: (id, value) => lists.keep(id, value),
+          closedSince: (time) => lists.closedSince(time),
+          whyRefused: (command) => lists.whyRefused(command),
+        },
         workspace: workspaceOf(folder),
       });
       return reads ? [[folder, reads] as const] : [];
@@ -229,6 +243,7 @@ export function createReads(
       written = works.list;
       work = works.get;
     },
+    followLists: (own: Tools["lists"]) => void (lists = own),
     inFlight: () => inFlight,
     work: (id: string) => work(id),
     codeAt,

@@ -22,7 +22,7 @@ import {
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { mostPlaces, type CleanupText } from "../shared/schema/rule-parts.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { hasCode } from "../shared/tasks.ts";
+import { hasCode, meetsOwnLists } from "../shared/tasks.ts";
 import { withoutAddresses } from "./leads.ts";
 import { readOpenWork } from "./open-work.ts";
 import {
@@ -125,7 +125,10 @@ export function createGarden(
     botOf: gardenerOf,
     fill: (prompt, address, key, { projectId }) => {
       const { principles } = compass.pathsOf(projectId);
-      return prompt + "\n" + finderMethod({ address, key, principles });
+      const ownLists = meetsOwnLists(projectOf(projectId));
+      return (
+        prompt + "\n" + finderMethod({ address, key, ownLists, principles })
+      );
     },
     decided: () => ({ refused: [], forget: [] }),
     undone: () => [],
@@ -446,7 +449,7 @@ export function createGarden(
     const titles = await titlesOf(project).catch(() => {
       throw new Refusal(
         502,
-        `Ducky could not compare this cleanup with the titles in ${privateNames()}. Try again.`,
+        `Ducky could not compare this cleanup with the titles in ${privateNames(meetsOwnLists(project))}. Try again.`,
       );
     });
     const leak = leakIn(what, titles) ?? (rule && leakIn(rule, titles));

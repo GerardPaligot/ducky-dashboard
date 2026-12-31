@@ -62,6 +62,7 @@ import { type Merged } from "./sources/roles.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";
+import { meetsOwnLists } from "../shared/tasks.ts";
 
 const week = 7 * 24 * 60 * 60_000;
 
@@ -165,10 +166,10 @@ export function createLessons(
     store: lessons,
     botOf: learnerOf,
     fill: (prompt, address, key, { projectId }) => {
-      const { repository = "" } =
-        projects.list().find((p) => p.id === projectId) ?? {};
+      const project = projects.list().find((p) => p.id === projectId);
+      const { ownLists, repository = "" } = project ?? {};
       const { principles } = stores.compass.pathsOf(projectId);
-      const own = { address, key, principles, repository };
+      const own = { address, key, ownLists, principles, repository };
       return prompt + "\n" + lessonMethod(own);
     },
     decided: decisionsOf,
@@ -588,7 +589,7 @@ export function createLessons(
       const hidden = await titles(project).catch(() => {
         throw new Refusal(
           502,
-          `Ducky could not compare this rule with the titles in ${privateNames()}. Try again.`,
+          `Ducky could not compare this rule with the titles in ${privateNames(meetsOwnLists(project))}. Try again.`,
         );
       });
       const leak = leakIn(text, hidden);

@@ -513,7 +513,7 @@ async function perform(
       const facts = await factsOf(
         ...([ducky, run, answer.commit, answer.proof] as const),
       );
-      if (!facts) return uncheckedTitles();
+      if (!facts) return uncheckedTitles(project);
       const list = listOf(ducky, run);
       const { proof } = answer;
       const merges = answer.answer === "merge";

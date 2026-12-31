@@ -11,6 +11,7 @@ import { type AtWork } from "./at-work.ts";
 import { homeOf } from "./located.ts";
 import { servicesOf } from "./used.ts";
 import { type Projects, type Services } from "./services.ts";
+import { type Stores } from "./storage/index.ts";
 import { type AgentHints } from "./sources/sources-reads.ts";
 
 export type Scope =
@@ -169,4 +170,43 @@ export function askedOfOwner(
       looks: garden.looks.filter((l) => here(l) || l.state.kind === "stopped"),
     },
   };
+}
+
+// The repositories where the next step of a workflow or of a plan depends on an answer about
+// the code.
+export function waitingForCode({
+  plans,
+  projects,
+  roadmaps,
+  splits,
+  workflows,
+}: Stores) {
+  const ids = new Set([
+    ...workflows
+      .runs()
+      .filter(
+        ({ dismissed, next, state }) =>
+          !dismissed &&
+          (state.kind === "waiting" ||
+            // A new commit or a conflict wakes it.
+            (state.kind === "ready" && (next.conflicts || next.final))),
+      )
+      .map((run) => run.projectId),
+    ...plans
+      .list()
+      .filter((p) => p.state.kind === "waiting" && p.condition.type !== "agent")
+      .map((p) => p.request.projectId),
+    ...roadmaps
+      .list()
+      .filter((r) => r.state.kind === "running")
+      .map((r) => r.projectId),
+    ...splits
+      .list()
+      .filter((s) => s.state.kind === "running")
+      .map((s) => s.projectId),
+  ]);
+  return projects
+    .list()
+    .filter((p) => ids.has(p.id))
+    .map((p) => p.repository);
 }

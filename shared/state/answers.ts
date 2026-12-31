@@ -213,6 +213,7 @@ function taskIn({ kind, value }: Entry) {
     case "Design":
     case "Result":
     case "Split":
+    case "End":
       return value.taskId;
     default:
       return;
@@ -220,7 +221,7 @@ function taskIn({ kind, value }: Entry) {
 }
 
 function addressOf({ kind, value }: Entry) {
-  if (kind === "PR" || kind === "Task") return value.url;
+  if (kind === "PR" || kind === "Task" || kind === "End") return value.url;
   return kind === "Workflow" ? value.pull?.url : undefined;
 }
 

@@ -7,6 +7,7 @@ import { hub } from "../../services/github/hub.fixture.ts";
 import { createSources } from "./sources.ts";
 import { guard } from "./guard.ts";
 import { createLimits } from "./limits.ts";
+import { createPace } from "./pace.ts";
 import { createFailureLog } from "./problems.ts";
 
 const app = "example/app";
@@ -153,7 +154,7 @@ test("Few points slow down only what nobody waits for, until the hour starts aga
   assert.equal(await reads(other, 5, open), 5);
   // A click of the owner is work too.
   const before = github.uses.length;
-  sources.pace.clicked();
+  sources.pace.clicked(true);
   await refresh();
   const clicked = github.uses
     .slice(before)
@@ -196,7 +197,7 @@ test("A click reads again also what changed too little to be read by itself", as
   pass(130);
   assert.deepEqual(await asked(), ["Pulls"]);
   pass(130);
-  sources.pace.clicked();
+  sources.pace.clicked(true);
   assert.deepEqual(await asked(), ["Health", "Issues", "Pulls"]);
 });
 
@@ -236,4 +237,20 @@ test("The branches of a repository share one call, also when they are asked apar
   }
   assert.equal(asked() - before, 1);
   assert.equal((await one()).length, 1);
+});
+
+test("Only a click on this computer is `here`", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const pace = createPace({ level: () => "normal" });
+  const readAt = Date.now();
+  t.mock.timers.tick(1000);
+  assert.equal(pace.rest(app, readAt, "page", 60), 60);
+  pace.clicked(false);
+  assert.equal(pace.rest(app, readAt, "page", 60), 0);
+  assert.equal(pace.clickedHereAt(), -Infinity);
+  pace.clicked(true);
+  const now = Date.now();
+  t.mock.timers.tick(1000);
+  pace.clicked(false);
+  assert.equal(pace.clickedHereAt(), now);
 });

@@ -3,7 +3,7 @@ import {
   gardenerOf,
   noGardener,
 } from "../../../shared/garden.ts";
-import { applyProblem, leakIn } from "../../../shared/lessons.ts";
+import { applyProblem, hiddenTitle, leakIn } from "../../../shared/lessons.ts";
 import {
   type GardenLook,
   type GardenRequest,
@@ -135,7 +135,7 @@ function check(request: Exclude<GardenRequest, { type: "look" }>) {
     case "change": {
       const { rule, state } = known(request.id);
       const titles = read().tasks.flatMap((t) =>
-        tasksOf(t.id).private ? [t.title] : [],
+        tasksOf(t.id).private ? [hiddenTitle(t.id, t.title)] : [],
       );
       const leak =
         leakIn(request.what, titles) ?? leakIn(request.rule ?? "", titles);

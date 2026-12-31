@@ -1,4 +1,10 @@
-import { codeOf, tasksIn, tasksOf, taskServices } from "../services/index.ts";
+import {
+  codeOf,
+  privateServices,
+  tasksIn,
+  tasksOf,
+  taskServices,
+} from "../services/index.ts";
 import { writtenIn } from "../services/none/index.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { taskId, type Task, type TaskSource } from "./schema/tasks.ts";
@@ -85,7 +91,9 @@ export function suggestedTracker(
   projects: Home[],
 ): Tracker {
   const all = listServices(repository).filter(
-    (s) => !s.repositoryOf || !taken.some(isRepositoryList),
+    (s) =>
+      // Only the owner can say that a command reads the tasks.
+      !s.commands && (!s.repositoryOf || !taken.some(isRepositoryList)),
   );
   const { folder } = codeOf(repository);
   const near = projects.filter(
@@ -107,6 +115,17 @@ export function suggestedTracker(
   return counted[0].tracker;
 }
 
+// Why nobody can say that a task is ready: the command of its list does not tell what blocks
+// it. Undefined for every other service, which only sometimes cannot be read.
+export const unknownBlocks = ({
+  completed,
+  id,
+  relations,
+}: Pick<Task, "completed" | "id" | "relations">) =>
+  !completed && !relations && tasksOf(id).commands
+    ? "Ducky does not know what blocks this task."
+    : undefined;
+
 export const isParentTask = (source: TaskSource) =>
   !!tasksIn(source).isParent?.(source);
 
@@ -123,13 +142,39 @@ const sourceText = (source: TaskSource) => tasksIn(source).toText(source);
 export const sameSource = (a: TaskSource, b: TaskSource) =>
   sourceText(a) === sourceText(b);
 
+// The projects, each with whether its agents can meet a list of the owner. `inDucky` are those
+// whose lists count for the others, so not the removed ones.
+export function withOwnLists<P extends DuckyProject>(
+  projects: P[],
+  inDucky: DuckyProject[] = projects,
+): P[] {
+  const hasOwn = (p: DuckyProject) => !!tasksIn(p.tasks).commands;
+  const own = inDucky.filter(hasOwn);
+  const isNear = (p: P) =>
+    hasOwn(p) ||
+    own.some(
+      (o) =>
+        o.sourceId === p.sourceId ||
+        o.repository.toLowerCase() === p.repository.toLowerCase(),
+    );
+  return projects.map((p) => (isNear(p) ? { ...p, ownLists: true } : p));
+}
+
+// Whether a text for this project or about this task names the lists of the owner.
+export const meetsOwnLists = (
+  project?: Pick<DuckyProject, "ownLists">,
+  taskId?: string,
+) => !!project?.ownLists || (!!taskId && !!tasksOf(taskId).commands);
+
 // The tasks that nothing on another service may show. `taskId` is the one of the reader, and
 // only its agents get what the owner wrote in Ducky.
-export const privateTasks = (taskId?: string) =>
+export const privateTasks = (taskId?: string, ownLists?: boolean) =>
   [
-    ...taskServices().flatMap((s) =>
-      s.private ? "a task on " + s.private.site : [],
-    ),
+    // Named once, because the longest prompt of a fix has no room for more.
+    "a task on " +
+      privateServices(ownLists)
+        .map((s) => s.private!.site)
+        .join(" or "),
     ...(taskId && isWritten(taskId) ? ["the task that the owner wrote"] : []),
   ].join(" or ");
 
