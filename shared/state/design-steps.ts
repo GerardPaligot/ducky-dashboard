@@ -1,5 +1,9 @@
-import { needsReview } from "../designs.ts";
+import { chiefOf } from "../blocked.ts";
+import { isOpen, needsReview } from "../designs.ts";
 import { type ShownDesign } from "../schema/designs.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { workflowOf } from "../workflows-bots.ts";
+import { designEntry, projectFor } from "./work.ts";
 
 export type DesignStep =
   "done" | "now" | "next" | "skipped" | "stopped" | "you";
@@ -23,4 +27,16 @@ export function designSteps(
     case "stopped":
       return { write: "stopped", approve: "next" };
   }
+}
+
+// Who approves it: `chief` is the bot, when a Chief of Staff does.
+export function approverOf(design: ShownDesign, data: Snapshot) {
+  const { byLead, decides } = design;
+  const sourceId = projectFor(designEntry(design), data)?.sourceId ?? "";
+  const { final } = workflowOf(data.workflows?.saved, sourceId);
+  const lead = isOpen(design) ? decides === "lead" : !!byLead;
+  return {
+    lead,
+    chief: lead ? chiefOf(data.bots, sourceId, final) : undefined,
+  };
 }

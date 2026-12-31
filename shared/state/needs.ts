@@ -5,6 +5,7 @@ import { pullsProblem, taskPRs } from "../links.ts";
 import { hasCode } from "../tasks.ts";
 import { type LinkedProject } from "../schema/projects.ts";
 import { type PR } from "../schema/pulls.ts";
+import { type ServiceStatus } from "../schema/services.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { projectView } from "./held.ts";
@@ -30,6 +31,11 @@ export interface NeedsGroup {
 // Most items of a group that the panel shows.
 export const groupLimit = 5;
 
+// Whether something of this service can be missing. A list with its limit is all that Ducky
+// ever reads.
+export const hasProblem = ({ limited, pausedAt, problem }: ServiceStatus) =>
+  !!problem && !limited && !pausedAt;
+
 // A source of the project does not answer, so something can be missing.
 export function isUnsure(project: LinkedProject, data: Snapshot) {
   const { outage, repository, services, uses = [] } = project;
@@ -39,8 +45,7 @@ export function isUnsure(project: LinkedProject, data: Snapshot) {
     !held ||
     !!held.unread ||
     !!outage ||
-    // A list with its limit is all that Ducky ever reads.
-    uses.some((s) => s.problem && !s.limited && !s.pausedAt) ||
+    uses.some(hasProblem) ||
     (hasCode(project) &&
       !services.code.pausedAt &&
       // One notice about the pull requests replaces the one about the checks.

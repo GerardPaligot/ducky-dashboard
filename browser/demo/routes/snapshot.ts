@@ -98,7 +98,7 @@ function timesIn(data: Snapshot, agents: Agent[]): StepTimes {
 }
 
 // What the overview shows of the projects in Ducky.
-function overview(): Snapshot {
+export function overview(): Snapshot {
   const data = withTalks(withChats(withOutage(read())));
   const inDucky = (id: string) => data.sources!.some((s) => s.id === id);
   const shown = (name = repository) =>
