@@ -19,6 +19,7 @@ import {
   wrote,
 } from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
+import { readAftermath } from "./aftermath.ts";
 import { readCommenter, repositoryIn } from "./api.ts";
 import { isRepository, issueReferences, partsOf } from "./index.ts";
 import { createBranches } from "./branches.ts";
@@ -382,6 +383,12 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     readMergedFiles: (repository: string) => readMergedFiles(repository),
     readMergedTimes: watched("merged", (repository: string) =>
       readMergedTimes(readCode, repository),
+    ),
+    // `server/aftermath.ts` says when, so nothing is kept.
+    readAftermath: watched(
+      "merged",
+      (repository: string, from: string, doubted: string[]) =>
+        readAftermath(readCode, repository, from, doubted),
     ),
     // Only after a click, so nothing is kept.
     readEnded: (repository: string) => readEnded(readCode, repository),

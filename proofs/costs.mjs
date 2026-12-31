@@ -431,7 +431,7 @@ await prove(async (demo) => {
   answers["/api/results"] = {
     ...{ since: new Date().toISOString(), repository: "example/android" },
     ...{ steps: [], findings: [], pulls: [], works: [], checks: [] },
-    causes: [],
+    ...{ causes: [], workCauses: [] },
   };
   await goTo(`projects/${projectId}/results`);
   await costs.getByRole("alert").waitFor();

@@ -35,6 +35,8 @@ What a task or a project costs, from the records that Claude and Codex keep on t
 
 `mergedTasks` has the time of the last merge of each task. `follow` fills it from the news of `observe` and the final checks. GitHub no longer lists a merged pull request, so `costPulls` keeps the tasks that each one had while it was open. The task of its agent counts only without another link, and only if there is one: the same agent can have worked for others. A completed task from before, or whose merge Ducky missed, gets the time of its last message when it has a pull request.
 
+This is when Ducky noticed the merge. For a project, `mergesOf` in `server/merge-days.ts` takes the time of the code service from `landedPulls` instead, when a pull request of the task is there. The periods and the chart of the project use that time, and the table does not change.
+
 `designs` of a period has the same tasks in two groups: those whose builder started from an approved [design](designs.md), and the others. `designNote` in `shared/costs.ts` says when it is too early to compare them.
 
 ## What is not known

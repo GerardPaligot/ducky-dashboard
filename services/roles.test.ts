@@ -352,6 +352,8 @@ for (const words of codeServices()) {
       wrotePull: () => code.wrotePull(repository, number),
       readFindings: () => code.readFindings(repository, number, "", "fresh"),
       readHealth: () => code.readHealth(repository, "fresh"),
+      readAftermath: () =>
+        code.readAftermath(repository, "2026-01-01T00:00:00.000Z", [head]),
       readMerge: () => code.readMerge(repository, number),
       readMergeFacts: () => code.readMergeFacts(repository, number),
       readChangedFiles: () => code.readChangedFiles(repository, number),

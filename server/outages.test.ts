@@ -1039,7 +1039,10 @@ test("An answer says why something is missing when a source, a tool or a store f
         const get = async (path: string, headers = {}) => {
           const server = "host" in headers ? remote! : local;
           const { port } = server.address() as AddressInfo;
-          const sent = request({ port, host: "127.0.0.1", path, headers });
+          // Not a kept connection: the server may have just closed it.
+          const agent = false;
+          const to = { port, host: "127.0.0.1", path, headers, agent };
+          const sent = request(to);
           sent.end();
           const [response] = (await once(sent, "response")) as [
             IncomingMessage,

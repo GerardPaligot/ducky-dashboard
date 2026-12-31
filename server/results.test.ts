@@ -1133,7 +1133,7 @@ test("No text of GitHub or of an agent is in the results", async (t) => {
     )
     .all()
     .map(({ name }) => String(name));
-  assert.equal(tables.length, 8);
+  assert.equal(tables.length, 9);
   const text = JSON.stringify(
     tables.map((name) => db.prepare(`SELECT * FROM ${name}`).all()),
   );

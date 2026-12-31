@@ -10,6 +10,7 @@ import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Run } from "../shared/schema/workflows.ts";
+import { createAftermath } from "./aftermath.ts";
 import { createAgents } from "./agents.ts";
 import { createApprovals } from "./approvals.ts";
 import { findBlock } from "./blocks.ts";
@@ -229,6 +230,7 @@ export function createContext(
   );
   const costEngine = createCosts(services, stores, wasUsed);
   const resultEngine = createResults(services, stores, costEngine);
+  const aftermathEngine = createAftermath(services, stores);
   const chats = createChats(stores);
   const talks = createTalks(stores);
   const mark = <T extends Pick<Agent, "id" | "reusable">>(
@@ -711,6 +713,7 @@ export function createContext(
     images,
     workflowEngine,
     resultEngine,
+    aftermathEngine,
     roadmapEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
     ...{ correctionEngine, gardenEngine },
@@ -754,6 +757,7 @@ export function createContext(
       worktreeCheck.close();
       costEngine.close();
       resultEngine.close();
+      aftermathEngine.close();
       void overlaps.close();
       computers?.close();
       keyFiles.close();

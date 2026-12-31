@@ -35,8 +35,10 @@ import {
 } from "../shared/results.ts";
 import { gapOf } from "../shared/testing.ts";
 import { noWork } from "../shared/step-times.ts";
+import { hasCode } from "../shared/tasks.ts";
 import { type createCosts } from "./costs.ts";
 import { stampOf } from "./findings.ts";
+import { finishedIn } from "./merge-days.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { isUnasked, toSave, toSaved, type Known } from "./results-findings.ts";
@@ -155,7 +157,8 @@ export function createResults(
     projects,
     results,
     workflows,
-  }: Pick<Stores, "local" | "projects" | "results" | "workflows">,
+    written,
+  }: Pick<Stores, "local" | "projects" | "results" | "workflows" | "written">,
   costEngine: Pick<ReturnType<typeof createCosts>, "ofLaunches">,
 ) {
   let closed = false;
@@ -735,7 +738,23 @@ export function createResults(
       steps: isAsked ? steps.filter(isAsked) : steps,
       works: isAsked ? works.filter(isAsked) : works,
       causes: results.causes(sourceId),
+      workCauses: results.workCauses(sourceId),
     };
+  }
+
+  function changeWork(
+    project: DuckyProject,
+    { cause, item }: Extract<ResultsRequest, { type: "cause-work" }>,
+  ) {
+    if (hasCode(project))
+      return refuse(400, "Say which pull request caused the problem.");
+    if (!cause) results.removeWorkCause(project.sourceId, item);
+    else if (item.taskId === cause)
+      return refuse(400, "A task cannot be its own cause.");
+    else if (!finishedIn({ workflows, written }, project.id).has(cause))
+      return refuse(400, "Choose a finished task of this project.");
+    else results.setWorkCause(project, item, cause, iso(Date.now()));
+    return ok();
   }
 
   const gone = () =>
@@ -807,6 +826,7 @@ export function createResults(
         else results.setCause(project, item, cause, at);
         return ok();
       }
+      if (request.type === "cause-work") return changeWork(project, request);
       const { id, pull } = request;
       const url = urlOf(project.repository, pull);
       const settled = settledOf(results.judgments(url));

@@ -1,14 +1,16 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { findingKind } from "../../shared/schema/finding-kinds.ts";
+import { type CausedItem } from "../../shared/schema/merge-days.ts";
 import { part } from "../../shared/schema/parts.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   changeType,
   fate,
   importance,
-  type CausedItem,
+  workCause,
   type ResultCause,
+  type WorkCause,
 } from "../../shared/schema/results.ts";
 import { transaction } from "./transaction.ts";
 
@@ -129,6 +131,11 @@ export function openResults(path: string) {
     CREATE TABLE IF NOT EXISTS resultCauses (
       sourceId TEXT NOT NULL, projectId TEXT NOT NULL, item TEXT NOT NULL,
       cause INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (sourceId, item)
+    ) STRICT;
+    -- The same for a project without a code service. Both are the task of a work.
+    CREATE TABLE IF NOT EXISTS resultWorkCauses (
+      sourceId TEXT NOT NULL, projectId TEXT NOT NULL, item TEXT NOT NULL,
+      cause TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (sourceId, item)
     ) STRICT;
   `);
   db.prepare("INSERT OR IGNORE INTO resultSince VALUES (1,?)").run(
@@ -286,6 +293,33 @@ export function openResults(path: string) {
       void db
         .prepare("DELETE FROM resultCauses WHERE sourceId=? AND item=?")
         .run(sourceId, itemKey(item)),
+    workCauses: (sourceId: string): WorkCause[] =>
+      db
+        .prepare(
+          "SELECT projectId,item,cause,at FROM resultWorkCauses WHERE sourceId=? ORDER BY at,item",
+        )
+        .all(sourceId)
+        .map(({ item, ...row }) =>
+          workCause.parse({ ...row, item: { taskId: item } }),
+        ),
+    // The same answer again keeps its time.
+    setWorkCause: (
+      { id, sourceId }: Pick<DuckyProject, "id" | "sourceId">,
+      item: WorkCause["item"],
+      cause: string,
+      at: string,
+    ) =>
+      void db
+        .prepare(
+          `INSERT INTO resultWorkCauses VALUES (?,?,?,?,?)
+          ON CONFLICT(sourceId, item) DO UPDATE SET cause=excluded.cause, at=excluded.at
+          WHERE cause <> excluded.cause`,
+        )
+        .run(sourceId, id, item.taskId, cause, at),
+    removeWorkCause: (sourceId: string, item: WorkCause["item"]) =>
+      void db
+        .prepare("DELETE FROM resultWorkCauses WHERE sourceId=? AND item=?")
+        .run(sourceId, item.taskId),
     close: () => db.close(),
   };
 }

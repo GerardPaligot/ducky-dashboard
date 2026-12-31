@@ -27,6 +27,8 @@ import {
   timeText,
 } from "../lib/results.ts";
 import { Brought } from "./Brought.tsx";
+import { CostState } from "./TaskCosts.tsx";
+import { MergeDays } from "./MergeDays.tsx";
 import { LastAnswers } from "./LastAnswers.tsx";
 import { Figure, ProjectCosts } from "./ProjectCosts.tsx";
 import { Fact, Periods, ResultState } from "./Results.tsx";
@@ -34,6 +36,8 @@ import { useProjectCosts } from "./useCosts.ts";
 import { useResults } from "./useResults.ts";
 
 const none = "None yet";
+
+const first = "How the work goes";
 
 // It leaves out the tasks without a known amount, so it is not the least that it can be.
 const averageText = ({ amount }: { amount?: number }) =>
@@ -84,8 +88,8 @@ function HowItGoes({
     amount: mergedBefore.average,
   };
   return (
-    <section className="project-results" aria-label="How the work goes">
-      <h2>How the work goes</h2>
+    <section className="project-results" aria-label={first}>
+      <h2>{first}</h2>
       <div className="panel">
         <dl className="figures">
           <Figure
@@ -156,10 +160,37 @@ function HowItGoes({
             ? `You found ${counted(now.problems, "problem")} after a merge in these days.`
             : "You noted no problem after a merge in these days."}
         </p>
+        {period?.mergeDays && (
+          <MergeDays mergeDays={period.mergeDays} project={project} />
+        )}
       </div>
     </section>
   );
 }
+
+// The same without a code service: only the finished works of each day.
+const HowItEnds = ({
+  period,
+  project,
+  error,
+  retry,
+}: {
+  period?: CostPeriod;
+  project: DuckyProject;
+  error: Error | null;
+  retry: () => void;
+}) => (
+  <section className="project-results" aria-label={first}>
+    <h2>{first}</h2>
+    <div className="panel">
+      {period?.mergeDays ? (
+        <MergeDays mergeDays={period.mergeDays} project={project} />
+      ) : (
+        <CostState error={error} retry={retry} />
+      )}
+    </div>
+  </section>
+);
 
 // Whether a design makes a merged task cheaper. Nothing while no task had one.
 function Designs({ period }: { period: CostPeriod }) {
@@ -329,7 +360,7 @@ export function ProjectResults({
   const costs = useProjectCosts(project.id);
   const period = costs.data?.periods.find((p) => p.days === days);
   const code = hasCode(project);
-  const first = code ? "How the work goes" : "The workflow";
+  const missing = costs.error ? "Unknown" : "Reading…";
   const shown = data && { results: data, project, days };
   const state = <ResultState error={error} retry={() => void refetch()} />;
   return (
@@ -339,12 +370,14 @@ export function ProjectResults({
       </div>
       {shown && (
         <>
-          {/* It counts merges, and Ducky only sees those of a pull request. */}
-          {code && (
-            <HowItGoes
-              {...shown}
-              period={period}
-              missing={costs.error ? "Unknown" : "Reading…"}
+          {/* The figures count merges, and Ducky only sees those of a pull request. */}
+          {code ? (
+            <HowItGoes {...shown} period={period} missing={missing} />
+          ) : (
+            <HowItEnds
+              {...{ period, project }}
+              error={costs.error}
+              retry={() => void costs.refetch()}
             />
           )}
           <TheWorkflow {...shown} />
