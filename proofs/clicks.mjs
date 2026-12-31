@@ -384,15 +384,18 @@ const failures = prove(async (proof) => {
 
 // What a page hears from another tab of its browser, whose action does not end.
 const tell = (page, ...clicks) =>
-  page.evaluate((clicks) => {
+  page.evaluate(async (clicks) => {
     const line = new BroadcastChannel("ducky.live.clicks");
-    for (const click of clicks) {
-      navigator.locks.request(
-        "ducky." + click.on[0],
-        () => new Promise(() => {}),
-      );
-      line.postMessage({ type: "click", click });
-    }
+    for (const click of clicks)
+      await new Promise((told) => {
+        // As a real tab, it has the lock before it tells. The page takes a click whose lock
+        // is free for one of a closed tab, and forgets it.
+        navigator.locks.request("ducky." + click.on[0], () => {
+          line.postMessage({ type: "click", click });
+          told();
+          return new Promise(() => {});
+        });
+      });
   }, clicks);
 
 // A start in each list, and a removal and new checks on their card.
