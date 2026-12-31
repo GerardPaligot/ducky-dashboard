@@ -59,6 +59,7 @@ export const calls: {
   replayOnto: (git, cwd, head) =>
     git.replayOnto(cwd, { start: head, head, onto: "main" }),
   moveTo: (git, cwd, head) => git.moveTo(cwd, head),
+  detachAt: (git, cwd, head) => git.detachAt(cwd, head),
   treeOf: (git, cwd, head) => git.treeOf(cwd, head),
   pushOver: (git, cwd, head) =>
     git.pushOver(cwd, { branch: "work", from: head, to: head, onto: head }),

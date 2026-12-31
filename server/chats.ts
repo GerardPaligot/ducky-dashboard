@@ -340,7 +340,7 @@ async function askChat(ducky: Context, request: ChatAsk): Promise<Answer> {
     if (!agent.hears || !known)
       return refuse(
         409,
-        `${tool} cannot send a message to this conversation. Write your idea there.` +
+        `${tool} cannot send a message to this conversation. Write it there.` +
           notSent,
       );
     return { agent, project, provider: known, teammate };

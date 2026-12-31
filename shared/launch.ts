@@ -316,10 +316,17 @@ export function eligibleAgents(
 ): (Agent & { provider: Provider })[] {
   const project = data.projects?.find((p) => p.id === projectId);
   if (!project) return [];
+  // A task would make it write in the reading folder.
+  const lookers = new Set(
+    data.assignments
+      ?.filter((a) => profileOf(a.profile).looks)
+      .map((a) => a.agentId),
+  );
   return data.agents.flatMap((agent) => {
     const tool = providerOf(agent);
     if (
       !tool ||
+      lookers.has(agent.id) ||
       !id.safeParse(agent.id).success ||
       !agent.workspace ||
       !!agent.chat ||

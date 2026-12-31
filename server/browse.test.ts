@@ -35,13 +35,19 @@ test("A folder that macOS asks about does not hold the caller, or the other fold
     );
   const reach = async (count: number) => {
     while (reads.length < count) await new Promise(setImmediate);
-    // Those that share the read start to wait too.
-    for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  };
+  // Each one starts to wait at its own time, so the clock goes on until all have an answer.
+  const waitFor = async (answers: Promise<string>[]) => {
+    let left = answers.length;
+    for (const answer of answers) void answer.then(() => left--);
+    while (left) {
+      await new Promise(setImmediate);
+      t.mock.timers.tick(5000);
+    }
+    return Promise.all(answers);
   };
   const first = [open("Desktop"), open("Desktop"), open("Documents")];
-  await reach(2);
-  t.mock.timers.tick(5000);
-  for (const answer of await Promise.all(first))
+  for (const answer of await waitFor(first))
     assert.match(answer, /^Your Mac waits for you.*Allow it on your Mac/);
   // Everyone shares the read of a folder.
   assert.deepEqual(reads.map((path) => path.split("/").at(-1)).sort(), [
