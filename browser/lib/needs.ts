@@ -173,6 +173,9 @@ export function waitsSince({ entry, reason }: QueueItem, data: Snapshot) {
     case "Roadmap":
       if (entry.value.state.kind === "proposed") return entry.value.createdAt;
       break;
+    case "Split":
+      if (entry.value.state.kind !== "running") return entry.value.state.at;
+      break;
     case "Result":
       return entry.value.events.at(-1)?.at ?? entry.value.createdAt;
     case "Tool":

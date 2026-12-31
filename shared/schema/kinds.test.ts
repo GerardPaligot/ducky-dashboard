@@ -23,7 +23,11 @@ const table: Record<KindId, Uses> = {
     pull: ["conflict-fixer", "ci-fixer", "review-fixer"],
     own: ["findings-fixer", "final-fixer", "block-fixer"],
   },
-  architect: { task: ["architect"], pull: ["architecture-reviewer"] },
+  architect: {
+    task: ["architect"],
+    pull: ["architecture-reviewer"],
+    own: ["task-splitter"],
+  },
   optimizer: {
     task: ["perf-improver"],
     pull: ["perf-reviewer", "perf-improver"],
@@ -51,6 +55,7 @@ const table: Record<KindId, Uses> = {
       "compass-tester",
       "commit-reviewer",
       "finding-matcher",
+      "task-researcher",
     ],
   },
   chief: {

@@ -77,6 +77,7 @@ export const sample: Service = {
       where: ({ repository }) =>
         `The tasks of this project are at ${urlOf(repository)}/tasks. Read them with sample`,
       link: (id) => "Ends " + nameOf(id),
+      partOf: () => "",
     },
   },
   code: {

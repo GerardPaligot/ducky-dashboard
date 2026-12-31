@@ -70,6 +70,7 @@ export const none: Service = {
       where: () =>
         "This project has no task list. Its owner writes the goal of each piece of work in Ducky",
       link: () => "",
+      partOf: () => "",
     },
   },
   code: {

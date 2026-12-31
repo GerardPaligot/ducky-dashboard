@@ -45,11 +45,13 @@
 @import "./publish.css";
 @import "./pulls.css";
 @import "./quotas.css";
+@import "./relay.css";
 @import "./reports.css";
 @import "./results.css";
 @import "./roadmaps.css";
 @import "./screenshots.css";
 @import "./services.css";
+@import "./splits.css";
 @import "./stages.css";
 @import "./step-times.css";
 @import "./tasks.css";

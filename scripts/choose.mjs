@@ -5,7 +5,8 @@ import { globSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { git, isWorktree, root } from "./git.mjs";
 
-const folders = "{browser,deploy,scripts,server,services,shared,testing}/**/";
+const folders =
+  "{browser,command,deploy,relay,scripts,server,services,shared,testing}/**/";
 export const testFiles = folders + "*.test.ts";
 
 const isTest = (file) => file.endsWith(".test.ts");

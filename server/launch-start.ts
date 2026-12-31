@@ -55,6 +55,7 @@ import { OpenedTerminal } from "./orchestrators/tools.ts";
 import { NotStarted } from "./refusal.ts";
 import { whyRepaired } from "./repairs.ts";
 import { silent } from "./slots.ts";
+import { preparesSplit } from "../shared/splitting.ts";
 import { hideFolder } from "./specs.ts";
 import { explained } from "./tools.ts";
 import { whileStarting } from "./unclear.ts";
@@ -230,7 +231,9 @@ export async function startAgent(
     const filled =
       repair || lessons
         ? (planning.fillName?.(requestId, reporting) ?? reporting)
-        : reporting;
+        : preparesSplit(profile)
+          ? planning.fillSplit!(requestId, reporting)
+          : reporting;
     // Beside the approved prompt, which has no room for them.
     const kinds = canPost(profile) || undefined;
     const parts = kinds ? partsAsked(prompt, run, requestId) : [];
@@ -254,12 +257,15 @@ export async function startAgent(
       taskId && taskDigest && beginsWork(request)
         ? services.ideaNote?.({ projectId, taskId }, taskDigest)
         : undefined;
+    // For the builder of a task that was refined first, or for its designer.
+    const refined = planning.split && services.splitNote?.(requestId);
     const input = {
       ...request,
       prompt: [
         applied?.fill?.(ended) ?? ended,
         ...(names ? [compassNames(names, request)] : []),
         ...(idea ? [idea] : []),
+        ...(refined ? [refined] : []),
       ]
         .filter(Boolean)
         .join("\n"),

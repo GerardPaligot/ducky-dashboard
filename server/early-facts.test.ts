@@ -178,6 +178,7 @@ test("A step that changed nothing holds back nobody", async () => {
       {
         roadmaps: {
           get: () => ({
+            state: { kind: "running" },
             steps: [
               step("one", state),
               step("two", { kind: "waiting" }, [
@@ -186,6 +187,7 @@ test("A step that changed nothing holds back nobody", async () => {
             ],
           }),
         },
+        splits: { get: () => undefined },
         workflows: { run: () => run },
         projects: { assignment: () => undefined },
       } as unknown as Parameters<typeof createStepCheck>[0],

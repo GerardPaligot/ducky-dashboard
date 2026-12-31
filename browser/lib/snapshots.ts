@@ -1,3 +1,4 @@
+import { splitEntry } from "./splits.ts";
 import { codeOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -53,6 +54,7 @@ export const entriesOf = (data: Snapshot) => {
     designs,
     completions,
     roadmaps,
+    splits,
     lessons,
     compass,
     health,
@@ -68,6 +70,7 @@ export const entriesOf = (data: Snapshot) => {
     ...(designs ?? []).map(designEntry),
     ...(completions ?? []).map(resultEntry),
     ...(roadmaps ?? []).map(roadmapEntry),
+    ...(splits ?? []).map(splitEntry),
     // The others have no card.
     ...(lessons?.list ?? []).filter(needsDecision).map(lessonEntry),
     ...(compass ?? []).filter(compassNeed).map(compassEntry),

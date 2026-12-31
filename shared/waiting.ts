@@ -8,6 +8,7 @@ import { roadmapItem } from "./roadmaps.ts";
 import { type Queue } from "./schema/limits.ts";
 import { profileOf } from "./schema/profiles.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
+import { splitItem, startsOf } from "./splits.ts";
 import { runItem } from "./workflows-words.ts";
 
 // Something that can last much longer than a limit of Ducky holds it back: its account is
@@ -29,6 +30,7 @@ function starts({
   lessons,
   plans,
   roadmaps = [],
+  splits = [],
   workflows,
 }: Snapshot) {
   const waits = (
@@ -64,6 +66,12 @@ function starts({
           waits(state, { item: roadmapItem(roadmap.id), of: roadmap, title }),
         ),
       ),
+    // One that is over or that the owner reads starts nothing.
+    ...splits.flatMap((split) =>
+      startsOf(split).flatMap(({ state, title }) =>
+        waits(state, { item: splitItem(split.id), of: split, title }),
+      ),
+    ),
   ];
 }
 

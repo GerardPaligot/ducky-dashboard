@@ -8,8 +8,10 @@ import { type Corrects } from "../shared/schema/finding-kinds.ts";
 import { type Chooser } from "../shared/schema/reviewer-choice.ts";
 import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type Stores } from "./storage/index.ts";
+import { createWalks } from "./walks.ts";
 
-// The steps that a step of a roadmap waits for. Its roadmap says which ones.
+// The steps that a step of a plan or of a split waits for. It says which ones, and `roadmap`
+// is the ID of either.
 export type StepCondition = { type: "steps"; roadmap: string; step: string };
 
 // One start that needs no click any more.
@@ -35,6 +37,8 @@ export type Start = Pick<
   chooses?: Chooser;
   // For a step: since when nothing of its plan ended. The 14 days count from here.
   idleSince?: string;
+  // For a step of a split. Ducky wrote its prompt.
+  split?: true;
 };
 
 // What was approved about the reviewers, for the launch.
@@ -52,42 +56,43 @@ export const howReviewed = ({
 export const aloneAt = ({ condition, createdAt }: Start) =>
   condition.type === "steps" ? undefined : createdAt;
 
-// The agents that the owner planned alone, and the steps of the running roadmaps that did
-// not start. The planner starts both in the same way.
+// The agents that the owner planned alone, and the steps of the plans and of the splits that
+// did not start. The planner starts all of them in the same way.
 export function createStarts({
   plans,
-  roadmaps,
-}: Pick<Stores, "plans" | "roadmaps">) {
+  ...stores
+}: Pick<Stores, "plans" | "roadmaps" | "splits">) {
+  const walks = createWalks(stores);
   const steps = () =>
-    roadmaps.list().flatMap(({ id: roadmap, movedAt = "", state, steps }) =>
-      state.kind !== "running"
-        ? []
-        : steps.flatMap(
-            ({
-              again,
-              chooses,
-              corrects,
-              key,
-              launch,
-              rules = [],
-              since,
-              state,
-            }): Start[] =>
-              hasStarted(state) || isOver(state)
-                ? []
-                : [
-                    {
-                      id: launch.requestId,
-                      request: launch,
-                      createdAt: since,
-                      state: state as PlanState,
-                      condition: { type: "steps", roadmap, step: key },
-                      asApproved: again,
-                      ...{ rules, corrects, chooses },
-                      idleSince: movedAt > since ? movedAt : since,
-                    },
-                  ],
-          ),
+    walks.list().flatMap(({ due, id: roadmap, movedAt = "", split, steps }) =>
+      steps.flatMap(
+        ({
+          again,
+          always,
+          byHand,
+          chooses,
+          corrects,
+          key,
+          launch,
+          rules = [],
+          since,
+          state,
+        }): Start[] =>
+          !due.includes(key) || hasStarted(state) || isOver(state)
+            ? []
+            : [
+                {
+                  id: launch.requestId,
+                  request: launch,
+                  createdAt: since,
+                  state: state as PlanState,
+                  condition: { type: "steps", roadmap, step: key },
+                  asApproved: again,
+                  ...{ always, byHand, corrects, chooses, rules, split },
+                  idleSince: movedAt > since ? movedAt : since,
+                },
+              ],
+      ),
     );
   const get = (id: string): Start | undefined =>
     plans.get(id) ?? steps().find((s) => s.id === id);
@@ -99,21 +104,21 @@ export function createStarts({
     );
   // A stop can come while a tool starts the agent, so the plan may not run any more.
   const holderOf = (id: string) =>
-    roadmaps.list().find((r) => r.steps.some((s) => s.launch.requestId === id));
+    walks.list().find((r) => r.steps.some((s) => s.launch.requestId === id));
   return {
     list: (): Start[] => [...plans.list(), ...steps()],
     get,
     startedBy,
     setState(id: string, state: PlanState) {
       const holder = holderOf(id);
-      if (holder) roadmaps.changeStep(holder.id, id, { state });
+      if (holder) walks.changeStep(holder.id, id, { state });
       else plans.setState(id, state);
     },
-    // A plan that started is over. A step goes on in its roadmap.
+    // A plan that started is over. A step goes on in its plan or its split.
     started(id: string) {
       const holder = holderOf(id);
       if (holder)
-        roadmaps.changeStep(holder.id, id, { state: { kind: "working" } });
+        walks.changeStep(holder.id, id, { state: { kind: "working" } });
       else plans.remove(id);
     },
   };

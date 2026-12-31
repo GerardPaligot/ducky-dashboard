@@ -1,8 +1,39 @@
 import { sameGoal } from "../../shared/goals.ts";
+import { progressLabel, progressTone } from "../../shared/progress.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { designEvents } from "./designs.ts";
 import { type Said } from "./stage-line.ts";
 import { type Subject } from "./stage-subject.ts";
-import { events, since } from "./work.ts";
+import { agentEntry, label, prEntry, since } from "./work.ts";
+
+export function events(data: Snapshot) {
+  const agents = data.agents.filter((a) => !a.chat);
+  return [...agents.map(agentEntry), ...data.prs.map(prEntry)]
+    .flatMap((entry) => {
+      if (
+        (entry.kind !== "Agent" && entry.kind !== "PR") ||
+        !entry.value.updatedAt
+      )
+        return [];
+      const text =
+        entry.kind === "Agent"
+          ? entry.value.provider + " · " + progressLabel(entry.value)
+          : label(entry, data) +
+            (entry.value.ci ? " · CI " + entry.value.ci : "");
+      return [
+        {
+          entry,
+          label: text,
+          at: entry.value.updatedAt,
+          tone:
+            entry.kind === "Agent"
+              ? progressTone(entry.value)
+              : (entry.value.ci ?? "idle"),
+        },
+      ];
+    })
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
 
 export const historyOf = ({ agents, prs, view }: Subject) =>
   events({ ...view, agents, prs });

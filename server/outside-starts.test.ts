@@ -29,6 +29,7 @@ import { farWorld } from "./computers/world.fixture.ts";
 import { found } from "./local.fixture.ts";
 import { confirm, outsideIn } from "./outside.fixture.ts";
 import { leadWorld, step } from "./roadmaps.fixture.ts";
+import { found as researched, splitWorld } from "./splits.fixture.ts";
 import {
   answer as unblock,
   asks,
@@ -173,7 +174,27 @@ async function talking(t: TestContext) {
   return { bot, chat: request.id, g, start };
 }
 
+// A task that an agent reads and splits before the code.
+const splitting = (asked: "research" | "proposal"): Case => ({
+  expects: "refused",
+  async scene(t) {
+    const s = await splitWorld(t);
+    if (asked === "research") {
+      const { status } = await s.post({ type: "start", launch: s.form() });
+      assert.equal(status, 200);
+    } else {
+      await s.refine();
+      const { requestId } = s.w.state.started.at(-1)!;
+      assert.equal((await s.ask(requestId, researched)).status, 200);
+      s.w.end(s.w.agent(requestId));
+    }
+    return { w: s.w, start: looks(s.w) };
+  },
+});
+
 const cases = {
+  "task-researcher": splitting("research"),
+  "task-splitter": splitting("proposal"),
   ...{ auto: ofTask("auto"), "perf-improver": ofTask("perf-improver") },
   ...{ architect: ofTask("architect"), challenger: ofTask("challenger") },
   "idea-evaluator": ofTask("idea-evaluator"),

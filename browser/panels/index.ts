@@ -15,6 +15,7 @@ export { publish } from "./ConfirmPublish.tsx";
 export { rerun } from "./ConfirmRerun.tsx";
 export { resume } from "./ConfirmResume.tsx";
 export { roadmapChange } from "./ConfirmRoadmap.tsx";
+export { splitChange } from "./ConfirmSplit.tsx";
 export { version } from "./ConfirmUpdate.tsx";
 export { copyBot } from "./CopyBot.tsx";
 export { inspect } from "./Details.tsx";

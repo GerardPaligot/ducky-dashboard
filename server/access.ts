@@ -41,7 +41,9 @@ export type Access =
   | { only: "judge" }
   // Only the agent that compares the findings about one commit, on this Mac, in the same
   // way.
-  | { only: "compare" };
+  | { only: "compare" }
+  // Only the agents that prepare the split of a task, on this Mac, in the same way.
+  | { only: "split" };
 
 // The accesses that a key opens.
 export type KeyKind = Exclude<Access["only"], "mac" | "device" | "newcomer">;
@@ -82,10 +84,14 @@ export type JudgeKey = { id: string; requestId: string };
 // The test on known bugs that a key belongs to, and the comparison in it.
 export type CompareKey = { testId: string; requestId: string };
 
+// The split that a key belongs to, and the launch that answers for it.
+export type SplitKey = { splitId: string; requestId: string };
+
 // The accesses that a key opens.
 const byKey = [
   ...["lead", "check", "lesson", "block", "design", "talk", "review", "fix"],
   ...["end", "judge", "compass", "compare", "garden", "name", "choice"],
+  "split",
 ];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
@@ -142,6 +148,8 @@ export interface Gate {
   findJudge(key: string): JudgeKey | undefined;
   // The comparison of findings that has this key.
   findComparison(key: string): CompareKey | undefined;
+  // The split whose agent has this key.
+  findSplit(key: string): SplitKey | undefined;
   routes: Route[];
 }
 
@@ -166,6 +174,7 @@ export interface Admitted {
   end?: string;
   judge?: JudgeKey;
   compare?: CompareKey;
+  split?: SplitKey;
   value: unknown;
 }
 
@@ -200,6 +209,7 @@ export async function admit(
     findEnd,
     findJudge,
     findComparison,
+    findSplit,
     routes,
   }: Gate,
 ): Promise<Admitted | Answer> {
@@ -258,6 +268,7 @@ export async function admit(
   const ends = access?.only === "end";
   const judges = access?.only === "judge";
   const compares = access?.only === "compare";
+  const splits = access?.only === "split";
   // Whatever else the request has, such as the page token.
   if (key && !byKey.includes(access?.only ?? ""))
     return refuse(
@@ -290,7 +301,9 @@ export async function admit(
                                 ? "This key can only read these findings and answer once. Only the owner can do the rest, on the page."
                                 : findChoice(key)
                                   ? "This key can only say once which reviewers a task needs. Only the owner can do the rest, on the page."
-                                  : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+                                  : findSplit(key)
+                                    ? "This key can only read its task and answer once. Only the owner can do the rest, on the page."
+                                    : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -382,9 +395,16 @@ export async function admit(
       401,
       "This key is not valid any more. This work is over, so stop here.",
     );
+  const split = splits && key ? findSplit(key) : undefined;
+  if (splits && !split)
+    return refuse(
+      401,
+      "This key is not valid any more. This work is over, so stop here.",
+    );
   const allowed = {
     ...{ lead, check, lesson, block, design, talk, review, fix },
     ...{ end, judge, compass, compare, garden, name, choice },
+    split,
   };
   const exists =
     publicOrigin || !access || ["mac", ...byKey].includes(access.only);

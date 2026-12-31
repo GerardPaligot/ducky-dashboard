@@ -42,6 +42,9 @@ export const task = z.object({
   text: text.optional(),
   // Changes with its title and its description. Only a read of this task alone has it.
   digest: text.optional(),
+  // Its success criteria, in their order. Only a read of this task alone has them, and only
+  // when its text has a list of them.
+  criteria: z.array(text).optional(),
   // One that was closed for another reason, such as "not planned".
   abandoned: z.boolean().optional(),
   // When the read that gave it started. Milliseconds, clock of the server.

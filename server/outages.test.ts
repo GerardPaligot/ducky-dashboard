@@ -47,6 +47,7 @@ import { withServices } from "../shared/services.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openScreenshots } from "./storage/screenshots.ts";
+import { splitWorld } from "./splits.fixture.ts";
 import { looking, looks } from "./unblock.fixture.ts";
 import { uuid } from "./workflows.fixture.ts";
 
@@ -850,6 +851,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ],
       ["/api/projects/:id/worktrees", mine + "/worktrees"],
       ["/api/quotas", "/api/quotas"],
+      ["/api/relay", "/api/relay"],
       ["/api/results/suspects", `/api/results/suspects?${about}&pull=7`],
       ["/api/screenshots/:id", "/api/screenshots/" + image],
       everything,
@@ -896,6 +898,15 @@ async function inApproval(t: TestContext): Promise<Scene> {
     w: s,
     asked: [["/api/design-check", "/api/design-check", key], everything],
   };
+}
+
+// The Assistant reads a big task, for a proposal to split it.
+async function inSplit(t: TestContext): Promise<Scene> {
+  const s = await splitWorld(t);
+  await s.refine();
+  const { prompt } = s.launchOf(await s.current())!;
+  const key = bearer(keyOf(prompt));
+  return { w: s.w, asked: [["/api/split", "/api/split", key], everything] };
 }
 
 // A reviewer reads the work before its pull request, and another one sent a finding.
@@ -992,7 +1003,15 @@ const reasonsIn = (value: unknown, isReason = false): string[] =>
       : [];
 
 const scenes = {
-  ...{ inFinalCheck, inPlan, inDesign, inApproval, inLesson, inCompass },
+  ...{
+    inFinalCheck,
+    inPlan,
+    inDesign,
+    inApproval,
+    inSplit,
+    inLesson,
+    inCompass,
+  },
   ...{
     inBugTest,
     inLocalReview,

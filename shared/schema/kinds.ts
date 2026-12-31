@@ -32,7 +32,7 @@ export const kinds = [
     firstName: "Formalizer",
     task: ["architect"],
     pull: ["architecture-reviewer"],
-    own: [],
+    own: ["task-splitter"],
   },
   {
     ...{ id: "optimizer", name: "Optimizer", picture: "panda" },
@@ -109,6 +109,7 @@ export const kinds = [
       ...(["project-chat", "lesson-finder"] as const),
       ...(["compass-finder", "compass-writer", "compass-tester"] as const),
       ...(["commit-reviewer", "finding-matcher"] as const),
+      "task-researcher",
     ],
   },
   {

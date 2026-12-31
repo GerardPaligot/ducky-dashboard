@@ -17,6 +17,7 @@ import { realGit } from "./git.ts";
 import { createDucky } from "./server.ts";
 import { sendPush } from "./push.ts";
 import { openRecords } from "./records.ts";
+import { openRelay } from "./relay/index.ts";
 import {
   ownRepository,
   readMain,
@@ -96,6 +97,7 @@ const services = {
     (computer) => computers.link(computer)?.there()?.home,
   ),
   orchestrators: tools.map(({ adapter }) => adapter.agents!(computers)),
+  relay: openRelay({ dbPath, note: failures.note }),
   sendPush,
   openFolder: isLinux
     ? undefined

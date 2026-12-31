@@ -4,7 +4,7 @@ Keep the local port private. The live dashboard shows work data and can control 
 
 ## Install Ducky
 
-Ducky works on macOS, and on Ubuntu 24.04 or later. The [README](../README.md#run-it) lists what it needs. The steps are the same. [On Ubuntu](#on-ubuntu) says what differs there.
+Ducky works on macOS, and on Ubuntu 24.04 or later. The [README](../README.md#install-it) lists what it needs. The steps are the same. [On Ubuntu](#on-ubuntu) says what differs there.
 
 1. Download the project, and open a terminal in its folder.
 2. Run `npm run setup`. It checks your computer first. If something is missing, it names all of it, says how to get it and changes nothing. Then it installs the latest version that passed its tests, not the files that you downloaded. This takes a few minutes.
@@ -56,6 +56,8 @@ Put these in `.env`, then run `npm run setup`. Variables set in the shell win. A
 `~/.ducky/settings.json` holds what is yours and not part of the project: the [Asana workspace](#choose-the-asana-workspace), [how Ducky reads Asana](#connect-asana), the [repository of the updates](#change-where-the-updates-come-from), your [other computers](#run-agents-on-another-computer) and the values of the [access from other devices](#use-ducky-from-other-devices). Ducky writes it when you choose them, so you do not have to edit it. An update never changes it. Only your Mac account can read it. With `DUCKY_DB`, it is in the folder of that database.
 
 Without this file, Ducky uses its defaults. For Asana, that is the public command. A Ducky that you installed before `npm run setup` existed returns to the launcher of that time. If Ducky cannot read it, it says so and changes nothing in it. Correct it or remove it.
+
+Beside the database, `projects-relay.json` holds the address of your [relay](#reach-your-computers-through-a-relay), the key of this Ducky, and the paired computers with their keys. Only your account can read it. If Ducky cannot read this file, the relay is off, everything else works, and nothing overwrites it. Correct it, or move it away and restart Ducky. You then need the new line for the relay, and pair each computer again.
 
 ## Connect your tools
 
@@ -806,6 +808,32 @@ To change the format of the designs of a project:
 3. Choose **Save bot**. The new format applies to the next designs. If it is too long for the prompt, the form says by how much and does not save it. **Use the default format** brings the first one back.
 
 In a run without a project, a bot does not write a file. **Write the design** then answers in its conversation.
+
+### Split a big task into sub tasks
+
+A task with many success criteria often gives one huge pull request that nobody can review. Ducky can first split it into 2 to 5 sub tasks. You approve the split once. Then each sub task gets its own agent, its own review and its own pull request, and the next one starts after the merge. The sub tasks exist only in Ducky: your task list gets no new task. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/letters/tasks), with **Send a letter by post** and **Keep the old letters in folders**.
+
+**When to split.** Split a task with many criteria, or one that touches several areas of the product. Do not split one change that only works as a whole. The Architect can also say that one task is enough.
+
+1. Open the task, choose **Start** and the bot that writes the code, as for any task.
+2. Turn on **Refine first**. It is already on if the task has 20 success criteria or more, and the form says how many. You can turn it off for this task. A task with open subtasks, an agent that already exists and a later start do not have it. If the project has no **Assistant** or no **Architect**, choose **Create a bot**.
+3. Choose **Start**. The **Assistant** reads the task and the code, and changes nothing. If something can only be answered by you, the task is in **Needs you** with **Questions about the task**: three at most, each with choices and a recommendation.
+4. The **Architect** writes the sub tasks. The task is then in **Needs you** with **Split to approve**. Open it to read the goal, the criteria and what is not included in each one. The numbers say which criteria of the whole task each one is about.
+5. Change what you want: **Move up**, **Move down**, **Change**, **Join with the next** and **Remove**. In **Change**, you can also ask for a design before the code of one sub task, if the project has a bot for it. If no sub task has a criterion any more, the page names it. **Ask for another split** sends your words to the Architect.
+6. Choose **Approve**. The first sub task starts. **Do not split** starts the whole task with one agent instead, which gets what the Assistant found. If the Architect says that one task is enough, nothing starts before you choose **Start as one task**.
+
+The task then shows how many are done, such as **2 of 4 done**, and a line for each sub task with its agent, its pull request and its time. Select one to see its own steps, or **What it does** for its text. The [workflow](#let-the-bots-continue-the-work-of-each-other) and the one who merges are the same as for the whole task. Two sub tasks run at the same time only if the Architect says why they change different code.
+
+- **A sub task that did not start** can still change, also while others work. The agents of the others that did not start get the new text too. One that started keeps its text.
+- **If one needs you**, choose **Try again** or **Leave out**. The next ones go on without the one that you leave out.
+- **If one needs no change**, choose **Done** on its result. The next one can then start.
+- **If the task changes in your list**, nothing new starts before you choose **Go on as planned**. The sub tasks keep their text.
+- **Stop** starts nothing new. An agent at work ends its turn, and nothing follows it. The pull requests that are open stay open.
+- **At the end**, Ducky compares the merged work with the criteria of the whole task, as for a [task that needs no pull request](#complete-a-task-that-needs-no-pull-request). If something is missing, it asks you, and no agent starts again by itself. The pull request of a sub task never closes your task.
+
+A sub task counts in [the agents at the same time](#choose-how-many-agents-run-at-the-same-time), and waits for an account like other work.
+
+**To stop the suggestion in a project**, open **Workflow**, then the line **Code**, and choose **Only when you turn it on**. **Refine first** is then off for each task until you turn it on.
 
 ### Start each task with a design
 
@@ -2296,7 +2324,7 @@ npm run release -- restore                           # lists the copies
 npm run release -- restore daily-2026-01-31.sqlite   # uses that copy
 ```
 
-You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected, and [workflows and planned agents](#workflows-and-planned-agents-after-a-return-or-a-restore) continue when Ducky can tell where they were. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
+You lose what changed in Ducky since that copy, such as project links and paired devices. The computers that you paired through a [relay](#reach-your-computers-through-a-relay) are not in the copy, so one that you removed never comes back. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected, and [workflows and planned agents](#workflows-and-planned-agents-after-a-return-or-a-restore) continue when Ducky can tell where they were. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
 
 ### Workflows and planned agents after a return or a restore
 
@@ -2334,6 +2362,67 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) or a [blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) that needs your answer, a pull request that Ducky merged, a [result](#complete-a-task-that-needs-no-pull-request) that needs you, a task that Ducky completed, a project whose workflows wait for you, and work that waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), once until its reset. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
+
+## Reach your computers through a relay
+
+A relay is a small program on a server that you control. Ducky calls it, and so does each of your other computers, wherever they are. So no port is open at home. The relay passes what they say and cannot read or change it. Ducky, the projects and the merges stay on your Mac.
+
+**For now, a link has no command that uses it.** The next versions add what a paired computer can do. You can already run the relay and see whether it answers. A phone does not use it, and stays with [the address for other devices](#use-ducky-from-other-devices).
+
+### Run a relay
+
+You need a server with a public name, a certificate for HTTPS, and a web server that forwards WebSocket.
+
+1. In [Settings](http://127.0.0.1:4179/#settings), find **Relay**, enter the address that it will have, such as `https://relay.example.com`, and choose **Use this relay**. The address has no path.
+2. Copy the folder `relay` of Ducky to the server. Copy its `example.env` to `.env`.
+3. Put the line `RELAY_ALLOW` of your Ducky in `.env`. **Settings** shows it once a relay answers that it does not know this Ducky. So you can start the relay with the invented line first, copy yours, and start it again. For several Duckys, separate their addresses with commas. This line is not a secret. Others are refused. It is another one for each address of a relay, so a former relay cannot take the place of your Ducky on the next one.
+4. Start it with `docker compose up -d --build`. It listens on `127.0.0.1:8080` of the server. Without Docker, use Node.js 24.22 or later: `npm ci --omit=dev`, then `node --env-file=.env index.ts`, with `RELAY_HOST=127.0.0.1`.
+5. Forward the address to `127.0.0.1:8080` over HTTPS, with WebSocket and with the header `Authorization`. The web server must not close a quiet connection in less than 20 seconds.
+
+**The container was not tried.** The tests start the same files alone, without Docker.
+
+`example.env` explains each setting: how many connections and computers, how much waits for a slow one, and how much one can send in a second. The relay keeps nothing else on the disk. Its log has numbers and the codes of errors.
+
+### What the relay can see
+
+- **It sees** the addresses of your computers on the network, when they connect, how much they send, and which pairing it is, by a number.
+- **It cannot see** a text, a name or a key of a pairing. It cannot pretend to be Ducky or one of your computers. If it changes, repeats or drops a message, the connection ends.
+- **It can always** delay or cut a connection. Ducky then says that it does not answer, or the computers connect again by themselves, in less than 30 seconds.
+
+### Pair a computer
+
+In the folder of Ducky on your Mac, because the command is not in your `PATH` yet:
+
+```sh
+npm run --silent ducky -- pair run   # for a computer that will run agents
+npm run --silent ducky -- pair use   # for a computer that will use Ducky
+```
+
+It prints a link that works once, for ten minutes. A new link or a restart of Ducky ends the one before. **Who has the link can pair in place of your computer**, so send it in a private way. Never open it in a browser.
+
+**Settings** then shows the computer with its name, what it does, and when it was last there. A new one says **New** for a day. If you do not know it, remove it. At most 32 computers are paired.
+
+**To remove a computer**, choose **Remove**. Its connection ends at once, and it cannot come back without a new link. If you change the address of the relay, put its new line in `.env` and pair the computers again: each one keeps the address of its link.
+
+**If somebody broke into the server of the relay**, they cannot read what passed, but they can have the key that your Ducky shows to this relay. To renew it, choose **Turn off**, move `projects-relay.json` away from beside the database and restart Ducky. Then choose the relay again, put the new line in `.env` in place of the old one, and pair each computer again.
+
+### When the relay does not answer
+
+**Settings** says since when, and what to check:
+
+- **It cannot be reached.** Check that the relay runs, that its address is right, and that your Mac is on the network. A network that lets only a proxy through does not work.
+- **The certificate is not valid.** Correct it on the web server.
+- **It does not know this Ducky.** Copy the line that Settings shows to `.env`, then start the relay again.
+- **Its web server answers, but not the relay.** Check that the relay runs, and that the web server forwards to it. A relay that is full refuses only computers, never your Ducky.
+- **Something else answers.** The web server does not forward WebSocket, or the address is of another program.
+
+### Do without a relay
+
+Choose **Turn off** in Settings. Every connection through it ends, and Ducky works as before. For agents on a computer that you reach with SSH, you need [no relay](#run-agents-on-another-computer).
+
+### What a relay does not protect
+
+[A program with your account](#what-an-agent-can-do-on-this-mac) on your Mac can create a link, or read the file of the pairings and pretend to be one of your computers. **New** shows a computer that was paired, and not a key that was copied. The key of an agent opens none of this.
 
 ## See what changed while you were away
 
@@ -2862,7 +2951,7 @@ When a finished or idle agent has uncommitted changes or commits that are not on
 2. For a new pull request, choose whether to **Open as a draft**. Ducky remembers the choice for this project.
 3. Choose **Send**. The agent runs the checks of the project, commits its own work, pushes its branch and opens or updates the pull request. If a check fails, it stops without pushing. Ducky itself makes no commit and writes nothing to GitHub. For a name from the rule of your project, it only sets in the Git settings of the repository where a push of this branch goes.
 
-The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
+The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. For a [sub task](#split-a-big-task-into-sub-tasks) of an issue, the line is `Part of #12`, which does not close it. A sub task of a task in Asana, or of one that you wrote in Ducky, gets no line. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
 
 If the instructions of your project, such as its `AGENTS.md`, say to wait for CI after a push, the agent waits for the result. If CI fails, the message allows the agent to push a fix to the same branch, as often as these instructions say. The same is true when an agent fixes conflicts, feedback or findings. In any other project, nothing changes.
 

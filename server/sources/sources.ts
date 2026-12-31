@@ -1,3 +1,4 @@
+import { isWritten } from "../../shared/tasks.ts";
 import { toTask } from "../../shared/written.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { openSettings, type OpenSettings } from "../storage/settings.ts";
@@ -62,7 +63,7 @@ export function createSources(
     readOpenPRs,
     readsFor,
     readsIn,
-    written,
+    work,
   } = reads;
   const tasks = createTaskReads(reads);
   const {
@@ -139,10 +140,10 @@ export function createSources(
     },
     followWritten: reads.follow,
     // What a prompt needs of a task that only Ducky has.
-    writtenTasks: (id?: string) =>
-      written()
-        .filter((w) => w.id === id)
-        .map(toTask),
+    writtenTasks(id?: string) {
+      const found = id && isWritten(id) ? work(id) : undefined;
+      return found ? [toTask(found)] : [];
+    },
     // A list that nobody can read is refused. The name comes from the list, if it has one.
     checkTasks: (home: Home) => readsIn(home.tasks).check(home),
     choosePlace: async (tracker: string, id: string) =>

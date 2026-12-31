@@ -30,10 +30,10 @@ export function createBusy({
   services: Pick<Services, "readOpenPRs">;
   stores: Pick<
     Stores,
-    "designs" | "plans" | "projects" | "roadmaps" | "workflows"
+    "designs" | "plans" | "projects" | "roadmaps" | "splits" | "workflows"
   >;
 }) {
-  const { plans, projects, roadmaps, workflows } = stores;
+  const { plans, projects, roadmaps, splits, workflows } = stores;
 
   // The other launches for the same task.
   const others = ({ id, projectId, taskId }: Completion) =>
@@ -83,6 +83,10 @@ export function createBusy({
         .some((p) => p.request.taskId === taskId && !projects.assignment(p.id))
     )
       return busy("An agent is planned on this task.");
+    // Its own end comes when its sub tasks are over.
+    const split = splits.openOf(taskId);
+    if (split && split.propose?.launch.requestId !== id)
+      return busy("This task is being split.");
     // Its builder starts, or goes on, after the approval.
     if (waitingDesigns(stores).some((d) => d.taskId === taskId))
       return busy("A design of this task is not decided.");

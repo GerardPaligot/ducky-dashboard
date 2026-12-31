@@ -34,7 +34,9 @@ export function finishedIn(
   for (const run of workflows.inDucky())
     if (run.projectId === projectId) note(run.taskId, run.local?.done?.at);
   for (const work of written.list())
-    if (work.projectId === projectId) note(work.id, work.doneAt);
+    // A part that needed no change is no finished task.
+    if (work.projectId === projectId && !work.parent)
+      note(work.id, work.doneAt);
   return finished;
 }
 

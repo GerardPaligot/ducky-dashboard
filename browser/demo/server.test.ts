@@ -15,6 +15,7 @@ import { gardenPath } from "../../shared/garden.ts";
 import { fixesPath, reviewPath } from "../../shared/local.ts";
 import { lessonPath } from "../../shared/lessons.ts";
 import { choicePath } from "../../shared/reviewer-choice.ts";
+import { splitPath } from "../../shared/splitting.ts";
 import { screenshotPath } from "../../shared/screenshots.ts";
 import { withSubtasks } from "./routes/projects.ts";
 import { answer, routes } from "./server.ts";
@@ -49,6 +50,7 @@ test("the demo answers the same requests as the server", () => {
           judgePath,
         ],
         ...[compassAgentPath, gardenPath, leadPath, lessonPath, reviewPath],
+        splitPath,
       ].includes(r.path) &&
       !r.path.startsWith(checkPath) &&
       !/^\/api\/talk(\/|$)/.test(r.path) &&

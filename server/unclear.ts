@@ -47,7 +47,7 @@ export function createUnclear(
   services: Pick<Services, "computers" | "git">,
   stores: Pick<
     Stores,
-    "designs" | "plans" | "projects" | "roadmaps" | "workflows"
+    "designs" | "plans" | "projects" | "roadmaps" | "splits" | "workflows"
   >,
   directory: Directory,
 ) {

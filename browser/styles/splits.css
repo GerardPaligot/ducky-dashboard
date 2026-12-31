@@ -1,0 +1,135 @@
+/* The card of a big task that becomes a few sub tasks. */
+.split-parts > li,
+.split-rows > ol > li + li {
+  border-top: 1px solid var(--stroke);
+}
+.split-parts > li {
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+.split-parts {
+  margin-top: 12px;
+}
+.split-parts > li > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-weight: 560;
+}
+.split-parts > li > * + * {
+  margin-top: 6px;
+}
+.split-card .said ul,
+.split-criteria {
+  padding-left: 20px;
+  list-style: disc;
+}
+.split-criteria {
+  list-style: decimal;
+}
+.split-card .said ul {
+  white-space: normal;
+}
+.split-card .said small {
+  display: inline;
+}
+.split-card .said:has(ul) > small {
+  display: block;
+}
+.split-goal {
+  margin-block: 10px;
+}
+.split-goal > button {
+  margin-top: 6px;
+}
+.split-rows {
+  margin-block: 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+}
+.split-rows > ol {
+  border-top: 1px solid var(--stroke);
+}
+.split-rows .plan-progress {
+  padding: 12px;
+}
+/* The panel is narrow, so the agents go below the title. */
+.split-rows .project-task {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.split-rows .project-task > div:first-child {
+  grid-column: 1 / -1;
+}
+/* No row folds here, so the number starts where the text above it does. */
+.split-rows .task-title:only-child:has(> .step-number) {
+  margin-inline-start: 0;
+}
+.split-rows .task-actions {
+  padding-left: 34px;
+}
+.split-rows .project-task > div:not(:first-child) {
+  padding-left: 27px;
+}
+.split-rows .step-more {
+  padding: 0 14px 10px 44px;
+}
+.split-rows .step-more summary {
+  padding-block: 4px;
+  color: var(--mid);
+  font-size: 12px;
+}
+.split-question {
+  margin-top: 12px;
+}
+.split-question > legend {
+  font-weight: 560;
+}
+.popup .split-question > label,
+.popup .part-design {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+  font-weight: 400;
+}
+.split-question input[type="radio"],
+.part-design input {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+.part-form > * + * {
+  margin-top: 10px;
+}
+.part-form input {
+  margin-bottom: 0;
+}
+.part-criterion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px auto;
+  gap: 6px;
+  margin-top: 6px;
+}
+.part-of button svg {
+  display: inline;
+  margin-right: 4px;
+}
+@media (max-width: 670px) {
+  .split-card .now-buttons > button {
+    min-height: 40px;
+  }
+  .split-rows .project-task {
+    grid-template-columns: 1fr;
+  }
+  .part-criterion {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .part-criterion > input:first-child {
+    grid-column: 1 / -1;
+  }
+  .part-criterion ~ .part-criterion {
+    margin-top: 12px;
+  }
+}
