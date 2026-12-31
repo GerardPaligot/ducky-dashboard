@@ -120,10 +120,11 @@ const services = {
 };
 const { local, remote, watch } = createDucky(services, publicOrigin);
 watch();
-if (services.updates) await services.command.install();
 local.listen(port, "127.0.0.1", () =>
   process.stdout.write(`Ducky is running at http://127.0.0.1:${port}\n`),
 );
+// Nobody waits for it, and it never rejects.
+if (services.updates) void services.command.install();
 remote?.listen(remotePort, "127.0.0.1", () =>
   process.stdout.write(
     `Paired devices reach it at ${publicOrigin} through port ${remotePort}\n`,

@@ -1,12 +1,19 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { studio } from "../server/designs.fixture.ts";
 import { world, type World } from "../server/workflows.fixture.ts";
 import { commands, run, type Tools } from "./commands.ts";
 import { openService } from "./service.ts";
 import { needsText } from "./text.ts";
 
-function terminal(w: World, more: Partial<Tools> = {}) {
+// What a world needs for the commands.
+type Around = Pick<
+  World,
+  "get" | "page" | "project" | "restart" | "root" | "services"
+>;
+
+function terminal(w: Pick<Around, "page" | "root">, more: Partial<Tools> = {}) {
   const opened: string[] = [];
   const tools: Tools = {
     service: (key) => openService({ DUCKY_ADDRESS: w.page().origin }, key),
@@ -26,7 +33,7 @@ function terminal(w: World, more: Partial<Tools> = {}) {
 const api = async (w: World, path: string) =>
   (await fetch(w.page().origin + path)).json();
 // The commands show what the page read before.
-async function shown(w: World) {
+async function shown(w: Around) {
   // As the installed version keeps it.
   w.services.shared = true;
   await w.restart();
@@ -183,16 +190,31 @@ test("What the command cannot do is refused with one sentence and nothing is sen
       assert.ok(help.includes(part), part);
 });
 
-test("What is missing twice is said once", async () => {
+test("What is missing twice is said once, and what is in no project is not counted", () => {
   const lost = { name: "GitHub", reason: "No answer." };
-  const text = needsText({
-    ...{ age: 120, complete: false, items: [], outside: [] },
-    missing: [lost, lost],
-  });
+  const need = { title: "One", reason: "Read it", projects: [] };
+  const base = { age: 120, complete: false, count: 0, items: [], outside: [] };
   assert.equal(
-    text,
+    needsText({ ...base, missing: [lost, lost] }),
     "Nothing needs you in what Ducky could read, which is not everything.\n\nRead 2 minutes ago.\nMissing: GitHub. No answer.",
   );
+  const all = { ...base, complete: true, missing: [], outside: [need] };
+  const outside = "\n\nNeeds you, in no project\n  One: Read it\n\nRead 2";
+  assert.ok(needsText(all).startsWith("No project needs you." + outside));
+  assert.ok(
+    needsText({ ...all, count: 1, items: [need] }).startsWith(
+      "Needs you: 1\n  One: Read it" + outside,
+    ),
+  );
+});
+
+test("A design that an agent writes is work that runs", async (t) => {
+  const s = await studio(t);
+  await s.start();
+  await shown(s);
+  const status = await terminal(s).ducky("status");
+  assert.match(status, /Now in [^\n]+\n.*Writing the design/);
+  assert.doesNotMatch(status, /Nothing runs/);
 });
 
 test("Text of a task cannot change the terminal", async (t) => {

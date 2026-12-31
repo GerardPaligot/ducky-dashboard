@@ -2,32 +2,36 @@
 // launcher that knows the address of this Ducky. It is written here and, for the agents, on
 // each other computer.
 import { createHash } from "node:crypto";
-import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildSync } from "esbuild";
+import { build, stop } from "esbuild";
 import { z } from "zod";
 import { type ComputerId } from "../shared/places.ts";
 import { commandFolder, link, type LinkState } from "./command-link.ts";
 import { isAway } from "./computers/away.ts";
-import { exists } from "./computers/disk.ts";
+import { diskHere, exists } from "./computers/disk.ts";
 import { type Computers } from "./computers/index.ts";
 import { type Link } from "./computers/link.ts";
-import { runHere, type Run } from "./computers/run.ts";
+import { runHere } from "./computers/run.ts";
 import { openPrivate, quoted } from "./private-folder.ts";
 
 const program = "ducky.mjs";
 const limit = 10_000;
 const leastNode = 22;
 
-const pack = () =>
-  buildSync({
+// Without a wait for the other work of the server.
+async function pack() {
+  const { outputFiles } = await build({
     entryPoints: [
       fileURLToPath(new URL("../command/index.ts", import.meta.url)),
     ],
     ...{ bundle: true, minify: true, write: false, logLevel: "silent" },
     ...{ platform: "node", format: "esm", target: "node" + leastNode },
-  }).outputFiles[0].text;
+  });
+  // Its process would stay as long as the server.
+  await stop();
+  return outputFiles[0].text;
+}
 
 const inShell = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
@@ -54,9 +58,6 @@ DUCKY_ADDRESS=${inShell(address)} DUCKY_SOCKET=${inShell(socket)} exec ${inShell
 `;
 }
 
-const works = (run: Run, launcher: string) =>
-  run({ argv: [launcher, "version"], timeout: limit });
-
 export type DuckyCommand = ReturnType<typeof openCommand>;
 
 export function openCommand({
@@ -72,68 +73,74 @@ export function openCommand({
   home: string;
   note: (text: string) => void;
 }) {
-  let packed: string | undefined;
+  let packed: Promise<string> | undefined;
   const code = () => (packed ??= pack());
 
-  async function writeHere() {
-    const folder = commandFolder(dbPath);
+  // Two files that the agents of one computer use, written again only when they change.
+  async function write(
+    { disk, run }: Pick<Link, "disk" | "run">,
+    folder: string,
+    findNode: () => Promise<string>,
+    socket?: string,
+  ) {
     const launcher = quoted(join(folder, "ducky"));
-    const text = launcherOf(code(), {
-      address,
-      folder,
-      node: process.execPath,
+    const file = join(folder, program);
+    // Together, because each one is a trip to the other computer.
+    const [node, known, isThere] = await Promise.all([
+      findNode(),
+      disk
+        .read(launcher)
+        .then(({ bytes }) => bytes.toString("utf8"))
+        .catch((error: unknown) => {
+          if (isAway(error)) throw error;
+        }),
+      exists(disk, file),
+    ]);
+    const text = launcherOf(await code(), {
+      ...{ address, folder },
+      ...{ node: quoted(node), socket: socket && quoted(socket) },
     });
-    openPrivate(folder);
-    // The launcher last, because it names the other one.
-    for (const [file, content, mode] of [
-      [join(folder, program), code(), 0o600],
-      [launcher, text, 0o700],
-    ] as const) {
-      const draft = file + ".new";
-      rmSync(draft, { force: true });
-      writeFileSync(draft, content, { flag: "wx", mode });
-      renameSync(draft, file);
-    }
-    await works(runHere, launcher);
+    if (known !== text || !isThere)
+      // The launcher last, because it names the other one.
+      for (const [path, content, mode] of [
+        [file, await code(), 0o600],
+        [launcher, text, 0o700],
+      ] as const) {
+        const draft = path + ".new";
+        await disk.remove(draft);
+        await disk.write(draft, content, mode);
+        await run({ argv: ["mv", "-f", draft, path], timeout: limit });
+      }
+    await run({ argv: [launcher, "version"], timeout: limit });
     return launcher;
   }
 
-  async function writeThere({ disk, run }: Link, keys: string, socket: string) {
-    const { stdout } = await run({
-      argv: [
-        ...(["node", "-p"] as const),
-        "JSON.stringify([process.execPath, process.versions.node])",
-      ],
-      timeout: limit,
-    });
-    const [node, version] = z
-      .tuple([z.string().startsWith("/"), z.string()])
-      .parse(JSON.parse(stdout));
-    if (parseInt(version) < leastNode) throw Error();
-    const folder = dirname(keys);
-    const launcher = quoted(join(folder, "ducky"));
-    const text = launcherOf(code(), {
-      ...{ address, folder },
-      ...{ node: quoted(node), socket: quoted(socket) },
-    });
-    const known = await disk
-      .read(launcher)
-      .then(({ bytes }) => bytes.toString("utf8"))
-      .catch((error: unknown) => {
-        if (isAway(error)) throw error;
+  async function writeHere() {
+    const folder = commandFolder(dbPath);
+    openPrivate(folder);
+    return write(
+      { disk: diskHere, run: runHere },
+      folder,
+      async () => process.execPath,
+    );
+  }
+
+  async function writeThere(link: Link, keys: string, socket: string) {
+    const findNode = async () => {
+      const { stdout } = await link.run({
+        argv: [
+          ...(["node", "-p"] as const),
+          "JSON.stringify([process.execPath, process.versions.node])",
+        ],
+        timeout: limit,
       });
-    if (known !== text || !(await exists(disk, join(folder, program))))
-      for (const [file, content, mode] of [
-        [join(folder, program), code(), 0o600],
-        [launcher, text, 0o700],
-      ] as const) {
-        const draft = file + ".new";
-        await disk.remove(draft);
-        await disk.write(draft, content, mode);
-        await run({ argv: ["mv", "-f", draft, file], timeout: limit });
-      }
-    await works(run, launcher);
-    return launcher;
+      const [node, version] = z
+        .tuple([z.string().startsWith("/"), z.string()])
+        .parse(JSON.parse(stdout));
+      if (parseInt(version) < leastNode) throw Error();
+      return node;
+    };
+    return write(link, dirname(keys), findNode, socket);
   }
 
   function failed(computer?: ComputerId) {
@@ -189,7 +196,7 @@ export function openCommand({
               "The command of Ducky cannot run on this Mac, so it was not installed. Restart Ducky to try again.",
           };
     },
-    // Undefined when this Ducky installs none.
+    // Undefined when this Ducky installs none, or did not finish yet.
     installed: () => installed,
   };
 }

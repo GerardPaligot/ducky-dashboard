@@ -54,18 +54,21 @@ const needLine = ({ projects, reason, since, title }: Need) => {
   return `  ${title}: ${reason}${lasting(since)}${where && ` (${where})`}`;
 };
 
-function needLines({ complete, items, outside }: NeedsAnswer) {
-  const all = [...items, ...outside];
-  if (all.length) return [`Needs you: ${all.length}`, ...all.map(needLine)];
-  return [
-    complete
-      ? "Nothing needs you."
-      : "Nothing needs you in what Ducky could read, which is not everything.",
-  ];
-}
+// The number is the one of the page, which does not count what is in no project.
+const needParts = ({ complete, count, items, outside }: NeedsAnswer) => [
+  items.length
+    ? [`Needs you: ${count}`, ...items.map(needLine)]
+    : [
+        (outside.length ? "No project needs you" : "Nothing needs you") +
+          (complete
+            ? "."
+            : " in what Ducky could read, which is not everything."),
+      ],
+  outside.length ? ["Needs you, in no project", ...outside.map(needLine)] : [],
+];
 
 export const needsText = (answer: NeedsAnswer) =>
-  paragraphs(needLines(answer), about(answer));
+  paragraphs(...needParts(answer), about(answer));
 
 const taskLine = ({ name, state, title }: Work) =>
   `  ${name} ${title}: ${state.label}${lasting(state.since)}`;
@@ -86,7 +89,9 @@ export const tasksText = (answer: WorkAnswer) =>
     about(answer),
   );
 
-const isWorking = ({ path }: Work) => !!path?.some((p) => p.state === "now");
+// A design has no part of the path yet.
+const isWorking = ({ path, state }: Work) =>
+  state.tone === "running" || !!path?.some((p) => p.state === "now");
 
 const running = (task: Work) =>
   taskLine(task) + (task.next ? `. Next: ${task.next.name}` : "");
@@ -95,7 +100,7 @@ export function statusText(needs: NeedsAnswer, work: WorkAnswer) {
   const outside = work.outside.filter(isWorking);
   const said = new Set(about(needs));
   return paragraphs(
-    needLines(needs),
+    ...needParts(needs),
     ...work.projects.map(({ name, tasks }) => {
       const now = tasks.filter(isWorking);
       return now.length

@@ -28,6 +28,12 @@ test("After the type of an event, everything is text", () => {
     ...{ values: ["ci", "--project=other"], project: "App" },
   });
   assert.deepEqual(read(["ci", "--key"], true).values, ["ci", "--key"]);
+  assert.throws(() => read(["ci", "--stdin"], true), {
+    ...{ code: 2, message: "Put --stdin before ci." },
+  });
+  assert.deepEqual(read(["--", "ci", "--stdin"], true).values, [
+    ...["ci", "--stdin"],
+  ]);
   assert.deepEqual(read(["ci", "--"], true).values, ["ci", "--"]);
 });
 

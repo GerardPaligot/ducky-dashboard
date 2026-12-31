@@ -32,7 +32,11 @@ export function readArguments(
     if (!arg.startsWith("-") || arg === "-") {
       given.values.push(arg);
       if (!text) continue;
-      given.values.push(...args.slice(i + 1));
+      const rest = args.slice(i + 1);
+      // Nobody wants it as the text, and what it asks for would be lost.
+      const late = options.find((name) => rest.includes("--" + name));
+      if (late) throw wrong(`Put --${late} before ${arg}.`);
+      given.values.push(...rest);
       break;
     }
     const [whole, name, value] = /^--([a-z]+)(?:=(.*))?$/s.exec(arg) ?? [];

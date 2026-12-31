@@ -353,6 +353,19 @@ try {
   status = { live, repository: "example/ducky", sending: 0 };
   await page.reload();
   await comesFrom("example/ducky");
+  // The command of the terminal, and what the owner has to add.
+  const command = page.locator(".row", { hasText: "Command ducky" });
+  assert.equal(await command.count(), 0);
+  const path = "~/.local/bin/ducky";
+  status = { ...status, command: { path } };
+  await page.reload();
+  await command.getByText(path, { exact: true }).waitFor();
+  assert.equal(await command.locator(".waiting").count(), 0);
+  const problem = "Add this line to ~/.zshrc: export PATH=sample";
+  status = { ...status, command: { path, problem } };
+  await page.reload();
+  await command.getByText(problem, { exact: true }).waitFor();
+  await shot("command");
   await change.click();
   const name = dialog.getByLabel("Repository", { exact: true });
   assert.equal(await name.inputValue(), "example/ducky");

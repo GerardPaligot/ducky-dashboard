@@ -23,8 +23,10 @@ function world() {
 
 test("The link is made, made again for another place, and removed", () => {
   const { home, file, launcher, PATH } = world();
-  assert.equal(linkState(home, PATH), undefined);
   const path = "~/.local/bin/ducky";
+  // Before the link is there, the setup already says what to add.
+  assert.deepEqual(linkState(home, PATH), { path });
+  assert.match(linkState(home, "/usr/bin").problem!, /npm run setup again/);
   assert.deepEqual(link(home, launcher, PATH), { path });
   assert.equal(readlinkSync(file), launcher);
   const other = launcher.replace("projects", "other");

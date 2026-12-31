@@ -2413,7 +2413,7 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 
 ## Use Ducky from a terminal
 
-The command `ducky` asks Ducky from a terminal or a script, on the computer where Ducky runs. `npm run setup` installs it as `~/.local/bin/ducky`, and each start of Ducky renews it. **Settings**, under **Version**, says where it is and what is missing. If your terminal does not find it, add the line that Settings shows to your shell, then open a new terminal.
+The command `ducky` asks Ducky from a terminal or a script, on the computer where Ducky runs. `npm run setup` installs it as `~/.local/bin/ducky`, and each start of Ducky renews it. [Updates](http://127.0.0.1:4179/#updates), under **Version**, says where it is and what is missing. If your terminal does not find it, add the line that Updates shows to your shell, then run `npm run setup` again in a new terminal. Ducky knows only the `PATH` of the terminal of the last setup.
 
 | Command                              | What it does                                                             |
 | ------------------------------------ | ------------------------------------------------------------------------ |
@@ -2466,7 +2466,7 @@ An agent that you start yourself can use it too. Its tool asks you the first tim
 An event says that something happened outside of Ducky, such as a deployment that failed. The **Overview** of its project shows it under **Events**.
 
 - **It starts nothing.** No agent and no prompt gets it, because anybody can have written its text. Read it, then decide.
-- **The type** has small letters, numbers, dots and dashes, such as `deploy.failed`, and at most 64 characters. **The text** has at most 10 KB. Give it between quotes, or with `--stdin`.
+- **The type** has small letters, numbers, dots and dashes, such as `deploy.failed`, and at most 64 characters. **The text** has at most 10 KB. Give it between quotes, or with `--stdin` before the type.
 - **After 20 events of a type in an hour**, Ducky only counts the next ones of this project.
 - **An event stays 30 days**, and a project keeps its 1,000 newest. They are in the database of Ducky.
 - **Only this computer can send one.** A paired device, a bot and a service on the internet cannot.

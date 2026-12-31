@@ -17,7 +17,6 @@ import { diskHere, exists, isGone, readText } from "./disk.ts";
 // computer, so it goes through `Disk`.
 const allowed: Record<string, string> = {
   "server/command-link.ts": "links the command of the terminal",
-  "server/command.ts": "writes the command of Ducky",
   "server/computers/disk.ts": "is the disk of this Mac",
   "server/computers/ssh.ts": "reads the helper of Ducky",
   "server/files.ts": "reads the page of Ducky",

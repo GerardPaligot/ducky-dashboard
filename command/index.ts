@@ -32,6 +32,11 @@ const tools: Tools = {
   },
 };
 
+// Who reads can stop early, such as `head`.
+process.stdout.on("error", (error: NodeJS.ErrnoException) =>
+  process.exit(error.code === "EPIPE" ? undefined : 1),
+);
+
 try {
   const answer = await run(process.argv.slice(2), tools);
   if (typeof answer === "string") process.stdout.write(answer + "\n");

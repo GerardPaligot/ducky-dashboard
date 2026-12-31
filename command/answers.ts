@@ -25,6 +25,7 @@ export type Need = z.infer<typeof need>;
 
 export const needsAnswer = z.object({
   ...base,
+  count: z.number(),
   items: z.array(need),
   outside: z.array(need),
 });
@@ -35,6 +36,7 @@ const work = {
   title: text,
   state: z.object({
     label: text,
+    tone: z.string(),
     detail: text.optional(),
     since: text.optional(),
   }),

@@ -539,3 +539,11 @@ test("A server that is not the live release offers nothing", async (t) => {
   const f = await world(t);
   assert.equal(openUpdates({ ...f.options, app: folder("other") }), undefined);
 });
+
+test("The page knows where the command of the terminal is, and what is missing", async (t) => {
+  const f = await world(t);
+  assert.equal((await f.status()).command, undefined);
+  const command = { path: "~/.local/bin/ducky", problem: "Add this line" };
+  f.command(command);
+  assert.deepEqual((await f.status()).command, command);
+});

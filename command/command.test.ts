@@ -170,3 +170,31 @@ test("The command says when it and Ducky are of different versions, or when Duck
   assert.equal(seen.length, 5);
   for (const line of seen) assert.match(line, /^\w+ \/api\/needs 1$/);
 });
+
+test("An output that nobody reads to its end is no failure", async (t) => {
+  const need = { title: "T".repeat(100), reason: "Read it", projects: [] };
+  const answer = JSON.stringify({
+    ...{ age: 0, complete: true, count: 9000, missing: [], outside: [] },
+    items: Array(9000).fill(need),
+  });
+  const server = createServer((_, res) => res.end(answer));
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  const command = spawn(
+    process.execPath,
+    ["--import", "tsx", "command/index.ts", "needs", "--all"],
+    {
+      env: {
+        PATH: process.env.PATH,
+        DUCKY_ADDRESS: `http://127.0.0.1:${port}`,
+      },
+    },
+  );
+  let err = "";
+  command.stderr.on("data", (part) => (err += part));
+  command.stdout.once("data", () => command.stdout.destroy());
+  const [code] = await once(command, "close");
+  assert.deepEqual([code, err], [0, ""]);
+});

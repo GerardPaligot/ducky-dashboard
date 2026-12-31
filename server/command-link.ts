@@ -22,8 +22,9 @@ export const commandFolder = (dbPath: string) =>
 
 const anotherProgram =
   "Another program is at ~/.local/bin/ducky, so Ducky did not install its command. Move it, then restart Ducky.";
+// Ducky knows only the PATH of the terminal of the last setup.
 const notInPath =
-  'Add this line to ~/.zshrc, then open a new terminal: export PATH="$HOME/.local/bin:$PATH"';
+  'Add this line to ~/.zshrc, then run npm run setup again in a new terminal, so that Ducky finds it too: export PATH="$HOME/.local/bin:$PATH"';
 const notWritten =
   "Ducky could not write ~/.local/bin/ducky. Check the permissions of this folder, then restart Ducky.";
 
@@ -35,15 +36,13 @@ function whatIsAt(file: string): "nothing" | "ours" | "another" {
     : "another";
 }
 
-// Undefined when nothing is there.
+// What the owner has to do. The setup can ask before Ducky made the link.
 export function linkState(
   home: string,
   PATH = process.env.PATH ?? "",
-): LinkState | undefined {
+): LinkState {
   const file = place(home);
-  const found = whatIsAt(file);
-  if (found === "nothing") return;
-  if (found === "another") return { path, problem: anotherProgram };
+  if (whatIsAt(file) === "another") return { path, problem: anotherProgram };
   const isFound = PATH.split(delimiter).some(
     (folder) => folder && resolve(folder) === dirname(file),
   );
@@ -60,7 +59,7 @@ export function link(home: string, launcher: string, PATH?: string): LinkState {
       symlinkSync(launcher, draft);
       renameSync(draft, file);
     }
-    return linkState(home, PATH) ?? { path, problem: notWritten };
+    return linkState(home, PATH);
   } catch {
     return { path, problem: notWritten };
   }
