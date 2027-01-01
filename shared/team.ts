@@ -25,6 +25,7 @@ import {
   workflowOf,
 } from "./workflows-bots.ts";
 import { hasCode } from "./tasks.ts";
+import { lessonsIn } from "./team-lessons.ts";
 
 // The bots of a project or of a team, and how they work together.
 export type Team = {
@@ -157,18 +158,21 @@ export function fingerprint(value: unknown) {
   return [a, b].map((n) => (n >>> 0).toString(36)).join("x");
 }
 
-// The bots that can become a team. One that follows gives the instructions of its team,
-// without what its project adds.
-export function originals(from: string, places: Places): Bot[] {
+// The bots that can become the team `to`. One that follows gives the instructions of its team,
+// without what its project adds. The lessons of a team never go to another one.
+export function originals(from: string, to: string, places: Places): Bot[] {
   const { bots, follows } = places;
   const { bots: links = [], team } =
     follows?.find((f) => f.sourceId === from) ?? {};
   return botsOf(bots, from).map((bot) => {
     const link = links.find((l) => l.id === bot.id && !l.as);
     const theirs = botsOf(bots, team).find((b) => b.id === link?.from);
-    return link?.more && theirs
-      ? { ...bot, instructions: theirs.instructions }
-      : bot;
+    const instructions =
+      link?.more && theirs ? theirs.instructions : bot.instructions;
+    return {
+      ...bot,
+      instructions: team === to ? instructions : lessonsIn(instructions).text,
+    };
   });
 }
 
@@ -185,7 +189,7 @@ export function replacedBy(
     .filter((l) => l.as !== "left")
     .map((l) => [l.from, l.id] as const);
   return new Map(
-    [...pairs(teamAt(to, places).bots, originals(from, places), known)].map(
+    [...pairs(teamAt(to, places).bots, originals(from, to, places), known)].map(
       ([theirs, own]) => [own, theirs],
     ),
   );

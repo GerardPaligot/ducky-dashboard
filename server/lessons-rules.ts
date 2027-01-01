@@ -8,7 +8,7 @@ import {
   subjectsOf,
   together,
 } from "../shared/learned-rules.ts";
-import { acceptedIn, plainOf } from "../shared/lessons.ts";
+import { acceptedIn, hasWords } from "../shared/lessons.ts";
 import { pausedReason } from "../shared/services.ts";
 import {
   type LearnedRule,
@@ -117,10 +117,6 @@ export function beforeOf(
     comments: comments.filter((c) => pulls.has(c.pull)),
   };
 }
-
-// Whether a text has these words in a row, whatever their signs.
-export const hasWords = (text: string, words: string) =>
-  !!plainOf(words) && ` ${plainOf(text)} `.includes(` ${plainOf(words)} `);
 
 // Says if a file of the default branch has some words. "long" is one that is there, and that
 // Ducky does not read. It rejects when Git does not answer.
@@ -386,11 +382,14 @@ export function createLearnedRules(
       const found = await Promise.all(
         rows.map(({ place }) => place && find(place.file, place.text)),
       );
-      return rows.flatMap(({ id, mergedAt, place, rule, subjects }, i) => {
+      return rows.flatMap((row, i) => {
+        const { id, mergedAt, place, rule, subjects } = row;
         const file = place?.file ?? rule.file;
+        const state = ruleStateOf(row);
+        const { how, text } = rule;
         return found[i] === "absent"
           ? []
-          : [{ id, text: rule.text, how: rule.how, file, mergedAt, subjects }];
+          : [{ id, text, how, file, mergedAt, subjects, state }];
       });
     },
     // Finds the merges of the accepted rules without a new look.

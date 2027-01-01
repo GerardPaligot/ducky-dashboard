@@ -193,6 +193,7 @@ export function waitsSince({ entry, reason }: QueueItem, data: Snapshot) {
     case "Compass":
     case "Garden":
     case "Own":
+    case "TeamLesson":
       return entry.value.at;
     case "Design": {
       const asking = askedByDesigner(entry.value);

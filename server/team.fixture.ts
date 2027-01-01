@@ -133,7 +133,7 @@ export function copying(
   to: TeamRef = teamId,
 ) {
   const ids = replacedBy(from, to, now);
-  const bots = originals(from, now).flatMap((bot) => {
+  const bots = originals(from, to, now).flatMap((bot) => {
     const changed = edit(bot);
     if (!changed) return [];
     const { instructions, name, settings } = { ...bot, ...changed };

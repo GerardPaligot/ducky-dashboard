@@ -78,6 +78,7 @@ const reasons: Record<Entry["kind"], string[]> = {
   Branch: ["Broken", "Not tested"],
   Tool: ["Tool missing", "Plugin missing"],
   Computer: ["Computer away"],
+  TeamLesson: ["Lesson to decide"],
 };
 
 const row = (item: QueueItem) => [
@@ -135,6 +136,7 @@ const places: {
   Branch: () => ({}),
   Tool: () => ({}),
   Computer: () => ({}),
+  TeamLesson: () => ({}),
 };
 
 test("A need names its task and its address", () => {

@@ -39,7 +39,10 @@ import {
   gardenHead,
   gardenHeads,
 } from "../../shared/state/garden.ts";
-import { lessonEntry } from "../../shared/state/lessonsWork.ts";
+import {
+  lessonEntry,
+  teamLessonEntry,
+} from "../../shared/state/lessonsWork.ts";
 import {
   computerEntries,
   toolEntries,
@@ -84,6 +87,7 @@ export const entriesOf = (data: Snapshot) => {
     ...(taskEnds ?? []).map(endEntry),
     // The others have no card.
     ...(lessons?.list ?? []).filter(needsDecision).map(lessonEntry),
+    ...(lessons?.team ?? []).map(teamLessonEntry),
     ...(compass ?? []).filter(compassNeed).map(compassEntry),
     ...gardenHeads(data).map(gardenEntry),
     ...ownBotsOf(data).waiting.map((start) => ownEntry(start, data)),

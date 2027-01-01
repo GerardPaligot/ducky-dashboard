@@ -114,6 +114,33 @@ export async function readCommenter(
   });
 }
 
+// The name of a repository that moved still works, so GitHub says who owns it now.
+export async function readOwner(read: Read, repo: string) {
+  const { viewer, repository } = z
+    .object({
+      data: z.object({
+        viewer: z.object({ login: z.string().min(1) }),
+        repository: z.object({
+          visibility: z.string(),
+          owner: z.object({ login: z.string().min(1) }),
+        }),
+      }),
+    })
+    .parse(
+      await graphql(
+        read,
+        repo,
+        "viewer { login } repository(owner: $owner, name: $name) { visibility owner { login } }",
+        "Owner",
+      ),
+    ).data;
+  const { audience } = commenter.shape;
+  return {
+    ...{ account: viewer.login, owner: repository.owner.login },
+    audience: audience.parse(repository.visibility.toLowerCase()),
+  };
+}
+
 const published = z.object({
   number: z.number().int(),
   title: z.string(),

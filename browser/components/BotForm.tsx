@@ -41,6 +41,7 @@ import {
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { talkJob } from "../../shared/talks.ts";
+import { canLearn, lessonsIn, withLessons } from "../../shared/team-lessons.ts";
 import { teamNameOf } from "../../shared/team.ts";
 import { reviewsInterface, testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
@@ -55,6 +56,7 @@ import { CommenterNote, CommentsOption, useCommenter } from "./Commenter.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { draftOf, jobOf, jobProblem, OwnJobFields } from "./OwnJob.tsx";
 import { SetupsThere } from "./SetupsThere.tsx";
+import { LessonsOfBot, useNewLesson } from "./TeamLessons.tsx";
 import { useDetour } from "./useDetour.ts";
 
 export const concurrency =
@@ -132,6 +134,7 @@ export function BotForm({
   bot,
   kinds = allKinds.map((k) => k.id),
   focused = false,
+  lesson,
   saved,
   cancel,
 }: {
@@ -141,6 +144,8 @@ export function BotForm({
   kinds?: KindId[];
   // It takes the place of another form, whose button had the focus.
   focused?: boolean;
+  // The text of a lesson of its team to add.
+  lesson?: string;
   saved: (bot: Bot) => void;
   cancel: () => void;
 }) {
@@ -198,11 +203,18 @@ export function BotForm({
     : account && !choice.blocked && { ...choice.value, account: account.id };
   const wrongName = nameProblem(bots, { id, name, sourceId });
   const drawn = format.trim();
-  const whole = joined(instructions, more);
   const job = owns ? jobOf(draft) : undefined;
+  const adding = useNewLesson({ id, lesson, sourceId });
+  const own = lessonsIn(instructions);
+  // One that follows a skill has no text, so it has no lesson either.
+  const learns = canLearn({ job });
+  const isBlocked = learns && adding.blocked(instructions);
+  // Without an answer, a full bot stops the save.
+  const full = learns ? (adding.into(id, instructions) ?? instructions) : "";
+  const whole = joined(full, more);
   const wrongJob =
     owns &&
-    (jobProblem(draft, instructions) ??
+    (jobProblem(draft, own.text) ??
       (draft.skill && more.trim() ? followsSkill({ name }) : undefined));
   const tooLong = whole.length - longestOf({ job });
   const excess = formatExcess(
@@ -230,6 +242,7 @@ export function BotForm({
   function save() {
     if (!settings || wrongName || wrongFormat || wrongJob || tooLong > 0)
       return;
+    if (isBlocked) return;
     const next: Bot = {
       id,
       sourceId,
@@ -237,7 +250,7 @@ export function BotForm({
       picture,
       kind,
       settings,
-      instructions,
+      instructions: full,
       comments: postable && posting,
       createsIssues: (creates && createsIssues) || undefined,
       format: drawing && drawn !== defaultFormat ? drawn : undefined,
@@ -256,7 +269,7 @@ export function BotForm({
       });
     else
       change.mutate(
-        { type: "save", bots: [next] },
+        { type: "save", bots: [next, ...(learns ? adding.others : [])] },
         followed ? more : undefined,
       );
   }
@@ -355,10 +368,13 @@ export function BotForm({
           )}
           {owns ? (
             <OwnJobFields
-              {...{ draft, instructions, name, project, set: setDraft }}
+              {...{ draft, name, project, set: setDraft }}
               addChief={() => leaveTo("chief")}
               label={followed ? `What it does in ${teamName}` : "What it does"}
-              write={(text) => edit({ instructions: text })}
+              instructions={own.text}
+              write={(text) =>
+                edit({ instructions: withLessons(text, own.lessons) })
+              }
             />
           ) : (
             <label>
@@ -367,11 +383,23 @@ export function BotForm({
                 : "Instructions of this bot (optional)"}
               <textarea
                 placeholder="What each of its agents must know…"
-                value={instructions}
+                value={own.text}
                 maxLength={instructionLimit.project}
-                onChange={(e) => edit({ instructions: e.target.value })}
+                onChange={(e) =>
+                  edit({
+                    instructions: withLessons(e.target.value, own.lessons),
+                  })
+                }
               />
             </label>
+          )}
+          {learns && (
+            <LessonsOfBot
+              {...{ adding, id, instructions }}
+              change={(lessons) =>
+                edit({ instructions: withLessons(own.text, lessons) })
+              }
+            />
           )}
           {followed && (
             <label>
@@ -386,9 +414,13 @@ export function BotForm({
           )}
           {tooLong > 0 && (
             <p role="alert" className="failed">
-              Both instructions are {tooLong}{" "}
-              {tooLong === 1 ? "character" : "characters"} too long together.
-              Shorten one of them.
+              {lessonsIn(full).lessons.length > 0
+                ? `The instructions of ${name.trim() || "this bot"}, with its lessons, are`
+                : "Both instructions are"}{" "}
+              {tooLong} {tooLong === 1 ? "character" : "characters"} too long
+              {lessonsIn(full).lessons.length > 0
+                ? ". Shorten them, or remove a lesson."
+                : " together. Shorten one of them."}
             </p>
           )}
           {drawing && (
@@ -480,7 +512,8 @@ export function BotForm({
                 !!wrongName ||
                 !!wrongFormat ||
                 !!wrongJob ||
-                tooLong > 0
+                tooLong > 0 ||
+                isBlocked
               }
               onClick={save}
             >

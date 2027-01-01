@@ -36,7 +36,6 @@ function AsTeam({ source, to: asked, name: given }: Props) {
   // What the owner wrote, by bot.
   const [texts, setTexts] = useState<Record<string, string>>({});
   const idOf = useNewIds();
-  const bots = originals(source.id, data);
   const { teams = [] } = data;
   const link = linkOf(data, source.id);
   const [newId] = useState(newTeamId);
@@ -52,6 +51,7 @@ function AsTeam({ source, to: asked, name: given }: Props) {
   // Another device can delete the one that was chosen.
   const team = teams.find((t) => t.id === wanted);
   const to = team?.id ?? newId;
+  const bots = originals(source.id, to, data);
   const teamName = team?.name ?? (name.trim() || "The new team");
   const known = replacedBy(source.id, to, data);
   const request: CopyRequest = {

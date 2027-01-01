@@ -99,6 +99,7 @@ function create({ written }: Tools): { tasks: TasksReads; code: CodeReads } {
     }),
     me: async () => noCode(),
     readCommenter: async () => noCode(),
+    readOwner: async () => noCode(),
     wrotePull: async () => noCode(),
     readFindings: async () => noCode(),
     readHealth: async () => undefined,

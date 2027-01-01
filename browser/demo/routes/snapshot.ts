@@ -41,6 +41,7 @@ import { marks } from "./finished.ts";
 import { shownGarden } from "./garden.ts";
 import { shownOwnBots } from "./own-bots.ts";
 import { tasksOf, view, withOutage, withSubtasks } from "./projects.ts";
+import { waitingLessons } from "./team-lessons.ts";
 
 // What the server reads from Git and GitHub.
 function labelled(data: Snapshot): Agent[] {
@@ -175,6 +176,7 @@ export function overview(): Snapshot {
       followed: data.lessons!.followed?.filter((f) =>
         projects.some((p) => p.id === f.projectId),
       ),
+      team: waitingLessons(data),
       weekly: data.lessons!.weekly.filter((id) =>
         projects.some((p) => p.id === id),
       ),

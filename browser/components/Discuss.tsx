@@ -6,7 +6,8 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { onChat } from "../lib/clicking.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { ShownContext } from "../lib/popup.ts";
+import { type Overlay } from "../lib/navigation.ts";
+import { ShownContext, type Proposals } from "../lib/popup.ts";
 import { projectProblem } from "../../shared/state/work.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { assistantsOf, chatOf } from "./ToAssistant.tsx";
@@ -28,18 +29,37 @@ function problemIn(data: Snapshot, project: DuckyProject) {
   return reasons.every(Boolean) ? reasons[0] : undefined;
 }
 
-// Brings a proposal to an Assistant before the owner decides. It is only for the dialogs
-// with the proposals of a project.
-export function Discuss({ about, name }: { about: Proposal; name: string }) {
+// The dialog to come back to. Undefined in one without proposals.
+function homeOf(shown?: Overlay): Proposals | undefined {
+  switch (shown?.kind) {
+    case "lesson":
+    case "garden":
+    case "compass":
+      return { kind: shown.kind, projectId: shown.projectId };
+    case "teamLesson":
+      return { kind: shown.kind, id: shown.id, team: shown.team };
+  }
+}
+
+// Brings a proposal to an Assistant of the project before the owner decides. It is only for
+// the dialogs with proposals.
+export function Discuss({
+  about,
+  name,
+  projectId: given,
+}: {
+  about: Proposal;
+  name: string;
+  // For a dialog that is not of one project.
+  projectId?: string;
+}) {
   const { data, show } = useDucky();
   const shown = useContext(ShownContext);
-  if (
-    shown?.kind !== "lesson" &&
-    shown?.kind !== "garden" &&
-    shown?.kind !== "compass"
-  )
-    return null;
-  const { at, kind: from, projectId } = shown;
+  const from = homeOf(shown);
+  const projectId =
+    given ?? (from && "projectId" in from ? from.projectId : undefined);
+  if (!from || !projectId) return null;
+  const at = shown && "at" in shown ? shown.at : undefined;
   const project = data.projects?.find((p) => p.id === projectId);
   if (!project) return null;
   const problem = problemIn(data, project);

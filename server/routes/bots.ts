@@ -14,7 +14,7 @@ export const bots: Routes = (ducky) => [
     touches: "ducky",
     // The form checked the account and the model, and each launch checks again.
     async answer({ value }) {
-      const { bots, ownStarts, projects, workflows } = ducky;
+      const { bots, lessonEngine, ownStarts, projects, workflows } = ducky;
       const parsed = botRequest.safeParse(value);
       if (!parsed.success)
         return refuse(
@@ -37,6 +37,7 @@ export const bots: Routes = (ducky) => [
         bots.remove(request.id);
         workflows.removeBot(request.id);
         ownStarts.endFor(request.id);
+        lessonEngine.team.settle();
         return ok();
       }
       // An open conversation keeps its title. The page offers the new one there.
@@ -77,6 +78,7 @@ export const bots: Routes = (ducky) => [
         };
       }
       bots.save(request.bots);
+      lessonEngine.team.settle();
       await renameChats(ducky, earlier, request.bots);
       return ok();
     },

@@ -248,6 +248,10 @@ export function App() {
       setSpot(asked.value.id);
       return;
     }
+    if (asked.kind === "TeamLesson") {
+      const { id, team } = asked.value;
+      return place({ kind: "teamLesson", id, team });
+    }
     if (asked.kind === "Tool")
       return place({ kind: "missingTool", asked: asked.value });
     if (asked.kind === "Computer")
@@ -285,7 +289,8 @@ export function App() {
   // item, it shows everything that needs the owner there.
   function visit(id?: string, asked?: Entry) {
     // Its dialog has the work of every project.
-    const isShared = asked?.kind === "Tool" || asked?.kind === "Computer";
+    const isShared =
+      asked && ["Tool", "Computer", "TeamLesson"].includes(asked.kind);
     if (!id || id === projectId || isShared) {
       if (asked) return open(asked);
       setOver(false);

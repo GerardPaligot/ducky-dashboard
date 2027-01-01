@@ -46,6 +46,8 @@ The projects that follow only get what these lists name:
 2. The server computes it again from its tables. If it needs a confirmation and `seen` is another one, it saves nothing and answers `confirm` with the new effects. So of two different changes at the same time, one wins, and the owner sees what the other one now does.
 3. Otherwise it saves and answers `saved`, with the new places. The same request again changes nothing.
 
+Before the question, `teamProblem` in `shared/team-lessons.ts` checks the [lessons of the team](lessons.md#a-lesson-for-the-whole-team): ten in one bot, none of another team, and none of an organization that reaches another owner. The last one looks only at what the save adds, a bot with the lesson or a project, so each step that takes one out is possible after a repository moved. `saving` in `server/team-lessons.ts` reads an owner that is not known, then the computation starts again, as for `checkSetups`. The usual requests go through it too (`notPlain`), because a team that nobody follows is saved there. A copy of a bot never takes the lessons with it. Three places take them out with `lessonsIn`: `originals` in `shared/team.ts` for **Use as a team**, `browser/panels/NewTeam.tsx` and `browser/panels/CopyBot.tsx`. A new way to copy a bot must do it too, or `teamProblem` refuses its save.
+
 A request that only makes something the project's own, or stops, needs no confirmation. Nor does a change of a team that no project follows, a new team, its name or its end.
 
 `server/storage/team.ts` writes only the rows that differ, in one transaction on its own connection. Each store gives it the function that writes one record. A failure changes nothing in any project.

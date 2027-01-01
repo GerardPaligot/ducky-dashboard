@@ -351,6 +351,10 @@ export interface CodeReads {
   me(late?: Late): Promise<string>;
   // The same, and who can read a comment. Never cached.
   readCommenter(repository: string): Promise<Commenter>;
+  // Whose repository this is now, also after it moved. Never cached. `ownerKey` compares them.
+  readOwner(
+    repository: string,
+  ): Promise<{ account: string; owner: string } & Pick<Commenter, "audience">>;
   // Whether the owner wrote everything that an agent reads there. Never cached.
   wrotePull(repository: string, number: number): Promise<boolean>;
   // The review threads. `stamp` holds what changes with them, so that nothing else costs

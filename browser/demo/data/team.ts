@@ -13,12 +13,14 @@ import {
   type TeamRequest,
 } from "../../../shared/schema/team.ts";
 import { author, type Workflow } from "../../../shared/schema/workflows.ts";
+import { withLessons } from "../../../shared/team-lessons.ts";
 import { withServices } from "../../../shared/services.ts";
 import { serverFacts } from "../facts.ts";
 import { owner } from "./basics.ts";
 import { work } from "./folders.ts";
 import * as songs from "./reviews.ts";
 import * as second from "./second-team.ts";
+import { accepted } from "./team-lessons.ts";
 
 const claude = {
   orchestrator: "paseo",
@@ -50,7 +52,7 @@ const builder = bot("Builder", {
     ...{ orchestrator: "paseo", account: "codex", provider: "codex" },
     ...{ model: "demo-codex", reasoning: "high" },
   },
-  instructions: "Keep each change small.",
+  instructions: withLessons("Keep each change small.", [accepted.text]),
 });
 
 // Recipes has an Architect with this name.

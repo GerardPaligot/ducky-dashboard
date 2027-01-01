@@ -291,6 +291,7 @@ function Inspect({ entry: asked, linked }: Props) {
     entry.kind === "Garden" ||
     entry.kind === "Own" ||
     entry.kind === "Branch" ||
+    entry.kind === "TeamLesson" ||
     entry.kind === "Tool" ||
     entry.kind === "Computer"
   )

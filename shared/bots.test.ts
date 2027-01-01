@@ -4,7 +4,14 @@ import assert from "node:assert/strict";
 import { folderRepository } from "../services/none/index.ts";
 import { workbench } from "./harness.fixture.ts";
 import { readHarnesses, type Harnesses } from "./harness.ts";
-import { botOf, botProblem, formatExcess, sameBot } from "./bots.ts";
+import {
+  asSaved,
+  botOf,
+  botProblem,
+  formatExcess,
+  sameBot,
+  withBots,
+} from "./bots.ts";
 import { launchStarts } from "./cleared.ts";
 import { defaultFormat } from "./designs.ts";
 import { bot as savedBot, botRequest, type Bot } from "./schema/bots.ts";
@@ -139,4 +146,12 @@ test("A format says by how many characters the prompt is too long", () => {
     ),
     0,
   );
+});
+
+test("A bot with the marks of an update can be saved with another one, and keeps them", () => {
+  const id = crypto.randomUUID();
+  const marked = bot("One", { id, was: "reviewer", alike: true });
+  const request = { type: "save", bots: [asSaved(marked)] };
+  assert.ok(botRequest.safeParse(request).success);
+  assert.equal(withBots([marked], [asSaved(marked)])[0].alike, true);
 });

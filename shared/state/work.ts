@@ -44,7 +44,7 @@ import { clickOn } from "./clicked.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
 import { ownQueue, type OwnHead } from "./own-bots.ts";
-import { lessonQueue } from "./lessonsWork.ts";
+import { lessonQueue, type WaitingLesson } from "./lessonsWork.ts";
 import {
   toolQueue,
   type MissingTool,
@@ -531,6 +531,7 @@ export type Entry =
   | { kind: "Split"; value: ShownSplit }
   | { kind: "End"; value: ShownTaskEnd }
   | { kind: "Lesson"; value: Lesson & { title: string } }
+  | { kind: "TeamLesson"; value: WaitingLesson }
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
   | { kind: "Garden"; value: GardenHead }
   | { kind: "Own"; value: OwnHead }
@@ -794,7 +795,8 @@ export function projectFor(e: Entry, data: Snapshot) {
   )
     return projects.find((p) => p.id === e.value.projectId);
   // Several projects can wait for the same one.
-  if (e.kind === "Tool" || e.kind === "Computer") return;
+  if (e.kind === "Tool" || e.kind === "Computer" || e.kind === "TeamLesson")
+    return;
   if (e.kind === "Agent" && e.value.chat)
     return projects.find((p) => p.id === e.value.chat);
   const byWorkspace =
