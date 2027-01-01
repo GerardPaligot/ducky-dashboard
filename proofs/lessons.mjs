@@ -5,7 +5,7 @@ import { missed, tryAgain } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { partsOf } from "./lib/project.mjs";
 import { answerProject } from "./lib/server.mjs";
-import { areaViewsOf, contrast, useTheme, viewsOf } from "./lib/views.mjs";
+import { areaViewsOf, readable, useTheme, viewsOf } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
 
 const parts = (demo) => {
@@ -65,17 +65,11 @@ const parts = (demo) => {
   };
 };
 
-const readable = async (area) => {
-  for (const target of await area
-    .locator("p, h2, h3, small, code, .status, button:enabled")
-    .all())
-    if (await target.isVisible())
-      assert((await contrast(target)) >= 4.5, await target.innerText());
-};
+const texts = "p, h2, h3, small, code, .status, button:enabled";
 
 await proveDemo(async (demo) => {
-  const { page, map, nav, dialog, button, tabs, narrow, wide, fits, shot } =
-    demo;
+  const { page, base, map, nav, dialog, button, tabs } = demo;
+  const { narrow, wide, fits, shot } = demo;
   const { brought, learning, learn, card, rule, text, choose } = parts(demo);
   const { inCard, tab, enter, focused, line } = parts(demo);
   const workflow = async () => {
@@ -88,6 +82,12 @@ await proveDemo(async (demo) => {
     page.evaluate((value) => {
       location.hash = value;
     }, address);
+
+  const begin = async (scene) => {
+    await page.goto("about:blank");
+    await page.goto(`${base}/?demo=${scene}#projects/plants`);
+    await workflow();
+  };
 
   // What each reviewer brought, in columns that add up, before the three of who was left out.
   await goTo("projects/plants");
@@ -121,7 +121,7 @@ await proveDemo(async (demo) => {
     );
   }
   await brought.getByText("is not always useless").waitFor();
-  await readable(brought);
+  await readable(brought, texts);
   await area("numbers", map, brought);
   // A phone moves the table in its own box, with the keyboard.
   await narrow();
@@ -161,7 +161,7 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Space");
   await page.getByText("Demo · It learns every week").waitFor();
   await weekly.is("Every week");
-  await readable(learning);
+  await readable(learning, texts);
   await area("learning", map, learning);
 
   // The board counts it once, and shows it over itself.
@@ -205,10 +205,10 @@ await proveDemo(async (demo) => {
   await enter(rule(1).getByRole("button", { name: /^Show \d+ more$/ }));
   assert((await links.getByRole("link").count()) > few);
   assert(await inCard("Apply").isDisabled());
-  await readable(card);
+  await readable(card, texts);
   await area("card", card);
   await useTheme(page, "light");
-  await readable(card);
+  await readable(card, texts);
   await useTheme(page, "dark");
 
   // A text that is not saved stays, also on another tab.
@@ -305,9 +305,10 @@ await proveDemo(async (demo) => {
   await button("Stop").click();
   await button("Confirm stop").click();
   await dialog.waitFor({ state: "hidden" });
-  await later(
-    learning.getByText("The agent that wrote the 2 accepted rules ended"),
-  );
+  await begin("rules-left");
+  await learning
+    .getByText("The agent that wrote the 2 accepted rules ended")
+    .waitFor();
   await learning.getByText("No pull request has the last rules.").waitFor();
   assert(await learn.isDisabled());
   await learning.getByRole("button", { name: "Close" }).waitFor();
@@ -326,7 +327,8 @@ await proveDemo(async (demo) => {
   await workflow();
   await learning.getByText("An agent writes the 2 accepted rules").waitFor();
   await area("writing", map, learning);
-  await later(learning.getByText("#95 has the 2 accepted rules"));
+  await begin("rules-written");
+  await learning.getByText("#95 has the 2 accepted rules").waitFor();
   await area("written", map, learning);
   await learning.getByRole("button", { name: "Open #95" }).click();
   await dialog
@@ -340,7 +342,8 @@ await proveDemo(async (demo) => {
   await learning.getByText(/An agent reads \d merged pull requests/).waitFor();
   await focused(line.summary);
   await area("reading", map, learning);
-  await later(learning.getByText("Nothing was worth a rule"));
+  await begin("rules-none");
+  await learning.getByText("Nothing was worth a rule").waitFor();
   await area("nothing", map, learning);
   await enter(learning.getByRole("button", { pressed: true }).last());
   await enter(learn);

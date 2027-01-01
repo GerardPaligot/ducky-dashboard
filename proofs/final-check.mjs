@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerCheck } from "./lib/final-check.mjs";
-import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf, viewsOf } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
@@ -27,9 +26,12 @@ await proveDemo(async (demo) => {
   const area = areaViewsOf(demo);
   const views = viewsOf(demo);
   const { keyboard } = page;
-  const visit = async (hash) => {
+  // With a scene, the demo begins in a later state. Its checks have new IDs after each
+  // load, so the page would call what was sent before "Text that was not sent".
+  const visit = async (hash, scene = "") => {
+    if (scene) await page.evaluate(() => sessionStorage.clear());
     await page.goto("about:blank");
-    await page.goto(base + "/?demo#" + hash);
+    await page.goto(`${base}/?demo=${scene}#${hash}`);
   };
   const workflowOf = async (project) => {
     await visit("projects/" + project);
@@ -303,11 +305,14 @@ await proveDemo(async (demo) => {
   await send.waitFor({ state: "detached" });
   assert(await focused(now));
   await checks.first().getByText("“Yes, remove them there too.”").waitFor();
-  await later(checks.nth(2), { within: 10_000 });
+  // The author pushed, and the new commit has its own check.
+  await visit("projects/plants", "checking");
+  await openRun(asking);
   await decisions.getByText("Checking", { exact: true }).waitFor();
-  await views("checking");
-  await later(now.getByText("Merged by Ducky"), { within: 20_000 });
   assert.equal(await checks.count(), 3);
+  await checks.getByText("“Yes, remove them there too.”").waitFor();
+  await checks.nth(1).getByText("The work has a new commit, so this").waitFor();
+  await views("checking");
   await close();
 
   // Here the recommendation is to merge, which only the owner starts.
@@ -357,13 +362,16 @@ await proveDemo(async (demo) => {
   };
   assert.equal(await checks.count(), 2);
   await isRead();
-  await later(checks.nth(2), { within: 10_000 });
+  assert.equal(await notSent.count(), 0);
+  await visit("projects/plants", "checking-again");
+  await openRun(mine);
   await decisions.getByText("Checking", { exact: true }).waitFor();
+  assert.equal(await checks.count(), 3);
   await isRead();
   await views("own-text-works");
-  await later(now.getByRole("button", { name: /^Merge/ }), {
-    within: 20_000,
-  });
+  await visit("projects/plants", "checked-again");
+  await openRun(mine);
+  await now.getByRole("button", { name: /^Merge/ }).waitFor();
   assert.equal(await checks.count(), 3);
   await checks.nth(1).locator("summary").click();
   await isRead();
@@ -373,7 +381,6 @@ await proveDemo(async (demo) => {
     .nth(2)
     .getByText("Look at a plant without a room too.")
     .waitFor();
-  assert.equal(await notSent.count(), 0);
   await now.getByRole("button", { name: /^Merge/ }).click();
   await dialog.getByRole("heading", { name: /^Merge/ }).waitFor();
   await button("Merge").click();

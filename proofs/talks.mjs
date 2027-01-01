@@ -5,7 +5,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { noteIn } from "./lib/clicks.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
-import { viewsOf } from "./lib/views.mjs";
+import { useTheme, viewsOf } from "./lib/views.mjs";
 
 const talked = "Sort the plants by room";
 const quiet = "Let a neighbor water the plants";
@@ -53,9 +53,10 @@ await proveDemo(async (demo) => {
   const { talk, row, offers, says, press, views } = talkTools(demo);
   const said = (text) =>
     page.locator(".toast").filter({ hasText: text }).waitFor();
-  const visit = async (project) => {
+  // With a scene, the demo begins in a later state.
+  const visit = async (project, scene = "") => {
     await page.goto("about:blank");
-    await page.goto(base + "/?demo#projects/" + project + "/tasks");
+    await page.goto(`${base}/?demo=${scene}#projects/${project}/tasks`);
   };
   const open = async (title) => {
     await rows.getByText(title).click();
@@ -160,7 +161,14 @@ await proveDemo(async (demo) => {
   await closed.getByText("Chief of Staff: works for Ducky").waitFor();
   assert(await focused(talk));
   assert.equal(await offers.count(), 0);
-  await later(talk.getByText("Waits for a message"), { within: 10_000 });
+  // Its agent read the task.
+  await wide();
+  await visit("plants", "talk-waits");
+  await open(quiet);
+  await openLine("Agents");
+  await useTheme(page, "light");
+  await narrow();
+  await says("Waits for a message");
   await says(/ · Read the task$/);
   await says("Ducky cannot open this conversation from here.");
   assert(await fits(dialog));

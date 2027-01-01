@@ -338,19 +338,14 @@ await proveDemo(async (demo) => {
   await areOpen("Steps");
   assert(await button("New agent").isVisible());
 
-  // The main button, and then three new stages. The line and the focus stay.
+  // The main button. The line stays, and the focus goes to the card.
   await visit(addressOf(["plants", 87]));
   await now.waitFor();
   await press(summary("Steps"));
   await press(button("Send to the author"));
   await now.getByText("Finishing the work", { exact: true }).waitFor();
   await focused(now);
-  await reach(summary("Agents"));
-  for (const label of ["Final check", "Merged by Ducky"]) {
-    await later(now.getByText(label, { exact: true }), { within: 20_000 });
-    await focused(summary("Agents"));
-    await areOpen("Steps");
-  }
+  await areOpen("Steps");
 
   // A link opens its line, and only this one.
   for (const [at, line, name] of [
@@ -534,6 +529,23 @@ await prove(async (tools) => {
     .getByText(text, { exact: true })
     .waitFor();
   await views("not-sent");
+
+  // The task goes on. What is open and the focus stay, at each new stage.
+  await reach(summary("Decisions"));
+  const open = await opened().allTextContents();
+  const next = { ...checkOf(crypto.randomUUID()), answer: undefined };
+  run.checks.push(next);
+  const ready = run.state;
+  for (const [state, answer, label] of [
+    [{ kind: "waiting", step: "final" }, undefined, "Final check"],
+    [ready, { at, kind: "merge", reason: "It is done." }, "Ready to merge"],
+  ]) {
+    Object.assign(run, { state });
+    Object.assign(next, { answer });
+    await later(now.getByText(label, { exact: true }), { within: 20_000 });
+    await focused(summary("Decisions"));
+    assert.deepEqual(await opened().allTextContents(), open);
+  }
 });
 
 // What the demo has no task for: a question while findings have no answer, a draft, and a

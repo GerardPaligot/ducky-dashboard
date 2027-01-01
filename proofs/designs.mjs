@@ -23,12 +23,13 @@ await proveDemo(async (demo) => {
   const { adjust, readPrompt, field, shot } = demo;
   const { now, newAgent, openLine, openMore } = demo;
   const views = viewsOf(demo);
-  const visit = async (hash) => {
+  // With a scene, the demo begins in a later state.
+  const visit = async (hash, scene = "") => {
     await page.goto("about:blank");
-    await page.goto(base + "/?demo#" + hash);
+    await page.goto(`${base}/?demo=${scene}#${hash}`);
   };
-  const recipe = (number) =>
-    visit(`projects/recipes/tasks/example%2Frecipes%23${number}`);
+  const recipe = (number, scene) =>
+    visit(`projects/recipes/tasks/example%2Frecipes%23${number}`, scene);
   const form = async (task) => {
     await tabs.getByText("Tasks", { exact: false }).first().click();
     await map.getByText(task).click();
@@ -150,24 +151,29 @@ await proveDemo(async (demo) => {
   await openLine("Design");
   await panel.getByText("Writing the design", { exact: true }).waitFor();
   await openLine("Agents");
-  assert.equal(await dialog.locator(".session:not(.task-talk *)").count(), 1);
+  const sessions = dialog.locator(".session:not(.task-talk *)");
+  assert.equal(await sessions.count(), 1);
   await panel.getByText("You can approve the design once Sage").waitFor();
   assert.equal(await button("Approve and start Cook").count(), 0);
   await panel.getByRole("button", { name: "Stop here" }).waitFor();
-  // The Chief of Staff reads it, and the owner need not wait.
-  await later(panel.getByText("Chief of Staff reads the design"));
-  await panel.getByText("specs/scale-a-recipe-for-more-people.md").waitFor();
-  await panel.getByText("You need not wait for the Chief of").waitFor();
-  await panel.getByText("Cook gets exactly this version.").waitFor();
-  await button("Approve and start Cook").dblclick();
-  await panel.getByText(/^Design approved/).waitFor();
-  await now.getByText("Writing the code").waitFor();
-  assert.equal(await dialog.locator(".session:not(.task-talk *)").count(), 2);
   // The form is as before for the next start.
   await another();
   await pickBot("Cook");
   assert(await toggle.isChecked());
   assert.equal(await direction.inputValue(), "");
+  // The Chief of Staff reads a design, and the owner need not wait.
+  await recipe(38, "design-read");
+  await openLine("Agents");
+  const before = await sessions.count();
+  await openLine("Design");
+  await panel.getByText("Chief of Staff reads the design").waitFor();
+  await panel.getByText("specs/plan-the-meals-of-a-week.md").waitFor();
+  await panel.getByText("You need not wait for the Chief of").waitFor();
+  await panel.getByText("Cook gets exactly this version.").waitFor();
+  await button("Approve and start Cook").dblclick();
+  await panel.getByText(/^Design approved/).waitFor();
+  await now.getByText("Writing the code").waitFor();
+  assert.equal(await sessions.count(), before + 1);
   console.log("one designer starts, then one builder, after one decision");
 
   // The task that waits is there once, and leads to its design.
@@ -255,11 +261,9 @@ await proveDemo(async (demo) => {
 
   // The Chief of Staff approves a design. The owner sees when and why, and the builder
   // starts without them.
-  await scale();
-  await pickBot("Cook");
-  await button("Start Sage").click();
+  await recipe(38, "design-read");
   await openLine("Design");
-  await later(panel.getByText("Chief of Staff reads the design"));
+  await panel.getByText("Chief of Staff reads the design").waitFor();
   const steps = panel.getByRole("list", { name: "Steps until the code" });
   assert.match(
     (await steps.innerText()).replace(/\s+/g, " "),
@@ -268,7 +272,9 @@ await proveDemo(async (demo) => {
   await panel.getByText("Read the steps for the builder").click();
   await panel.getByRole("heading", { name: "Files" }).waitFor();
   await views("reads");
-  await later(panel.getByText(/^Design approved/), { within: 9000 });
+  await recipe(38, "design-approved");
+  await openLine("Design");
+  await panel.getByText(/^Design approved/).waitFor();
   await now.getByText("Writing the code").waitFor();
   const events = await openLine("History");
   await events.getByText("The Chief of Staff approved the design").waitFor();
@@ -300,8 +306,6 @@ await proveDemo(async (demo) => {
   await views("ask-changes");
   await button("Send to Sage").last().dblclick();
   await panel.getByText("Changing the design", { exact: true }).waitFor();
-  await later(panel.getByText("Keep a past week for a year."));
-  await panel.getByText("Chief of Staff reads the design").waitFor();
   console.log("the Chief of Staff approves a design, or the owner decides");
 
   // A start with a design can wait for a time. Its card says who does what.
@@ -368,12 +372,13 @@ await proveDemo(async (demo) => {
   assert.equal(await sending.count(), 0);
   await panel.getByText("Changing the design", { exact: true }).waitFor();
   assert.equal(await approve.count(), 0);
-  await later(panel.getByText("Design to review", { exact: true }));
+  await recipe(38, "design-changed");
+  await openLine("Design");
+  await panel.getByText("Design to review", { exact: true }).waitFor();
   await panel.getByRole("heading", { name: "After the second" }).waitFor();
   await opinion
     .getByText("It is about an earlier version of the design.")
     .waitFor();
-  await later(page.locator(".toast"), { state: "hidden" });
   await inView(opinion);
   await views("opinion-earlier");
 
