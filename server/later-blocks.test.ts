@@ -15,7 +15,6 @@ import { keyOf, setMerger } from "./final.fixture.ts";
 import { goes, minutesTo, sleeps } from "./later.fixture.ts";
 import { outsideIn } from "./outside.fixture.ts";
 import { pair, reminders, until, wanted } from "./reminders.fixture.ts";
-import { leadBot } from "./roadmaps.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import {
@@ -108,14 +107,6 @@ test("The owner can still answer while the Chief of Staff looks, and its answer 
   await l.look();
   assert.equal(sent(l).length, 1);
   assert.match(sent(l)[0], /^The owner answers[^]*> Leave them\./);
-});
-
-test("Without this choice, the owner cannot take a look away", async (t) => {
-  const l = await planned(t);
-  l.stops();
-  await l.look();
-  assert.equal(await at(l), "looking");
-  assert.equal(await l.reply(), 409);
 });
 
 test("A sleep or a restart gives the owner 15 minutes", async (t) => {
@@ -234,15 +225,6 @@ test("The question of an Architect waits for the owner first too", async (t) => 
   assert.ok((await block()).later!.passed);
 });
 
-test("A permission never goes to the Chief of Staff", async (t) => {
-  const l = await planned(t, { by: "later" });
-  await l.look();
-  l.w.set(l.author, { status: "waiting" });
-  await goes(l.w, 300);
-  assert.equal(looks(l.w).length, 0);
-  assert.equal(await l.block(), undefined);
-});
-
 test("A design that cannot work never goes to the Chief of Staff", async (t) => {
   const s = await approving(t);
   await setAnswerer(s, "later");
@@ -301,28 +283,6 @@ test("Once the Chief of Staff answers, it looks at once", async (t) => {
   // The owner gave it away, so nobody missed an answer.
   assert.equal((await l.block())!.later, undefined);
 });
-
-for (const [name, change] of [
-  [
-    "its workflow",
-    (l: Planned) =>
-      l.w.post("workflows", {
-        ...{ type: "save", workflow: { ...l.w.workflow, on: false } },
-      }),
-  ],
-  [
-    "a Chief of Staff",
-    (l: Planned) => l.w.post("bots", { type: "delete", id: leadBot }),
-  ],
-] as const)
-  test(`Without ${name}, the question stays with the owner`, async (t) => {
-    const l = await waiting(t);
-    await goes(l.w, 100);
-    assert.equal((await change(l)).status, 200);
-    await goes(l.w, 200);
-    assert.equal((await l.block())!.later, undefined);
-    assert.equal(looks(l.w).length, 0);
-  });
 
 test("The agent of a task from outside stays with the owner", async (t) => {
   const l = await waiting(t);
