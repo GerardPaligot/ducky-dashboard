@@ -107,7 +107,7 @@ A failure gives the shortest story that leads to the problem, from the start of 
 
 CI runs on the machines of GitHub, which are free for a public repository. The tests and the proofs are divided in six parts each, and every part has its own machine. A new test file or proof goes to one of them by itself.
 
-- **A machine of GitHub is slower than the Mac.** CI stops and names a test file or a proof that did not end after 360 seconds. A test file that ends has a much lower limit: see [The slow files](#the-slow-files).
+- **A machine of GitHub is slower than the Mac.** CI stops and names a test file or a proof that did not end after 360 seconds. One that ends has a much lower limit: see [The slow files](#the-slow-files) and [Proofs](#proofs).
 - **The job `linux-service` is the only place with a real systemd.** `deploy/linux-real.sh` makes an account, and `deploy/linux-real.ts` installs, updates, returns and removes an invented Ducky there. It also restarts the services of the account, as a restart of the computer does. Both refuse to run anywhere but on a machine of GitHub. Never go around this.
 - **Never add a runner on a computer of the owner.** Anybody can open a pull request, and change what its CI runs. `deploy/ci-runner.sh` is only for a private repository.
 - **CI of somebody outside** waits until the owner approves it on the pull request. Read its changes first, also those of `.github/`.
