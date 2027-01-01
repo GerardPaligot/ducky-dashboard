@@ -1,5 +1,6 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -9,7 +10,8 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { userInfo } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { folder } from "../testing/folder.ts";
 import { commandFolder, link, linkState, unlink } from "./command-link.ts";
@@ -42,6 +44,48 @@ test("The link is made, made again for another place, and removed", () => {
   unlink(home);
   assert.deepEqual(readdirSync(dirname(file)), []);
   unlink(home);
+});
+
+test("The owner reads the name of the file of their own shell", () => {
+  const { home } = world();
+  const fileFor = (shell?: string) =>
+    /^Add this line to (.+), then run /.exec(
+      linkState(home, "/usr/bin", shell).problem!,
+    )?.[1];
+  for (const [shell, file] of [
+    ["/bin/bash", "~/.bashrc"],
+    ["/opt/homebrew/bin/bash", "~/.bashrc"],
+    ["/bin/zsh", "~/.zshrc"],
+    ["/usr/bin/fish", "the profile of your shell"],
+    ["", "the profile of your shell"],
+  ])
+    assert.equal(fileFor(shell), file, shell);
+});
+
+test("The service names the file of the shell too, also on a computer that is not a Mac", () => {
+  const { home } = world();
+  const code = `import { linkState } from "./server/command-link.ts";
+console.log(linkState(${JSON.stringify(home)}, "/usr/bin").problem);`;
+  // As the service of Linux starts: it changes the words of the code.
+  const problem = (SHELL?: string) =>
+    execFileSync(
+      process.execPath,
+      [
+        ...["--import", "tsx", "--import", "./server/says.ts"],
+        ...["--input-type=module", "--eval", code],
+      ],
+      {
+        cwd: join(import.meta.dirname, ".."),
+        env: { PATH: process.env.PATH, HOME: home, SHELL },
+        encoding: "utf8",
+      },
+    );
+  assert.match(problem("/bin/zsh"), /^Add this line to ~\/\.zshrc, then /);
+  assert.match(problem("/bin/bash"), /^Add this line to ~\/\.bashrc, then /);
+  // Without the variable, it is the shell of the account.
+  const own = basename(userInfo().shell ?? "");
+  if (["bash", "zsh"].includes(own))
+    assert.ok(problem().startsWith(`Add this line to ~/.${own}rc, then `));
 });
 
 test("Another program stays, and the owner hears of it", () => {

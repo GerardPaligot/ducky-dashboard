@@ -91,6 +91,8 @@ if (process.env.DUCKY_PHASE === "install")
     f.publish("one", { broken: startsChild });
     const done = await f.setup();
     assert.ok(done.ok, done.text);
+    // The account has bash, and nothing gives SHELL to this setup.
+    assert.match(done.text, /\nAdd this line to ~\/\.bashrc, then /);
     await shows(f, "one");
     assert.equal(f.terminal(), "one");
     const child = Number(fs.readFileSync(join(home, "child"), "utf8"));

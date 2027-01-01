@@ -61,13 +61,13 @@ describe("setup", { concurrency: 6, skip }, () => {
     const one = f.publish("one");
     rmSync(join(f.ducky, "node_modules"));
     const secret = { ASANA_ACCESS_TOKEN: "sample-token", ASANA_OTHER: "2" };
-    const first = await f.setup([], secret);
+    const first = await f.setup([], { ...secret, SHELL: "/bin/zsh" });
     assert.ok(first.ok, first.text);
     const port = f.env.DUCKY_PORT;
     assert.match(
       first.text,
       new RegExp(
-        `Ducky is ready at http://127\\.0\\.0\\.1:${port}/\nAdd this line to ~/\\.zshrc,.*\n$`,
+        `Ducky is ready at http://127\\.0\\.0\\.1:${port}/\nAdd this line to ~/\\.zshrc, then .*\n$`,
       ),
     );
     assert.equal(f.terminal(), "one");
@@ -100,9 +100,10 @@ describe("setup", { concurrency: 6, skip }, () => {
     const { DUCKY_PORT, ...env } = f.env;
     writeFileSync(join(f.ducky, ".env"), "DUCKY_ASANA_WORKSPACE=7\n");
     const again = await f.start(join(f.ducky, "deploy/setup.mjs"), [], {
-      DUCKY_PORT: undefined,
+      ...{ DUCKY_PORT: undefined, SHELL: "/bin/bash" },
     }).done;
     assert.ok(again.ok, again.text);
+    assert.match(again.text, /\nAdd this line to ~\/\.bashrc, then .*\n$/);
     assert.match(
       again.text,
       /Kept from the old service: DUCKY_PORT, DUCKY_REPOSITORY\n/,

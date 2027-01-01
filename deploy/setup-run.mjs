@@ -28,7 +28,6 @@ import {
   openSettings,
   settingsFile,
 } from "../server/storage/settings.ts";
-import { said } from "../shared/words.ts";
 import { writeFile } from "./basics.mjs";
 import { manager } from "./service.mjs";
 import {
@@ -201,10 +200,7 @@ export async function install({ orca } = {}) {
     }
   say(ready);
   const { line, problem } = linkState(homedir());
-  if (problem) {
-    const text = line ? `${problem} ${line}` : problem;
-    say(process.platform === "linux" ? said(text) : text);
-  }
+  if (problem) say(line ? `${problem} ${line}` : problem);
   return true;
 }
 

@@ -9,7 +9,8 @@ import {
   rmSync,
   symlinkSync,
 } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { userInfo } from "node:os";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 
 export type LinkState = { path: string; problem?: string; line?: string };
 
@@ -23,11 +24,28 @@ export const commandFolder = (dbPath: string) =>
 const anotherProgram =
   "Another program is at ~/.local/bin/ducky, so Ducky did not install its command. Move it, then restart Ducky.";
 // Ducky knows only the PATH of the terminal of the last setup.
-const notInPath =
-  "Add this line to ~/.zshrc, then run npm run setup again in a new terminal, so that Ducky finds it too:";
+const notInPath = (shell?: string) =>
+  `Add this line to ${profileOf(shell)}, then run npm run setup again in a new terminal, so that Ducky finds it too:`;
 const line = 'export PATH="$HOME/.local/bin:$PATH"';
 const notWritten =
   "Ducky could not write ~/.local/bin/ducky. Check the permissions of this folder, then restart Ducky.";
+
+// A service can start without this variable, and the account still has its shell.
+function shellNow() {
+  try {
+    return process.env.SHELL || (userInfo().shell ?? undefined);
+  } catch {
+    return undefined;
+  }
+}
+
+// Each name is made from its parts, because `said` changes the one of zsh in the code.
+function profileOf(shell = "") {
+  const name = basename(shell);
+  return name === "bash" || name === "zsh"
+    ? `~/.${name}rc`
+    : "the profile of your shell";
+}
 
 function whatIsAt(file: string): "nothing" | "ours" | "another" {
   const found = lstatSync(file, { throwIfNoEntry: false });
@@ -41,13 +59,14 @@ function whatIsAt(file: string): "nothing" | "ours" | "another" {
 export function linkState(
   home: string,
   PATH = process.env.PATH ?? "",
+  shell = shellNow(),
 ): LinkState {
   const file = place(home);
   if (whatIsAt(file) === "another") return { path, problem: anotherProgram };
   const isFound = PATH.split(delimiter).some(
     (folder) => folder && resolve(folder) === dirname(file),
   );
-  return isFound ? { path } : { path, problem: notInPath, line };
+  return isFound ? { path } : { path, problem: notInPath(shell), line };
 }
 
 export function link(home: string, launcher: string, PATH?: string): LinkState {

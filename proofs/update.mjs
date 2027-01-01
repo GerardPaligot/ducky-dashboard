@@ -361,7 +361,7 @@ try {
   await page.reload();
   await command.getByText(path, { exact: true }).waitFor();
   assert.equal(await command.locator(".waiting").count(), 0);
-  const problem = "Add this line to ~/.zshrc:";
+  const problem = "Add this line to ~/.bashrc:";
   const line = "export PATH=sample";
   status = { ...status, command: { path, problem, line } };
   await page.reload();

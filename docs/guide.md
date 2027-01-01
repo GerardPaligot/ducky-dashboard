@@ -2515,7 +2515,7 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 
 ## Use Ducky from a terminal
 
-The command `ducky` asks Ducky from a terminal or a script, on the computer where Ducky runs. `npm run setup` installs it as `~/.local/bin/ducky`, and each start of Ducky renews it. [Updates](http://127.0.0.1:4179/#updates), under **Version**, says where it is and what is missing. If your terminal does not find it, add the line that Updates shows to your shell, then run `npm run setup` again in a new terminal. Ducky knows only the `PATH` of the terminal of the last setup.
+The command `ducky` asks Ducky from a terminal or a script, on the computer where Ducky runs. `npm run setup` installs it as `~/.local/bin/ducky`, and each start of Ducky renews it. [Updates](http://127.0.0.1:4179/#updates), under **Version**, says where it is and what is missing. If your terminal does not find it, add the line that Updates shows to the file that it names, `~/.bashrc` with bash or `~/.zshrc` with zsh, then run `npm run setup` again in a new terminal. Ducky knows only the `PATH` of the terminal of the last setup.
 
 | Command                              | What it does                                                             |
 | ------------------------------------ | ------------------------------------------------------------------------ |

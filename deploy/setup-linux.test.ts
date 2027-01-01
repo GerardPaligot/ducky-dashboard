@@ -63,12 +63,12 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     const f = await newcomer(t, pretendLinux);
     const one = f.publish("one");
     const secret = { ASANA_ACCESS_TOKEN: "sample-token" };
-    const first = await f.setup([], secret);
+    const first = await f.setup([], { ...secret, SHELL: "/bin/bash" });
     assert.ok(first.ok, first.text);
     assert.match(
       first.text,
       new RegExp(
-        `Ducky is ready at http://127\\.0\\.0\\.1:${f.env.DUCKY_PORT}/\nAdd this line to ~/\\.bashrc.*\\.local/bin.*\n$`,
+        `Ducky is ready at http://127\\.0\\.0\\.1:${f.env.DUCKY_PORT}/\nAdd this line to ~/\\.bashrc, then .*\\.local/bin.*\n$`,
       ),
     );
     assert.equal(f.terminal(), "one");
@@ -113,6 +113,14 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     // The same version, started again.
     assert.deepEqual(f.starts(), ["one", "one"]);
     assert.deepEqual(note(join(f.live, "projects.sqlite")), ["kept"]);
+  });
+
+  test("With zsh, the owner reads the file of zsh", async (t) => {
+    const f = await newcomer(t, pretendLinux);
+    f.publish("one");
+    const done = await f.setup([], { SHELL: "/usr/bin/zsh" });
+    assert.ok(done.ok, done.text);
+    assert.match(done.text, /\nAdd this line to ~\/\.zshrc, then .*\n$/);
   });
 
   test("Another port is checked before Ducky stops", async (t) => {
