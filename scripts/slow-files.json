@@ -31,10 +31,6 @@
     "seconds": 34,
     "why": "Its scenes protect from a wrong merge and from two starts."
   },
-  "server/late.test.ts": {
-    "seconds": 32,
-    "why": "It saves the time of the owner, and restarts in the middle of it."
-  },
   "server/later-blocks.test.ts": {
     "seconds": 31,
     "why": "It saves the time of the owner for a blocked agent, and restarts in the middle of it."
