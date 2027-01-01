@@ -8,11 +8,11 @@ import { inReview, setPlace } from "./local.fixture.ts";
 import {
   automatic,
   byHand,
-  guarded,
   uuid,
   world,
   type World,
 } from "./workflows.fixture.ts";
+import { guarded } from "./guarded.fixture.ts";
 import { mergeable } from "./final.fixture.ts";
 import { giveKinds } from "./finding-kinds.ts";
 

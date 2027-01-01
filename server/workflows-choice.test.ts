@@ -33,12 +33,12 @@ import { toStart } from "./slots-launchers.ts";
 import { setPlace } from "./local.fixture.ts";
 import {
   automatic,
-  guarded,
   lead,
   review,
   thread,
   type World,
 } from "./workflows.fixture.ts";
+import { guarded } from "./guarded.fixture.ts";
 
 const docs = files("docs/guide.md");
 const onlyCode = { files: exceptDocumentation };

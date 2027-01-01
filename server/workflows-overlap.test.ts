@@ -529,6 +529,8 @@ test("A secret still holds the pull request after the corrections", async (t) =>
 test("A skipped reviewer that the owner starts meanwhile joins the review", async (t) => {
   const settings = { review: [reader, third, tester] };
   const l = await overlapping(t, slow({ settings, prepare: skip2 }));
+  // Between the answer and the check of each minute, which this is about.
+  l.byMinute();
   const { id } = await l.task();
   const { requestId } = l.reviewers[1];
   const asked = await l.post("workflows", { type: "review", id, requestId });

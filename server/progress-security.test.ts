@@ -13,13 +13,13 @@ import {
 import {
   automatic,
   byHand,
-  guarded,
   lead,
   review,
   uuid,
   world,
   type World,
 } from "./workflows.fixture.ts";
+import { guarded } from "./guarded.fixture.ts";
 
 const found = "A visitor can read every invoice.";
 const none = "I checked the sign-in.\n\nOlder problems: none";

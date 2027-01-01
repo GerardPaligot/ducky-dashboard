@@ -22,6 +22,7 @@ import { type Talk } from "../shared/schema/talks.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { showRun } from "../shared/workflows-runs.ts";
 import { canShare, followedBy, stepsAfter } from "../shared/workflows-steps.ts";
+import { strict } from "./forever-strict.fixture.ts";
 import {
   commits,
   firstCommits,
@@ -160,19 +161,15 @@ export function closeWorld() {
   syncBuiltinESMExports();
 }
 
-// What the engine asks for and the world does not have, so that nothing is answered by
-// accident.
-export const strict = <T>(name: string, has: object) =>
-  new Proxy(has, {
-    get(target, key) {
-      if (key in target) return target[key as keyof typeof target];
-      if (typeof key === "symbol" || ["then", "toJSON"].includes(key)) return;
-      // The engine can take an error for a service that does not answer.
-      const missing = `The world has no ${name}.${key}.`;
-      set({ broken: [...world.broken, missing] });
-      throw Error(missing);
-    },
-  }) as T;
+const savePublication = (sent: Publication) =>
+  set({
+    publications: [
+      ...world.publications.filter((p) => p.requestId !== sent.requestId),
+      sent,
+    ],
+  });
+
+export { strict };
 
 const project = (): DuckyProject =>
   world.kind.local === "stays" ? here : onGitHub;
@@ -252,6 +249,7 @@ export const stores = strict<Stores>("stores", {
     confirm: saveLaunch,
     publication: (id: string) => byId(world.publications, id),
     publications: () => world.publications,
+    savePublication,
     allPublications: () => world.publications,
     lastPublications: () => [...world.publications],
     preferredAccount: () => "codex",
@@ -422,7 +420,7 @@ export const services = strict<Services>("services", {
   git,
   computers: other.computers,
   unclear: undefined,
-  limits: { held: () => undefined },
+  limits: { held: () => undefined, level: () => "normal" },
   ways: undefined,
   updates: undefined,
   compassNames: undefined,
@@ -641,17 +639,10 @@ export const outside: Outside = {
       ...{ status: "uncertain", createdAt: at() },
       previousUpdate: target.updatedAt,
     };
-    const save = (sent: Publication) =>
-      set({
-        publications: [
-          ...world.publications.filter((p) => p.requestId !== requestId),
-          sent,
-        ],
-      });
-    save(record);
+    savePublication(record);
     tell(agentId, requestId);
     const publication: Publication = { ...record, status: "started" };
-    save(publication);
+    savePublication(publication);
     return { status: 200, body: { publication, accountChanged: undefined } };
   },
 };

@@ -245,6 +245,9 @@ export const assignment = z.object({
     .optional(),
   // For a planned one, a fix of conflicts or a send of findings: whether it was seen at rest since.
   ended: z.boolean().optional(),
+  // The end of the turn whose work was seen, so that nothing waits for it any more. An older
+  // release drops it.
+  shown: z.iso.datetime().optional(),
   // What `server/results.ts` counts later. The account that it started with, a short hash
   // of the instructions of its bot, and since when it waited for a place.
   account: accountId.optional(),

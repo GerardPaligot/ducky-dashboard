@@ -1296,7 +1296,7 @@ A planned agent is also on its task. One for a pull request is on each task of t
 - To start one more agent on that task, choose **More**, then **Start another agent**. The form says who is already planned. If you plan an agent while somebody works on the task, the form says that Ducky asks you again when it is time to start.
 - The panel of what a planned agent waits for says who starts after it. A task says it under **Linked tasks**. The confirmation of a [merge](#merge-a-pull-request) does too.
 
-Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. An agent also waits when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). Its card then says which limit it is, and links to the setting. It waits in the same way for [an account that is almost used](#wait-for-an-account-that-is-almost-used).
+Ducky checks the conditions every minute while your Mac is awake, even without an open page, and a few seconds after the agent that a plan waits for ends. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. An agent also waits when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). Its card then says which limit it is, and links to the setting. It waits in the same way for [an account that is almost used](#wait-for-an-account-that-is-almost-used).
 
 #### When somebody already works on the task
 
@@ -1359,7 +1359,7 @@ Choose **Fix conflicts** there, in the card of the task when it shows this pull 
 - If the two changes contradict each other, or a check fails, the agent pushes nothing and explains why.
 - If the pull request changed before the start, nothing starts. Refresh, then open the form again.
 
-One agent at a time can fix a pull request. **Conflicts** disappears when GitHub reports that they are solved. If the agent finished and they are still there after two minutes, the task is in **Needs you** with **Conflicts remain**. The button is not offered for the branch of a fork.
+One agent at a time can fix a pull request. **Conflicts** disappears when GitHub reports that they are solved. If the agent finished, GitHub shows its commit and the conflicts are still there, or GitHub shows no commit after two minutes, the task is in **Needs you** with **Conflicts remain**. The button is not offered for the branch of a fork.
 
 ### See which tasks conflict with each other
 
@@ -1424,6 +1424,8 @@ An agent writes the kind and the proof, and both can be wrong. Findings from bef
 ### Let the bots continue the work of each other
 
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. This section describes the review on GitHub. The bots can also [review in Ducky before the pull request](#review-in-ducky-before-the-pull-request). Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/workflow).
+
+While a bot works, Ducky looks every 5 seconds at whether it ended. The next step then starts a few seconds later, within the limits. GitHub can show a commit, a pull request or a comment late. Ducky goes on as soon as GitHub shows what the bot did, or after two minutes. If a look fails, the check that Ducky makes every minute does the same work. Ducky still merges and completes tasks only in that check.
 
 1. Open a project and choose **Workflow**. The page has one line for each step, in the order of the work. The mark of a line says if the step is on, off or needs you, and the text at its end says who does it now. Select a line to open it and to change it.
 
@@ -1493,7 +1495,7 @@ If the workflow has a bot for conflicts, the pull request is watched from the mo
 - Ducky starts the bot when GitHub says that there are conflicts. Conflicts before the first review are solved first. After that, Ducky waits for the end of every review and of the fix of their findings. The bot works with the same rules as [**Fix conflicts**](#fix-the-conflicts-of-a-pull-request).
 - If conflicts come during a review or during the fix of the findings, the task says **The pull request also has conflicts** and who fixes them after this step. If no bot can do it, for example because the workflow of the project is off, the text says that you have to. It sends no notification, and goes away when the conflicts are solved.
 - The task shows **Fixing conflicts**, the bot and how many times it started. Meanwhile, the task and the pull request do not need you, and you get no notification about the conflicts. Then the task is ready again and says that conflicts were solved after the review. There is no second review.
-- The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there two minutes after its end. The Chief of Staff can [answer the agent](#let-the-chief-of-staff-answer-a-blocked-agent) first. A workflow that stopped never starts again by itself. Choose **Resume**, or **Fix conflicts**.
+- The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there once GitHub shows its commit, at the latest two minutes after its end. The Chief of Staff can [answer the agent](#let-the-chief-of-staff-answer-a-blocked-agent) first. A workflow that stopped never starts again by itself. Choose **Resume**, or **Fix conflicts**.
 - Ducky starts it at most three times for one pull request, and never twice for the same commits of the pull request and the base branch.
 - Ducky does not start it while an agent that you asked for solves the conflicts, while another agent works on the branch, for a draft, or for a pull request that builds on another one.
 - If you turn off the workflow of the project, or **Start planned agents**, no new fix starts, also for a task that already started. The conflicts then need you as before.
@@ -2870,7 +2872,7 @@ Ducky records numbers, categories, times and IDs, on your Mac only. It never rec
 - **An older comment has no known bot.** All the reviewers write with your GitHub account. Since this update, each comment of a bot has a mark that GitHub does not show, with the ID of its launch. A comment without this mark is from an **Unknown bot**.
 - **The cost of the agent that writes the code** includes the message that asks for its pull request. Its time includes that message only when Ducky sends it at once, without waiting for you.
 - **A bot of another checkout** of the same repository is an **Unknown bot** here. Its results are in its own project.
-- **A wait is measured to the minute**, because Ducky looks once a minute.
+- **A wait is measured to a few seconds** after a bot ends or answers, and else to the minute, because Ducky looks once a minute.
 - **CI that fails twice on one commit** counts once.
 
 **Export CSV**, in the tab **Team**, gives the records of the project as a file, with a line for each step, finding, pull request, task and problem.

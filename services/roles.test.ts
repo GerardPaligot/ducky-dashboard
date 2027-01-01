@@ -451,6 +451,27 @@ for (const { folder, given, id, name } of agentCases) {
     assert.ok(["done", "idle"].includes(agent.status));
   });
 
+  test(`${name} gives its short list with one command, as its inventory does`, async () => {
+    const { create, run } = required(cases.get(folder)!.agents, name);
+    const state = { down: false, asked: 0 };
+    const tool = create(async (args) => {
+      state.asked++;
+      if (state.down) throw silent();
+      return run(args);
+    });
+    const { agents } = (await tool.inventory())!;
+    state.asked = 0;
+    const short = await tool.glance();
+    assert.equal(state.asked, 1);
+    assert.deepEqual(
+      short.map(({ id, updatedAt }) => ({ id, updatedAt })),
+      agents.map(({ id, updatedAt }) => ({ id, updatedAt })),
+    );
+    assert.equal(short[0].state, "rests");
+    state.down = true;
+    await assert.rejects(tool.glance());
+  });
+
   test(`${name} lists a tool that Ducky never heard of, or fails`, async () => {
     const { create, run } = given();
     assert.deepEqual(await create(run).tools(), [

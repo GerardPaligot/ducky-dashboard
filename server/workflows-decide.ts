@@ -5,7 +5,7 @@ import { pullMerged, endedAs } from "../shared/workflows-words.ts";
 import { isImproving } from "../shared/improvements.ts";
 import { followImproved } from "./improvements.ts";
 import { followLocal } from "./local.ts";
-import { heldUntil } from "./slots.ts";
+import { heldUntil } from "./slots-rules.ts";
 import {
   git,
   noCode,

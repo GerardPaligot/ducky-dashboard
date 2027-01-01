@@ -107,6 +107,7 @@ async function world(
   };
   const tool: Orchestrator = {
     id: "paseo",
+    glance: async () => [],
     async inventory() {
       if (state.down) throw Error("private");
       if (state.absent) return null;

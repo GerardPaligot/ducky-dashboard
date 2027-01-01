@@ -58,6 +58,7 @@ export function createBusy({
     value: Work,
     project: DuckyProject,
     catalog: Catalog,
+    read = recent,
   ): Promise<Busy | undefined> {
     const { id, taskId } = value;
     const paused = pausedReason(project, "code");
@@ -123,7 +124,7 @@ export function createBusy({
     )
       return busy("Ducky cannot check another agent of this task.", false);
     if (paused) return { hold: { note: paused }, yours: true };
-    const data = await recent().catch(() => undefined);
+    const data = await read().catch(() => undefined);
     if (!data || pullsProblem(data.errors, project.repository))
       return { hold: { note: noCode }, yours: false };
     // The pages leave out the ones of other people.

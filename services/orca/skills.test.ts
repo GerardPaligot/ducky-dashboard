@@ -332,6 +332,7 @@ test("Only the window of an agent there is asked of the Orca of this Mac", async
     Exclude<keyof Orchestrator, "id" | "namesAtStart">,
     () => unknown
   > = {
+    glance: () => tool.glance(),
     inventory: () => tool.inventory(),
     tools: () => tool.tools(),
     accounts: () => tool.accounts("claude"),

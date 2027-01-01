@@ -29,6 +29,7 @@ import { explain } from "../sources/problems.ts";
 import { type Tools } from "../storage/tools.ts";
 import type { ToolReads } from "./guarded.ts";
 import { notFound } from "./kept.ts";
+import { type Glance } from "./glance.ts";
 import { type Busy, type Inventory } from "./inventory.ts";
 import { createMemory, recallIn, remember, type Memory } from "./memory.ts";
 import { type FoundSkill, type FoundTool, type SkillsAsked } from "./tools.ts";
@@ -100,6 +101,8 @@ export interface Orchestrator {
   // With `late`, a page can get the last answer when the tool fails. With `only`, nothing asks
   // the other computers.
   inventory(late?: Late, only?: "mac"): Promise<Inventory | null>;
+  // Who works, with one command. Rejects without an answer, never an empty list in its place.
+  glance(computer?: ComputerId): Promise<Glance[]>;
   // Those that it can start now. Rejects when it does not answer. Without a computer, these
   // three are about this Mac.
   tools(computer?: ComputerId): Promise<FoundTool[]>;
@@ -303,6 +306,8 @@ export async function discover(
     without?: Record<"agents" | "code", Set<string>>;
   } = {},
 ) {
+  // Just before the tools are asked, which orders two lists.
+  const at = Date.now();
   // The tools that did not answer.
   const errors: OrchestratorId[] = [];
   const reasons: Partial<Record<OrchestratorId, string>> = {};
@@ -409,7 +414,10 @@ export async function discover(
     root: string,
   ) =>
     recallIn(
-      { saved: !!saved, kept: again?.(root) === false },
+      {
+        saved: !!saved || again?.(root) === false,
+        kept: again?.(root) === false,
+      },
       known,
       key,
       read,
@@ -529,6 +537,7 @@ export async function discover(
     ]),
   );
   return {
+    at,
     // The computers that do not answer. Their last known agents are only for the pages.
     away: answers.flatMap(({ away = [], tool }) =>
       away.map((row) => ({ ...row, tool: tool.id })),

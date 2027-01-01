@@ -54,14 +54,7 @@ import { openScreenshots } from "./storage/screenshots.ts";
 import { splitWorld } from "./splits.fixture.ts";
 import { looking, looks } from "./unblock.fixture.ts";
 import { uuid } from "./workflows.fixture.ts";
-
-function checkout(name: string) {
-  const root = folder(name);
-  memory.init(root, `git@github.com:example/${name}.git`);
-  memory.setRef(root, "refs/remotes/origin/main", memory.commit(root, "base"));
-  memory.setDefault(root, "main");
-  return root;
-}
+import { checkout } from "./checkout.fixture.ts";
 
 const phone = "https://ducky.example.com";
 const minute = 60_000;
@@ -104,6 +97,7 @@ async function world(
   };
   const tool = (id: "orca" | "paseo"): Orchestrator => ({
     id,
+    glance: async () => [],
     async inventory() {
       if (state[id] === "fails") throw Error("private");
       if (state[id] === "absent") return null;

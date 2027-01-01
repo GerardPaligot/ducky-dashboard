@@ -14,7 +14,7 @@ import { goneFrom } from "./workflows-states.ts";
 import { type Turn } from "./workflows-types.ts";
 
 // A tool can report an agent at rest just before it records how the turn ended.
-const settling = 60_000;
+export const settling = 60_000;
 
 // What the agents of a workflow do now.
 export function createTurns(services: Services, stores: Stores) {
@@ -81,7 +81,7 @@ export function createTurns(services: Services, stores: Stores) {
     if (status === "failed")
       return { kind: "lost", reason: "The agent failed.", failed: true };
     const end = Math.max(Date.parse(createdAt), Date.parse(updatedAt));
-    const rested = hasRested(end);
+    const rested = hasRested(end, record.shown);
     const completed = await services.orchestrators
       .find((o) => o.id === orchestrator)!
       .completed(id)
@@ -89,7 +89,8 @@ export function createTurns(services: Services, stores: Stores) {
     if (completed === null)
       return {
         kind: "unsure",
-        rested,
+        // Nobody is sure that it ended, so what was seen of its work does not count.
+        rested: hasRested(end),
         note: `${tool} cannot tell if the agent finished or was stopped.`,
       };
     if (completed) return { kind: "done", rested };
