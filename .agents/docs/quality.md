@@ -167,6 +167,13 @@ One case of `server/early-stacks.quick.test.ts`, which is one line of data:
 
 Its service test, "The solution of a conflict waits with changes that nobody committed" in `server/early-stacks-updates.test.ts`, stays. It proves that Ducky reads the worktree, pushes nothing, and goes on after the change is gone. The quick test cannot see that.
 
+### The tests of each task
+
+- **Something new** gets a quick test first. Add a proof only for a new main screen, or for a new action that starts, sends, approves, merges or removes something.
+- **Something that changes** has tests and proofs already. Move what a cheaper test can check, and remove what is checked twice. Add the new test first, and see it fail without its condition.
+- **Stop there.** Leave the tests of what you do not change, or the pull request grows and meets the others.
+- **The pull request says in one line** which tests and proofs it added, moved and removed.
+
 ### What makes a test quick
 
 Every test in `shared/` is quick, and so is each file that ends with `.quick.test.ts`, such as `server/final.quick.test.ts` beside `server/final.ts`. `npm run quick` runs all of them in less than 10 seconds.

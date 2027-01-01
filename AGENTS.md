@@ -16,6 +16,7 @@ A dashboard for coding agents, tasks (Asana, GitHub Issues or a list of the owne
 - Never put real task titles, names or IDs in code, tests or logs.
 - Write a quick test first, with plain data. Use the whole service only for a route, a thing that Ducky saves, the start of an agent or a restart. See [Quick tests and service tests](.agents/docs/quality.md#quick-tests-and-service-tests).
 - A proof checks only what somebody sees, clicks or types, and opens the screen in the state that it needs. See [Proofs](.agents/docs/quality.md#proofs).
+- Leave the tests of what you change lighter than you found them: move what a cheaper test can check, and remove what is checked twice. Leave the other tests. See [The tests of each task](.agents/docs/quality.md#the-tests-of-each-task).
 - A test does not start Git, except in the files that `testing/git.ts` lists. See [Git in the tests](.agents/docs/quality.md#git-in-the-tests).
 - Run `npm run check` before a push, then let CI run everything and wait for its result. See [What to run, and when](.agents/docs/quality.md#what-to-run-and-when).
 - Commit, release, deploy or contact the VPS only when the owner asks.
