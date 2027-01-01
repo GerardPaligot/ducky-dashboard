@@ -5,6 +5,7 @@ import { proveDemo } from "./lib/demo.mjs";
 await proveDemo(async (demo) => {
   const { page, base, map, nav, button, shot, wide, narrow, fits } = demo;
   const { rows, tabs } = demo;
+  assert.equal(await page.title(), "Ducky · Coding agents");
   await map.getByText("Since you left").waitFor();
   await map.getByText("Update tracker blocking rules").waitFor();
   await shot("dark");

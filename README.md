@@ -1,75 +1,92 @@
+![Ducky — a crew of coding agents launches a paper boat together.](docs/images/crew.webp)
+
 # Ducky
 
-**Ducky gives your task to a team of bots that takes it from design to merge, and you decide how much they do alone.**
+**Ducky passes work between your coding agents, from design to merge. You choose which steps need you.**
 
-![A task in Ducky. The code, the pull request, the review and the final check are done, and the merge waits for you. Below, a list of plants before and after the change.](docs/images/task.png)
+You ask one agent to write the code and another to review it. Then you copy the comments back, wait for a fix and ask for another review. Ducky can handle that loop for you.
+
+[Install Ducky](#install-ducky) · [Read the guide](docs/guide.md)
 
 _Developers explain their code to a rubber duck. This one has a team._
 
-## How it is different
+## A plant belongs to two rooms. Where should it go?
 
-Without Ducky, you ask one agent for the code and another one for a review. Then you copy the findings, wait, and ask again. Ducky gives each bot one job, and starts the next one when it is time. The bots are agents of Claude Code or Codex, in Orca or Paseo. Tasks come from GitHub Issues, from Asana, from your own list with a command of yours, or from what you write.
+![The Gardener and Chief of Staff decide where one plant belongs on a two-room floor plan.](docs/images/plants.webp)
 
-**You see each step.** For example, the task is to sort a list of plants by room:
+Imagine you ask the team to sort plants by room. Each plant should appear only once.
 
-1. An Architect writes a short design, and you approve it.
-2. An Implementer writes the code and opens a pull request.
-3. A Reviewer and a Tester look at the same commit. One finds a problem with a plant that has no room.
-4. The Implementer gets the findings in one message. It fixes each one, or says why not.
-5. The Chief of Staff compares the result with the task, the comments and CI.
-6. You look at the page before and after the change, and merge.
+The code passes its checks. But during the final review, the Chief of Staff spots a question the task left open. If a plant belongs to two rooms, which one counts?
 
-**You choose the steps, and which ones need you.** The Chief of Staff can approve a design or a merge in your place. Ducky merges nothing without you until you allow it for a project.
+You agree to use the first room chosen. Now you can compare the page before and after the change and decide whether to merge.
 
-**You see what each bot brings.** Ducky shows what each task and each bot costs, and the bugs that each reviewer found. Below 20 pull requests, it says that there is not enough data.
+![The sample task waits for you to merge. Before and after pictures show the plant list grouped by room.](docs/images/task.png)
 
-**The review can stay on your computer.** The bots can review and fix the work before GitHub gets the pull request.
+_Ducky showing a task with invented data._
 
-## Try the demo
+## Choose your crew
 
-The demo runs in your browser with invented data, and starts no agent. It needs only Git and Node.js, with the version of [.nvmrc](.nvmrc) or later.
+![The Architect draws a plan, the Implementer folds the boat and the Assistant receives it.](docs/images/workflow.webp)
+
+Start with a GitHub issue, an Asana task or a few words of your own. You can also import tasks with a command you write.
+
+For each project, choose how the team works. Here’s one way to set it up.
+
+1. **Design.** The Architect writes a plan and waits for your approval.
+2. **Code.** The Implementer writes the code and opens a pull request.
+3. **Review.** The Reviewer and Tester check the same commit.
+4. **Fix.** Ducky sends their findings back in one message. The Implementer fixes each issue or explains why it disagrees.
+5. **Decide.** The Chief of Staff checks the result against the task, review comments and CI. You make the final call.
+
+Prefer to review the code before opening a pull request? Ducky can run the review and fixes first. You can also skip the design step.
+
+## What did each reviewer catch?
+
+![The Reviewer spots a bug in the paper boat while the Tester runs a check.](docs/images/review.webp)
+
+Open **Team → Results of the reviewers**. The **Only this bot** column shows how many findings each reviewer made alone, among the findings Ducky compared.
+
+You can see each reviewer’s estimated cost alongside those findings. Ducky lists reviewers with fewer than 20 pull requests under **Not enough data**.
+
+[How Ducky compares reviewers](docs/guide.md#compare-the-reviewers-of-a-project)
+
+## Install Ducky
+
+![The Implementer and Specialist set up a laptop and launch a paper boat.](docs/images/install.webp)
+
+Ducky runs on **macOS 13.5+** and **Ubuntu 24.04+**. You can also [run agents on another Mac or Linux computer](docs/guide.md#run-agents-on-another-computer).
+
+[Access from other devices](docs/guide.md#use-ducky-from-other-devices) currently requires a Mac. To install Ducky, you’ll need the following tools.
+
+- Node.js at the version in [`.nvmrc`](.nvmrc) or later, with npm
+- Git 2.41+ and the GitHub CLI (`gh`), signed in
+- [Orca](https://onorca.dev) or [Paseo](https://paseo.sh)
+- [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex), with your own subscription
 
 ```sh
 git clone https://github.com/GerardPaligot/ducky-dashboard.git
 cd ducky-dashboard
-npm ci
-npm run build
-npx vite preview
-```
-
-Open <http://localhost:4173/?demo#projects/plants/tasks>, then **Sort the plants by room**. You see what the bots did, and the **Merge** button that waits for you. This task has fewer steps than the example above: no design, and a Tester does the only review.
-
-## Install it
-
-You need:
-
-- macOS 13.5 or later, or Ubuntu 24.04 or later. The [access from other devices](docs/guide.md#use-ducky-from-other-devices) works only on macOS for now.
-- Node.js with npm, in the version of [.nvmrc](.nvmrc) or later.
-- Git 2.41 or later, and `gh`, signed in to your GitHub account.
-- [Orca](https://onorca.dev) or [Paseo](https://paseo.sh).
-- [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex), with your own subscription.
-
-In the folder that you cloned, run:
-
-```sh
 npm run setup
 ```
 
-It checks what is needed first. If something is missing, it says how to get it and changes nothing. Otherwise, it installs the latest version that passed its tests, and prints the address of the page. The [user guide](docs/guide.md#install-ducky) continues with your first project and your first agent.
+Open the address printed by setup and follow the [guide to your first project](docs/guide.md#install-ducky).
 
-To change the code, read [CONTRIBUTING.md](CONTRIBUTING.md).
+## Before you start
 
-## Limits
+![The Guardian and Chief of Staff check a harbour gate before a boat leaves.](docs/images/safety.webp)
 
-- **The agents can cost money.** They use your own subscriptions, and a team uses more than one agent. The amounts on the page are estimates at the price of the API, not a bill.
-- **It is not a sandbox.** An agent works with your rights. Read [what an agent can do](docs/guide.md#what-an-agent-can-do-on-this-mac) before you use Ducky, above all in a public repository.
-- **Bots make mistakes.** Do not let Ducky merge alone where a merge also deploys.
-- **We did not measure** if a team of bots writes better code than one good agent.
+- **Agents work with your permissions.** Ducky is not a sandbox. Read [what an agent can do](docs/guide.md#what-an-agent-can-do-on-this-mac), especially for public repositories.
+- **A team can use more of your subscription.** Ducky estimates costs using API prices. Your bill may differ.
+- **You merge by default.** You can [let Ducky merge](docs/guide.md#let-ducky-merge) for a project. Keep that decision yourself if merging also deploys the code.
 
-To report a security problem in private, read [SECURITY.md](SECURITY.md).
+## Contributing
 
-## Licence
+![The Documenter hands a contribution to the Assistant.](docs/images/contribute.webp)
 
-[Apache 2.0](LICENSE). Copyright The Ducky authors. [NOTICE](NOTICE) names the fonts, the icons and the logos of others, with their licences.
+I build Ducky with Ducky. If you try it, I’d love to hear where you first got stuck.
+
+[Contributing](CONTRIBUTING.md) · [Report a security issue privately](SECURITY.md)
+
+[Apache 2.0](LICENSE). Copyright The Ducky authors. [NOTICE](NOTICE) lists third-party licences.
 
 Ducky is independent of the services it works with. Their names and logos belong to their owners. It is not related to other products called Ducky.
