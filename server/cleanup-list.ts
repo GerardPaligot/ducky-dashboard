@@ -56,6 +56,7 @@ export type Ducky = Pick<
   | "kept"
   | "lessons"
   | "linkedAgents"
+  | "ownBots"
   | "plans"
   | "progress"
   | "projects"

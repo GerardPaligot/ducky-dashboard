@@ -28,6 +28,7 @@ import { MergeButton } from "../components/Merge.tsx";
 import { EndActions } from "../components/TaskEnd.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { RunActions } from "../components/TaskWorkflow.tsx";
+import { StartAnswer } from "../components/OwnBot.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { clickOn } from "../../shared/state/clicked.ts";
 import { detailOf } from "../../shared/state/details.ts";
@@ -101,9 +102,11 @@ export function Attention({
                                     ? MonitorOff
                                     : entry.kind === "Garden"
                                       ? Sprout
-                                      : entry.kind === "Branch"
-                                        ? GitBranch
-                                        : GitPullRequest;
+                                      : entry.kind === "Own"
+                                        ? Bot
+                                        : entry.kind === "Branch"
+                                          ? GitBranch
+                                          : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -125,6 +128,7 @@ export function Attention({
           {entry.kind === "Agent" && <AgentLink agent={entry.value} />}
           {entry.kind === "PR" && <MergeButton pr={entry.value} />}
           {entry.kind === "Workflow" && <RunActions run={entry.value} />}
+          {entry.kind === "Own" && <StartAnswer {...entry.value} />}
           {entry.kind === "End" && <EndActions end={entry.value} />}
         </div>
       );
@@ -146,7 +150,8 @@ function cardLabel(entry: Entry, data: Snapshot) {
     entry.kind === "End" ||
     entry.kind === "Lesson" ||
     entry.kind === "Compass" ||
-    entry.kind === "Garden"
+    entry.kind === "Garden" ||
+    entry.kind === "Own"
   )
     return projectFor(entry, data)?.name ?? entry.kind;
   if (entry.kind === "Branch") return entry.value.repository;
@@ -234,6 +239,11 @@ export function Board({
                 {entry.kind === "PR" && (
                   <footer>
                     <MergeButton pr={entry.value} />
+                  </footer>
+                )}
+                {entry.kind === "Own" && (
+                  <footer>
+                    <StartAnswer {...entry.value} />
                   </footer>
                 )}
                 {entry.kind === "End" && (

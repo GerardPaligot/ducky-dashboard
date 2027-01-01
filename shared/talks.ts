@@ -139,14 +139,17 @@ export const deedNames = {
 
 type ChiefUse = Extract<(typeof kinds)[number], { id: "chief" }>["own"][number];
 
-// What Ducky asks there. A new use of the Chief of Staff needs its name here, and is a
-// message in the conversation too.
+// What Ducky asks there. `start-chooser` works in a new agent. Another new use of the Chief of
+// Staff needs its name here, and is a message in the conversation too.
 export const requestNames = {
   "design-checker": "design",
   "block-checker": "blocked agent",
   "result-checker": "result",
   "final-checker": "final check",
-} satisfies Record<Exclude<ChiefUse, "project-lead" | typeof talkJob>, string>;
+} satisfies Record<
+  Exclude<ChiefUse, "project-lead" | "start-chooser" | typeof talkJob>,
+  string
+>;
 
 const { "design-checker": aboutDesign, ...otherNames } = requestNames;
 

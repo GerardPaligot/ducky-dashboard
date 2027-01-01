@@ -34,6 +34,7 @@ import * as songs from "./data/reviews.ts";
 import * as letters from "./data/splits.ts";
 import * as written from "./data/outside.ts";
 import * as distant from "./data/computers.ts";
+import * as owned from "./data/own-bots.ts";
 import * as parted from "./data/parts.ts";
 import * as plants from "./data/roadmaps.ts";
 import * as added from "./data/tools.ts";
@@ -106,6 +107,7 @@ let data = team.withFollowers({
     ...second.bots,
     ...songs.bots,
     ...letters.bots,
+    ...owned.bots,
     ...parted.bots,
     ...alone.bots,
     ...added.bots,
@@ -201,6 +203,7 @@ let data = team.withFollowers({
     ...added.tasks,
     ...songs.tasks,
     ...letters.tasks,
+    ...owned.tasks,
     ...stacked.tasks,
     ...parted.tasks,
     ...alone.tasks,

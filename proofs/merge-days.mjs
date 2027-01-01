@@ -232,7 +232,7 @@ await proveDemo(async (demo) => {
     { page: phone, map: phone.getByRole("main") },
     "Merged each day",
   );
-  // Just after midnight, today has no merge yet.
+  // Just after midnight, nothing is merged today yet.
   await touched.places.nth(last - 1).tap();
   await touched.open.getByRole("listitem").first().waitFor();
   await touched.places.nth(last - 1).tap();

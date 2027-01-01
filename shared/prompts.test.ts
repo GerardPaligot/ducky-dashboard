@@ -108,6 +108,13 @@ const splitting = {
   "task-splitter": "bf7aa72703313981",
 };
 
+// The uses of the bots with a job of the owner. Ducky adds the job, or the question.
+const owning = {
+  "own-reader": "b832e08dca3e407a",
+  "own-writer": "6aa046c5dbc59c51",
+  "start-chooser": "61ee0c3da6508d91",
+};
+
 test("The prompt of each use stays as the owner knows it", () => {
   const uses: Record<string, unknown[]> = {};
   for (const message of messages())
@@ -124,7 +131,7 @@ test("The prompt of each use stays as the owner knows it", () => {
   assert.deepEqual(digests, {
     ...{ ...before, ...added, ...unblocking, ...talking, ...learning },
     ...{ ...guarding, ...approving, ...looking, ...breaking, ...choosing },
-    ...{ ...evaluating, ...cleaning, ...splitting },
+    ...{ ...evaluating, ...cleaning, ...splitting, ...owning },
   });
 });
 
@@ -132,7 +139,8 @@ const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
 // Everything that an agent reads, by the list of the project, as it was before each
-// service had its own folder, with the uses that came since, without `choosing` and `splitting`.
+// service had its own folder, with the uses that came since, without `choosing`,
+// `splitting` and `owning`.
 const everything = {
   "GitHub Issues": "39ae72fac4de7d66",
   "Asana project": "78b21dd969dc6deb",
@@ -146,7 +154,8 @@ test("Every message stays the same for each kind of task list", () => {
         list.name,
         digest(
           [...messages(list), ...rareMessages(list)].filter(
-            ([name]) => !(name.split(",")[0] in { ...choosing, ...splitting }),
+            ([name]) =>
+              !(name.split(",")[0] in { ...choosing, ...splitting, ...owning }),
           ),
         ),
       ]),
@@ -158,10 +167,13 @@ test("Every message stays the same for each kind of task list", () => {
 // The same messages for Claude, whose skills start with another mark.
 test("Every message stays the same for Claude and for Codex", () => {
   const known = [...messages(lists[0], "claude")].filter(
-    ([name]) => !(name.split(",")[0] in splitting),
+    ([name]) => !(name.split(",")[0] in { ...splitting, ...owning }),
+  );
+  const forCodex = [...messages(lists[0], "codex")].filter(
+    ([name]) => !(name.split(",")[0] in owning),
   );
   assert.equal(digest(known), "40c0262e044fdbc7");
-  assert.equal(digest([...messages(lists[0], "codex")]), "c183e4168e78772c");
+  assert.equal(digest(forCodex), "c183e4168e78772c");
 });
 
 // The same for each use that starts with a skill, for both tools that have skills, with and
@@ -254,8 +266,8 @@ test("An agent on another computer reads the same prompt, about its own computer
   assert.match(far, /starts at the code of another task/);
 });
 
-// The four uses that can start with a skill.
-const skilled = /^(auto|architect|challenger|perf-improver), /;
+// The uses that can start with a skill.
+const skilled = /^(auto|architect|challenger|own-writer|perf-improver), /;
 
 // The same uses without a plugin, as every new installation has them.
 test("The uses without a skill keep the instructions of Ducky", (t) => {
@@ -282,11 +294,12 @@ test("The uses without a skill keep the instructions of Ducky", (t) => {
     // Every tool reads the same, because none starts a skill.
     assert.equal(messages(lists[0], "claude").get(name), text, name);
     assert.equal(skillIn(text), undefined, name);
-    assert.doesNotMatch(text, /\bskill\b/, name);
     const [use, place] = name.split(", ");
+    // The rules of a bot of the owner name the skills of its project.
+    if (use !== "own-writer") assert.doesNotMatch(text, /\bskill\b/, name);
     assert.equal(
       text.includes(buildSteps()),
-      use === "auto" && place !== "follow",
+      ["auto", "own-writer"].includes(use) && place !== "follow",
       name,
     );
   }

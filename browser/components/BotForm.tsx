@@ -3,7 +3,7 @@ import { hasCode } from "../../shared/tasks.ts";
 import { homeOf } from "../../services/none/index.ts";
 import { tasksIn } from "../../services/index.ts";
 import { Undo2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { formatExcess } from "../../shared/bots.ts";
 import { bugTestUses } from "../../shared/bug-tests.ts";
 import { chatJobs } from "../../shared/chat.ts";
@@ -15,7 +15,12 @@ import {
   withSteps,
 } from "../../shared/designs.ts";
 import { botDifferences } from "../../shared/follow-differences.ts";
-import { joined, linkOf } from "../../shared/follow-sync.ts";
+import {
+  followsSkill,
+  joined,
+  linkOf,
+  longestOf,
+} from "../../shared/follow-sync.ts";
 import { nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import {
@@ -26,6 +31,7 @@ import {
   usesOf,
   type KindId,
 } from "../../shared/schema/kinds.ts";
+import { ownKind } from "../../shared/own-bots.ts";
 import { pictures } from "../../shared/schema/pictures.ts";
 import {
   profileOf,
@@ -48,7 +54,9 @@ import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
 import { BotPicture } from "./BotTag.tsx";
 import { CommenterNote, CommentsOption, useCommenter } from "./Commenter.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
+import { draftOf, jobOf, jobProblem, OwnJobFields } from "./OwnJob.tsx";
 import { SetupsThere } from "./SetupsThere.tsx";
+import { useDetour } from "./useDetour.ts";
 
 export const concurrency =
   "One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others.";
@@ -75,7 +83,8 @@ function placesOf(kind: KindId, use: ProfileId, stays: boolean) {
   ];
   if (places.length) return listed.format(places);
   if (use === talkJob) return "in a conversation of the task";
-  if (use === "cleanup-finder") return "on a project";
+  if (use === "cleanup-finder" || use === "start-chooser")
+    return "on a project";
   return chatJobs.includes(use)
     ? "in a conversation of the project"
     : "in a workflow";
@@ -123,6 +132,7 @@ export function BotForm({
   project,
   bot,
   kinds = allKinds.map((k) => k.id),
+  focused = false,
   saved,
   cancel,
 }: {
@@ -130,6 +140,8 @@ export function BotForm({
   bot?: Bot;
   // The kinds to choose from. A new bot starts with the first one.
   kinds?: KindId[];
+  // It takes the place of another form, whose button had the focus.
+  focused?: boolean;
   saved: (bot: Bot) => void;
   cancel: () => void;
 }) {
@@ -158,6 +170,10 @@ export function BotForm({
   const [posting, setPosting] = useState(bot?.comments ?? false);
   const [createsIssues, setCreatesIssues] = useState(!!bot?.createsIssues);
   const [format, setFormat] = useState(() => formatOf(bot ?? {}));
+  const [draft, setDraft] = useState(() => draftOf(data, bot?.job));
+  const { away, form, leaveTo, back } = useDetour<"chief">();
+  const pictureName = useId();
+  const owns = kind === ownKind;
   const postable = canReview(kind);
   const leads = kind === "chief";
   const creates = kind === "assistant";
@@ -188,7 +204,12 @@ export function BotForm({
   const wrongName = nameProblem(bots, { id, name, sourceId });
   const drawn = format.trim();
   const whole = joined(instructions, more);
-  const tooLong = whole.length - instructionLimit.project;
+  const job = owns ? jobOf(draft) : undefined;
+  const wrongJob =
+    owns &&
+    (jobProblem(draft, instructions) ??
+      (draft.skill && more.trim() ? followsSkill({ name }) : undefined));
+  const tooLong = whole.length - longestOf({ job });
   const excess = formatExcess(
     {
       ...{ format: drawn, instructions: whole, kind, sourceId },
@@ -212,7 +233,8 @@ export function BotForm({
     if (!bot && !choice.changed) choice.fill(setup(next));
   }
   function save() {
-    if (!settings || wrongName || wrongFormat || tooLong > 0) return;
+    if (!settings || wrongName || wrongFormat || wrongJob || tooLong > 0)
+      return;
     const next: Bot = {
       id,
       sourceId,
@@ -224,6 +246,7 @@ export function BotForm({
       comments: postable && posting,
       createsIssues: (creates && createsIssues) || undefined,
       format: drawing && drawn !== defaultFormat ? drawn : undefined,
+      job,
     };
     // What only this project adds is no question for the others.
     if (
@@ -244,204 +267,237 @@ export function BotForm({
   }
   return (
     <>
-      <small>
-        {inTeam
-          ? project.name
-          : `${project.name} · ${pathOf(homeOf(project.repository))}`}
-      </small>
-      <fieldset disabled={change.isPending}>
-        <label>
-          Name
-          <input
-            value={name}
-            maxLength={nameLimit}
-            onChange={(e) => edit({ name: e.target.value })}
+      {away && (
+        <>
+          <h2>The Chief of Staff of {project.name}</h2>
+          <BotForm
+            {...{ project, kinds: ["chief"], focused: true }}
+            saved={() => back(".own-when")}
+            cancel={() => back()}
           />
-        </label>
-        {wrongName && <small role="alert">{wrongName}</small>}
-        <fieldset className="bot-pictures">
-          <legend>Picture</legend>
-          {pictures.map((p) => (
-            <label key={p} title={p}>
-              <input
-                type="radio"
-                name="picture"
-                aria-label={p}
-                checked={p === picture}
-                onChange={() => edit({ picture: p })}
-              />
-              <BotPicture picture={p} />
-            </label>
-          ))}
-        </fieldset>
-        <label>
-          Kind
-          <select
-            value={kind}
-            onChange={(e) => changeKind(e.target.value as KindId)}
-          >
-            {kinds.map((id) => (
-              <option key={id} value={id}>
-                {kindOf(id).name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Uses kind={kind} stays={!inTeam && !hasCode(project)} />
-        <AgentFields
-          choice={choice}
-          use={
-            <>
-              {choice.computer && !choice.missing && (
-                <small>Accounts of {whereName(data, choice.computer)}</small>
-              )}
-              {settings && !!data.computers?.length && (
-                <SetupsThere
-                  {...{ settings, bot: bot?.id }}
-                  computers={data.computers.map((c) => c.id)}
-                />
-              )}
-            </>
-          }
-        />
-        {posts && (
-          <>
-            <CommentsOption checked={posting} onChange={setPosting} />
-            {posting && !inTeam && <CommenterNote {...commenting} />}
-          </>
-        )}
-        {creates && tasksIn(project.tasks).prompts.create && (
-          <>
-            <label className="related-option">
-              <input
-                type="checkbox"
-                checked={createsIssues}
-                onChange={(e) => setCreatesIssues(e.target.checked)}
-              />
-              Can create issues
-            </label>
-            <small>
-              {createsIssues
-                ? "Its prompt allows it to create or edit an issue only after you say yes to its text."
-                : "It gives you the text of an issue, and creates nothing."}
-            </small>
-          </>
-        )}
-        <label>
-          {followed
-            ? `Instructions of ${teamName} (optional)`
-            : "Instructions of this bot (optional)"}
-          <textarea
-            placeholder="What each of its agents must know…"
-            value={instructions}
-            maxLength={instructionLimit.project}
-            onChange={(e) => edit({ instructions: e.target.value })}
-          />
-        </label>
-        {followed && (
+        </>
+      )}
+      <div ref={form} tabIndex={-1} hidden={!!away}>
+        <small>
+          {inTeam
+            ? project.name
+            : `${project.name} · ${pathOf(homeOf(project.repository))}`}
+        </small>
+        <fieldset disabled={change.isPending}>
           <label>
-            More instructions for this project (optional)
-            <textarea
-              placeholder="What only this project needs…"
-              value={more}
-              maxLength={instructionLimit.project}
-              onChange={(e) => setMore(e.target.value)}
+            Name
+            <input
+              autoFocus={focused}
+              value={name}
+              maxLength={nameLimit}
+              onChange={(e) => edit({ name: e.target.value })}
             />
           </label>
-        )}
-        {tooLong > 0 && (
-          <p role="alert" className="failed">
-            Both instructions are {tooLong}{" "}
-            {tooLong === 1 ? "character" : "characters"} too long together.
-            Shorten one of them.
-          </p>
-        )}
-        {drawing && (
-          <>
+          {wrongName && <small role="alert">{wrongName}</small>}
+          <fieldset className="bot-pictures">
+            <legend>Picture</legend>
+            {pictures.map((p) => (
+              <label key={p} title={p}>
+                <input
+                  type="radio"
+                  name={pictureName}
+                  aria-label={p}
+                  checked={p === picture}
+                  onChange={() => edit({ picture: p })}
+                />
+                <BotPicture picture={p} />
+              </label>
+            ))}
+          </fieldset>
+          <label>
+            Kind
+            <select
+              value={kind}
+              onChange={(e) => changeKind(e.target.value as KindId)}
+            >
+              {kinds.map((id) => (
+                <option key={id} value={id}>
+                  {id === ownKind ? "A job of your own" : kindOf(id).name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!owns && <Uses kind={kind} stays={!inTeam && !hasCode(project)} />}
+          <AgentFields
+            choice={choice}
+            use={
+              <>
+                {choice.computer && !choice.missing && (
+                  <small>Accounts of {whereName(data, choice.computer)}</small>
+                )}
+                {settings && !!data.computers?.length && (
+                  <SetupsThere
+                    {...{ settings, bot: bot?.id }}
+                    computers={data.computers.map((c) => c.id)}
+                  />
+                )}
+              </>
+            }
+          />
+          {posts && (
+            <>
+              <CommentsOption checked={posting} onChange={setPosting} />
+              {posting && !inTeam && <CommenterNote {...commenting} />}
+            </>
+          )}
+          {creates && tasksIn(project.tasks).prompts.create && (
+            <>
+              <label className="related-option">
+                <input
+                  type="checkbox"
+                  checked={createsIssues}
+                  onChange={(e) => setCreatesIssues(e.target.checked)}
+                />
+                Can create issues
+              </label>
+              <small>
+                {createsIssues
+                  ? "Its prompt allows it to create or edit an issue only after you say yes to its text."
+                  : "It gives you the text of an issue, and creates nothing."}
+              </small>
+            </>
+          )}
+          {owns ? (
+            <OwnJobFields
+              {...{ draft, instructions, name, project, set: setDraft }}
+              addChief={() => leaveTo("chief")}
+              label={followed ? `What it does in ${teamName}` : "What it does"}
+              write={(text) => edit({ instructions: text })}
+            />
+          ) : (
             <label>
-              Format of the design
+              {followed
+                ? `Instructions of ${teamName} (optional)`
+                : "Instructions of this bot (optional)"}
               <textarea
-                className="design-format"
-                value={format}
-                onChange={(e) => setFormat(e.target.value)}
+                placeholder="What each of its agents must know…"
+                value={instructions}
+                maxLength={instructionLimit.project}
+                onChange={(e) => edit({ instructions: e.target.value })}
               />
             </label>
-            {drawn && !hasSteps(drawn) && (
-              <p className="waiting">
-                This format has no steps for the bot that writes the code, so
-                that bot chooses them itself.{" "}
+          )}
+          {followed && (
+            <label>
+              More instructions for this project (optional)
+              <textarea
+                placeholder="What only this project needs…"
+                value={more}
+                maxLength={instructionLimit.project}
+                onChange={(e) => setMore(e.target.value)}
+              />
+            </label>
+          )}
+          {tooLong > 0 && (
+            <p role="alert" className="failed">
+              Both instructions are {tooLong}{" "}
+              {tooLong === 1 ? "character" : "characters"} too long together.
+              Shorten one of them.
+            </p>
+          )}
+          {drawing && (
+            <>
+              <label>
+                Format of the design
+                <textarea
+                  className="design-format"
+                  value={format}
+                  onChange={(e) => setFormat(e.target.value)}
+                />
+              </label>
+              {drawn && !hasSteps(drawn) && (
+                <p className="waiting">
+                  This format has no steps for the bot that writes the code, so
+                  that bot chooses them itself.{" "}
+                  <button
+                    className="inline-action"
+                    onClick={() => setFormat(withSteps(drawn))}
+                  >
+                    Add the steps for the builder
+                  </button>
+                </p>
+              )}
+              {drawn !== defaultFormat && (
                 <button
-                  className="inline-action"
-                  onClick={() => setFormat(withSteps(drawn))}
+                  className="secondary mb-3"
+                  onClick={() => setFormat(defaultFormat)}
                 >
-                  Add the steps for the builder
+                  <Undo2 />
+                  Use the default format
                 </button>
-              </p>
-            )}
-            {drawn !== defaultFormat && (
-              <button
-                className="secondary mb-3"
-                onClick={() => setFormat(defaultFormat)}
-              >
-                <Undo2 />
-                Use the default format
-              </button>
-            )}
-          </>
-        )}
-        {wrongFormat && (
-          <p role="alert" className="failed">
-            {wrongFormat}
+              )}
+            </>
+          )}
+          {wrongFormat && (
+            <p role="alert" className="failed">
+              {wrongFormat}
+            </p>
+          )}
+          {wrongJob && (
+            <p role="alert" className="failed">
+              {wrongJob}
+            </p>
+          )}
+          {usesOf(kind).some(testsProduct) && (
+            <small>
+              If the project does not explain how to start the app with test
+              data and how to take a screenshot of it, write it here. To check
+              the tests, it only needs to know how to run them.
+            </small>
+          )}
+          {usesOf(kind).some(reviewsInterface) && (
+            <small>
+              It looks at the screens of the app. The technical design of a task
+              comes from an Architect. If the project does not explain how to
+              start the app with test data, write it here.
+            </small>
+          )}
+          {chats && (
+            <small className="mb-3">
+              {leads
+                ? `Say what matters most in ${inTeam ? "a" : "this"} project. Only one teammate at a time leads the work of a project.`
+                : "Say what its conversations are for. It has one at a time in each project."}
+            </small>
+          )}
+          <p className="muted empty:hidden">
+            {!chats && concurrency}
+            {bot &&
+              " A change applies to the next starts. It changes no running agent and no planned agent."}
+            {!bot &&
+              !inTeam &&
+              teamName &&
+              ` This bot is only in this project. For one in all the projects of ${teamName}, create it there.`}
           </p>
-        )}
-        {usesOf(kind).some(testsProduct) && (
-          <small>
-            If the project does not explain how to start the app with test data
-            and how to take a screenshot of it, write it here. To check the
-            tests, it only needs to know how to run them.
-          </small>
-        )}
-        {usesOf(kind).some(reviewsInterface) && (
-          <small>
-            It looks at the screens of the app. The technical design of a task
-            comes from an Architect. If the project does not explain how to
-            start the app with test data, write it here.
-          </small>
-        )}
-        {chats && (
-          <small className="mb-3">
-            {leads
-              ? `Say what matters most in ${inTeam ? "a" : "this"} project. Only one teammate at a time leads the work of a project.`
-              : "Say what its conversations are for. It has one at a time in each project."}
-          </small>
-        )}
-        <p className="muted empty:hidden">
-          {!chats && concurrency}
-          {bot &&
-            " A change applies to the next starts. It changes no running agent and no planned agent."}
-          {!bot &&
-            !inTeam &&
-            teamName &&
-            ` This bot is only in this project. For one in all the projects of ${teamName}, create it there.`}
-        </p>
-        {change.error && (
-          <p role="alert" className="failed">
-            {change.error.message}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <button className="secondary" onClick={cancel}>
-            Cancel
-          </button>
-          <button
-            className="primary"
-            disabled={!settings || !!wrongName || !!wrongFormat || tooLong > 0}
-            onClick={save}
-          >
-            {bot ? "Save bot" : "Create bot"}
-          </button>
-        </div>
-      </fieldset>
+          {change.error && (
+            <p role="alert" className="failed">
+              {change.error.message}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button className="secondary" onClick={cancel}>
+              Cancel
+            </button>
+            <button
+              className="primary"
+              disabled={
+                !settings ||
+                !!wrongName ||
+                !!wrongFormat ||
+                !!wrongJob ||
+                tooLong > 0
+              }
+              onClick={save}
+            >
+              {bot ? "Save bot" : "Create bot"}
+            </button>
+          </div>
+        </fieldset>
+      </div>
     </>
   );
 }

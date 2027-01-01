@@ -61,6 +61,8 @@ export const recordsIn = (stores: Stores): Records => ({
       stores.compass.tests.list(),
       stores.garden.looks.list(),
       stores.garden.cleanups.list(),
+      stores.ownBots.questions.open(),
+      stores.ownBots.starts.open(),
     ]
       .flatMap((list): { id?: string; projectId?: string }[] => list)
       .find((record) => record.id === id)?.projectId,
@@ -121,6 +123,7 @@ export function touchOf(
     choice,
     name,
     split,
+    starter,
   } = call;
   const ofKey =
     lead?.projectId ??
@@ -136,7 +139,8 @@ export function touchOf(
         compare?.requestId ??
         garden ??
         name ??
-        split?.splitId,
+        split?.splitId ??
+        starter,
     );
   const url = text(value.url);
   const found = [

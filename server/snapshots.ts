@@ -136,7 +136,7 @@ export function createSnapshots(
   // What Ducky learns about the projects, and the texts from outside.
   showLearned: (
     visible: DuckyProject[],
-  ) => Pick<Snapshot, "compass" | "garden" | "lessons" | "outside">,
+  ) => Pick<Snapshot, "compass" | "garden" | "lessons" | "outside" | "ownBots">,
   talks: Pick<Talks, "noteMerged" | "shown">,
   csrf: string,
   asksInTask: WorkflowEngine["asksInTask"],

@@ -59,7 +59,7 @@ test("Only an agent that builds the task, or designs it, begins its work", () =>
   const all = profiles.map((p) => p.id);
   assert.deepEqual(all.filter(begin({})), [
     ...["auto", "perf-improver", "architect", "code-simplifier"],
-    ...["docs-writer", "security-fixer", "custom"],
+    ...["docs-writer", "security-fixer", "own-writer", "custom"],
   ]);
   assert.deepEqual(all.filter(begin({ prNumber: 7 })), []);
   assert.deepEqual(all.filter(begin({ taskId: undefined })), []);

@@ -4,11 +4,11 @@ import { undecided } from "./decisions.ts";
 import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
 
-// The tools that the workflows and the open designs of a project use, also for what the owner
+// The tools that its workflows and its open designs use, also for what the owner
 // started on their pull requests. While something is planned, also those of its other
 // launches, because a planned start waits until Ducky knows that nobody works there.
 export function createToolsOf(stores: Stores) {
-  const { plans, projects, roadmaps, splits, workflows } = stores;
+  const { ownBots, plans, projects, roadmaps, splits, workflows } = stores;
   return (projectId: string) => {
     const live = workflows
       .runs()
@@ -20,7 +20,8 @@ export function createToolsOf(stores: Stores) {
         ...[projects.assignment(id), ...(review ?? []), fix, conflicts],
         ...[final?.check, final?.author, final?.findings, final?.ci],
       ]);
-    const planned = !!createStarts({ plans, roadmaps, splits }).list().length;
+    const planned = !!createStarts({ ownBots, plans, roadmaps, splits }).list()
+      .length;
     const launches =
       pulls.size || planned
         ? projects
@@ -39,6 +40,10 @@ export function createToolsOf(stores: Stores) {
       .list()
       .filter((l) => l.projectId === projectId && l.state.kind === "working")
       .map((l) => projects.assignment(l.id));
+    const choosers = ownBots.questions
+      .open()
+      .filter((q) => q.projectId === projectId && q.state.kind === "working")
+      .map((q) => projects.assignment(q.id));
     const guides = [
       ...stores.compass.proposals.list(),
       ...stores.compass.tests.list(),
@@ -76,6 +81,7 @@ export function createToolsOf(stores: Stores) {
         ...enders,
         ...learners,
         ...gardeners,
+        ...choosers,
         ...guides,
         ...testers,
       ].flatMap((step) => step?.orchestrator ?? []),

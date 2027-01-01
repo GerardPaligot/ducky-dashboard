@@ -632,27 +632,28 @@ For work on a pull request, use the buttons in its panel or on the task. The tas
 
 ### Create the bots of a project
 
-A bot is a name, a picture, a kind, a way to start and its own instructions. The kind says what it can do. Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser/team), which has one of each kind except the Gardener, or [the one without any](http://127.0.0.1:4179/?demo#projects/notes/team).
+A bot is a name, a picture, a kind, a way to start and its own instructions. The kind says what it can do. Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser/team), which has one of each kind except the Gardener and a job of your own, or [the one without any](http://127.0.0.1:4179/?demo#projects/notes/team).
 
 1. Open a project and choose **Team**. Without a bot, Ducky suggests three: one that implements tasks, one that reviews pull requests, and an [Architect](#review-the-architecture). **Create all three** creates them. They do not turn the workflow on, and you choose there which ones review. If you have [a team](#set-up-your-team-once), **Follow My team** is above them. With several teams, it is **Choose a team**.
 2. Choose **New bot** for another one. Two bots of a project cannot share a name, but they can have the same kind.
 3. Choose its kind, orchestrator, provider, account, model and reasoning. Below the kind, the form says what it can do. Add the instructions that each of its agents must follow. They come after the prompt, whatever the bot does.
 
-| Kind               | On a task                                                                                                                                          | On a pull request                                                                                                                                                                                                                                                                                            |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Implementer**    | Write the code, or find a cause.                                                                                                                   | Fix conflicts, fix CI, or [address feedback](#start-work-from-a-project). In a workflow, it also fixes the findings.                                                                                                                                                                                         |
-| **Architect**      | [Write a short design](#start-a-task-with-a-design) before any code.                                                                               | [Review the architecture, the simplicity and the documentation](#review-the-architecture).                                                                                                                                                                                                                   |
-| **Optimizer**      | [Improve performance](#improve-and-review-performance), and keep only proven gains.                                                                | [Report the slowdowns](#improve-and-review-performance) that it adds, or improve performance.                                                                                                                                                                                                                |
-| **Simplifier**     | [Simplify existing code](#simplify-code).                                                                                                          | [Find the code to remove](#simplify-code), and try each removal.                                                                                                                                                                                                                                             |
-| **Reviewer**       | –                                                                                                                                                  | Read the change, and [post the review](#post-the-review-on-github) if you allow it.                                                                                                                                                                                                                          |
-| **Tester**         | –                                                                                                                                                  | [Use the product](#test-a-pull-request), and try each success criterion. [Check that its tests notice a bug](#check-the-tests-of-a-pull-request).                                                                                                                                                            |
-| **Designer**       | –                                                                                                                                                  | [Look at the screens](#review-the-interface) that it changes, and compare them with the rest of the app.                                                                                                                                                                                                     |
-| **Documenter**     | [Write or update the documentation](#write-and-review-the-documentation).                                                                          | [Review the documentation, or update it](#write-and-review-the-documentation).                                                                                                                                                                                                                               |
-| **Guardian**       | [Fix a security problem, or look for some](#review-and-fix-the-security).                                                                          | [Report the security problems](#review-and-fix-the-security) that it adds.                                                                                                                                                                                                                                   |
-| **Challenger**     | [Evaluate the idea](#evaluate-an-idea-before-you-build-it), challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                                                                                                                                                                                                        |
-| **Gardener**       | –                                                                                                                                                  | – It reads the whole project and [proposes cleanups](#let-a-gardener-find-what-to-clean).                                                                                                                                                                                                                    |
-| **Assistant**      | –                                                                                                                                                  | – It helps in [a conversation](#talk-about-a-project), [learns from the reviews](#learn-from-the-reviews), and [proposes and tests the principles and goals](#principles-and-goals). Its settings also start the agent that compares the findings of a [test on known bugs](#test-a-reviewer-on-known-bugs). |
-| **Chief of Staff** | –                                                                                                                                                  | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), can do the [final check](#end-with-a-final-check), and can [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent).                                                                                                           |
+| Kind                  | On a task                                                                                                                                          | On a pull request                                                                                                                                                                                                                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Implementer**       | Write the code, or find a cause.                                                                                                                   | Fix conflicts, fix CI, or [address feedback](#start-work-from-a-project). In a workflow, it also fixes the findings.                                                                                                                                                                                         |
+| **Architect**         | [Write a short design](#start-a-task-with-a-design) before any code.                                                                               | [Review the architecture, the simplicity and the documentation](#review-the-architecture).                                                                                                                                                                                                                   |
+| **Optimizer**         | [Improve performance](#improve-and-review-performance), and keep only proven gains.                                                                | [Report the slowdowns](#improve-and-review-performance) that it adds, or improve performance.                                                                                                                                                                                                                |
+| **Simplifier**        | [Simplify existing code](#simplify-code).                                                                                                          | [Find the code to remove](#simplify-code), and try each removal.                                                                                                                                                                                                                                             |
+| **Reviewer**          | –                                                                                                                                                  | Read the change, and [post the review](#post-the-review-on-github) if you allow it.                                                                                                                                                                                                                          |
+| **Tester**            | –                                                                                                                                                  | [Use the product](#test-a-pull-request), and try each success criterion. [Check that its tests notice a bug](#check-the-tests-of-a-pull-request).                                                                                                                                                            |
+| **Designer**          | –                                                                                                                                                  | [Look at the screens](#review-the-interface) that it changes, and compare them with the rest of the app.                                                                                                                                                                                                     |
+| **Documenter**        | [Write or update the documentation](#write-and-review-the-documentation).                                                                          | [Review the documentation, or update it](#write-and-review-the-documentation).                                                                                                                                                                                                                               |
+| **Guardian**          | [Fix a security problem, or look for some](#review-and-fix-the-security).                                                                          | [Report the security problems](#review-and-fix-the-security) that it adds.                                                                                                                                                                                                                                   |
+| **Challenger**        | [Evaluate the idea](#evaluate-an-idea-before-you-build-it), challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                                                                                                                                                                                                        |
+| **Gardener**          | –                                                                                                                                                  | – It reads the whole project and [proposes cleanups](#let-a-gardener-find-what-to-clean).                                                                                                                                                                                                                    |
+| **Assistant**         | –                                                                                                                                                  | – It helps in [a conversation](#talk-about-a-project), [learns from the reviews](#learn-from-the-reviews), and [proposes and tests the principles and goals](#principles-and-goals). Its settings also start the agent that compares the findings of a [test on known bugs](#test-a-reviewer-on-known-bugs). |
+| **Chief of Staff**    | –                                                                                                                                                  | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), can do the [final check](#end-with-a-final-check), and can [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent).                                                                                                           |
+| **A job of your own** | –                                                                                                                                                  | – It does [the job that you write](#give-a-bot-a-job-of-your-own), when you say.                                                                                                                                                                                                                             |
 
 What a bot does depends on where you start it. **Fix CI** shows only the bots that can fix CI. Where a bot can do several things, the form shows them below the bots, with the most useful one selected. On a pull request, an Implementer fixes the conflicts first, then a failed CI, then the open comments. An Optimizer, a Documenter or a Guardian reviews it. On a task, a Guardian fixes a security problem. Choose another one if you want.
 
@@ -672,21 +673,22 @@ Ducky stores bots on your Mac, so your paired devices have them too. Two links t
 
 A new bot gets a first name, which you can change before you save. A second bot of the same kind gets the name with a number, such as **Breaker 2**.
 
-| Kind           | First name         |
-| -------------- | ------------------ |
-| Implementer    | **Executor**       |
-| Architect      | **Formalizer**     |
-| Optimizer      | **Perf Demon**     |
-| Simplifier     | **Deleter**        |
-| Reviewer       | **Bug Hunter**     |
-| Tester         | **Breaker**        |
-| Designer       | **Pixel Peeper**   |
-| Documenter     | **Scribe**         |
-| Guardian       | **Red Teamer**     |
-| Challenger     | **Gatekeeper**     |
-| Gardener       | **Gardener**       |
-| Assistant      | **Researcher**     |
-| Chief of Staff | **Chief of Staff** |
+| Kind              | First name         |
+| ----------------- | ------------------ |
+| Implementer       | **Executor**       |
+| Architect         | **Formalizer**     |
+| Optimizer         | **Perf Demon**     |
+| Simplifier        | **Deleter**        |
+| Reviewer          | **Bug Hunter**     |
+| Tester            | **Breaker**        |
+| Designer          | **Pixel Peeper**   |
+| Documenter        | **Scribe**         |
+| Guardian          | **Red Teamer**     |
+| Challenger        | **Gatekeeper**     |
+| Gardener          | **Gardener**       |
+| Assistant         | **Researcher**     |
+| Chief of Staff    | **Chief of Staff** |
+| A job of your own | **Specialist**     |
 
 A name changes nothing in what a bot does. Where you choose a bot or read what it is, its kind is beside its name when they differ, such as **Breaker · Tester**.
 
@@ -708,6 +710,51 @@ A bot had one job before. The first start of the new version gives each one its 
 A run of a task from **Up next** or the search uses the bots of its project. In a run without a project, there is a card for each thing that an agent can do. Under **Details**, **Save defaults** stores the provider, model and reasoning for this choice and orchestrator in this browser. **Reset defaults** restores Codex with provider defaults. Demo settings stay separate.
 
 Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. After **Not confirmed**, **Try again** keeps the ID of the start, so it never starts twice, also if you cancel the form and open it again. A start that failed gets a new ID.
+
+### Give a bot a job of your own
+
+For a job that comes back, create a bot of the kind **A job of your own**. You write what it does and when it starts, and need no change in Ducky. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/letters/team), where **Sorter** reads the new tasks.
+
+1. In the tab **Team**, choose **New bot**, then this kind.
+2. Write **What it does**: the job, what a good result has, and what to leave out. In place of it, **Its job** can name a skill that the project has in `.claude/skills` or `.agents/skills`. The bot follows the skill as it is in the default branch.
+3. Write **When it starts**, in one sentence of 300 characters at most. If the skill has a line `schedule:` at its start, an empty field takes it. Without a sentence, the bot starts only by click.
+4. Choose if each start is about a task, a pull request or the whole project, and if the bot may **Only read** or **Change code**.
+
+| What it does                                                                                 | When it starts                            | About          | It may      |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------- | ----------- |
+| Read the task. Say which part of the app it is about, and what is missing in its text.       | When there is a new task.                 | A task         | Only read   |
+| Compare the documentation with what the pull request changed, and correct what is wrong now. | After a pull request was merged.          | A pull request | Change code |
+| Read the failed checks. Say what failed, since when, and the most likely cause.              | Each time the CI of a pull request fails. | A pull request | Only read   |
+
+A good sentence names something that happens in the project. The [Chief of Staff](#create-the-chief-of-staff) knows of tasks that are new, blocked or closed, agents that finished, failed or ask, findings of a review, a criterion that is not met or a bug that no test notices in the report of a bot, pull requests that were opened, merged or closed, their CI, the default branch, and a plan that is over. It knows no exact hour.
+
+#### How a bot starts by itself
+
+When something happened, Ducky asks the Chief of Staff which sentences fit, at most once in 10 minutes for each project. It only answers. Ducky then checks the answer and starts the bot itself. Without something new, or without a bot that has a sentence, it asks nobody and uses no model. A project without a Chief of Staff starts these bots only by click, and the form says so.
+
+- **Try it** asks about the last 7 days, and starts nothing. Use it before you save a sentence.
+- **Ask me before each start** puts each start in **Needs you**, with **Start** and **Don't start**. A start that a pull request from a fork led to always asks. A [text from outside](#a-task-from-outside) waits for your confirmation as everywhere, also when the bot works on the whole project. Only you merge what either of them led to.
+- **Starts in one day at most** is 5 until you change it. The next ones wait until tomorrow. Your clicks do not count.
+- A start without a click counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), and stops with **Start planned agents**.
+- A bot starts once for each event, and never for what its own work led to. If a bot writes an issue with your account, Ducky cannot see that. Then only the limit of the day helps.
+- When nobody answers, Ducky asks once more. After that, the page of the project says it.
+
+#### What it may do
+
+Your choice between **Only read** and **Change code** gives the rights. No sentence, skill, task or comment gives more.
+
+- A bot that only reads gives its result to you in Ducky. It writes nothing in the project, on GitHub or on the task.
+- A bot that changes code never starts on a pull request from a fork.
+- A bot that changes code works on its own branch, and its work goes through the workflow of the project. About a pull request, it opens one of its own and does not push to that branch. About a task, it waits until nobody works on it.
+- Each start is a piece of work of its own. The task that it is about stays open.
+
+**This is a prompt and not a sandbox**, as for every bot.
+
+#### Look at one, pause it or start it
+
+Select the bot in **Team**. Its page has its sentence, its last starts and the times when it did not start, each with the reason. **Pause** stops the new starts, and no agent that works. **Start** begins one now. A task or a pull request that is not in the list needs its number or its link. A task can also be closed: the page says so first, and the bot does not open it again.
+
+In [a team](#set-up-your-team-once), these bots have no **Its job** and no **Try it**, because skills and events belong to a project.
 
 ### Set up your team once
 
@@ -822,7 +869,7 @@ An older version of Ducky knows only the first team. If you use one again, the p
 
 ### Choose how the bots work
 
-Four uses of a bot have a method: **Write the code**, **Design**, **Challenge** and **Improve performance**. By default, this method is **Ducky's instructions**. They are in the prompt, so you install nothing, and **See the full prompts** shows them. If you have a plugin with skills for this work, the bots can start with these skills instead.
+Four uses of a bot have a method: **Write the code**, **Design**, **Challenge** and **Improve performance**. [A job of your own](#give-a-bot-a-job-of-your-own) that can change files uses the one of **Write the code**. By default, this method is **Ducky's instructions**. They are in the prompt, so you install nothing, and **See the full prompts** shows them. If you have a plugin with skills for this work, the bots can start with these skills instead.
 
 **Harness** says which one they use. It is on the page of each [team](#set-up-your-team-once), and on the tab **Team** of each project.
 

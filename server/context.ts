@@ -27,7 +27,6 @@ import { createDesigns } from "./designs.ts";
 import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
 import { nameIn } from "./elsewhere.ts";
-import { createToolsOf } from "./context-tools.ts";
 import { createCorrections } from "./corrections.ts";
 import { createGarden } from "./garden.ts";
 import { createKeyCleaner, removeStrays } from "./keys-end.ts";
@@ -60,6 +59,9 @@ import {
 } from "./orchestrators/index.ts";
 import { type GuardedTool, type ToolReads } from "./orchestrators/guarded.ts";
 import { createMemory } from "./orchestrators/memory.ts";
+import { createOwnEvents } from "./own-events.ts";
+import { createOwnQuestion } from "./own-question.ts";
+import { createOwnStarts } from "./own-starts.ts";
 import { createOutside } from "./outside.ts";
 import { createOverlaps } from "./overlaps.ts";
 import { createPlanner } from "./plans.ts";
@@ -86,6 +88,7 @@ import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
 import { setHarnesses } from "../shared/harness.ts";
+import { createToolsOf } from "./tools-in-use.ts";
 import { createToolReader } from "./tools.ts";
 import {
   recordsIn,
@@ -383,6 +386,7 @@ export function createContext(
       compass: compassEngine.shown(visible),
       garden: gardenEngine.shown(visible),
       outside: outside.shown(),
+      ownBots: ownQuestions.shown(visible),
     }),
     talks,
     csrf,
@@ -459,6 +463,11 @@ export function createContext(
     projectSnapshot: (project, catalog) =>
       snapshots.projectSnapshot(project, catalog),
   });
+  const ownStarts = createOwnStarts(proposing);
+  const ownQuestions = createOwnQuestion({
+    ...{ ...proposing, costs: costEngine, ownStarts, slots },
+  });
+  const ownEvents = createOwnEvents({ services, stores });
   const changes = createChanges();
   const endEngine = createTaskEnds({
     ...{ directory, services, stores, recent: () => overview.recent() },
@@ -635,6 +644,7 @@ export function createContext(
       plans,
       roadmaps,
       splits,
+      stores.ownBots,
       workflows,
       designs,
       designEngine.start,
@@ -661,6 +671,7 @@ export function createContext(
     splitEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
     ...{ correctionEngine, endEngine, gardenEngine, listEngine, quotaReader },
+    ...{ ownEvents, ownQuestions, ownStarts },
     slots,
     address,
     findBlock: (key: string) => findBlock(stores, key),
@@ -677,6 +688,7 @@ export function createContext(
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
     findSplit: (key: string) => findSplit(stores, key),
+    findStarter: ownQuestions.findStarter,
     findCompass: compassEngine.find,
     findGarden: gardenEngine.find,
     findTalk: (key: string) => findTalk(stores, key),
