@@ -83,9 +83,10 @@ export function endsItself({
     (edits
       ? !pushes
       : evaluatesIdea(profile) ||
-        ["architect", "challenger", "investigator", "security-finder"].includes(
-          profile,
-        ))
+        [
+          ...["architect", "challenger", "investigator", "security-finder"],
+          "own-reader",
+        ].includes(profile))
   );
 }
 

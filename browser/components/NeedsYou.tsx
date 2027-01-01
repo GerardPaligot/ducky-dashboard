@@ -13,6 +13,7 @@ import {
   type Entry,
   type QueueItem,
 } from "../../shared/state/work.ts";
+import { StartAnswer } from "./OwnBot.tsx";
 import { ProjectIcon } from "./ProjectIcon.tsx";
 import { Empty, Status } from "./ui.tsx";
 
@@ -26,17 +27,23 @@ function Row({ item, open }: { item: QueueItem; open: () => void }) {
   const { entry, reason, tone } = item;
   const at = waitsSince(item, data);
   return (
-    <button className="need" onClick={open}>
-      <span className="line">
-        <Status tone={tone}>{reason}</Status>
-        {at && (
-          <time dateTime={at} title={"Since " + new Date(at).toLocaleString()}>
-            {age(at)}
-          </time>
-        )}
-      </span>
-      <span>{entry.value.title}</span>
-    </button>
+    <>
+      <button className="need" onClick={open}>
+        <span className="line">
+          <Status tone={tone}>{reason}</Status>
+          {at && (
+            <time
+              dateTime={at}
+              title={"Since " + new Date(at).toLocaleString()}
+            >
+              {age(at)}
+            </time>
+          )}
+        </span>
+        <span>{entry.value.title}</span>
+      </button>
+      {entry.kind === "Own" && <StartAnswer {...entry.value} />}
+    </>
   );
 }
 

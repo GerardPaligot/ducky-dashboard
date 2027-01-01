@@ -26,6 +26,7 @@ import { compassHead } from "./compass.ts";
 import { shownLessons } from "./lessons.ts";
 import { limits } from "./limits.ts";
 import { shownOutside } from "./outside.ts";
+import { shownOwnBots } from "./own-bots.ts";
 import { overlaps } from "./overlaps.ts";
 import { plan } from "./plans.ts";
 import {
@@ -134,6 +135,8 @@ export const snapshot = z.object({
   outside: shownOutside.optional(),
   // Only the overview has them. Absent until the first comparison.
   overlaps: overlaps.optional(),
+  // What waits of the bots with a job of the owner. Only the overview has it.
+  ownBots: shownOwnBots.optional(),
   plans: z
     .object({
       paused: z.boolean(),

@@ -193,14 +193,19 @@ export const reviewerAsked = (
 export const launcherOf = (step: Launcher) => (step?.bot ? step : undefined);
 
 // The first launch of a planned start. The owner can answer that it starts as it was approved,
-// and Ducky wrote the prompt of a split, so nobody compares these two.
+// and Ducky wrote the prompt of a split and of a bot with a job of the owner, so nobody
+// compares these.
 export const comparedIn = ({
   asApproved,
   request,
+  own,
   split,
-}: Pick<Start, "asApproved" | "request" | "split">): NonNullable<Launcher> => ({
+}: Pick<
+  Start,
+  "asApproved" | "own" | "request" | "split"
+>): NonNullable<Launcher> => ({
   ...firstOf(request),
-  ...(!asApproved && !split && { compared: true as const }),
+  ...(!asApproved && !own && !split && { compared: true as const }),
 });
 
 // The skill of the harness that a start waits for. Once the owner changed the harness, nothing

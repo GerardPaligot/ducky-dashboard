@@ -19,7 +19,8 @@ import { useDucky } from "../lib/ducky.ts";
 import { isUnsure } from "../../shared/state/needs.ts";
 import { freeIn, upNext } from "../../shared/state/next.ts";
 import { formProblem } from "../../shared/state/computers.ts";
-import { queue, taskEntry } from "../../shared/state/work.ts";
+import { ownBotsOf } from "../../shared/state/own-bots.ts";
+import { ago, queue, taskEntry } from "../../shared/state/work.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { Attention } from "./Attention.tsx";
@@ -33,6 +34,7 @@ const most = 5;
 export const ProjectOverview = (props: Props) => (
   <>
     <NeedsYou {...props} />
+    <Unread project={props.project} />
     <PlanCard project={props.project} />
     {hasList(props.project) ? (
       <ReadyToStart {...props} />
@@ -43,6 +45,20 @@ export const ProjectOverview = (props: Props) => (
     <Events projectId={props.project.id} />
   </>
 );
+
+// Its bots with a sentence did not start, because nobody read what happened.
+function Unread({ project }: Pick<Props, "project">) {
+  const { data } = useDucky();
+  const failed = ownBotsOf(data).failed.find((f) => f.projectId === project.id);
+  return (
+    failed && (
+      <p className="waiting">
+        The Chief of Staff did not say which bots start ({ago(failed.at)}).{" "}
+        {failed.reason}
+      </p>
+    )
+  );
+}
 
 // A bot tests if an idea is worth it, before anybody builds it.
 function Ideas({ project }: Pick<Props, "project">) {

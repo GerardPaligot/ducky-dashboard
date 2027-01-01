@@ -16,7 +16,9 @@ export function recordsIn<T extends { id: string; projectId: string }>(
     | "compassProposals"
     | "compassTests"
     | "gardenLooks"
-    | "gardenCleanups",
+    | "gardenCleanups"
+    | "ownQuestions"
+    | "ownStarts",
   schema: z.ZodType<T>,
 ) {
   const parse = (row: Row) => schema.parse(recordOf(row));

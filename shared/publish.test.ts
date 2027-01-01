@@ -77,7 +77,9 @@ const permitsPush = (text: string) =>
     .some(
       (sentence) =>
         /\bpush\b/i.test(sentence) &&
-        !/\b(not|never|without|stop)\b|^If you push,/i.test(sentence),
+        !/\b(not|never|without|stop)\b|\bpush nothing\b|^If you push,/i.test(
+          sentence,
+        ),
     );
 
 test("A pull request on top of another one opens against its branch", () => {

@@ -142,11 +142,14 @@ test("Each request to the Chief of Staff about one work is a message in the same
   assert.equal(s.state.merges.length, 1, await state());
 
   const { agentId, assignments } = await check();
-  // `project-lead` prepares the plan of a project, so it is about no single work.
+  // `project-lead` prepares the plan of a project, and `start-chooser` reads what happened in
+  // it, so they are about no single work.
   assert.deepEqual(
     made.toSorted(),
     usesOf("chief")
-      .filter((use) => use !== "project-lead" && use !== talkJob)
+      .filter(
+        (use) => !["project-lead", "start-chooser", talkJob].includes(use),
+      )
       .toSorted(),
   );
   assert.deepEqual(

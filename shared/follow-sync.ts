@@ -3,7 +3,7 @@ import { botsOf, deletedBot, formatExcess, namesake } from "./bots.ts";
 import { withFirst, withoutFirst } from "./blocked.ts";
 import { reviewPlaceOf } from "./local.ts";
 import { limitsOf } from "./limits.ts";
-import { type Bot } from "./schema/bots.ts";
+import { jobLimit, type Bot } from "./schema/bots.ts";
 import { instructionLimit } from "./schema/launch.ts";
 import { teamId, type Following, type TeamLink } from "./schema/team.ts";
 import {
@@ -60,6 +60,13 @@ export const followersOf = (
 // The instructions of a bot that follows, in a project that adds some.
 export const joined = (instructions: string, more = "") =>
   [instructions, more].filter((text) => text.trim()).join("\n\n");
+
+// The longest instructions of a bot, with what its project adds.
+export const longestOf = ({ job }: Pick<Bot, "job">) =>
+  job ? jobLimit : instructionLimit.project;
+
+export const followsSkill = ({ name }: Pick<Bot, "name">) =>
+  `${name} follows a skill of the project, so a project cannot add instructions to it. Take them away first.`;
 
 export const withLink = (places: Places, link: Following): Places => ({
   ...places,
@@ -167,7 +174,8 @@ export function sync(
     if (reason && !row) return { ...rest, held: reason.why };
     const { was: _, alike: __, ...shape } = bot;
     const instructions = joined(bot.instructions, known.more);
-    const excess = instructions.length - instructionLimit.project;
+    if (bot.job?.skill && known.more?.trim()) throw new Stop(followsSkill(bot));
+    const excess = instructions.length - longestOf(bot);
     if (excess > 0)
       throw new Stop(
         `The instructions of ${bot.name} are ${excess} characters too long together with those that ${facts.nameOf(sourceId)} adds. Shorten one of the two.`,

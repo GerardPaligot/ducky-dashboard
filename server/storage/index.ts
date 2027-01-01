@@ -25,6 +25,7 @@ import { openLimits } from "./limits.ts";
 import { openLocal } from "./local.ts";
 import { openMerges } from "./merges.ts";
 import { openOutside } from "./outside.ts";
+import { openOwnBots } from "./own-bots.ts";
 import { openPlans } from "./plans.ts";
 import { openProgress } from "./progress.ts";
 import { openProjects } from "./projects.ts";
@@ -80,6 +81,7 @@ export function openStores(dbPath?: string) {
     local: openLocal(path),
     merges: openMerges(path),
     outside: openOutside(path),
+    ownBots: openOwnBots(path),
     plans: openPlans(path),
     progress: openProgress(path),
     projects: openProjects(path),
@@ -105,6 +107,8 @@ export function openStores(dbPath?: string) {
   };
   stores.team.repair();
   stores.team.relink(stores.bots.list());
+  // Before the next one, because both ask if this installation was used.
+  stores.ownBots.adopt();
   stores.harnesses.adopt();
   return {
     ...stores,

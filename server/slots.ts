@@ -120,6 +120,7 @@ export function createSlots(
     garden,
     lessons,
     limits,
+    ownBots,
     plans,
     projects,
     quotas,
@@ -136,6 +137,7 @@ export function createSlots(
     | "garden"
     | "lessons"
     | "limits"
+    | "ownBots"
     | "plans"
     | "projects"
     | "quotas"
@@ -148,7 +150,7 @@ export function createSlots(
   // What the owner calls another computer.
   nameOf: (computer: ComputerId) => string = () => "another computer",
 ) {
-  const starts = createStarts({ plans, roadmaps, splits });
+  const starts = createStarts({ ownBots, plans, roadmaps, splits });
   const works = () => worksOf({ designs, projects, workflows });
   const isUndecided = (work: string) => {
     const design = designs.ofWork(work);
@@ -173,6 +175,7 @@ export function createSlots(
       (!!workflow && isEnding(workflow)) ||
       lessons.get(requestId)?.state.kind === "working" ||
       garden.looks.get(requestId)?.state.kind === "working" ||
+      ownBots.questions.get(requestId)?.state.kind === "working" ||
       compass.proposals.get(requestId)?.state.kind === "working" ||
       compass.tests
         .list()
@@ -371,14 +374,16 @@ export function createSlots(
       ref && overQuota(quotaOf(known, ref), account, undefined, ref.model);
   }
 
+  const chiefIn = (known: ReturnType<typeof bots.list>, sourceId: string) =>
+    chiefOf(known, sourceId, workflowOf(workflows.list(), sourceId).final);
+
   // What a design still has to start: its builder once it is approved, else a message about
   // it.
   function toStartIn({ build, checks = [], projectId, returns }: Design) {
     const last = checks.at(-1);
     if (last?.answer?.kind === "approve" && !returns?.length) return build;
     const sourceId = checkoutsOf().get(projectId);
-    const { final } = workflowOf(workflows.list(), sourceId ?? "");
-    return asLauncher(chiefOf(bots.list(), sourceId ?? "", final)) ?? build;
+    return asLauncher(chiefIn(bots.list(), sourceId ?? "")) ?? build;
   }
 
   // Everything that waited for a place, the longest first. `count` leaves out the starts that
@@ -416,7 +421,7 @@ export function createSlots(
     };
     const planned = starts
       .list()
-      .flatMap(({ asApproved, createdAt, id, request, split, state }) =>
+      .flatMap(({ asApproved, createdAt, id, own, request, split, state }) =>
         state.kind === "waiting" &&
         state.queue &&
         !projects.assignment(firstOf(request).requestId)
@@ -427,7 +432,7 @@ export function createSlots(
                 count: countOf(
                   id,
                   request.projectId,
-                  [comparedIn({ asApproved, request, split })],
+                  [comparedIn({ asApproved, own, request, split })],
                   request.computer,
                 ),
               },
@@ -457,6 +462,7 @@ export function createSlots(
     const learning = [
       ...lessons.list().map((l) => ({ ...l, botOf: learnerOf })),
       ...garden.looks.list().map((l) => ({ ...l, botOf: gardenerOf })),
+      ...ownBots.questions.open().map((q) => ({ ...q, botOf: chiefIn })),
     ].flatMap(({ botOf, createdAt, id, projectId, state }) => {
       if (state.kind !== "waiting" || !state.queue || projects.assignment(id))
         return [];

@@ -121,6 +121,59 @@ export function whyOver(
     return "The agent ended without an answer that Ducky can read.";
 }
 
+// Starts such an agent, and marks what it works on just before. `Held` when that has to go on
+// waiting for its place or for its account.
+export async function startMarked(
+  deps: Proposing,
+  request: LaunchRequest,
+  project: DuckyProject,
+  catalog: Catalog,
+  {
+    begins,
+    commit,
+    fill,
+    gives,
+    queued,
+  }: {
+    // Its key opens nothing before this. A tool can ask a second time. False when it is over.
+    begins: () => boolean;
+    // Nothing started, so it waits again.
+    gives: () => void;
+    // What it reads, for one that can use the reading folder.
+    commit?: string;
+    fill: (prompt: string, address: string, key: string) => string;
+    // Only for one that starts without a click.
+    queued?: {
+      gate?: () => string | undefined;
+      held: () => Held | undefined;
+      since?: string;
+    };
+  },
+): Promise<Held | Answer> {
+  let held: Held | undefined;
+  const planning = {
+    ...(queued
+      ? { planned: true as const, readyAt: queued.since }
+      : { askedAt: now() }),
+    gate() {
+      const refusal = queued?.gate?.();
+      if (refusal) return refusal;
+      held = queued?.held();
+      if (held) return held.note;
+      return begins() ? undefined : "It was cancelled.";
+    },
+  };
+  try {
+    const answer = await startAlone(
+      ...([deps, request, project, catalog, planning, fill] as const),
+      commit,
+    );
+    return held ?? answer;
+  } finally {
+    if (!deps.stores.projects.assignment(request.requestId)) gives();
+  }
+}
+
 type Kind<T extends Item, Refused extends { id: string }> = Writing<
   T,
   Refused
@@ -176,43 +229,29 @@ export function createProposals<
     },
   ): Promise<Held | Answer> {
     const { id, state } = value;
-    let held: Held | undefined;
-    const planning = {
-      ...(queued
-        ? {
-            planned: true as const,
-            readyAt: state.kind === "waiting" ? state.queue?.since : undefined,
-          }
-        : { askedAt: now() }),
-      gate() {
-        const refusal = queued?.gate();
-        if (refusal) return refusal;
-        held = queued?.held();
-        if (held) return held.note;
-        // Its key opens nothing before this. A tool can ask a second time.
-        return store.change(id, ["waiting", "working"], {
-          ...begins,
-          ...stateOf({ kind: "working" }),
-        })
-          ? undefined
-          : "It was cancelled.";
-      },
-    };
     starting.add(id);
     try {
       const commit = kind.commitOf?.(begins) ?? (await reading.latest(project));
-      const answer = await startAlone(
+      return await startMarked(
         ...([deps, requestOf(id, project.id, bot), project, catalog] as const),
-        planning,
-        (prompt, address, key) => kind.fill(prompt, address, key, value),
-        commit,
+        {
+          begins: () =>
+            !!store.change(id, ["waiting", "working"], {
+              ...begins,
+              ...stateOf({ kind: "working" }),
+            }),
+          gives: () => void store.change(id, ["working"], stateOf(state)),
+          commit,
+          fill: (prompt, address, key) =>
+            kind.fill(prompt, address, key, value),
+          queued: queued && {
+            ...queued,
+            since: state.kind === "waiting" ? state.queue?.since : undefined,
+          },
+        },
       );
-      return held ?? answer;
     } finally {
       starting.delete(id);
-      // Nothing started, so it waits again.
-      if (!projects.assignment(id))
-        store.change(id, ["working"], stateOf(state));
     }
   }
 

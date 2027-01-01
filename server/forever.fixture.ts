@@ -220,6 +220,7 @@ const saveTalk = (id: string, more: Partial<Talk>) =>
   });
 
 const nothing = () => [];
+const noneOpen = { open: () => [], get: () => undefined };
 const lead = (on: unknown) =>
   on
     ? [{ sourceId: root, by: "lead" as const, since: start, guarded: [] }]
@@ -287,6 +288,7 @@ export const stores = strict<Stores>("stores", {
   }),
   quotas: strict("quotas", { get: () => ({ accounts: [] }) }),
   roadmaps: strict("roadmaps", { list: nothing }),
+  ownBots: strict("ownBots", { starts: noneOpen, questions: noneOpen }),
   splits: strict("splits", { list: nothing, openOf: () => undefined }),
   lessons: strict("lessons", { list: nothing, get: () => undefined }),
   bugTests: strict("bugTests", { running: nothing }),

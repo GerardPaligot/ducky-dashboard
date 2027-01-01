@@ -41,6 +41,7 @@ function findersOf(ducky: Context): Record<KeyKind, (key: string) => unknown> {
     garden: ducky.findGarden,
     compass: ducky.findCompass,
     split: ducky.findSplit,
+    starter: ducky.findStarter,
   };
 }
 
@@ -93,7 +94,7 @@ function countsAgain(
     // For one answer, a refusal is final.
     ...{ judge: never, check: never, choice: never, block: never },
     ...{ design: never, review: never, compare: never, fix: never },
-    split: never,
+    ...{ split: never, starter: never },
   };
 }
 
@@ -104,7 +105,7 @@ function hasAnswer(
   Exclude<KeyKind, "lead" | "talk" | "name" | "end">,
   (id: string, found: never) => unknown
 > {
-  const { bugTests, completions, designs, local, workflows } = ducky;
+  const { bugTests, completions, designs, local, ownBots, workflows } = ducky;
   const jobIn = (testId: string) => {
     const test = bugTests.get(testId);
     return test ? jobsOf(test) : [];
@@ -138,6 +139,7 @@ function hasAnswer(
         ?.events.some((e) => e.kind === "judged" && e.requestId === requestId),
     split: (id, { splitId }: SplitKey) =>
       ducky.splits.get(splitId)?.answered?.launchId === id,
+    starter: (id) => ownBots.questions.get(id)?.answer,
     lesson: never,
     garden: never,
     compass: never,

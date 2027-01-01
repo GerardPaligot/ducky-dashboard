@@ -26,7 +26,7 @@ const isChange = (r: Asked) => r.method === "POST";
 // `reviews.test.ts`, `reviewer-choices.test.ts`, `bug-tests-blind.test.ts` and
 // `branches.test.ts` test them.
 const needsKey = (r: Asked) =>
-  /^\/api\/(branch|lead|check|compass\/agent|design-check|garden\/agent|lesson|blocked|talk|review|review-choice|fixes|end|judge|comparison|split)(\/|$)/.test(
+  /^\/api\/(branch|lead|check|compass\/agent|design-check|garden\/agent|lesson|blocked|own-bots\/agent|talk|review|review-choice|fixes|end|judge|comparison|split)(\/|$)/.test(
     r.path,
   );
 const managesDevices = (r: Asked) => /^\/api\/devices(\/|$)/.test(r.path);
@@ -346,6 +346,7 @@ test("Only these routes have rules of their own", async (t) => {
       "POST /api/compass/agent": "compass",
       "GET /api/garden/agent": "garden",
       "POST /api/garden/agent": "garden",
+      "POST /api/own-bots/agent": "starter",
       "GET /api/lesson": "lesson",
       "POST /api/lesson": "lesson",
       "GET /api/relay": "mac",
@@ -403,6 +404,7 @@ test("A route that says nothing about access gets the strict rules", async (t) =
         findJudge: () => undefined,
         findComparison: () => undefined,
         findSplit: () => undefined,
+        findStarter: () => undefined,
         findTalk: () => undefined,
         findReview: () => undefined,
         findFix: () => undefined,
@@ -442,7 +444,7 @@ test("No kind of key opens what the command shows, or sends an event", async (t)
     ...["findLead", "findName", "findCheck", "findLesson", "findCompass"],
     ...["findGarden", "findBlock", "findChoice", "findDesignCheck", "findEnd"],
     ...["findJudge", "findComparison", "findSplit", "findTalk", "findReview"],
-    "findFix",
+    ...["findFix", "findStarter"],
   ];
   const given = {
     ...{ csrf: "token", routes },

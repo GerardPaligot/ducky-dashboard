@@ -1,0 +1,72 @@
+.own-sentence {
+  margin-block: 8px;
+}
+.own-field {
+  margin-top: 12px;
+}
+.own-field label {
+  margin: 0;
+}
+.own-starts {
+  display: grid;
+  gap: 12px;
+  margin-block: 8px 16px;
+  padding: 0;
+  list-style: none;
+}
+.own-starts li {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.own-starts li + li {
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.own-starts .own-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.own-starts small,
+.own-switch small,
+.try-it small {
+  color: var(--mid);
+  font-size: 12px;
+}
+.own-switch,
+.try-it {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-block: 14px;
+}
+.try-it > div {
+  width: 100%;
+}
+.own-start {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-block: 14px;
+}
+.own-start label {
+  width: 100%;
+  margin: 0;
+}
+.own-start :is(select, input) {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+.needs .run-actions {
+  padding: 0 20px 8px 33px;
+}
