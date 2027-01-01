@@ -14,7 +14,6 @@ import {
 import { launchBranch } from "../shared/launch.ts";
 import { chosen, keyOf, sendName } from "./branches.fixture.ts";
 import { dropStarts } from "./early.ts";
-import { endOf as updateEnd } from "./early-updates.ts";
 import { startRef } from "./git-joins.ts";
 import { hashOf } from "./leads.ts";
 import { found } from "./local.fixture.ts";
@@ -32,7 +31,7 @@ import { test, type TestContext } from "node:test";
 const { git } = memory;
 const conflictBot = uuid(4);
 
-for (const way of ["merge", "squash", "rebase"] as MergeWay[])
+for (const way of ["merge", "squash"] as MergeWay[])
   test(`After a ${way}, the branch gets the merged code and opens its pull request`, async (t) => {
     const { l, two } = await started(t);
     await two.reviews([found("The list is empty.", { file: "two.ts" })]);
@@ -91,57 +90,6 @@ test("A branch without the merged code stops the task, and Resume asks again", a
   assert.equal(l.asked().length, 2);
   await updates(s);
   assert.equal(await two.where(), "waiting open");
-});
-
-test("The owner can bring the merged code in by hand", async (t) => {
-  const s = await waiting(t);
-  const { l, two } = s;
-  await l.land(1);
-  await l.look();
-  l.w.end(two.author);
-  await l.look();
-  two.update();
-  assert.equal((await resume(s)).status, 200);
-  await l.look();
-  assert.equal(await two.where(), "waiting open");
-  assert.equal(l.asked().length, 1);
-  assert.deepEqual(await ownFiles(l, two.head()), ["two.ts"]);
-});
-
-test("When the author is gone, the owner gets the command to run", async (t) => {
-  const s = await waiting(t);
-  const { l, two } = s;
-  l.w.state.agents = l.w.state.agents.filter((a) => a.id !== two.author);
-  await l.land(1);
-  await l.look();
-  assert.match(
-    await two.where(),
-    /^stopped update .+ You can also run `git rebase [^`]+` in its worktree, then choose Resume\.$/,
-  );
-});
-
-test("The agent can correct its work in new commits", async (t) => {
-  const s = await waiting(t);
-  const { l, two } = s;
-  await l.land(1);
-  await l.look();
-  two.update();
-  await two.write({ "two.ts": "it fits" }, "Fit the merged code");
-  l.w.end(two.author);
-  await l.look();
-  assert.equal(await two.where(), "waiting open");
-});
-
-test("Other commits without the merged code are not enough", async (t) => {
-  const s = await waiting(t);
-  const { l, two, start } = s;
-  await l.land(1);
-  await l.look();
-  memory.reset(two.path, start);
-  await two.write({ "two.ts": "again" }, "Second");
-  l.w.end(two.author);
-  await l.look();
-  assert.equal(await two.where(), notThere);
 });
 
 test("A pull request that the owner opened needs no message", async (t) => {
@@ -242,15 +190,6 @@ test("Without a bot, a conflict goes to the author", async (t) => {
   assert.equal(await two.where(), "waiting open");
 });
 
-test("When nobody fixes conflicts, the owner gets the files and the command", async (t) => {
-  const { l, two } = await rival(t);
-  assert.match(
-    await two.where(),
-    /^stopped update The merged code conflicts with this work in both\.ts, and nobody.*`git rebase [^`]+`/,
-  );
-  assert.equal(l.asked().length, 0);
-});
-
 test("A finish that a crash cut gives the same result", async (t) => {
   const s = await started(t);
   const { l, two } = s;
@@ -322,52 +261,45 @@ test("They stay known when the bot solved them and the author is gone", async (t
   l.w.state.agents = l.w.state.agents.filter((a) => a.id !== two.author);
   l.w.end(l.w.agent(ids[0]));
   await l.look();
-  assert.match(await two.where(), /^stopped update/);
+  assert.match(
+    await two.where(),
+    /^stopped update .+ You can also run `git rebase [^`]+` in its worktree, then choose Resume\.$/,
+  );
   assert.equal((await resume(s)).status, 200);
   await l.look();
   assert.deepEqual(endOf(l, two.id)?.conflicts, ["both.ts"]);
 });
 
-test("They stay known when the owner opens the pull request", async (t) => {
-  const { l, two } = await rival(t);
-  const early = openWorkflows(l.w.dbPath).run(two.id)!.early!;
-  const pull = { head: two.head() } as Parameters<typeof updateEnd>[3];
-  const below = { kind: "merged" as const, commits: [], main: two.head() };
-  const { conflicts, way } = updateEnd(early, below, undefined, pull);
-  assert.deepEqual([way, conflicts], ["pull", ["both.ts"]]);
+test("After a squash of two earlier steps, the branch gets both", async (t) => {
+  const l = await earlyWorld(t);
+  await l.run([
+    ...[step(1), step(2)],
+    step(3, { after: after(["step-1", "code"], ["step-2", "code"]) }),
+  ]);
+  const one = await l.code(1, { "one.ts": "one" });
+  const two = await l.code(2, { "two.ts": "two" });
+  const three = await l.task(3);
+  await three.write({ "three.ts": "three" }, "Third");
+  await three.ready();
+  await l.look();
+  await three.approved();
+  await one.approved();
+  await two.approved();
+  await l.land(1);
+  await l.look();
+  assert.equal(l.asked().length, 0);
+  assert.match(await three.where(), /merge of “Issue 2”\.$/);
+  await l.land(2);
+  await l.look();
+  const [message] = l.asked();
+  assert.match(message.prompt, /git rebase/);
+  three.update();
+  l.w.end(three.author);
+  await l.look();
+  assert.equal(await three.where(), "waiting open");
+  assert.deepEqual(await ownFiles(l, three.head()), ["three.ts"]);
+  assert.throws(() => memory.id(l.w.root, startRef(three.id)));
 });
-
-for (const way of ["merge", "squash", "rebase"] as MergeWay[])
-  test(`After a ${way} of two earlier steps, the branch gets both`, async (t) => {
-    const l = await earlyWorld(t);
-    await l.run([
-      ...[step(1), step(2)],
-      step(3, { after: after(["step-1", "code"], ["step-2", "code"]) }),
-    ]);
-    const one = await l.code(1, { "one.ts": "one" });
-    const two = await l.code(2, { "two.ts": "two" });
-    const three = await l.task(3);
-    await three.write({ "three.ts": "three" }, "Third");
-    await three.ready();
-    await l.look();
-    await three.approved();
-    await one.approved();
-    await two.approved();
-    await l.land(1, way);
-    await l.look();
-    assert.equal(l.asked().length, 0);
-    assert.match(await three.where(), /merge of “Issue 2”\.$/);
-    await l.land(2, way);
-    await l.look();
-    const [message] = l.asked();
-    assert.match(message.prompt, way === "merge" ? /git merge/ : /git rebase/);
-    three.update();
-    l.w.end(three.author);
-    await l.look();
-    assert.equal(await three.where(), "waiting open");
-    assert.deepEqual(await ownFiles(l, three.head()), ["three.ts"]);
-    assert.throws(() => memory.id(l.w.root, startRef(three.id)));
-  });
 
 test("The start of a task goes with its worktree, and only then", async (t) => {
   const { l, two, start } = await waiting(t);

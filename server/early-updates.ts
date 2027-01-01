@@ -20,7 +20,12 @@ import { git as unreadGit, still, wait } from "./turns.ts";
 import { type Pulls } from "./workflows-pulls.ts";
 import { type Starts } from "./workflows-starts.ts";
 import { listed, queueAt } from "./workflows-states.ts";
-import { type Decision, type Pull, type Round } from "./workflows-types.ts";
+import {
+  type Decision,
+  type Next,
+  type Pull,
+  type Round,
+} from "./workflows-types.ts";
 import { alone } from "./worktrees.ts";
 
 type From = Early["from"][number];
@@ -61,6 +66,19 @@ export const commandOf = (
   { start }: Pick<Early, "start">,
   next: Pick<EarlySend, "onto" | "way">,
 ) => updateCommand(next, start);
+
+// The owner can also do what the message of an agent that did not start says.
+export const withCommand = (
+  reached: Next,
+  early: Early,
+  next: Parameters<typeof commandOf>[1],
+): Next =>
+  reached.kind === "stopped"
+    ? {
+        ...reached,
+        reason: `${reached.reason} You can also run \`${commandOf(early, next)}\` in its worktree, then choose Resume.`,
+      }
+    : reached;
 
 // What the owner does with a conflict when no bot of the project can solve it.
 export const byHand = (
@@ -390,14 +408,7 @@ export function createUpdates(
           ...{ solved: started.length > 0, lower },
         }),
     );
-    change(
-      reached.kind === "stopped"
-        ? {
-            ...reached,
-            reason: `${reached.reason} You can also run \`${commandOf(early, next)}\` in its worktree, then choose Resume.`,
-          }
-        : reached,
-    );
+    change(withCommand(reached, early, next));
   }
 
   // What Ducky keeps about the commits of a run names the ones that took their place. Gives
