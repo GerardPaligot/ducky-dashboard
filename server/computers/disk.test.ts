@@ -16,12 +16,14 @@ import { diskHere, exists, isGone, readText } from "./disk.ts";
 // Everything else in `server/` reads the files of a project, which can be on another
 // computer, so it goes through `Disk`.
 const allowed: Record<string, string> = {
+  "server/command-link.ts": "links the command of the terminal",
   "server/computers/disk.ts": "is the disk of this Mac",
   "server/computers/ssh.ts": "reads the helper of Ducky",
   "server/files.ts": "reads the page of Ducky",
   "server/index.ts": "makes the folder of the database",
   "server/keys-end.ts": "removes the files of the keys",
   "server/keys.ts": "writes the files of the keys",
+  "server/private-folder.ts": "makes the private folders of Ducky",
   "server/storage/backups.ts": "copies the database",
   "server/storage/bots.ts": "copies the database",
   "server/storage/kinds.ts": "copies the database",

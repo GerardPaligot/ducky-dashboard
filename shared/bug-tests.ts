@@ -1,6 +1,7 @@
 import { codeOf } from "../services/index.ts";
 // The test of a reviewer on known bugs: which bugs count, which commits it reads, what its
 // agents are told, and what the numbers are. "Trials" are the test merges, not this.
+import { readCall, sendCall } from "./call.ts";
 import { addCosts } from "./costs.ts";
 import { localBlanks } from "./local.ts";
 import { type Bot } from "./schema/bots.ts";
@@ -351,7 +352,7 @@ export const canBeFork =
 
 // What the agent that compares is told. It never learns where the findings come from.
 export function comparisonPrompt(commit: string, repository?: string) {
-  const call = `curl -sS -H "Authorization: Bearer ${localBlanks.key}" ${localBlanks.address}${comparisonPath}`;
+  const call = readCall(localBlanks, comparisonPath);
   return [
     "Say which findings are about the same problem. Do not edit code.",
     `This isolated worktree is yours. Check out ${commit} detached before working.`,
@@ -360,7 +361,7 @@ export function comparisonPrompt(commit: string, repository?: string) {
     "3. Read the code that a finding or a bug is about.",
     "4. Put the findings about the same problem in one row. Two are about the same problem only if one correction would solve both. The same line alone is not enough, and other words can say the same thing.",
     "5. If a row is about one of the known bugs, name that bug in it. A bug is in one row at most. A bug that no finding is about is in no row.",
-    `6. Send your answer once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`:`,
+    `6. Send your answer once as JSON, with \`${sendCall(localBlanks, comparisonPath, "after")}\`:`,
     '{"rows":[{"findings":["f-…","f-…"],"bug":"B1"},{"findings":["f-…"]}],"unread":["B2"]}',
     "Each finding is in exactly one row, also one that is about nothing else. Leave `bug` out of a row that is about no known bug, and `unread` out if you could read all of them.",
     "Do not judge if a finding is right, and never guess who wrote it.",

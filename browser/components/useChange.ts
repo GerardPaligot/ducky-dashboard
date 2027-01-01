@@ -5,7 +5,7 @@ import { unsureText } from "../lib/click-words.ts";
 import { useClick, useClicks, useFailed, useOff } from "../lib/clicking.ts";
 import { type Act } from "../lib/clicks.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { projectHash } from "../lib/navigation.ts";
+import { projectHash } from "../../shared/page-address.ts";
 import { useNoted } from "./ClickNotes.tsx";
 
 type Requests = { lesson: LessonRequest; garden: GardenRequest };

@@ -108,6 +108,22 @@ await proveDemo(async (demo) => {
   await field("What it may do").selectOption("code");
   await says("on a branch of its own");
   await views("form", dialog);
+
+  // An event of a script is about the whole project.
+  const about = field("What each start is about");
+  await about.selectOption("project");
+  const asks = dialog.getByLabel("Ask me before each start");
+  const scripts = dialog.getByText("It always asks you after an event");
+  if (!(await asks.isChecked())) await scripts.waitFor();
+  await asks.setChecked(false);
+  await scripts.waitFor();
+  await press("Try it");
+  await says("A script said that a deployment failed.");
+  await says("deploy.failed");
+  await views("script", dialog);
+  await asks.setChecked(true);
+  await scripts.waitFor({ state: "detached" });
+  await about.selectOption("task");
   await press("Create bot");
   await enter(rows.filter({ hasText: "Specialist" }));
   await says("When a task is new or blocked.");

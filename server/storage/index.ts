@@ -16,6 +16,7 @@ import { openCorrections } from "./corrections.ts";
 import { openCosts } from "./costs.ts";
 import { openDesigns } from "./designs.ts";
 import { openDevices } from "./devices.ts";
+import { openEvents } from "./events.ts";
 import { openGarden } from "./garden.ts";
 import { openHarnesses } from "./harnesses.ts";
 import { openKept } from "./kept.ts";
@@ -71,6 +72,7 @@ export function openStores(dbPath?: string) {
     costs: openCosts(path),
     designs: openDesigns(path),
     devices: openDevices(path),
+    events: openEvents(path),
     garden: openGarden(path),
     harnesses: openHarnesses(path),
     kept: openKept(path),

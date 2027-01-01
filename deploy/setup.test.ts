@@ -61,13 +61,16 @@ describe("setup", { concurrency: 6, skip }, () => {
     const one = f.publish("one");
     rmSync(join(f.ducky, "node_modules"));
     const secret = { ASANA_ACCESS_TOKEN: "sample-token", ASANA_OTHER: "2" };
-    const first = await f.setup([], secret);
+    const first = await f.setup([], { ...secret, SHELL: "/bin/zsh" });
     assert.ok(first.ok, first.text);
     const port = f.env.DUCKY_PORT;
     assert.match(
       first.text,
-      new RegExp(`Ducky is ready at http://127\\.0\\.0\\.1:${port}/\n$`),
+      new RegExp(
+        `Ducky is ready at http://127\\.0\\.0\\.1:${port}/\nAdd this line to ~/\\.zshrc, then .*\n$`,
+      ),
     );
+    assert.equal(f.terminal(), "one");
     assert.equal(await f.page(), "one");
     assert.equal(f.current(), one);
     // Here, and then in the version.
@@ -97,9 +100,13 @@ describe("setup", { concurrency: 6, skip }, () => {
     const { DUCKY_PORT, ...env } = f.env;
     writeFileSync(join(f.ducky, ".env"), "DUCKY_ASANA_WORKSPACE=7\n");
     const again = await f.start(join(f.ducky, "deploy/setup.mjs"), [], {
-      DUCKY_PORT: undefined,
+      ...{ DUCKY_PORT: undefined, SHELL: "/bin/bash" },
     }).done;
     assert.ok(again.ok, again.text);
+    assert.match(
+      again.text,
+      /\nAdd this line to ~\/\.bash_profile, then .*\n$/,
+    );
     assert.match(
       again.text,
       /Kept from the old service: DUCKY_PORT, DUCKY_REPOSITORY\n/,
@@ -219,6 +226,7 @@ describe("setup", { concurrency: 6, skip }, () => {
       assert.equal(failed.ok, false);
       assert.match(failed.text, /nothing stays running/);
       await isGone(f);
+      assert.equal(f.terminal(), undefined);
       assert.equal(existsSync(join(f.live, "current")), false);
       assert.equal(
         existsSync(file) ? readFileSync(file, "utf8") : undefined,
@@ -385,6 +393,7 @@ describe("setup", { concurrency: 6, skip }, () => {
     assert.ok(removed.ok, removed.text);
     assert.ok(removed.text.includes(f.live) && removed.text.includes(db));
     await isGone(f);
+    assert.equal(f.terminal(), undefined);
     for (const name of ["server", "tunnel"] as const)
       assert.equal(existsSync(f.plist(name)), false);
     assert.deepEqual([f.current(), note(db)], [one, ["kept"]]);

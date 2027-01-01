@@ -42,7 +42,7 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 
 ## The keys
 
-`createDucky` has a third HTTP server, `agents`, which never listens. The helper opens `~/.ducky-agents/<computer>/ducky.sock`, and each connection to it becomes one of this server. The server decides the rules, never a header: `admit` refuses each route that is not one of an agent key. `server/keys.ts` writes the file of a key on the Mac first, then there, and replaces the header in the prompt with `--unix-socket` and the file. `server/keys-end.ts` removes the one there first. While the computer is away, both stay.
+`createDucky` has a third HTTP server, `agents`, which never listens. The helper opens `~/.ducky-agents/<computer>/ducky.sock`, and each connection to it becomes one of this server. The server decides the rules, never a header: `admit` refuses each route that is not one of an agent key. `server/keys.ts` writes the file of a key on the Mac first, then there. It turns each call of the prompt into [the command `ducky`](command.md), which `server/command.ts` writes in `~/.ducky-agents/<computer>`. Without Node.js 22 there, the call stays `curl`, with `--unix-socket` and the file in the place of the header. `server/keys-end.ts` removes the one there first. While the computer is away, both stay.
 
 ## Starts and waits
 

@@ -15,7 +15,8 @@ import {
 import { nameOf, runsOnOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { limitForm, useLimitChange } from "../lib/limits.ts";
-import { pageHash, projectHash } from "../lib/navigation.ts";
+import { projectHash } from "../../shared/page-address.ts";
+import { pageHash } from "../lib/navigation.ts";
 import { Explain } from "./Explain.tsx";
 
 const upTo = (most: number) => Array.from({ length: most }, (_, i) => i + 1);

@@ -34,7 +34,8 @@ export const projectEvent = z.object({
   launch: z.uuid().optional(),
   // The own bots that led to it. None of them starts for it.
   causes: z.array(z.uuid()),
-  // The type of the event of a script. Nothing writes it yet.
+  // The type of the event of a script. Its title is the same, and its detail is the text, which
+  // anybody can have written.
   script: text.optional(),
 });
 

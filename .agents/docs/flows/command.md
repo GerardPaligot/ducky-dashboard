@@ -1,0 +1,39 @@
+# The command `ducky` and the events
+
+One command for the terminal of the owner, for scripts and for the agents. The guide says [what the owner sees](../../../docs/guide.md#use-ducky-from-a-terminal).
+
+## Where it is
+
+- `command/commands.ts` is the one list. A new command is one entry there, with its options, its example and whether it changes something. `help` prints the list.
+- `command/service.ts` is the only code that knows the address and the key, and that calls Ducky. It reads the key only when it sends, never follows a redirect, and sends a key to no other address.
+- `command/answers.ts` reads only the fields that a text prints, so a newer Ducky can add some. Each text goes through `clean`, because a title can hold what moves the cursor of a terminal. `--json` prints the bytes of Ducky.
+- `command/project.ts` finds the project with `GET /api/here`. The folder wins over the repository. The login in the address of `origin` never leaves.
+- `shared/state/` decides everything about needs and tasks, as for the [answers](state.md). Never decide in the command.
+
+The command runs apart from the server, also on another computer. It imports only what fits in one file, and never `server/`.
+
+## How it gets on a computer
+
+1. `server/command.ts` packs `command/` into `ducky.mjs` with esbuild, and writes the launcher `ducky` beside it. The launcher has the address, the socket and the path of Node.js. Its second line is a hash of all of them, so the same one is not written again elsewhere.
+2. `at(computer)` gives the path of the launcher, and runs `version` first. Each connection of a computer tries once, and the starts at the same time share it. After a failure it gives nothing, and the log has one line with the number of the computer.
+3. `install()` adds the link `~/.local/bin/ducky`. Only the installed version calls it. `server/command-link.ts` replaces and removes only a link of Ducky. `deploy/setup-run.mjs` uses it for a removal and for a first installation that failed.
+
+The folder is `<database>-command`, so a copy with its own database has its own command.
+
+## How an agent gets it
+
+The prompts that the owner approves have `curl`, and `checkPrompt` compares them, so their text must not change. `sendCall` and `readCall` in `shared/call.ts` write every call. `server/keys.ts` hands a prompt over, and `withCommand` then turns each call with this key into `ducky ask <path> [--send] --key <file>`. Text of the owner that looks like a call has no key, so it stays.
+
+- Write a new call only with `shared/call.ts`. `server/keys-command.test.ts` fails when a prompt keeps a `curl`.
+- `curl` stays for a computer that cannot run the command, and for the agents that started before an update. Never remove its address, its files or its socket.
+- `ask` prints the answer as it came. A refusal goes to the output too, and ends with 1, because the agent has to read it.
+
+## Versions
+
+`X-Ducky-Command` has the number of `shared/command-version.ts`, in each request and each answer. The command uses it only to say which of the two is older, when it cannot read an answer. Raise it when an old command no longer understands Ducky, or the other way around.
+
+## Events
+
+`POST /api/events` saves one, and `GET /api/events` lists those of a project. `server/storage/events.ts` has the limits: 20 of a type in an hour, 30 days, 1,000 for a project.
+
+An event is the text of a stranger. Alone, it starts nothing. Only `server/own-events.ts` reads it, with `after(projectId, id)`, for the [bots with a job of the owner](own-bots.md#the-events-of-the-scripts). The one agent that gets its text is the question to the Chief of Staff, which quotes it as data. `server/events.test.ts` and `server/own-scripts.test.ts` check this with an event that gives an order. What will use events one day must keep this rule.

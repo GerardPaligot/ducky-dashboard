@@ -288,7 +288,7 @@ await eachCase("harness", asked, 2, async (one, built) => {
   const { error, stdout: answer } = await runAgent(prompt, built, {
     ...{ longest: 15 * 60_000, model },
     tools: [
-      ...sending.tools.filter((tool) => !tool.includes("curl")),
+      ...sending.tools,
       ...["Edit", "Bash(node:*)", "Bash(npm test:*)", "Bash(shasum:*)"],
       ...["Bash(cp:*)", "Bash(mkdir:*)", "Bash(mktemp:*)"],
     ],

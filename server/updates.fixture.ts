@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { type TestContext } from "node:test";
 import { updateStatus } from "../shared/schema/updates.ts";
 import { createDucky } from "./server.ts";
+import { type LinkState } from "./command-link.ts";
 import { type Services } from "./services.ts";
 import { branch } from "../services/github/health.fixture.ts";
 import { readMain } from "../services/github/main.ts";
@@ -56,6 +57,7 @@ export async function world(t: TestContext, launch?: () => Promise<unknown>) {
   let end = (_worked: boolean) => {};
   let duringRead = () => {};
   let refuse = false;
+  let command: LinkState | undefined;
   let level: Level = "normal";
   // What GitHub says about the checks of these commits.
   let g: ReturnType<typeof branch> | undefined;
@@ -99,6 +101,7 @@ export async function world(t: TestContext, launch?: () => Promise<unknown>) {
     const services = {
       ...fakeServices,
       updates: openUpdates(options),
+      command: { installed: () => command },
       dbPath: projects,
       orchestrators: [
         {
@@ -166,6 +169,7 @@ export async function world(t: TestContext, launch?: () => Promise<unknown>) {
     checks: (commits: Parameters<typeof branch>[0]) => (g = branch(commits)),
     silence: () => (main = undefined),
     level: (value: Level) => (level = value),
+    command: (value: LinkState) => (command = value),
     refuse: (value: boolean) => (refuse = value),
   };
 }
