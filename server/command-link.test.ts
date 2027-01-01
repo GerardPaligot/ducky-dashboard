@@ -48,18 +48,21 @@ test("The link is made, made again for another place, and removed", () => {
 
 test("The owner reads the name of the file of their own shell", () => {
   const { home } = world();
-  const fileFor = (shell?: string) =>
+  const fileFor = (shell: string, platform: string) =>
     /^Add this line to (.+), then run /.exec(
-      linkState(home, "/usr/bin", shell).problem!,
+      linkState(home, "/usr/bin", shell, platform).problem!,
     )?.[1];
-  for (const [shell, file] of [
-    ["/bin/bash", "~/.bashrc"],
-    ["/opt/homebrew/bin/bash", "~/.bashrc"],
+  for (const [shell, linux, mac = linux] of [
+    // The Terminal of a Mac does not read .bashrc.
+    ["/bin/bash", "~/.bashrc", "~/.bash_profile"],
+    ["/opt/homebrew/bin/bash", "~/.bashrc", "~/.bash_profile"],
     ["/bin/zsh", "~/.zshrc"],
     ["/usr/bin/fish", "the profile of your shell"],
     ["", "the profile of your shell"],
-  ])
-    assert.equal(fileFor(shell), file, shell);
+  ]) {
+    assert.equal(fileFor(shell, "linux"), linux, shell);
+    assert.equal(fileFor(shell, "darwin"), mac, shell);
+  }
 });
 
 test("The service names the file of the shell too, also on a computer that is not a Mac", () => {
@@ -81,11 +84,13 @@ console.log(linkState(${JSON.stringify(home)}, "/usr/bin").problem);`;
       },
     );
   assert.match(problem("/bin/zsh"), /^Add this line to ~\/\.zshrc, then /);
-  assert.match(problem("/bin/bash"), /^Add this line to ~\/\.bashrc, then /);
+  const ofBash = process.platform === "darwin" ? "bash_profile" : "bashrc";
+  const starts = (file: string) => `Add this line to ~/.${file}, then `;
+  assert.ok(problem("/bin/bash").startsWith(starts(ofBash)));
   // Without the variable, it is the shell of the account.
   const own = basename(userInfo().shell ?? "");
   if (["bash", "zsh"].includes(own))
-    assert.ok(problem().startsWith(`Add this line to ~/.${own}rc, then `));
+    assert.ok(problem().startsWith(starts(own === "bash" ? ofBash : "zshrc")));
 });
 
 test("Another program stays, and the owner hears of it", () => {

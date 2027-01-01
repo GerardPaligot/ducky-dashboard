@@ -22,14 +22,14 @@ export function takeOwnBots(db: DatabaseSync, theirs: DatabaseSync) {
       insert(db, table, row);
   }
   // The number of a deleted event is never used again, because a cursor can be there.
-  const last = theirs
-    .prepare("SELECT seq FROM sqlite_sequence WHERE name='projectEvents'")
-    .get();
-  if (last) {
-    db.exec("DELETE FROM sqlite_sequence WHERE name='projectEvents'");
-    db.prepare("INSERT INTO sqlite_sequence VALUES ('projectEvents',?)").run(
-      last.seq,
-    );
+  // The same for those of the scripts, which `eventStates` has a cursor for.
+  for (const table of ["projectEvents", "events"]) {
+    const last = theirs
+      .prepare("SELECT seq FROM sqlite_sequence WHERE name=?")
+      .get(table);
+    if (!last) continue;
+    db.prepare("DELETE FROM sqlite_sequence WHERE name=?").run(table);
+    db.prepare("INSERT INTO sqlite_sequence VALUES (?,?)").run(table, last.seq);
   }
   const launches = ["ownQuestions", "ownStarts"].flatMap((table) =>
     db

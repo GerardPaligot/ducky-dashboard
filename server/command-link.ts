@@ -24,8 +24,8 @@ export const commandFolder = (dbPath: string) =>
 const anotherProgram =
   "Another program is at ~/.local/bin/ducky, so Ducky did not install its command. Move it, then restart Ducky.";
 // Ducky knows only the PATH of the terminal of the last setup.
-const notInPath = (shell?: string) =>
-  `Add this line to ${profileOf(shell)}, then run npm run setup again in a new terminal, so that Ducky finds it too:`;
+const notInPath = (file: string) =>
+  `Add this line to ${file}, then run npm run setup again in a new terminal, so that Ducky finds it too:`;
 const line = 'export PATH="$HOME/.local/bin:$PATH"';
 const notWritten =
   "Ducky could not write ~/.local/bin/ducky. Check the permissions of this folder, then restart Ducky.";
@@ -40,8 +40,10 @@ function shellNow() {
 }
 
 // Each name is made from its parts, because `said` changes the one of zsh in the code.
-function profileOf(shell = "") {
+function profileOf(shell = "", platform: string) {
   const name = basename(shell);
+  // The Terminal of a Mac opens a login shell, and bash then reads only this file.
+  if (name === "bash" && platform === "darwin") return "~/.bash_profile";
   return name === "bash" || name === "zsh"
     ? `~/.${name}rc`
     : "the profile of your shell";
@@ -60,13 +62,16 @@ export function linkState(
   home: string,
   PATH = process.env.PATH ?? "",
   shell = shellNow(),
+  platform: string = process.platform,
 ): LinkState {
   const file = place(home);
   if (whatIsAt(file) === "another") return { path, problem: anotherProgram };
   const isFound = PATH.split(delimiter).some(
     (folder) => folder && resolve(folder) === dirname(file),
   );
-  return isFound ? { path } : { path, problem: notInPath(shell), line };
+  return isFound
+    ? { path }
+    : { path, problem: notInPath(profileOf(shell, platform)), line };
 }
 
 export function link(home: string, launcher: string, PATH?: string): LinkState {

@@ -25,8 +25,14 @@ const stateRow = z.object({
 // What Ducky last saw of one subject, and how many times it changed.
 export type EventState = z.infer<typeof stateRow>;
 
-// A subject that is new or that changed. Without an event, only its state is saved.
-export type Change = { subject: string; state: string; event?: ProjectEvent };
+// A subject that is new or that changed. Without an event, only its state is saved. `at` is
+// for an event that has a time of its own.
+export type Change = {
+  subject: string;
+  state: string;
+  at?: string;
+  event?: ProjectEvent;
+};
 
 const toEvent = (row: Record<string, unknown>): SavedEvent => ({
   ...projectEvent.parse(recordOf(row)),
@@ -132,7 +138,7 @@ export function openOwnBots(path: string) {
     note(projectId: string, changes: Change[], seen: string[], now: number) {
       if (!changes.length && !seen.length) return;
       const day = dayOf(now);
-      const at = new Date(now).toISOString();
+      const seenAt = new Date(now).toISOString();
       const find = db.prepare(
         "SELECT state, turn FROM eventStates WHERE projectId=? AND subject=?",
       );
@@ -147,7 +153,7 @@ export function openOwnBots(path: string) {
       );
       transaction(db, () => {
         for (const subject of seen) touch.run(day, projectId, subject);
-        for (const { event, state, subject } of changes) {
+        for (const { at = seenAt, event, state, subject } of changes) {
           const known = find.get(projectId, subject);
           if (known?.state === state) continue;
           const turn = Number(known?.turn ?? 0) + 1;

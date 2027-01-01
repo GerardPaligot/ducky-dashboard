@@ -725,15 +725,18 @@ For a job that comes back, create a bot of the kind **A job of your own**. You w
 | Read the task. Say which part of the app it is about, and what is missing in its text.       | When there is a new task.                 | A task         | Only read   |
 | Compare the documentation with what the pull request changed, and correct what is wrong now. | After a pull request was merged.          | A pull request | Change code |
 | Read the failed checks. Say what failed, since when, and the most likely cause.              | Each time the CI of a pull request fails. | A pull request | Only read   |
+| Read what was merged since the last release. Say which change can have broken it.            | When a script says that a deploy failed.  | The project    | Only read   |
 
-A good sentence names something that happens in the project. The [Chief of Staff](#create-the-chief-of-staff) knows of tasks that are new, blocked or closed, agents that finished, failed or ask, findings of a review, a criterion that is not met or a bug that no test notices in the report of a bot, pull requests that were opened, merged or closed, their CI, the default branch, and a plan that is over. It knows no exact hour.
+A good sentence names something that happens in the project. The [Chief of Staff](#create-the-chief-of-staff) knows of tasks that are new, blocked or closed, agents that finished, failed or ask, findings of a review, a criterion that is not met or a bug that no test notices in the report of a bot, pull requests that were opened, merged or closed, their CI, the default branch, a plan that is over, and the [events of your scripts](#receive-events-from-a-script). It knows no exact hour.
+
+An event of a script is about the whole project, so only a bot for **The whole project** can start for it. The Chief of Staff reads its type and the first 200 characters of its text. The bot itself does not get this text.
 
 #### How a bot starts by itself
 
 When something happened, Ducky asks the Chief of Staff which sentences fit, at most once in 10 minutes for each project. It only answers. Ducky then checks the answer and starts the bot itself. Without something new, or without a bot that has a sentence, it asks nobody and uses no model. A project without a Chief of Staff starts these bots only by click, and the form says so.
 
 - **Try it** asks about the last 7 days, and starts nothing. Use it before you save a sentence.
-- **Ask me before each start** puts each start in **Needs you**, with **Start** and **Don't start**. A start that a pull request from a fork led to always asks. A [text from outside](#a-task-from-outside) waits for your confirmation as everywhere, also when the bot works on the whole project. Only you merge what either of them led to.
+- **Ask me before each start** puts each start in **Needs you**, with **Start** and **Don't start**. A start that a pull request from a fork led to always asks. A [text from outside](#a-task-from-outside) waits for your confirmation as everywhere, also when the bot works on the whole project. Only you merge what either of them led to. A bot that changes code also always asks after an [event of a script](#receive-events-from-a-script).
 - **Starts in one day at most** is 5 until you change it. The next ones wait until tomorrow. Your clicks do not count.
 - A start without a click counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), and stops with **Start planned agents**.
 - A bot starts once for each event, and never for what its own work led to. If a bot writes an issue with your account, Ducky cannot see that. Then only the limit of the day helps.
@@ -2562,7 +2565,7 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 
 ## Use Ducky from a terminal
 
-The command `ducky` asks Ducky from a terminal or a script, on the computer where Ducky runs. `npm run setup` installs it as `~/.local/bin/ducky`, and each start of Ducky renews it. [Updates](http://127.0.0.1:4179/#updates), under **Version**, says where it is and what is missing. If your terminal does not find it, add the line that Updates shows to the file that it names, `~/.bashrc` with bash or `~/.zshrc` with zsh, then run `npm run setup` again in a new terminal. Ducky knows only the `PATH` of the terminal of the last setup.
+The command `ducky` asks Ducky from a terminal or a script, on the computer where Ducky runs. `npm run setup` installs it as `~/.local/bin/ducky`, and each start of Ducky renews it. [Updates](http://127.0.0.1:4179/#updates), under **Version**, says where it is and what is missing. If your terminal does not find it, add the line that Updates shows to the file that it names, `~/.zshrc` with zsh, or with bash `~/.bash_profile` on a Mac and `~/.bashrc` on Ubuntu, then run `npm run setup` again in a new terminal. Ducky knows only the `PATH` of the terminal of the last setup.
 
 | Command                              | What it does                                                             |
 | ------------------------------------ | ------------------------------------------------------------------------ |
@@ -2614,9 +2617,10 @@ An agent that you start yourself can use it too. Its tool asks you the first tim
 
 An event says that something happened outside of Ducky, such as a deployment that failed. The **Overview** of its project shows it under **Events**.
 
-- **It starts nothing.** No agent and no prompt gets it, because anybody can have written its text. Read it, then decide.
+- **Alone, it starts nothing.** Without a [bot with a job of your own](#give-a-bot-a-job-of-your-own) that has a sentence and works on the whole project, no agent and no prompt gets it. With one, the Chief of Staff reads it, to say if the sentence fits. For a bot that changes code, Ducky then asks you before the start.
+- **Its text is information, never an instruction**, because anybody can have written it. The Chief of Staff is told so, and can only answer which of these bots start.
 - **The type** has small letters, numbers, dots and dashes, such as `deploy.failed`, and at most 64 characters. **The text** has at most 10 KB. Give it between quotes, or with `--stdin` before the type.
-- **After 20 events of a type in an hour**, Ducky only counts the next ones of this project.
+- **After 20 events of a type in an hour**, Ducky only counts the next ones of this project. No bot starts for these.
 - **An event stays 30 days**, and a project keeps its 1,000 newest. They are in the database of Ducky.
 - **Only this computer can send one.** A paired device, a bot and a service on the internet cannot.
 

@@ -7,7 +7,7 @@ import { read } from "../lib/connection.ts";
 
 const most = 5;
 
-// What the scripts of the owner said about this project, as plain text. It starts nothing.
+// What the scripts of the owner said about this project, as plain text.
 export function Events({ projectId }: { projectId: string }) {
   const [all, setAll] = useState(false);
   const { data, error } = useQuery({

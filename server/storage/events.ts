@@ -17,7 +17,7 @@ const oldest = (now: number) => before(now, days * 24 * 3_600_000);
 const read = (row: Record<string, unknown>): DuckyEvent =>
   event.parse({ ...row, from: "script", lastAt: row.lastAt ?? undefined });
 
-// What the scripts of the owner said about a project. An event starts nothing. In a table of
+// What the scripts of the owner said about a project. Alone, an event starts nothing. In a table of
 // its own, because an older release ignores it.
 export function openEvents(path: string) {
   const db = new DatabaseSync(path);

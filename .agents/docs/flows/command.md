@@ -36,4 +36,4 @@ The prompts that the owner approves have `curl`, and `checkPrompt` compares them
 
 `POST /api/events` saves one, and `GET /api/events` lists those of a project. `server/storage/events.ts` has the limits: 20 of a type in an hour, 30 days, 1,000 for a project.
 
-An event is the text of a stranger. It starts nothing, and nothing gives it to an agent. `server/events.test.ts` checks this with an event that gives an order. What will use events one day reads them with `after(projectId, id)`, and must keep this rule.
+An event is the text of a stranger. Alone, it starts nothing. Only `server/own-events.ts` reads it, with `after(projectId, id)`, for the [bots with a job of the owner](own-bots.md#the-events-of-the-scripts). The one agent that gets its text is the question to the Chief of Staff, which quotes it as data. `server/events.test.ts` and `server/own-scripts.test.ts` check this with an event that gives an order. What will use events one day must keep this rule.

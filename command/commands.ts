@@ -201,7 +201,7 @@ export const commands: Command[] = [
     name: "event",
     usage: "ducky event [--project <name>] [--stdin] <type> [text]",
     about:
-      "Tells a project that something happened. The text has 10 KB at most. It starts nothing.",
+      "Tells a project that something happened. The text has 10 KB at most. Alone, it starts nothing.",
     example: 'ducky event deploy.failed "The release 1.4 did not start."',
     answers: "One sentence: saved, or only counted.",
     options: ["project", "stdin"],

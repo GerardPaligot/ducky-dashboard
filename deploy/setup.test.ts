@@ -103,7 +103,10 @@ describe("setup", { concurrency: 6, skip }, () => {
       ...{ DUCKY_PORT: undefined, SHELL: "/bin/bash" },
     }).done;
     assert.ok(again.ok, again.text);
-    assert.match(again.text, /\nAdd this line to ~\/\.bashrc, then .*\n$/);
+    assert.match(
+      again.text,
+      /\nAdd this line to ~\/\.bash_profile, then .*\n$/,
+    );
     assert.match(
       again.text,
       /Kept from the old service: DUCKY_PORT, DUCKY_REPOSITORY\n/,
