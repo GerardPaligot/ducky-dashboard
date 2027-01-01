@@ -1,15 +1,16 @@
-// Runs every test, or only the named files: `npm test -- server/plans.test.ts`.
+// Runs every test, or only the named files: `npm test -- server/plans.test.ts`. With
+// `--quick`, runs the quick tests.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { startApart } from "../testing/live.ts";
-import { testFiles } from "./choose.mjs";
+import { quickFiles, testFiles } from "./choose.mjs";
 import { root } from "./git.mjs";
 import { guarded, limit as runLimit, resultOf } from "./guarded.mjs";
 import { limit } from "./processes.mjs";
 import { endWithStarter } from "./starter.mjs";
-import { unlessPassed } from "./unless-passed.mjs";
+import { option, unlessPassed } from "./unless-passed.mjs";
 
 endWithStarter();
 
@@ -26,7 +27,8 @@ function realGit() {
   }
 }
 
-const given = process.argv.slice(2);
+const quick = option("--quick");
+const given = [...process.argv.slice(2), ...(quick ? quickFiles() : [])];
 const everything = !given.some((arg) => !arg.startsWith("-"));
 const files = everything ? [...given, testFiles] : given;
 // More files at once are hardly faster, and leave no core for the owner.

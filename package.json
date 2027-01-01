@@ -11,6 +11,7 @@
     "lengths": "node scripts/lengths.mjs",
     "types": "tsc --noEmit",
     "test": "node scripts/test.mjs",
+    "quick": "node scripts/test.mjs --quick",
     "proof": "node scripts/proof.mjs",
     "ci": "node scripts/ci.mjs",
     "private": "node scripts/private.mjs",

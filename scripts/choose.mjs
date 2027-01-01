@@ -3,11 +3,14 @@
 // imports of the other code, because most tests import most of it.
 import { globSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { isQuick } from "../testing/quick.ts";
 import { git, isWorktree, root } from "./git.mjs";
 
 const folders =
   "{browser,command,deploy,relay,scripts,server,services,shared,testing}/**/";
 export const testFiles = folders + "*.test.ts";
+export const quickFiles = () =>
+  globSync(testFiles, { cwd: root }).filter(isQuick).sort();
 
 const isTest = (file) => file.endsWith(".test.ts");
 const isScript = (file) => file.startsWith("scripts/");
@@ -83,7 +86,7 @@ function runTests(scripts, read) {
   return found;
 }
 
-// Gives the tests to run, or why every test must run. `files` changed. `all` has the
+// Gives the tests to run after the quick ones, or why every test must run. `files` changed. `all` has the
 // tests, the fixtures and the scripts, and `read` gives the text of one of them.
 export function choose(files, all, read) {
   const tests = all.filter(isTest);
@@ -132,7 +135,8 @@ export function choose(files, all, read) {
       return { why: `${file} changed, and nothing says who uses it` };
     add(near);
   }
-  return { tests: [...chosen].sort() };
+  // The quick tests run each time.
+  return { tests: [...chosen].filter((test) => !isQuick(test)).sort() };
 }
 
 export function nearChanges() {
@@ -158,7 +162,7 @@ export function nearChanges() {
   };
   return {
     base: found.base,
-    all: tests,
+    all: tests.filter((test) => !isQuick(test)),
     ...choose(found.files, [...all], read),
   };
 }
