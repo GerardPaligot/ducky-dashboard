@@ -27,6 +27,8 @@ test("Two copies of the empty database share nothing", (t) => {
   assert.equal(stars(first), 1);
   assert.equal(stars(second), 0);
   assert.equal(stars(open(t, newDatabase(join(at, "third.sqlite")))), 0);
+  // As a second start of the same test.
+  assert.equal(stars(open(t, newDatabase(join(at, "first.sqlite")))), 1);
 });
 
 test("A copy is what a new database of this code is", (t) => {

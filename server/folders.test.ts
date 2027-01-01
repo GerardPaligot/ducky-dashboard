@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { wholePage } from "./whole-page.fixture.ts";
 import { folder } from "../testing/folder.ts";
+import { newDatabase } from "../testing/database.ts";
 import { checkout } from "./fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
@@ -146,7 +147,7 @@ async function world(
     const path = args[args.indexOf("--path") + 1];
     return add("orca", inOrca, path, { repo: { id: "id:" + path, path } });
   });
-  const dbPath = join(tmp, "settings.db");
+  const dbPath = newDatabase(join(tmp, "settings.db"));
   // The repositories whose reader GitHub was asked about.
   const github = { down: false, asked: [] as string[] };
   const { local, remote } = createDucky(

@@ -29,9 +29,10 @@ function make() {
   renameSync(draft, empty);
 }
 
-// Gives this path its own copy of an empty database, and returns the path. A test of an older
-// format makes its file itself.
+// Gives this path its own copy of an empty database, and returns the path. A file that is
+// there stays, as after a restart. A test of an older format makes its file itself.
 export function newDatabase(path: string) {
+  if (existsSync(path)) return path;
   if (!existsSync(empty)) make();
   copyFileSync(empty, path);
   chmodSync(path, 0o600);

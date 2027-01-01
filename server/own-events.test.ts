@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { folder } from "../testing/folder.ts";
+import { newDatabase } from "../testing/database.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type OwnStart } from "../shared/schema/own-bots.ts";
@@ -71,7 +72,7 @@ function openedAt(data: Snapshot): OpenNews {
 
 function known(t: TestContext, more: Partial<LinkedProject> = {}) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const path = join(folder("db"), "ducky.sqlite");
+  const path = newDatabase(join(folder("db"), "ducky.sqlite"));
   let stores = openStores(path);
   t.after(() => stores.close());
   const reads: string[] = [];

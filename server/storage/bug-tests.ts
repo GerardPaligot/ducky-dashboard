@@ -29,16 +29,20 @@ export function openBugTests(path: At) {
       PRIMARY KEY (sourceId, pull, finding)
     ) STRICT;
   `);
+  const toTests = createRows(bugTest);
   const now = db.kept(
     "SELECT id, record FROM bugTests WHERE json_extract(record,'$.state.kind')='running' ORDER BY rowid",
-    createRows(bugTest),
+    toTests,
+  );
+  const every = db.kept(
+    "SELECT id, record FROM bugTests ORDER BY rowid",
+    toTests,
   );
   const get = (id: string): BugTest | undefined => {
     const row = db.prepare("SELECT record FROM bugTests WHERE id=?").get(id);
     return row && testOf(row);
   };
-  const all = () =>
-    db.prepare("SELECT record FROM bugTests ORDER BY rowid").all().map(testOf);
+  const all = (): BugTest[] => every();
   const save = (test: BugTest) =>
     void db
       .prepare("UPDATE bugTests SET record=? WHERE id=?")

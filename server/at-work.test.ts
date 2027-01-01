@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { folder } from "../testing/folder.ts";
+import { newDatabase } from "../testing/database.ts";
 import { tasksAtWork, type ListedAgent } from "./at-work.ts";
 import { openStores, type Stores } from "./storage/index.ts";
 
@@ -10,7 +11,7 @@ const projectId = "00000000-0000-4000-8000-000000000001";
 
 // Each source gives only what tasksAtWork takes from it.
 function store(t: TestContext, path = join(folder("at-work"), "db.sqlite")) {
-  const stores = openStores(path);
+  const stores = openStores(newDatabase(path));
   t.after(() => stores.close());
   Object.assign(stores.projects, {
     list: () => [

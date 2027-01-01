@@ -1,14 +1,11 @@
+import { createRows } from "./parsed.ts";
 import { openDatabase, type At } from "./database.ts";
-import { z } from "zod";
 import { accountKey } from "../../shared/quotas.ts";
 import { quota, type Quota, type Quotas } from "../../shared/schema/quotas.ts";
 import { transaction } from "./transaction.ts";
 
 // No window lasts longer, so an older number says nothing.
 const keptDays = 31;
-
-const recordOf = (row: Record<string, unknown>): unknown =>
-  JSON.parse(z.string().parse(row.record));
 
 // What each account used of its subscription, as its tool last said it.
 export function openQuotas(path: At) {
@@ -29,13 +26,12 @@ export function openQuotas(path: At) {
           "INSERT INTO accountUse SELECT account, at, record FROM quotas",
         );
     });
+  const accounts = db.kept(
+    "SELECT account AS id, record FROM accountUse ORDER BY account",
+    createRows(quota),
+  );
   return {
-    get: (): Quotas => ({
-      accounts: db
-        .prepare("SELECT record FROM accountUse ORDER BY account")
-        .all()
-        .map((row) => quota.parse(recordOf(row))),
-    }),
+    get: (): Quotas => ({ accounts: accounts() }),
     // An account that is missing here keeps its last number.
     remember(found: Quota[]) {
       const add = db.prepare(
