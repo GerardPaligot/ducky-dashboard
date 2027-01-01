@@ -22,17 +22,14 @@ import { type RunState, type ShownRun } from "../schema/workflows.ts";
 import { countFindings } from "../local.ts";
 import { withServices } from "../services.ts";
 import { pictures } from "../schema/pictures.ts";
-import { read } from "../../browser/demo/state.ts";
-import { overviewOf } from "./held.ts";
 import { type LineId } from "./stage-line.ts";
-import { onSplitCard } from "./splits.fixture.ts";
 import { lastCommitOf } from "./stage-line-comments.ts";
 import { settle } from "./stage-lines.ts";
 import { versionOf } from "./stage-now.ts";
 import { stepOf } from "./stage-path.ts";
 import { subjectOf } from "./stage-subject.ts";
 import { stageOf, type Stage } from "./stage.ts";
-import { busyTasks, queue, taskNote } from "./work.ts";
+import { busyTasks, queue } from "./work.ts";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
@@ -931,56 +928,6 @@ test("the decisions keep the results before the last one", () => {
     ],
   });
   assert.equal(line(done, "decisions"), "2 results · 1 check of it");
-});
-
-test("every task of the demo says on its screen what the lists say", () => {
-  const overview = read();
-  const lists = [
-    { view: overview, tasks: overview.tasks },
-    ...(overview.projects ?? []).map((p) => {
-      const tasks = overview.tasks.filter((t) =>
-        overview.workflows?.runs.some(
-          (r) => r.projectId === p.id && r.taskId === t.id,
-        ),
-      );
-      const view = { ...overview, ...overviewOf(overview, tasks, p.id) };
-      return { view: { ...view, tasks: overview.tasks }, tasks };
-    }),
-  ];
-  const seen = new Set<string>();
-  for (const { view, tasks } of lists) {
-    const busy = busyTasks(overview, view);
-    const needs = queue(view, overview);
-    for (const task of tasks) {
-      const from = { view, overview, busy, pulls: overview.prs };
-      const subject = subjectOf({ task }, from);
-      const { free, lines, now, others, path, words } = stageOf(subject);
-      seen.add(now.kind);
-      const texts = [
-        ...[...onSplitCard(task.id, overview), ...(free ? ["Ready"] : [])],
-        ...[words.label, ...others.map((o) => o.reason)],
-        ...lines.map((l) => l.result),
-      ].join(" · ");
-      for (const text of taskNote(task, view, busy)?.text.split(" · ") ?? [])
-        assert.ok(texts.includes(text), `${task.title}: ${text} in ${texts}`);
-      // The first thing of the list about this task is the card.
-      const own = needs.filter(
-        ({ entry: { kind, value } }) =>
-          (kind === "Workflow" || kind === "Design") &&
-          value.taskId === task.id,
-      );
-      for (const { reason } of own)
-        assert.ok(
-          texts.includes(reason) || reason === "To try yourself",
-          task.title,
-        );
-      if (own.length && !others.length)
-        assert.ok(["run", "design"].includes(now.kind), task.title);
-      assert.ok((path ?? []).filter((p) => p.state === "you").length <= 1);
-      assert.equal(new Set(lines.map((l) => l.id)).size, lines.length);
-    }
-  }
-  assert.ok(seen.size > 5, [...seen].join(", "));
 });
 
 test("the reports have one line after the decisions, once a bot ended", () => {

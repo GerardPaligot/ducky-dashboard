@@ -41,7 +41,7 @@ await proveDemo(async (demo) => {
   const tablets = "Improve the layout on tablets";
   const others = [
     ...["recipes", "plants", "songs", "letters", "poems"],
-    ...["invoices", "clock", "lighthouse"],
+    ...["invoices", "clock", "Kites", "lighthouse"],
   ];
   const folders = ["Journal", "Sketches"];
   const title = (name) =>
@@ -52,7 +52,7 @@ await proveDemo(async (demo) => {
   ]);
   assert.deepEqual(await inSidebar(), ["notes"]);
   assert.deepEqual(await current(), ["Projects"]);
-  assert.equal(await map.locator(".star").count(), 11);
+  assert.equal(await map.locator(".star").count(), 12);
 
   // The card moves, keeps the focus on its star, and does not open.
   await star("plants").click();
@@ -65,6 +65,7 @@ await proveDemo(async (demo) => {
       "poems",
       "invoices",
       "clock",
+      "Kites",
       "lighthouse",
       ...folders,
     ],
@@ -101,6 +102,7 @@ await proveDemo(async (demo) => {
     "poems",
     "invoices",
     "clock",
+    "Kites",
     "lighthouse",
     ...folders,
   ]);

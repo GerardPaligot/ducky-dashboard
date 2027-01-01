@@ -3,7 +3,7 @@ import { hasCode, hasList, repositoryList } from "./tasks.ts";
 import {
   codeOf,
   codeServices,
-  taskServices,
+  namedTasks,
   tasksIn,
 } from "../services/index.ts";
 import { ideaMethod } from "./ideas.ts";
@@ -54,7 +54,10 @@ export const chiefOfStaff = {
 4. Say which steps wait for a merge. You never merge.`,
 };
 
-type Project = Pick<DuckyProject, "name" | "repository" | "sourceId" | "tasks">;
+type Project = Pick<
+  DuckyProject,
+  "name" | "ownLists" | "repository" | "sourceId" | "tasks"
+>;
 
 // Only where an agent may create tasks. Two projects of one checkout share their bots, and
 // one of them can have its tasks in another service.
@@ -87,7 +90,11 @@ const mainFolder =
 const everywhere = (project: Project) =>
   hasCode(project)
     ? [
-        ...new Set([...codeServices(), ...taskServices()].map((s) => s.name)),
+        ...new Set(
+          [...codeServices(), ...namedTasks(project.ownLists)].map(
+            (s) => s.name,
+          ),
+        ),
       ].join(" or ")
     : "an outside service";
 

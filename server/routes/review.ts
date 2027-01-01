@@ -19,6 +19,7 @@ import {
   receiveReview,
 } from "../reviews.ts";
 import { type Answer, type Routes } from "../route.ts";
+import { meetsOwnLists } from "../../shared/tasks.ts";
 
 const reviews: Access = { only: "review" };
 
@@ -65,13 +66,17 @@ export const review: Routes = (ducky) => [
         return unreadable(error, howToReport(ducky, work));
       }
       const { data, error } = sentReview.safeParse(value);
+      const launch = ducky.projects.assignment(review!.requestId);
+      const project = ducky.projects
+        .list()
+        .find((p) => p.id === launch?.projectId);
       return data
         ? review!.only
           ? receiveTestReview(ducky, review!, data)
           : receiveReview(ducky, review!, data)
         : unreadable(
             error,
-            howToReview(ducky.projects.assignment(review!.requestId)?.parts),
+            howToReview(launch?.parts, meetsOwnLists(project, launch?.taskId)),
           );
     },
   },

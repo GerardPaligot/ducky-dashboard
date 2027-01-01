@@ -68,6 +68,7 @@ const reasons: Record<Entry["kind"], string[]> = {
   Result: ["Do a smaller version", "Needs your answer", "Result ready"],
   Roadmap: ["Plan to approve", "Plan · Needs you"],
   Split: ["Split to approve", "Needs you"],
+  End: ["Mark as done failed", "Ducky does not know if Mark as done worked"],
   Lesson: ["Rules to decide"],
   Compass: [
     ...["Principles to decide", "Principles to finish", "Principles stopped"],
@@ -124,6 +125,7 @@ const places: {
   Design: ({ taskId }) => ({ taskId }),
   Result: ({ taskId }) => ({ taskId }),
   Split: ({ taskId }) => ({ taskId }),
+  End: ({ taskId, url }) => ({ taskId, url }),
   Roadmap: () => ({}),
   Lesson: () => ({}),
   Compass: () => ({}),
@@ -153,6 +155,7 @@ test("A need names its task and its address", () => {
   assert.deepEqual([...withTask].sort(), [
     "Agent",
     "Design",
+    "End",
     "PR",
     "Plan",
     "Result",
@@ -160,7 +163,7 @@ test("A need names its task and its address", () => {
     "Task",
     "Workflow",
   ]);
-  assert.deepEqual([...withUrl].sort(), ["PR", "Task", "Workflow"]);
+  assert.deepEqual([...withUrl].sort(), ["End", "PR", "Task", "Workflow"]);
 });
 
 test("The service says the needs of the page of a project", () => {

@@ -15,7 +15,7 @@ import { profiles } from "../../shared/schema/profiles.ts";
 import { publication, type Publication } from "../../shared/schema/publish.ts";
 import { type GlobalRequest } from "../../shared/schema/runs.ts";
 import { hasAgents } from "../../shared/services.ts";
-import { hasCode, hasList } from "../../shared/tasks.ts";
+import { hasCode, hasList, withOwnLists } from "../../shared/tasks.ts";
 import {
   computers,
   garden,
@@ -45,7 +45,8 @@ const storedServices = z.object({
   code: projectServices.shape.code.omit({ repository: true }).default({}),
 });
 
-const toRow = ({ services, tasks, ...project }: DuckyProject) => ({
+// The other projects say whether it is near a list of the owner, so no row keeps it.
+const toRow = ({ ownLists: _, services, tasks, ...project }: DuckyProject) => ({
   ...project,
   taskSource: tasksIn(tasks).toText(tasks),
   services: JSON.stringify(storedServices.parse(services)),
@@ -551,16 +552,21 @@ export function openProjects(path: string) {
       ).run(toRow(project));
     },
     list() {
-      return db
-        .prepare(
-          "SELECT projects.* FROM projects JOIN selection ON selection.id=projects.sourceId",
-        )
-        .all()
-        .map(fromRow);
+      return withOwnLists(
+        db
+          .prepare(
+            "SELECT projects.* FROM projects JOIN selection ON selection.id=projects.sourceId",
+          )
+          .all()
+          .map(fromRow),
+      );
     },
     // Those of removed projects too, which `list` leaves out.
     all() {
-      return db.prepare("SELECT * FROM projects").all().map(fromRow);
+      return withOwnLists(
+        db.prepare("SELECT * FROM projects").all().map(fromRow),
+        this.list(),
+      );
     },
   };
 }

@@ -141,6 +141,10 @@ function sentence(service: Service, error: unknown, what?: string) {
   }
 }
 
+// The age of the older answer that stands for a failure.
+export const ageOf = (readAt?: number) =>
+  readAt ? ` This data was read ${ago(readAt)}.` : "";
+
 // Why a read failed, for the owner. `readAt` is the time of the older answer that
 // stands for it, and `what` names what was read.
 export function explain(
@@ -149,7 +153,7 @@ export function explain(
   { readAt, what }: { readAt?: number; what?: string } = {},
 ) {
   if (error instanceof Refusal) return error.message;
-  const older = readAt ? ` This data was read ${ago(readAt)}.` : "";
+  const older = ageOf(readAt);
   if (error instanceof StillReading)
     return `${service} has not answered yet.` + older;
   return sentence(service, error, what) + older;

@@ -254,7 +254,7 @@ const always = [
 ];
 
 // What the agent that proposes is told after its job.
-export function finderMethod(address: string, key: string) {
+export function finderMethod(address: string, key: string, ownLists?: boolean) {
   const call = callOf(address, key);
   return [
     'A principle says what to choose in a situation, over what, and what it costs. A sentence that nobody would refuse, such as "write clean code", is not one. A goal says what success is, with a number, how to get it, and what must not get worse.',
@@ -268,13 +268,13 @@ export function finderMethod(address: string, key: string) {
     "8. If `principlesFrom` is not `all`, ask up to five questions about choices that this project will meet soon. Each one has a situation and 2 to 4 good options, without a hint.",
     `9. ${sending(address, key)} \`how\` in the first answer has the format. If nothing is worth a proposal, send three empty lists. That is a good answer.`,
     "Ducky may keep some decisions aside for a test. Never look for them, and never say or guess what they are.",
-    `Write each field in one short sentence that somebody can follow without the decisions. No text has a secret, a path of this computer, or a title, an ID or a link of a task in ${privateNames()}.`,
+    `Write each field in one short sentence that somebody can follow without the decisions. No text has a secret, a path of this computer, or a title, an ID or a link of a task in ${privateNames(ownLists)}.`,
     ...always,
   ].join("\n");
 }
 
 // What the agent that makes situations of the decisions is told.
-export function writerMethod(address: string, key: string) {
+export function writerMethod(address: string, key: string, ownLists?: boolean) {
   const call = callOf(address, key);
   return [
     `1. Read the decisions of the owner with \`${call}\`. Each one has what was asked and what the owner said.`,
@@ -283,7 +283,7 @@ export function writerMethod(address: string, key: string) {
     "4. If a decision has no real alternative, or the situation would show the answer, send its ID with `unusable` and why.",
     `5. ${sending(address, key)} \`how\` in the first answer has the format.`,
     "Use only what Ducky gives you. Do not look in the project, its history or another service.",
-    `No text has a secret, a path of this computer, or a title, an ID or a link of a task in ${privateNames()}.`,
+    `No text has a secret, a path of this computer, or a title, an ID or a link of a task in ${privateNames(ownLists)}.`,
     ...always,
   ].join("\n");
 }

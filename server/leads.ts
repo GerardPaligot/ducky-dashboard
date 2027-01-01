@@ -37,7 +37,13 @@ import {
   codeServices,
   taskServices,
 } from "../services/index.ts";
-import { hasCode, inProject, listKey, ownsTask } from "../shared/tasks.ts";
+import {
+  hasCode,
+  inProject,
+  listKey,
+  ownsTask,
+  unknownBlocks,
+} from "../shared/tasks.ts";
 import { designerAt, workflowOf } from "../shared/workflows-bots.ts";
 import {
   approverOf,
@@ -303,7 +309,7 @@ export function describe(
       parentId: own.has(task.parentId ?? "") ? task.parentId : undefined,
       blockedBy: task.relations
         ? related(task.relations.blockedBy)
-        : "Ducky could not read what blocks it.",
+        : (unknownBlocks(task) ?? "Ducky could not read what blocks it."),
       blocking: task.relations && related(task.relations.blocking),
       workflow:
         run && [runLabel(run).label, runLabel(run).detail].filter(Boolean),

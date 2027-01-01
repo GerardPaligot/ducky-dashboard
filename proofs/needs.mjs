@@ -36,6 +36,7 @@ await proveDemo(async (demo) => {
     "notes",
     "Browser",
     "clock",
+    "Kites",
     "letters",
     "lighthouse",
     "plants",
@@ -233,7 +234,7 @@ await proveDemo(async (demo) => {
   await wide();
 
   // The button hides it, and this browser remembers it.
-  const label = `Needs you, ${await total()} items`;
+  const label = `Needs you, ${await total()} items, may be incomplete`;
   assert.equal(await toggle(page).getAttribute("aria-label"), label);
   await toggle(page).and(page.locator("[aria-expanded=true]")).waitFor();
   await toggle(page).click();
@@ -305,9 +306,9 @@ await proveDemo(async (demo) => {
   await panel.waitFor();
   const items = await rows.allInnerTexts();
   await button("Simulate: Paseo does not answer").click();
-  const note = panel.getByText(/may be incomplete/);
+  // One line of the list of Kites is always wrong.
+  const note = panel.getByText(/notes.* may be incomplete/);
   await note.waitFor();
-  assert.match(await note.innerText(), /notes/);
   assert.deepEqual(await rows.allInnerTexts(), items);
   await shot("incomplete");
   await button("Simulate: Paseo answers again").click();

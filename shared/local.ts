@@ -7,7 +7,7 @@ import { readCall, sendCall } from "./call.ts";
 import { leadBlanks } from "./chat.ts";
 import { correctsNames } from "./finding-kinds.ts";
 import { isHeld } from "./improvements.ts";
-import { leakIn, titleIn } from "./lessons.ts";
+import { leakIn, titleIn, type HiddenTitle } from "./lessons.ts";
 import { removalRule } from "./parts.ts";
 import { hereIn, type ComputerId } from "./places.ts";
 import { chooserNames, chooserQuestion } from "./reviewer-choice.ts";
@@ -161,10 +161,10 @@ export function readyCommit(answer = "") {
 const keyRules =
   "That key is for this one answer. Never show it, write it in a file or give it to an agent, and use no other address of Ducky.";
 
-const hidden = (none?: true, taskId?: string) =>
+const hidden = (none?: true, taskId?: string, ownLists?: boolean) =>
   none
     ? "Never write the value of a secret or a path of this computer there."
-    : `Never write the value of a secret, a path of this computer, or anything from ${privateTasks(taskId)}, because the pull request can show this text to others.`;
+    : `Never write the value of a secret, a path of this computer, or anything from ${privateTasks(taskId, ownLists)}, because the pull request can show this text to others.`;
 
 // How a reviewer gives its findings to Ducky, instead of a review on the pull request. The methods
 // of the uses speak of a pull request, so this says what that means here.
@@ -182,6 +182,7 @@ export function reviewRules(
   repository?: string,
   // A review that the owner starts outside the workflow sends no report.
   byHand = false,
+  ownLists?: boolean,
 ) {
   const { name, none } = codeOf(repository);
   const call = readCall(localBlanks, reviewPath);
@@ -197,7 +198,7 @@ export function reviewRules(
     '{"findings":[{"file":"path/in/the/repository","line":12,"type":"fix","text":"…"}]}',
     `Each finding is one problem, ${mostFound} at most. Its type is fix, feat, perf, refactor, test, docs, style, build or ci. Its text has at most two sentences and ${findingLimit} characters, on one line. Leave \`line\` out if there is none.`,
     'If a commit has a secret, add `"secret":true`, and name only its file and its kind.',
-    hidden(none, taskId),
+    hidden(none, taskId, ownLists),
     'Without a finding, send `{"findings":[]}`. That is a good answer, and Ducky needs it.',
     ...(byHand
       ? [
@@ -222,6 +223,7 @@ export function fixRules(
   }: Pick<LaunchRequest, "computer" | "revision" | "taskId">,
   branch: string,
   repository?: string,
+  ownLists?: boolean,
 ) {
   const { command, name, none } = codeOf(repository);
   const to = { address: localBlanks.address, key: localBlanks.fixKey };
@@ -242,7 +244,7 @@ export function fixRules(
     `Then answer every finding at once as JSON, with \`${sendCall(to, fixesPath, "after")}\`:`,
     '{"answers":[{"id":"…","answer":"fixed","commit":"<full SHA of your commit>"},{"id":"…","answer":"refused","reason":"…"}]}',
     `A reason is one sentence on one line, with at most ${findingLimit} characters. If a finding is about a secret in a commit, add \`"secret":true\`. Only the owner can replace it, also after your fix.`,
-    hidden(none, taskId),
+    hidden(none, taskId, ownLists),
     "Ducky says if it took the answers. If it refuses them, correct what it names and send them again. Then end your turn, with nothing uncommitted.",
     none
       ? "Change no other service."
@@ -320,7 +322,11 @@ export const withoutLine = (word: string) =>
 
 // Why a finding cannot have this text. The names of files of the repository are fine,
 // also when one looks like an ID.
-export function leakOf(text: string, files: string[], titles: string[] = []) {
+export function leakOf(
+  text: string,
+  files: string[],
+  titles: HiddenTitle[] = [],
+) {
   const names = [
     ...new Set(files.flatMap((f) => [f, f.slice(f.lastIndexOf("/") + 1)])),
   ].sort((a, b) => b.length - a.length);

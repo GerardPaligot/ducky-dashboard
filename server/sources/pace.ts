@@ -35,6 +35,7 @@ export function createPace(limits: {
   const worked = new Map<string, number>();
   let waiting = new Set<string>();
   let clickedAt = -Infinity;
+  let hereAt = -Infinity;
   // Until then, nothing is known to be quiet.
   let told = false;
   const isRecent = (times: Map<string, number>, name: string, within: number) =>
@@ -43,8 +44,13 @@ export function createPace(limits: {
     isRecent(opened, nameOf(repository), pageOpen);
   return {
     isOpen,
-    // The owner asked for new data.
-    clicked: () => void (clickedAt = Date.now()),
+    // The owner asked for new data. `here` when they are at the computer of Ducky.
+    clicked(here: boolean) {
+      clickedAt = Date.now();
+      if (here) hereAt = clickedAt;
+    },
+    // For what a paired device cannot start.
+    clickedHereAt: () => hereAt,
     // The page of this project is open.
     opened: (repository: string) =>
       void opened.set(nameOf(repository), Date.now()),

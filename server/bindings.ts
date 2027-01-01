@@ -36,7 +36,7 @@ import {
   sourceRef,
   type Catalog,
 } from "./orchestrators/index.ts";
-import { chosenFor, whyMisplaced } from "./project-services.ts";
+import { chosenFor, onlyHere, whyMisplaced } from "./project-services.ts";
 import { ok, refuse } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
 
@@ -97,6 +97,15 @@ export async function bindProject(
       409,
       "This folder is already the one of a project that is in Ducky from another computer. Choose where that project runs instead.",
     );
+  if (
+    device &&
+    "tasks" in data &&
+    tasksIn(data.tasks).commands &&
+    !projects
+      .list()
+      .some((p) => p.sourceId === root && sameSource(p.tasks, data.tasks))
+  )
+    return refuse(403, onlyHere + " Nothing was changed.");
   // Before the project is there, because one without a folder can do nothing.
   const place = () => {
     if (!computer || projects.checkoutsOf(root)[0]) return;

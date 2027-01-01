@@ -11,6 +11,12 @@ import {
   type ChangedFile,
   type MergedChanges,
 } from "../../shared/schema/rules.ts";
+import {
+  type Commands,
+  type Kept as KeptList,
+  type Line,
+  type Skipped,
+} from "../../shared/schema/task-commands.ts";
 import { type Written } from "../../shared/schema/written.ts";
 import { type FoundList, type Task } from "../../shared/schema/tasks.ts";
 import { type Computers } from "../computers/index.ts";
@@ -168,6 +174,10 @@ export interface TasksReads {
     comment(id: string, body: string): Promise<string>;
     close(id: string): Promise<void>;
   };
+  // Marks a task as done with the command of the owner. `ready` when there is a confirmed one.
+  marks?: { ready(id: string): boolean; run(id: string): Promise<void> };
+  // Runs a command that is not saved yet, and keeps nothing of what it gives.
+  tryList?(command: string): Promise<{ rows: Line[]; skipped: Skipped }>;
   // Its lists in the table of the paused answers. The name and the keys are stored. A key has
   // the form that the cache uses, which is not always the one of `keyOf` in its words.
   kept: Kept & { name: string; keyOf(home: Home): string };
@@ -429,6 +439,16 @@ export interface Tools {
   repositories(): string[];
   // The work of the projects without a task list, the latest first.
   written(): Written[];
+  // The lists that a command of the owner reads: the commands, and what the last run gave.
+  lists: {
+    get(id: string): Commands | undefined;
+    kept(id: string): KeptList | undefined;
+    keep(id: string, value: KeptList): void;
+    // The tasks that were marked as done, or that the owner closed, at this time or later.
+    closedSince(time: number): Set<string>;
+    // Why a command cannot run, because it names a file of a project.
+    whyRefused(command: string): Promise<string | undefined>;
+  };
   // The place that Ducky reads in the account of this service, in the settings of the owner.
   workspace: { get(): string | undefined; save(id: string): void };
 }

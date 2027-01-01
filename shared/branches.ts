@@ -2,7 +2,7 @@ import { codeOf, codeServices } from "../services/index.ts";
 import { sendCall } from "./call.ts";
 import { leadBlanks } from "./chat.ts";
 import { launchBranch } from "./launch.ts";
-import { hasSecret, leakIn } from "./lessons.ts";
+import { hasSecret, leakIn, type HiddenTitle } from "./lessons.ts";
 import { longLived } from "./links.ts";
 import { hereIn, type ComputerId } from "./places.ts";
 import { type SentName } from "./schema/branches.ts";
@@ -78,7 +78,7 @@ export function whyNotName(
     // The default branch.
     fallback: string;
     // Those of private tasks.
-    titles: string[];
+    titles: HiddenTitle[];
     taskId?: string;
     // The names of the owner's bots.
     bots: string[];

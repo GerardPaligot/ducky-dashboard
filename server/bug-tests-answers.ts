@@ -31,6 +31,7 @@ import {
 import { ok, type Answer } from "./route.ts";
 import { explain } from "./sources/problems.ts";
 import { rooted, rootOfWork } from "./located.ts";
+import { meetsOwnLists } from "../shared/tasks.ts";
 
 const now = () => new Date().toISOString();
 
@@ -113,6 +114,7 @@ export async function describeTestReview(
     files:
       files ?? `Ducky could not list them. Compare with ${start} yourself.`,
     ...{ pullRequest: "None yet.", earlierFindings: [] },
+    ownLists: meetsOwnLists(found.project),
   });
 }
 
@@ -146,7 +148,8 @@ export async function receiveTestReview(
     // The launch has no mark for it, because its own use posts nothing.
     true,
   );
-  if (problems.length) return refusedReview(problems);
+  if (problems.length)
+    return refusedReview(problems, undefined, meetsOwnLists(found.project));
   const labels = new Set(
     one.reviews.flatMap((r) => (r.found ?? []).map((f) => f.label)),
   );
