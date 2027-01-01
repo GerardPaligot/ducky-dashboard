@@ -984,7 +984,7 @@ The task says **Writing the design**. When the design is ready and you approve i
 A design has two parts:
 
 - **The first part is for the one who approves.** It is about one page, with the problem, the approach and the questions to decide.
-- **The second part is for the bot that writes the code.** It has the files to change, the shape of the data, the steps in order, the tests to write, how to check the result, and what not to change. Select **Read the steps for the builder** to see it.
+- **The second part is for the bot that writes the code.** It has where to look first, the files to change, the shape of the data, the steps in order, the tests to write, how to check the result, and what not to change. Select **Read the steps for the builder** to see it.
 
 To review, open the task and choose **Read the design**. This opens the line **Design**:
 
@@ -999,7 +999,7 @@ To review, open the task and choose **Read the design**. This opens the line **D
 - If the run of the bot failed, the task says **Design failed**. Its design may not be complete.
 - If something prevents the start, the page says what. For example, the bot changed another file or made a commit. The page also names the other files that Git ignores in the worktree, except those that your main checkout has too.
 
-The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, except in a step that [starts from the code of another one](#what-a-step-can-wait-for), where it keeps the start of the designer. Then it reads the design. It follows the steps in their order, with its own model and its own instructions. The design comes before the usual [instructions or skill](#choose-how-the-bots-work) of the bot: it does not compare approaches again. It starts from the section **Where to look**, which says what the Architect already read and found. It can use helper agents, but only to search and read: it writes all the code itself. These instructions help it to build and to check the work. It can make a small choice that the design does not cover, and names it in the pull request. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
+The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, except in a step that [starts from the code of another one](#what-a-step-can-wait-for), where it keeps the start of the designer. Then it reads the design. It follows the steps in their order, with its own model and its own instructions. The design comes before the usual [instructions or skill](#choose-how-the-bots-work) of the bot: it does not compare approaches again. These instructions help it to build and to check the work. If the design has the section **Where to look**, the builder starts from it, because it says what the Architect already read and found. The builder can use helper agents, but only to search and read: it writes all the code itself. It can make a small choice that the design does not cover, and names it in the pull request. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
 
 After the approval, Ducky keeps a copy. Choose **Read the approved design** under **Design** in the task, also when its worktree is gone. If the file changes, the task says **Design changed**. **Approve this version** replaces the copy, once the Architect is done. The builder is not told about it. The lines **Design** and **History** say who approved, when and why. If you later stop a new design of the same task, you can still read the one that you approved.
 
@@ -1008,7 +1008,7 @@ The design is a Markdown file in the folder `specs` of the worktree. Its name co
 To change the format of the designs of a project:
 
 1. Open the project, choose **Team**, then the **Architect**, then **Change**.
-2. Edit **Format of the design**. It starts with a format of two parts: one page for the one who approves, then the steps for the bot that writes the code. A format that you changed stays as it is. If it is from before Ducky had the second part, the form says that it has no steps for the builder, and **Add the steps for the builder** adds them after your text.
+2. Edit **Format of the design**. It starts with a format of two parts: one page for the one who approves, then the steps for the bot that writes the code. A format that you changed stays as it is. If it is from before Ducky had the second part, the form says that it has no steps for the builder, and **Add the steps for the builder** adds them after your text. If your format already has these steps but not the section **Where to look**, add it yourself.
 3. Choose **Save bot**. The new format applies to the next designs. If it is too long for the prompt, the form says by how much and does not save it. **Use the default format** brings the first one back.
 
 In a run without a project, a bot does not write a file. **Write the design** then answers in its conversation.
