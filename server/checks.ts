@@ -37,9 +37,10 @@ export function createWorktreeCheck(
   // The projects that changed, whose check is put off.
   const due = new Set<string>();
   // One project does not wait for the others, so its check runs beside `running`.
+  // `after` a change, which a page does not share: it can ask for what happened since.
   const projects = new Map<
     string,
-    { change: number; value: Promise<WorktreeList> }
+    { after: boolean; change: number; value: Promise<WorktreeList> }
   >();
   // For each check that runs, the ones that were removed meanwhile. It may still list
   // them.
@@ -143,9 +144,9 @@ export function createWorktreeCheck(
     if (running.change === changes) return running.value;
     return (next = running.value.then(start, start));
   }
-  function readProject(sourceId: string) {
+  function readProject(sourceId: string, after = false) {
     const last = projects.get(sourceId);
-    if (last?.change === changes) return last.value;
+    if (last?.change === changes && !last.after) return last.value;
     const value = ask(sourceId)
       .then((found) => {
         // A newer one knows better.
@@ -162,13 +163,13 @@ export function createWorktreeCheck(
       .finally(() => {
         if (projects.get(sourceId) === mine) projects.delete(sourceId);
       });
-    const mine = { change: changes, value };
+    const mine = { after, change: changes, value };
     projects.set(sourceId, mine);
     return value;
   }
   // The page then sees the last good list, without an error.
   function readDue() {
-    for (const id of due) void readProject(id).catch(() => {});
+    for (const id of due) void readProject(id, true).catch(() => {});
     due.clear();
   }
 

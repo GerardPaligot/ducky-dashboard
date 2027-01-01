@@ -1,3 +1,4 @@
+import { type Known } from "../shared/schema/known.ts";
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -136,7 +137,10 @@ test("Two projects with one checkout read in one folder", async (t) => {
       tasks: { tracker: "asana", kind: "project", id: "71" },
     },
   ]);
-  const twin = (await g.read()).projects!.find((p) => p.name === "Twin")!;
+  // Without work there, only what Ducky knows of every project has it.
+  await g.read();
+  const known = (await g.get("known")).body as Known;
+  const twin = known.projects.find((p) => p.name === "Twin")!;
   assert.ok(twin.id !== g.projectId && twin.sourceId === sourceId);
   const looks = await Promise.all([
     g.look(),
