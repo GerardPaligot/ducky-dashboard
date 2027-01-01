@@ -309,7 +309,7 @@ function ComputerCard({
         <ToolFields
           value={now}
           pairings={pairings}
-          change={(tool, use) => save(withTool({ ...now }, tool, use))}
+          change={(tool, use) => save(withTool(now, tool, use))}
         />
       )}
       <ComputerLimit id={id} />

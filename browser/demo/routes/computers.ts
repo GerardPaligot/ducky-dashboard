@@ -1,5 +1,6 @@
 import { placeOn, type ComputerId } from "../../../shared/places.ts";
 import {
+  computerRequest,
   pairingOf,
   sameWay,
   toolsOn,
@@ -46,7 +47,14 @@ const show = () =>
     }),
   );
 
-function save(request: ComputerRequest) {
+function save(given: ComputerRequest) {
+  // As the service, which refuses what a request does not have.
+  const { data: request } = computerRequest.safeParse(given);
+  if (!request)
+    throw new Refusal(
+      400,
+      "Enter a name, the SSH name without spaces, and a tool to turn it on.",
+    );
   const known = list.find((c) => c.id === request.id);
   const lower = (text: string) => text.toLowerCase();
   const others = list.filter((c) => c !== known);

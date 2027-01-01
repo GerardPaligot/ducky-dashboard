@@ -66,12 +66,13 @@ export const toolsOn = (computer: UsedTools): OrchestratorId[] => {
 // Whether a tool can have a pairing there, which its app on this Mac makes.
 export const isPaired = (tool: OrchestratorId) => !!toolOf(tool).paired;
 
-// The same computer with another choice for one of its tools: `true`, or its pairing.
-export const withTool = <C extends UsedTools>(
-  computer: C,
+// The tools of this computer with another choice for one: `true`, or its pairing. It gives
+// nothing else of the computer, because the service refuses what a request does not have.
+export const withTool = (
+  computer: UsedTools,
   tool: OrchestratorId,
   use?: string | true,
-): C => ({ ...computer, [tool]: use });
+): UsedTools => ({ ...usedTools(computer), [tool]: use });
 
 // How the app of a tool on this Mac shows what is there. Undefined when it cannot.
 export const pairingOf = (computer: UsedTools): string | undefined =>

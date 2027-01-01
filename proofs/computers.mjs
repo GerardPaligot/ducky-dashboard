@@ -96,6 +96,14 @@ await proveDemo(async (demo) => {
   // Back to SSH, the pairing is free again for a computer of its own.
   await connection("Studio").selectOption("SSH");
   await later(tower);
+
+  // Another tool is saved too. Paseo stays, because it has work.
+  const working = card("Studio").getByText(/still has work of Ducky/);
+  assert.equal(await working.count(), 0);
+  await card("Studio").getByLabel("Orca").selectOption("Used");
+  await card("Studio").getByLabel("Paseo", { exact: true }).click();
+  await later(working);
+
   await tower.getByLabel("Name", { exact: true }).fill("Tower");
   assert(await isOn("Tower").isDisabled());
   await card("Tower").getByLabel("Paseo").check();
