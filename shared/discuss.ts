@@ -12,11 +12,14 @@ import { type GardenCleanup } from "./schema/garden.ts";
 import { instructionLimit } from "./schema/launch.ts";
 import { type LessonRule } from "./schema/lessons.ts";
 import { type RuleToday } from "./schema/rule-parts.ts";
+import { type TeamLesson } from "./schema/team-lessons.ts";
 
 export type Proposal =
   | { kind: "cleanup"; value: GardenCleanup }
   | { kind: "rule"; value: LessonRule }
-  | { kind: "line"; of: CompassKind; value: CompassLine };
+  | { kind: "line"; of: CompassKind; value: CompassLine }
+  // Nothing else of it, because its rules are from other projects.
+  | { kind: "teamLesson"; value: Pick<TeamLesson, "id" | "text"> };
 
 export const questionLimit = 400;
 
@@ -25,9 +28,9 @@ export const nameOfProposal = (proposal: Proposal) =>
   onOneLine(
     proposal.kind === "cleanup"
       ? proposal.value.title
-      : proposal.kind === "rule"
-        ? proposal.value.text
-        : proposal.value.name,
+      : proposal.kind === "line"
+        ? proposal.value.name
+        : proposal.value.text,
   );
 
 type Field = [label: string, text: string | number | undefined];
@@ -168,13 +171,24 @@ function placesIn({ places }: GardenCleanup, room: number) {
   return of(count);
 }
 
+function fieldsOf(proposal: Proposal): Field[] {
+  switch (proposal.kind) {
+    case "cleanup":
+      return cleanupFields(proposal.value);
+    case "rule":
+      return ruleFields(proposal.value);
+    case "line":
+      return lineFields(proposal.of, proposal.value);
+    case "teamLesson":
+      return [
+        ["Kind of proposal", "Add a lesson to the bots of the team"],
+        ["Lesson", proposal.value.text],
+      ];
+  }
+}
+
 export function askProposal(proposal: Proposal, question: string) {
-  const fields =
-    proposal.kind === "cleanup"
-      ? cleanupFields(proposal.value)
-      : proposal.kind === "rule"
-        ? ruleFields(proposal.value)
-        : lineFields(proposal.of, proposal.value);
+  const fields = fieldsOf(proposal);
   const before = [heading, ...fields.flatMap(written)];
   const asked = question.trim();
   const after = asked ? ["The question of the owner:", asked] : [];

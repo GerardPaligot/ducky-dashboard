@@ -47,6 +47,13 @@ const idsIn = (db: DatabaseSync, from: string, id: string) =>
         .map((row) => z.string().parse(row.id))
     : [];
 
+// Whether this installation did something before its first start with this version.
+export const wasUsed = (db: DatabaseSync) =>
+  ["selection", "projects", "bots", "assignments", "globalRuns"].some(
+    (name) =>
+      has(db, name) && db.prepare(`SELECT 1 FROM ${name} LIMIT 1`).get(),
+  );
+
 // The harness of each team and of each project that has its own. In a table of its own, because
 // an older release ignores it and then starts what it always did.
 export function openHarnesses(path: string) {
@@ -68,13 +75,7 @@ export function openHarnesses(path: string) {
         db.exec(
           `CREATE TABLE ${table} (place TEXT PRIMARY KEY, record TEXT NOT NULL) STRICT`,
         );
-        const isUsed = [
-          ...["selection", "projects", "bots", "assignments", "globalRuns"],
-        ].some(
-          (name) =>
-            has(db, name) && db.prepare(`SELECT 1 FROM ${name} LIMIT 1`).get(),
-        );
-        if (!isUsed) return;
+        if (!wasUsed(db)) return;
         const following = new Set([
           ...idsIn(db, "follows", "sourceId"),
           ...idsIn(db, "teamFollows", "sourceId"),

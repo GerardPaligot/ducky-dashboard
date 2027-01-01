@@ -10,6 +10,7 @@ import { type BotRequest } from "../../../shared/schema/bots.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
 import { rename } from "./chats.ts";
+import { checkLessons, settle } from "./team-lessons.ts";
 
 export const bots: Route[] = [
   {
@@ -21,6 +22,7 @@ export const bots: Route[] = [
         const next = withBots(bots, value.bots);
         const taken = value.bots.find((b) => namesake(next, b));
         if (taken) throw new Refusal(409, nameTaken(taken));
+        checkLessons(read(), { ...read(), bots: next });
         change((old) => rename({ ...old, bots: next }, bots));
       } else if (value.type === "rename") {
         const problem = renameProblem(value, bots);
@@ -42,6 +44,7 @@ export const bots: Route[] = [
             rules: old.workflows.rules?.filter((r) => r.botId !== value.id),
           },
         }));
+      settle();
     },
   },
 ];

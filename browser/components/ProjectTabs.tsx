@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useDucky } from "../lib/ducky.ts";
-import { type ProjectTab } from "../lib/navigation.ts";
+import { type ProjectTab } from "../../shared/page-address.ts";
 
 // The tabs of a project, on one line that a phone moves sideways.
 export function ProjectTabs({

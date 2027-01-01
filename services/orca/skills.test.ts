@@ -18,7 +18,7 @@ import { onComputer } from "../../server/orchestrators/together.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Provider } from "../../shared/schema/tools.ts";
 import { createOrca, orcaElsewhere, orcaOn } from "./server.ts";
-import { orcaThere, runtimeId } from "./there.fixture.ts";
+import { orcaThere } from "./there.fixture.ts";
 
 // The skills of another computer with Orca, and what Ducky never asks its Orca.
 
@@ -75,23 +75,33 @@ function answers([group, action]: string[]): unknown {
     case "repo list":
       return { repos: [] };
     default:
-      return { runtime: { reachable: true, runtimeId } };
+      return {};
   }
 }
 
 const isOnlyHere = (args: string[]) =>
   onlyHere.some((command) => (args.join(" ") + " ").startsWith(command + " "));
 
-function world(answer: (args: string[]) => unknown = () => ({})) {
+const linuxHere = { platform: "linux", data };
+
+function world(
+  answer: (args: string[]) => unknown = () => ({}),
+  { platform, data } = linuxHere,
+) {
   const there = pretend();
+  there.there.platform = platform;
   const asked: string[][] = [];
-  const ask = async (args: string[], environment?: string) => {
-    if (environment === "pairing") {
-      asked.push(args);
-      if (isOnlyHere(args)) throw Error("invalid_environment");
-    }
-    return answer(args);
+  // The Orca of this Mac, with its pairing.
+  const ask = async (args: string[]) => {
+    asked.push(args);
+    if (isOnlyHere(args)) throw Error("invalid_environment");
+    return {};
   };
+  const path =
+    platform === "darwin"
+      ? "/Applications/Orca.app/Contents/Resources/bin/orca"
+      : undefined;
+  const own = orcaThere(there, path, answer, data);
   const raw = orcaOn(
     there.link,
     "pairing",
@@ -134,7 +144,7 @@ function world(answer: (args: string[]) => unknown = () => ({})) {
     });
     return found;
   };
-  return { ask, asked, find, install, there, tool, write };
+  return { ask, asked, find, install, own, there, tool, write };
 }
 
 for (const [provider, folder] of [
@@ -296,9 +306,8 @@ test("Files that cannot be read never make a skill missing", async (t) => {
   await assert.rejects(find("plug:go"), isAway);
 });
 
-test("Ducky sends the Orca of another computer nothing that Orca refuses from here", async () => {
-  const { ask, asked, there, tool } = world(answers);
-  const own = orcaThere(there);
+test("Only the window of an agent there is asked of the Orca of this Mac", async () => {
+  const { ask, asked, own, there, tool } = world(answers);
   there.folder(root);
   there
     .database(data + "/agent-session-domain.db")
@@ -323,6 +332,7 @@ test("Ducky sends the Orca of another computer nothing that Orca refuses from he
     Exclude<keyof Orchestrator, "id" | "namesAtStart">,
     () => unknown
   > = {
+    glance: () => tool.glance(),
     inventory: () => tool.inventory(),
     tools: () => tool.tools(),
     accounts: () => tool.accounts("claude"),
@@ -354,13 +364,14 @@ test("Ducky sends the Orca of another computer nothing that Orca refuses from he
     if (["open", "openFile"].includes(name))
       await assert.rejects(async () => part());
     else await part();
-  const { check, originOf } = orcaElsewhere(ask);
-  const saved = { ...there.saved, orca: "pairing" };
-  await check!.run(saved, there.link);
-  await originOf!(saved, root);
+  await orcaElsewhere(ask).check!.run(there.saved, there.link);
   // The accounts are asked with the command of that computer.
   assert.ok(own.asked.some(([group]) => group === "account"));
-  assert.deepEqual(asked.filter(isOnlyHere), []);
+  assert.deepEqual(asked.map((args) => args.join(" ")).sort(), [
+    "agent list",
+    "environment list",
+    "status",
+  ]);
 });
 
 test("The skills are those of the account of the start, whichever one Orca uses now", async () => {
@@ -407,8 +418,7 @@ test("The skills are those of the account of the start, whichever one Orca uses 
 });
 
 test("The accounts there are chosen by its own command, and never through this Mac", async () => {
-  const { asked, there, tool } = world(answers);
-  const own = orcaThere(there);
+  const { asked, own, there, tool } = world(answers);
   own.accounts = ["one", "two"].map((id) => ({
     ...{ id, email: id + "@example.com", organizationUuid: id },
   }));
@@ -421,8 +431,37 @@ test("The accounts there are chosen by its own command, and never through this M
   const place = there.computer + ":" + root;
   const { account } = await tool.launchIn(place, input, async () => {});
   assert.deepEqual([account, own.active], ["two", "two"]);
-  assert.ok(asked.some(([group]) => group === "agent"));
-  assert.deepEqual(asked.filter(isOnlyHere), []);
+  assert.ok(own.asked.some(([group]) => group === "agent"));
+  assert.deepEqual(asked, []);
+});
+
+test("The data, the accounts and the skills are found in the Orca of a Mac", async () => {
+  const data = "/account/Library/Application Support/orca";
+  const { find, own, there, tool, write } = world(answers, {
+    ...{ platform: "darwin", data },
+  });
+  const home = data + "/claude-profiles/one/home";
+  write(data + "/claude-profiles/selected-host", home);
+  write(home + "/skills/own/SKILL.md", "Do it.");
+  assert.equal(await find("own"), "there");
+  own.accounts = [
+    { id: "one", email: "me@example.com", organizationUuid: "one" },
+  ];
+  own.active = "one";
+  assert.ok((await tool.accounts("claude")).some((a) => a.id === "one"));
+  const db = there.database(data + "/agent-session-domain.db");
+  db.exec(
+    "CREATE TABLE agent_session_records (session_id TEXT, record_json TEXT)",
+  );
+  db.prepare("INSERT INTO agent_session_records VALUES ('one', ?)").run(
+    JSON.stringify({
+      provider: "codex",
+      providerHandleChain: [{ handle: { threadId: "t1" } }],
+    }),
+  );
+  db.close();
+  const [record] = await tool.records!([there.computer + "_one"]);
+  assert.ok("sessions" in record && record.sessions?.includes("t1"));
 });
 
 test("The Orca of this computer has the plugins of each account too", async (t) => {

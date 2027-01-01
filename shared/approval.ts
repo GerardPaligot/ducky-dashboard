@@ -1,6 +1,7 @@
 // What the Chief of Staff is told to approve the design of a task, and what a design needs
 // next.
 import { askRules } from "./asking.ts";
+import { readCall, sendCall } from "./call.ts";
 import { leadBlanks } from "./chat.ts";
 import { runNothing } from "./final.ts";
 import { reasonLimit } from "./schema/checks.ts";
@@ -28,7 +29,7 @@ export const fillApproval = (prompt: string, address: string, key: string) =>
 
 // What the Chief of Staff is told after its job and its task.
 export function approveMethod() {
-  const call = `curl -sS -H "Authorization: Bearer ${blanks.key}" ${blanks.address}${approvePath}`;
+  const call = readCall(blanks, approvePath);
   return [
     "An Architect wrote the design of a task of this project. Nothing is built before its approval, and then another agent follows it, often with a weaker model. " +
       runNothing,
@@ -41,7 +42,7 @@ export function approveMethod() {
     '- "ask": the owner decides, only if one of these is true. `because` names it, and nothing else is a reason:',
     ...askRules,
     '  `question` asks it in plain words, for someone who did not read the design. `recommend` is what you suggest: {"do":"approve"}, or {"do":"send","message":"…"} for the Architect.',
-    `Send it once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`:`,
+    `Send it once as JSON, with \`${sendCall(blanks, approvePath, "after")}\`:`,
     '{"answer":"approve","version":"…","reason":"…","decisions":["…"]}',
     '{"answer":"change","version":"…","reason":"…","message":"…","decisions":[]}',
     '{"answer":"ask","version":"…","because":"…","question":"…","reason":"…","recommend":{"do":"…"},"decisions":[]}',

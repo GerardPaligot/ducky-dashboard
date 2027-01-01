@@ -1,4 +1,5 @@
 // What each bot of a workflow says that it checked: what it is told, and what became of it.
+import { sendCall } from "./call.ts";
 import { quotedLines } from "./final.ts";
 import { fixesPath, localBlanks, reviewPath } from "./local.ts";
 import { type ProofRow } from "./proofs.ts";
@@ -204,8 +205,7 @@ export const reportLimits = (
   "Never write the value of a secret, a path of this computer, or a text that you copied from a task.",
 ];
 
-const call = (path: string) =>
-  `curl -sS -H "Authorization: Bearer ${localBlanks.key}" -H "Content-Type: application/json" ${localBlanks.address}${path} --data @-`;
+const call = (path: string) => sendCall(localBlanks, path, "around");
 
 // What a bot is told after its approved prompt, when it starts.
 export function reportRules(

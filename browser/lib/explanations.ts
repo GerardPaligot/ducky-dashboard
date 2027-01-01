@@ -44,7 +44,7 @@ export const explanations = {
   },
   computers: {
     name: "other computers",
-    text: "The agents of a project can work on another computer that you reach with SSH. Ducky stays on this Mac. The agents there use the accounts, the tools and the files of that computer.",
+    text: "The agents of a project can work on another computer, which Ducky reaches with SSH or through your relay. Ducky stays on this Mac. The agents there use the accounts, the tools and the files of that computer.",
     chapter: "run-agents-on-another-computer",
   },
   relay: {
@@ -204,6 +204,21 @@ export const explanations = {
     name: "the cleanups",
     text: `The Gardener reads the whole project and proposes ${mostCleanups} cleanups at most, each with a rule that prevents it from coming back. You decide about each one, and only you merge its pull request.`,
     chapter: "let-a-gardener-find-what-to-clean",
+  },
+  ownSkill: {
+    name: "its job",
+    text: "Write the job here, or choose a skill of the project. The bot follows the skill as it is in the default branch.",
+    chapter: "give-a-bot-a-job-of-your-own",
+  },
+  ownWhen: {
+    name: "when it starts",
+    text: "The Chief of Staff compares this sentence with what happens in the project, and says when it fits. Without a sentence, the bot starts only by click.",
+    chapter: "how-a-bot-starts-by-itself",
+  },
+  ownLimit: {
+    name: "the starts in one day",
+    text: "How many times it can start by itself in one day. The next ones wait until tomorrow. Your clicks do not count.",
+    chapter: "how-a-bot-starts-by-itself",
   },
   gardenStarts: {
     name: "when the Gardener looks",

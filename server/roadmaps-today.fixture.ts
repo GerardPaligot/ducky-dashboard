@@ -41,16 +41,16 @@ export async function today(l: LeadWorld) {
   accepted(
     await l.propose(
       Array.from({ length: 30 }, (_, i) =>
-        // Steps 11 to 13 wait for the first one, or they could take a place of the first ten.
+        // Only the first ten can start, or a slow one could lose its place to a later one.
         step(
           i + 1,
-          i >= 10 ? { after: after("step-" + (i < 13 ? 1 : i - 3)) } : {},
+          i >= 10 ? { after: after("step-" + (i >= 13 ? i - 3 : 1)) } : {},
         ),
       ),
     ),
   );
   accepted(await l.approve());
-  await l.look();
+  for (let i = 0; i < 5 && l.started().length < 10; i++) await l.look();
   assert.equal(l.started().length, 10);
   await l.ok("plans", { type: "pause", paused: true });
   // Merged, left out, failed, and one with an open pull request.

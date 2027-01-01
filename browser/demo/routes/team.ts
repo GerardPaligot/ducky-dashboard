@@ -8,6 +8,7 @@ import { serverFacts } from "../facts.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
 import { rename } from "./chats.ts";
+import { checkLessons, settle } from "./team-lessons.ts";
 
 export const team: Route[] = [
   {
@@ -18,6 +19,7 @@ export const team: Route[] = [
       if ("problem" in outcome)
         throw new Refusal(outcome.status, outcome.problem);
       const { after, asks, projects, seen } = outcome;
+      checkLessons(read(), after);
       const shown = "seen" in value ? value.seen : undefined;
       if (asks && shown !== seen)
         return {
@@ -29,6 +31,7 @@ export const team: Route[] = [
           ? rename({ ...old, ...after }, old.bots ?? [])
           : { ...old, ...after },
       );
+      settle();
       const { bots, follows, harnesses, limits, teams, workflows } = read();
       return {
         saved: {

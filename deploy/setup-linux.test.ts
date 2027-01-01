@@ -63,14 +63,16 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     const f = await newcomer(t, pretendLinux);
     const one = f.publish("one");
     const secret = { ASANA_ACCESS_TOKEN: "sample-token" };
-    const first = await f.setup([], secret);
+    const first = await f.setup([], { ...secret, SHELL: "/bin/bash" });
     assert.ok(first.ok, first.text);
     assert.match(
       first.text,
       new RegExp(
-        `Ducky is ready at http://127\\.0\\.0\\.1:${f.env.DUCKY_PORT}/\n$`,
+        `Ducky is ready at http://127\\.0\\.0\\.1:${f.env.DUCKY_PORT}/\nAdd this line to ~/\\.bashrc, then .*\\.local/bin.*\n$`,
       ),
     );
+    assert.equal(f.terminal(), "one");
+    const commands = join(f.live, "projects-command");
     assert.deepEqual([await f.page(), f.current()], ["one", one]);
     assert.deepEqual(f.calls(), [
       "daemon-reload",
@@ -93,10 +95,15 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
 
     note(join(f.live, "projects.sqlite"), "kept");
     f.publish("two");
+    rmSync(commands, { recursive: true });
+    const own = join(f.home, ".local/bin");
     const again = await f.start(join(f.ducky, "deploy/setup.mjs"), [], {
       ...{ DUCKY_PORT: undefined, DUCKY_ASANA_WORKSPACE: "7" },
+      PATH: `${f.env.PATH}:${own}`,
     }).done;
     assert.ok(again.ok, again.text);
+    assert.match(again.text, /Ducky is ready at \S+\n$/);
+    assert.equal(f.terminal(), "one");
     assert.match(again.text, /Kept from the old service: DUCKY_PORT\n/);
     const { DUCKY_PORT, DUCKY_ASANA_WORKSPACE } = f.told("server").env;
     assert.deepEqual(
@@ -106,6 +113,14 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     // The same version, started again.
     assert.deepEqual(f.starts(), ["one", "one"]);
     assert.deepEqual(note(join(f.live, "projects.sqlite")), ["kept"]);
+  });
+
+  test("With zsh, the owner reads the file of zsh", async (t) => {
+    const f = await newcomer(t, pretendLinux);
+    f.publish("one");
+    const done = await f.setup([], { SHELL: "/usr/bin/zsh" });
+    assert.ok(done.ok, done.text);
+    assert.match(done.text, /\nAdd this line to ~\/\.zshrc, then .*\n$/);
   });
 
   test("Another port is checked before Ducky stops", async (t) => {
@@ -221,6 +236,8 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     assert.equal(failed.ok, false);
     assert.match(failed.text, /nothing stays running/);
     assert.deepEqual([f.loaded(), left(f), f.current()], [[], [], undefined]);
+    assert.equal(f.terminal(), undefined);
+    assert.ok(!existsSync(join(f.live, "projects-command")));
     f.publish("two");
     const next = await f.setup();
     assert.ok(next.ok, next.text);
@@ -262,6 +279,9 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     const f = await installed(t);
     const db = join(f.live, "projects.sqlite");
     note(db, "kept");
+    // Another program of the same folder stays.
+    const other = join(f.home, ".local/bin/other");
+    writeFileSync(other, "");
     const removed = await f.setup(["remove"]);
     assert.ok(removed.ok, removed.text);
     assert.match(
@@ -270,6 +290,9 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     );
     assert.ok(removed.text.includes(f.live));
     assert.deepEqual([f.loaded(), left(f)], [[], []]);
+    assert.equal(f.terminal(), undefined);
+    assert.ok(!existsSync(join(f.live, "projects-command")));
+    assert.ok(existsSync(other));
     assert.equal(f.calls().at(-1), "daemon-reload");
     assert.deepEqual([f.current(), note(db)], [f.one, ["kept"]]);
     const calls = f.calls().length;
@@ -286,8 +309,7 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     const f = await newcomer(t, pretendLinux);
     f.publish("one");
     f.script("loginctl", "echo no");
-    for (const name of ["git", "gh", "paseo", "claude"])
-      rmSync(join(f.bin, name));
+    for (const name of ["git", "gh", "paseo"]) rmSync(join(f.bin, name));
     const all = await f.setup();
     assert.equal(all.ok, false);
     const lines = all.text.trim().split("\n");
@@ -296,11 +318,13 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
       /^Git 2\.41 or later is needed\. Install it with: sudo apt install git$/,
       /gh is needed/,
       /^Paseo or Orca is needed, with its command paseo or orca-ide\./,
-      /^Claude Code or Codex/,
       /^Nothing changed\.$/,
     ].entries())
       assert.match(lines[i], expected);
-    assert.equal(lines.length, 6);
+    assert.equal(lines.length, 5);
+    f.script("paseo", "exit 0");
+    rmSync(join(f.bin, "claude"));
+    assert.match((await f.setup()).text, /^Claude Code or Codex is needed/m);
     // Without the services of the account, nobody can say what runs.
     f.tool("systemctl", "#!/bin/sh\nexit 1\n");
     assert.match(
@@ -310,6 +334,19 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     assert.equal(existsSync(f.live), false);
     assert.equal(existsSync(join(f.home, ".config")), false);
     assert.deepEqual(f.calls(), []);
+  });
+
+  test("Without an agent tool, the setup goes on and says where agents can work", async (t) => {
+    const f = await newcomer(t, pretendLinux);
+    f.publish("one");
+    for (const name of ["paseo", "claude"]) rmSync(join(f.bin, name));
+    const done = await f.setup();
+    assert.ok(done.ok, done.text);
+    assert.match(
+      done.text,
+      /^No agent tool is on this computer, so agents can only work on other computers\.\n/,
+    );
+    assert.equal(await f.page(), "one");
   });
 
   test("Another Linux is refused and nothing changes, but what is there can go", async (t) => {

@@ -7,7 +7,8 @@ import {
 } from "../shared/schema/tools.ts";
 import { isSuspended } from "../shared/waiting.ts";
 import { type Verdict } from "./plans-steps.ts";
-import { heldUntil, type Held } from "./slots.ts";
+import { type Held } from "./slots.ts";
+import { heldUntil } from "./slots-rules.ts";
 import { type Start } from "./starts.ts";
 
 // Ready but for a place. It keeps its rank until it starts.
@@ -57,3 +58,11 @@ export const unconfirmed = (
     ? openedTerminal(orchestrator)
     : `The start was not confirmed, so Ducky does not try again. Check ${orchestratorNames[orchestrator]}.`,
 });
+
+// What a check found about a plan, when that is news. Each write of a step writes its whole
+// plan again.
+export function newState(plan: Start, verdict: Verdict | undefined) {
+  if (!verdict || verdict.kind === "ready") return;
+  const next = withHold(plan, ranked(plan, verdict));
+  return JSON.stringify(next) === JSON.stringify(plan.state) ? undefined : next;
+}

@@ -43,6 +43,8 @@ test("Each text of a Mac has its own words for another computer", () => {
 });
 
 const onlyOnMac = /\bMac\b|macOS|System Settings|Keychain|(?<!or ~\/)\.zshrc/;
+// About another computer that is a Mac, also when Ducky runs on Linux.
+const ofOther = /on the screen of \$\{name\}|macOS keeps Ducky out of/;
 const withoutComments = (code: string) =>
   code.replace(/\/\*[^]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
@@ -58,7 +60,7 @@ test("No text of a Mac is left on another computer", () => {
   const left = files.flatMap((path) =>
     said(withoutComments(readFileSync(join(root, path), "utf8")))
       .split("\n")
-      .filter((line) => onlyOnMac.test(line))
+      .filter((line) => onlyOnMac.test(line) && !ofOther.test(line))
       .map((line) => `${path}: ${line.trim()}`),
   );
   assert.deepEqual(

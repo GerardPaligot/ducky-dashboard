@@ -68,6 +68,12 @@ export const updateStatus = z.object({
     .optional(),
   problem: text.optional(),
   run: progress.extend({ active: z.boolean() }).optional(),
+  // The command `ducky` in the terminal of the owner, what to do about it, and the line to copy.
+  command: z
+    .object({
+      ...{ path: text, problem: text.optional(), line: text.optional() },
+    })
+    .optional(),
   // Requests that the restart waits for.
   sending: z.number(),
 });

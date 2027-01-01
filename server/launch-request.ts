@@ -7,6 +7,7 @@ import { repairUses } from "../shared/health.ts";
 import { applyUses } from "../shared/lessons.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { canPost, profileOf, profiles } from "../shared/schema/profiles.ts";
+import { ownUses } from "../shared/own-bots.ts";
 import { preparesSplit } from "../shared/splitting.ts";
 import { talkJob } from "../shared/talks.ts";
 import { error, type Launching, type Planning } from "./launch-planning.ts";
@@ -26,9 +27,9 @@ export function jobOf(request: ApprovedLaunch, planning: Planning) {
   const tells = checks || looks || approves;
   // Its agent says itself how the task ended.
   const ends = !!taskId && prompt.includes(endBlanks.key);
-  // Only Ducky starts these, from the Workflow tab of a project.
+  // Only Ducky starts these, for a whole project.
   const learns =
-    ["lesson-finder", "cleanup-finder"].includes(profile) ||
+    ["lesson-finder", "cleanup-finder", "start-chooser"].includes(profile) ||
     profile.startsWith("compass-");
   const tests = bugTestUses.includes(profile);
   // The final check of this work names it too.
@@ -117,6 +118,8 @@ export function refuseRequest(
     return error(400, "Start this conversation from its task.");
   if (preparesSplit(profile) && !(planning.split && taskId))
     return error(400, "Turn on “Refine first” when you start this task.");
+  if (ownUses.includes(profile) && !(planning.own && taskId))
+    return error(400, "Start this bot on its own page.");
   // Only the design engine knows who starts first.
   if (request.designer || (request.design && !planning.design))
     return error(400, "Start a design from the form of a task.");

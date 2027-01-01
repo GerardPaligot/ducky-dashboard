@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { type Assignment } from "../shared/schema/launch.ts";
-import { createOwnerTime } from "./overdue.ts";
+import { computersWith, pretend } from "./computers/pretend.fixture.ts";
+import { awayTimes, createOwnerTime } from "./overdue.ts";
 import { world } from "./workflows.fixture.ts";
 
 test("Each check notes when an agent waits for the owner, goes on and rests", async (t) => {
@@ -104,4 +105,37 @@ test("Each item has a clock of its own", () => {
   // Nobody looked at the other one yet.
   const { over } = clock.look("two", { until }, afterMinutes(240));
   assert.equal(over, false);
+});
+
+test("A computer that is away or off holds its work, and one that was removed does not", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 2) });
+  const there = pretend();
+  const computers = computersWith(there);
+  t.after(() => computers.close());
+  const { id } = there.saved;
+  // One agent works there, and the other one on this Mac.
+  const projects = {
+    assignment: (work: string) => ({
+      computer: work === "far" ? id : undefined,
+    }),
+  } as unknown as Parameters<typeof awayTimes>[1]["projects"];
+  const times = awayTimes({ computers }, { projects });
+  const at = () => [times.isAwayFor("far"), times.backAt(id)];
+  there.become("ready");
+  const since = Date.now();
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(at(), [false, since]);
+  there.become("away");
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(at(), [true, Date.now()]);
+  there.become("ready");
+  computers.change((all) => all.map((c) => ({ ...c, on: false })));
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(at(), [true, Date.now()]);
+  computers.change(() => []);
+  assert.deepEqual(at(), [false, 0]);
+  assert.deepEqual(
+    [times.isAwayFor("here"), times.backAt(undefined)],
+    [false, 0],
+  );
 });

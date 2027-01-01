@@ -16,8 +16,16 @@ export function overviewOf(
   const project = data.projects?.find((p) => p.id === projectId);
   const { completions, designs, findings, fixes, held, lessons, overlaps } =
     data;
-  const { compass, garden, plans, publications, roadmaps, splits, workflows } =
-    data;
+  const {
+    compass,
+    garden,
+    ownBots,
+    plans,
+    publications,
+    roadmaps,
+    splits,
+    workflows,
+  } = data;
   return {
     ...{ clicks: data.clicks, findings, fixes, overlaps, publications },
     ...{ checkouts: data.checkouts, computers: data.computers },
@@ -45,7 +53,18 @@ export function overviewOf(
       cleanups: garden.cleanups.filter(isOwn),
       starts: garden.starts.filter(isOwn),
     },
-    lessons: lessons && { ...lessons, list: lessons.list.filter(isOwn) },
+    ownBots: ownBots && {
+      ...ownBots,
+      waiting: ownBots.waiting.filter(isOwn),
+      failed: ownBots.failed.filter(isOwn),
+    },
+    lessons: lessons && {
+      ...lessons,
+      list: lessons.list.filter(isOwn),
+      team: lessons.team?.filter(
+        (l) => !projectId || l.projectIds.includes(projectId),
+      ),
+    },
   };
 }
 

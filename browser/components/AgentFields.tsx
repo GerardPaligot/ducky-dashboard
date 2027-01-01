@@ -62,7 +62,7 @@ function filledForm(filled: Setup): Form {
 export function useAgentChoice({
   name,
   tools,
-  place,
+  place: placeFor,
   bot,
   enabled = true,
   initial,
@@ -71,7 +71,8 @@ export function useAgentChoice({
   name?: string;
   // The tools that know the project and are answering.
   tools: OrchestratorId[];
-  place: Place;
+  // Or the one for the tool that is chosen.
+  place: Place | ((tool: OrchestratorId) => Place);
   // The ID of the bot that fills it.
   bot?: string;
   enabled?: boolean;
@@ -83,13 +84,15 @@ export function useAgentChoice({
   const [form, setForm] = useKept(name, () =>
     filledForm(typeof initial === "function" ? initial() : initial),
   );
+  const { filled, orchestrator, settings } = form;
+  const place =
+    typeof placeFor === "function" ? placeFor(orchestrator) : placeFor;
   const { computer } = place;
   const where = computer
     ? "on " + whereName(data, computer)
     : "project" in place || "run" in place
       ? undefined
       : "here";
-  const { filled, orchestrator, settings } = form;
   const { provider, model, reasoning } = settings;
   // An account of one computer says nothing about another one.
   const scope = (computer ?? "") + accountScope(orchestrator, provider);
@@ -204,7 +207,7 @@ export function useAgentChoice({
       orchestrator !== filled.orchestrator ||
       !sameSettings(settings, filled) ||
       (computer
-        ? !!picked
+        ? !!picked && accountOn(computer, picked) !== filled.account
         : picked !== filled.account && account?.id !== usual?.id),
     // What the owner must change. Nothing while Ducky still reads.
     problem: !enabled

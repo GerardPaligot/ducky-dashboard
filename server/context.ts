@@ -1,8 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { type Git } from "./git.ts";
 import { noteOfIdea } from "./ideas.ts";
-import { jobsOf } from "../shared/bug-tests.ts";
-import { completionLaunches } from "../shared/completions.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -24,7 +22,6 @@ import { removeWorktree } from "./cleanup-remove.ts";
 import { findEnd, findJudge, giveEnd } from "./completions.ts";
 import { namesOf } from "./compass-files.ts";
 import { createCosts } from "./costs.ts";
-import { undecided } from "./decisions.ts";
 import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
 import { createChoices } from "./choices.ts";
@@ -62,6 +59,9 @@ import {
 } from "./orchestrators/index.ts";
 import { type GuardedTool, type ToolReads } from "./orchestrators/guarded.ts";
 import { createMemory } from "./orchestrators/memory.ts";
+import { createOwnEvents } from "./own-events.ts";
+import { createOwnQuestion } from "./own-question.ts";
+import { createOwnStarts } from "./own-starts.ts";
 import { createOutside } from "./outside.ts";
 import { createOverlaps } from "./overlaps.ts";
 import { createPlanner } from "./plans.ts";
@@ -81,7 +81,6 @@ import { type Services } from "./services.ts";
 import { createScreenshots } from "./screenshots.ts";
 import { createSplits } from "./splits.ts";
 import { findSplit, giveSplitKey, noteOfSplit } from "./splits-answers.ts";
-import { createStarts } from "./starts.ts";
 import { createSlots } from "./slots.ts";
 import { createSizes, measureWith } from "./sizes.ts";
 import { createSnapshots } from "./snapshots.ts";
@@ -89,6 +88,7 @@ import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
 import { setHarnesses } from "../shared/harness.ts";
+import { createToolsOf } from "./tools-in-use.ts";
 import { createToolReader } from "./tools.ts";
 import {
   recordsIn,
@@ -101,7 +101,7 @@ import { createLeaving, isGoingOn } from "./leaving.ts";
 import { createTaskCommands } from "./task-commands.ts";
 import { createTaskEnds } from "./task-ends.ts";
 import { createUnclear } from "./unclear.ts";
-import { createChecks } from "./computers/check.ts";
+import { createChecks, foldersIn } from "./computers/check.ts";
 import { createClones } from "./computers/clone.ts";
 import { workThere } from "./computers/held.ts";
 import { type ComputerId } from "../shared/places.ts";
@@ -109,6 +109,8 @@ import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { usedTools } from "./used-tools.ts";
 import { createWorkflows } from "./workflows.ts";
 import { homeOf, rootAt, rootsOf } from "./located.ts";
+import { foldersOf } from "./context-folders.ts";
+import { listedIn } from "./signals.ts";
 
 // What the routes share.
 export function createContext(
@@ -126,18 +128,7 @@ export function createContext(
     follows: stores.team.follows(),
   }));
   given.computers?.keepIn(stores.computerStates);
-  // Code is a choice for the whole folder. The agent tools are one for each project.
-  const isAlone = (root: string) => {
-    const home = homeOf(projects, root);
-    return projects.list().some((p) => p.sourceId === home && !hasCode(p));
-  };
-  const baseIn = (root: string) => {
-    const home = homeOf(projects, root);
-    return projects
-      .all()
-      .find((p) => p.sourceId === home && p.services.code.base)?.services.code
-      .base;
-  };
+  const { isAlone, baseIn } = foldersOf(stores.projects);
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
   const latest = createLatest();
@@ -150,7 +141,7 @@ export function createContext(
   // Two guards are around each tool. The outer one lets nothing start an agent on a text from
   // outside that the owner did not confirm. The inner one sees the whole prompt, and hands
   // over each key as a file, so no tool gets a key. Everything here gets the guarded tool.
-  const keyFiles = openKeyFiles(given.dbPath, given.computers);
+  const keyFiles = openKeyFiles(given.dbPath, given.computers, given.command);
   given.computers?.listen("changed", (_, link) => {
     if (link.state().kind !== "ready") return;
     removeStrays(keyFiles, link).catch(() => {});
@@ -236,7 +227,9 @@ export function createContext(
     given.computers?.nameOf,
   );
   const checks =
-    given.checks ?? (given.computers && createChecks(given.computers));
+    given.checks ??
+    (given.computers &&
+      createChecks(given.computers, undefined, foldersIn(projects)));
   services.checks = checks;
   services.standIns = stores.standIns;
   // The answers of the tools are never from before, because something was just added.
@@ -255,81 +248,7 @@ export function createContext(
     catalog: Catalog,
   ) => talks.mark(chats.mark(agents, catalog));
   const memory = createMemory();
-  // The tools that its workflows and its open designs use, also for what the owner
-  // started on their pull requests. While something is planned, also those of its other
-  // launches, because a planned start waits until Ducky knows that nobody works there.
-  const toolsOf = (projectId: string) => {
-    const live = workflows
-      .runs()
-      .filter((run) => !run.dismissed && run.state.kind !== "stopped");
-    const pulls = new Set(live.flatMap((run) => run.pull?.number ?? []));
-    const steps = live
-      .filter((run) => run.projectId === projectId)
-      .flatMap(({ id, next: { review, fix, final, conflicts } }) => [
-        ...[projects.assignment(id), ...(review ?? []), fix, conflicts],
-        ...[final?.check, final?.author, final?.findings, final?.ci],
-      ]);
-    const planned = !!createStarts({ plans, roadmaps, splits }).list().length;
-    const launches =
-      pulls.size || planned
-        ? projects
-            .allAssignments()
-            .filter(
-              (a) =>
-                a.projectId === projectId &&
-                (pulls.has(a.prNumber!) || (planned && !a.ended)),
-            )
-        : [];
-    const learners = stores.lessons
-      .list()
-      .filter((l) => l.projectId === projectId && l.state.kind === "working")
-      .map((l) => projects.assignment(l.id));
-    const gardeners = stores.garden.looks
-      .list()
-      .filter((l) => l.projectId === projectId && l.state.kind === "working")
-      .map((l) => projects.assignment(l.id));
-    const guides = [
-      ...stores.compass.proposals.list(),
-      ...stores.compass.tests.list(),
-    ]
-      .filter((c) => c.projectId === projectId)
-      .flatMap(({ id, state }) =>
-        state.kind === "working" || state.kind === "writing"
-          ? [id]
-          : state.kind === "testing"
-            ? [state.launch]
-            : [],
-      )
-      .map((id) => projects.assignment(id));
-    const testers = stores.bugTests
-      .running()
-      .filter((test) => test.projectId === projectId)
-      .flatMap((test) => jobsOf(test))
-      .filter((job) => job.state === "working")
-      .map((job) => projects.assignment(job.id));
-    const enders = stores.completions
-      .open()
-      .filter((c) => c.projectId === projectId && c.events.length > 0)
-      .flatMap((c) => [c.id, ...completionLaunches(c)])
-      .map((id) => projects.assignment(id))
-      .filter((a) => a && !a.ended);
-    const designers = undecided(stores)
-      .filter((design) => design.projectId === projectId)
-      .flatMap(({ id, opinions = [] }) => [id, ...opinions.map((o) => o.id)])
-      .map((id) => projects.assignment(id));
-    return new Set(
-      [
-        ...steps,
-        ...launches,
-        ...designers,
-        ...enders,
-        ...learners,
-        ...gardeners,
-        ...guides,
-        ...testers,
-      ].flatMap((step) => step?.orchestrator ?? []),
-    );
-  };
+  const toolsOf = createToolsOf(stores);
   const { lastSeen, settleLeaving } = createLeaving(projects, toolsOf);
   const read = async (
     orchestrators: ToolReads[],
@@ -363,7 +282,9 @@ export function createContext(
     );
     settleLeaving(orchestrators, catalog, at);
     services.gate.follow(projects.list());
-    trackProblems(projects, catalog, toolsOf, services.failures);
+    // Without `saved`, what Git said about the other folders is old.
+    if (saved || !again)
+      trackProblems(projects, catalog, toolsOf, services.failures);
     // A mark takes `reusable` away, which also says if a tool can send a message.
     const agents = mark(catalog.agents, catalog).map((agent, i) => {
       const { crowded, reusable } = catalog.agents[i];
@@ -381,6 +302,9 @@ export function createContext(
   // Also the tools that no project uses. The owner chooses among them, and an agent can
   // work there.
   const everyTool = () => directory("every");
+  const listedFor = listedIn(projects, (again) =>
+    read(asked(services.orchestrators), undefined, again),
+  );
   const kept = keepInventories(
     services.orchestrators,
     services.failures,
@@ -458,6 +382,7 @@ export function createContext(
       compass: compassEngine.shown(visible),
       garden: gardenEngine.shown(visible),
       outside: outside.shown(),
+      ownBots: ownQuestions.shown(visible),
     }),
     talks,
     csrf,
@@ -534,6 +459,11 @@ export function createContext(
     projectSnapshot: (project, catalog) =>
       snapshots.projectSnapshot(project, catalog),
   });
+  const ownStarts = createOwnStarts(proposing);
+  const ownQuestions = createOwnQuestion({
+    ...{ ...proposing, costs: costEngine, ownStarts, slots },
+  });
+  const ownEvents = createOwnEvents({ services, stores });
   const changes = createChanges();
   const endEngine = createTaskEnds({
     ...{ directory, services, stores, recent: () => overview.recent() },
@@ -698,6 +628,8 @@ export function createContext(
     keyFiles,
     removeEndedKeys: createKeyCleaner(),
     directory,
+    listedFor,
+    records,
     everyTool,
     followServices,
     // One list for the parts of a check, until something changes.
@@ -710,6 +642,7 @@ export function createContext(
       plans,
       roadmaps,
       splits,
+      stores.ownBots,
       workflows,
       designs,
       designEngine.start,
@@ -736,6 +669,7 @@ export function createContext(
     splitEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
     ...{ correctionEngine, endEngine, gardenEngine, listEngine, quotaReader },
+    ...{ ownEvents, ownQuestions, ownStarts },
     slots,
     address,
     findBlock: (key: string) => findBlock(stores, key),
@@ -752,6 +686,7 @@ export function createContext(
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
     findSplit: (key: string) => findSplit(stores, key),
+    findStarter: ownQuestions.findStarter,
     findCompass: compassEngine.find,
     findGarden: gardenEngine.find,
     findTalk: (key: string) => findTalk(stores, key),

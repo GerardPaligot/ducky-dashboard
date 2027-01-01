@@ -6,6 +6,10 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { openCommand } from "../server/command.ts";
+import { aboutCommand } from "../server/keys.ts";
+import { withCommand } from "../shared/call.ts";
+import { versionHeader } from "../shared/command-version.ts";
 import { folder } from "../testing/folder.ts";
 
 export const repository = "example/plants";
@@ -146,12 +150,12 @@ export function build(
 export const sending = {
   tools: [
     ...["Read", "Grep", "Glob", "Write"],
-    ...["Bash(git:*)", "Bash(gh:*)", "Bash(curl:*)"],
+    ...["Bash(git:*)", "Bash(gh:*)"],
   ],
   // Claude Code can refuse JSON inside a command. This says nothing about the answer itself.
   more: ({ answer }) => [
     "--append-system-prompt",
-    `Nobody can allow a command here. To send JSON, write it to ${answer} with the Write tool, then use \`--data @${answer}\` with curl.`,
+    `Nobody can allow a command here. To send JSON, write it to ${answer} with the Write tool, then run the command of Ducky with \`--send < ${answer}\`.`,
   ],
 };
 
@@ -180,19 +184,42 @@ const placeOf = ({ bin, file, tree }, { longest }) => ({
   },
 });
 
+// The prompt as Ducky gives it: the key is in a private file, and each call uses the
+// command, which the agent can run without a question.
+async function handOver(prompt, { root }, tools) {
+  const address = /http:\/\/127\.0\.0\.1:\d+/.exec(prompt)?.[0];
+  if (!address || !prompt.includes(key)) return { prompt, tools };
+  const command = await openCommand({
+    ...{ address, dbPath: join(root, "ducky.sqlite"), home: root },
+    note: console.error,
+  }).at();
+  if (!command) throw Error("The command of Ducky does not run here.");
+  const file = join(root, "one.header");
+  writeFileSync(file, `Authorization: Bearer ${key}\n`, { mode: 0o600 });
+  const safe = withCommand(prompt, key, { command, file });
+  if (safe.includes(key))
+    throw Error("A call of this prompt has another form.");
+  return {
+    prompt: safe + aboutCommand(command),
+    tools: [...tools, `Bash(${command}:*)`, `Bash("${command}":*)`],
+  };
+}
+
 // What a real agent prints, and what went wrong.
-export const runAgent = (prompt, built, options) =>
-  new Promise((resolve) => {
+export async function runAgent(prompt, built, options) {
+  const given = await handOver(prompt, built, options.tools);
+  return new Promise((resolve) => {
     const agent = execFile(
       "claude",
-      commandOf(built, options),
+      commandOf(built, { ...options, tools: given.tools }),
       { ...placeOf(built, options), maxBuffer: 1 << 26 },
       (error, stdout) => resolve({ error, stdout }),
     );
     running.add(agent);
     agent.on("exit", () => running.delete(agent));
-    agent.stdin.end(prompt);
+    agent.stdin.end(given.prompt);
   });
+}
 
 // One conversation with a real agent. `reply` gets each answer, and gives the next message
 // of the owner, or nothing to end.
@@ -233,6 +260,8 @@ export async function playDucky(path, state, take) {
         .end(JSON.stringify(value));
     if (req.url !== path || req.headers.authorization !== "Bearer " + key)
       return send(401, { error: "Not allowed." });
+    if (!req.headers[versionHeader.toLowerCase()])
+      console.log("An agent called Ducky without its command.");
     if (req.method === "GET") return send(200, state);
     const { how } = state;
     let value;

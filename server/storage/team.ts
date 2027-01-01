@@ -235,6 +235,9 @@ export function openTeam(path: string) {
         ] as const)
           for (const id of ids)
             db.prepare(`DELETE FROM ${table} WHERE sourceId=?`).run(id);
+        if (has(db, "teamLessons"))
+          for (const id of named.gone)
+            db.prepare("DELETE FROM teamLessons WHERE team=?").run(id);
         for (const id of named.gone)
           db.prepare("DELETE FROM teams WHERE id=?").run(id);
       });

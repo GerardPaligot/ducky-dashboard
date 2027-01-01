@@ -11,11 +11,14 @@ import {
   everything,
   inCompass,
   inGarden,
+  withOwnJobs,
   inLesson,
   inWork,
   outside,
+  says,
   type Scene,
 } from "./outages.fixture.ts";
+import { inTeamLesson } from "./team-lessons.fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { describe, test, type TestContext } from "node:test";
@@ -52,14 +55,7 @@ import { openScreenshots } from "./storage/screenshots.ts";
 import { splitWorld } from "./splits.fixture.ts";
 import { looking, looks } from "./unblock.fixture.ts";
 import { uuid } from "./workflows.fixture.ts";
-
-function checkout(name: string) {
-  const root = folder(name);
-  memory.init(root, `git@github.com:example/${name}.git`);
-  memory.setRef(root, "refs/remotes/origin/main", memory.commit(root, "base"));
-  memory.setDefault(root, "main");
-  return root;
-}
+import { checkout } from "./checkout.fixture.ts";
 
 const phone = "https://ducky.example.com";
 const minute = 60_000;
@@ -102,6 +98,7 @@ async function world(
   };
   const tool = (id: "orca" | "paseo"): Orchestrator => ({
     id,
+    glance: async () => [],
     async inventory() {
       if (state[id] === "fails") throw Error("private");
       if (state[id] === "absent") return null;
@@ -826,9 +823,11 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ["/api/costs/project", "/api/costs/project?" + about],
       ["/api/costs/task", `/api/costs/task?${about}&task=${task}`],
       ["/api/devices", "/api/devices"],
+      ["/api/events", "/api/events?" + about],
       ["/api/folder", "/api/folder?path=" + root],
       ["/api/folder/commenter", "/api/folder/commenter?path=" + root],
       ["/api/folders", "/api/folders"],
+      ["/api/here", "/api/here?folder=" + root],
       ["/api/history", `/api/history?of=${task}`],
       ["/api/merge", "/api/merge?url=" + encodeURIComponent(url)],
       ["/api/models", "/api/models?" + tool],
@@ -982,9 +981,6 @@ async function inResultCheck(t: TestContext): Promise<Scene> {
   };
 }
 
-// Where an answer gives a reason.
-const says = /^(errors?|note|notRead|partial|problem|reason)$/;
-
 // Where an answer has a shorter list than before, or nothing in its place.
 function lost(before: unknown, after: unknown, at = ""): string[] {
   if (Array.isArray(before)) {
@@ -1018,6 +1014,7 @@ const scenes = {
     inApproval,
     inSplit,
     inLesson,
+    inTeamLesson,
     inCompass,
   },
   ...{
@@ -1026,6 +1023,7 @@ const scenes = {
     inLocalFix,
     inResultCheck,
     inGarden,
+    withOwnJobs,
     onComputer,
     inWork,
   },

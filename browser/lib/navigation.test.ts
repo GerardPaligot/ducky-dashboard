@@ -1,10 +1,11 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { projectHash } from "../../shared/page-address.ts";
 
 const page = { hash: "" };
 Object.assign(globalThis, { location: page });
-const { projectHash, projectRoute, taskHash, worktreeHash, worktreeRoute } =
+const { projectRoute, taskHash, worktreeHash, worktreeRoute } =
   await import("./navigation.ts");
 
 const routeOf = (hash: string) => {

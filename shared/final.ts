@@ -2,6 +2,7 @@ import { codeServices, codeOf } from "../services/index.ts";
 // The final check of a workflow: what its agent is told, where a check is, and what
 // Ducky never merges by itself.
 import { askRules } from "./asking.ts";
+import { onlyCurl, readCall, sameCall } from "./call.ts";
 import { leadBlanks } from "./chat.ts";
 import { cleanupGoal } from "./garden.ts";
 import { lateLine } from "./schema/later.ts";
@@ -234,10 +235,10 @@ export function checkMethod(
   const goal = taskId ? "task" : "goal";
   // Without a code service, there is no pull request, no CI and no merge.
   const { command, none } = codeOf(repository);
-  const call = `curl -sS -H "Authorization: Bearer ${checkBlanks.key}" ${checkBlanks.address}${checkPath}`;
+  const call = readCall(checkBlanks, checkPath);
   return [
     `You are the last one who looks at this work. ${none ? `It stays on ${hereIn(computer)}, and its owner takes it` : "It can be merged"} after your answer, so read the ${goal}, the whole change${none ? "" : " and CI"} yourself, and compare each report of the bots with them.`,
-    `${runNothing} Make no copy of the project to run it. Use only Git${none ? "" : `, ${command}`} and \`curl\` to Ducky, to read.`,
+    `${runNothing} Make no copy of the project to run it. Use only Git${none ? "" : `, ${command}`} and ${onlyCurl}, to read.`,
     none
       ? `1. Read what Ducky knows with \`${call}\`: the ${goal}, the commit of the work, where the change starts, the design, the reports, the findings of the review, and the earlier answers.`
       : `1. Read what Ducky knows with \`${call}\`: the ${goal}, CI, the open comments, the design, the reports, the commit that was reviewed, and the earlier answers.`,
@@ -271,7 +272,7 @@ export function checkMethod(
     ...askRules,
     "  Ask it in plain words. `recommend` is what you would do: merge, or a message for the author. Ask a question of an earlier answer now only if it still matters.",
     "`decisions` has one short sentence for each thing that you accepted or refused, and why. Always name a change of stored data, access or security. `toTry` is what only the owner can check, such as on a phone. It holds back nothing.",
-    `Send it once as JSON for the commit ${revision}, with the same command and \`-H "Content-Type: application/json" --data @-\`. \`how\` has the format. The reason has a few short sentences for the owner. If Ducky refuses the answer, correct it and send it again. Then end your turn.`,
+    `Send it once as JSON for the commit ${revision}, with ${sameCall}. \`how\` has the format. The reason has a few short sentences for the owner. If Ducky refuses the answer, correct it and send it again. Then end your turn.`,
     none
       ? "If the branch of the work is not at that commit any more, send nothing and stop."
       : `If the head of pull request #${prNumber} of ${repository} is not that commit any more, send nothing and stop.`,

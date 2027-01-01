@@ -1,86 +1,107 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { ComputerAway, isAway } from "../../server/computers/away.ts";
-import { type Link } from "../../server/computers/link.ts";
+import { type Link, type There } from "../../server/computers/link.ts";
+import { removeTimeout } from "../../server/git.ts";
+import { createTimeout, options } from "../../server/orchestrators/index.ts";
+import { ranTooLong } from "../../server/sources/problems.ts";
 import { places, screenReader } from "./places.mjs";
 import { refusalOf } from "./refusals.ts";
 
-// The command of Orca on another computer, through SSH. A pairing refuses the commands about
-// accounts, which work only on their own computer.
+const inHome = (home: string, path: string) =>
+  path.startsWith("/") ? path : join(home, path);
 
-const answer = z.object({
-  ok: z.literal(true),
-  result: z.unknown(),
-  _meta: z.object({ runtimeId: z.string().min(1) }),
-});
+function placesOn(platform: string) {
+  const own = new Map(Object.entries(places)).get(platform);
+  if (!own) throw Error("Ducky does not know where Orca is on this system.");
+  return own;
+}
 
-export const statusAnswer = z.object({
-  runtime: z.object({ runtimeId: z.string().min(1) }),
-});
+// Where Orca keeps its data on another computer.
+export const folderIn = ({
+  home,
+  platform,
+}: Pick<There, "home" | "platform">) => inHome(home, placesOn(platform).folder);
 
-type Found = { path: string; runtimeId: string };
+// What each command of Orca gets, also on another computer.
+export function callOf(args: string[], environment = "local") {
+  const [group, action] = args;
+  const creates =
+    (group === "worktree" && action === "create") ||
+    (group === "agent" && action === "launch");
+  const removes = group === "worktree" && action === "rm";
+  return {
+    args: [
+      ...args,
+      // Orca refuses this option here, because accounts and pairings are always local.
+      ...(["account", "environment"].includes(group)
+        ? []
+        : ["--environment", environment]),
+      "--json",
+    ],
+    timeout: removes
+      ? removeTimeout
+      : creates
+        ? createTimeout
+        : options.timeout,
+    // Every workspace row carries each agent's last message.
+    most: 32 * 1024 * 1024,
+  };
+}
 
-export function createOrcaCommand(
-  { computer, disk, run, there }: Link,
-  // The Orca that the pairing reaches, which has to be the same one.
-  pairedId: () => Promise<string>,
-) {
-  let known: Promise<Found> | undefined;
+export const answerOf = (stdout: string) =>
+  z
+    .object({ ok: z.literal(true), result: z.unknown() })
+    .parse(JSON.parse(stdout)).result;
+
+const reached = z.object({ runtime: z.object({ reachable: z.literal(true) }) });
+
+// The command of Orca on another computer, for the Orca that runs there.
+export function createOrcaCommand({ computer, disk, run, there }: Link) {
+  let known: Promise<string> | undefined;
 
   async function ask(path: string, args: string[]) {
-    const { folder } = placesOf();
+    const { args: all, ...limits } = callOf(args);
     const { stdout } = await run({
-      argv: [path, ...args, "--json"],
-      set: { ORCA_USER_DATA_PATH: folder },
-      timeout: 15_000,
-      most: 32 * 1024 * 1024,
+      argv: [path, ...all],
+      set: { ORCA_USER_DATA_PATH: folderIn(found()) },
+      ...limits,
     });
-    return answer.parse(JSON.parse(stdout));
+    return answerOf(stdout);
   }
 
-  function placesOf() {
-    const found = there();
-    if (!found) throw new ComputerAway(computer);
-    const { home, platform } = found;
-    const own = new Map(Object.entries(places)).get(platform);
-    if (!own) throw Error("Ducky does not know where Orca is on this system.");
-    const inHome = (path: string) =>
-      path.startsWith("/") ? path : join(home, path);
-    return { folder: inHome(own.folder), paths: own.paths.map(inHome) };
+  function found() {
+    const now = there();
+    if (!now) throw new ComputerAway(computer);
+    return now;
   }
 
-  async function find(): Promise<Found> {
-    const { paths } = placesOf();
-    const runtimeId = await pairedId();
+  async function find(): Promise<string> {
+    const { home, platform } = found();
+    const paths = placesOn(platform).paths.map((path) => inHome(home, path));
     const infos = await disk.infos(paths, { follow: true });
+    let late: unknown;
     for (const path of paths.filter((_, i) => !("code" in infos[i]))) {
       if ((await disk.real(path)) === screenReader) continue;
       try {
-        const { result } = await ask(path, ["status"]);
-        if (statusAnswer.parse(result).runtime.runtimeId === runtimeId)
-          return { path, runtimeId };
+        reached.parse(await ask(path, ["status"]));
+        return path;
       } catch (error) {
         if (isAway(error)) throw error;
         // Another program, or an Orca that does not work. The next one can be the right one.
+        if (ranTooLong(error)) late = error;
       }
     }
-    throw Error("No command there reaches the paired Orca.");
+    throw late ?? Error("No Orca answers there.");
   }
 
   return async (args: string[]): Promise<unknown> => {
     const search = (known ??= find());
-    const forget = () => {
-      if (known === search) known = undefined;
-    };
     try {
-      const { path, runtimeId } = await search;
-      const { _meta, result } = await ask(path, args);
-      if (_meta.runtimeId !== runtimeId)
-        throw Error("Another Orca answered there.");
-      return result;
+      return await ask(await search, args);
     } catch (error) {
       // Orca said why it refused, so the command is the right one.
-      if (!refusalOf(error)) forget();
+      if (!refusalOf(error) && known === search) known = undefined;
       throw error;
     }
   };

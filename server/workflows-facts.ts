@@ -8,11 +8,12 @@ import { reviewersOfRun } from "../shared/workflows-runs.ts";
 import { isRead, whyNotAgain } from "./blocks.ts";
 import { type EarlyReader } from "./early-updates.ts";
 import { accessTo } from "./linked.ts";
-import { whereOf } from "./located.ts";
+import { rootOfWork, whereOf } from "./located.ts";
 import { heard, worksInFolder } from "./local.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { goOf } from "./returns.ts";
 import { type Services } from "./services.ts";
+import { type Read, type ShownWork } from "./shown-work.ts";
 import { committingOf, openingOf } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { hasEnded, hasFailed } from "./turns.ts";
@@ -35,6 +36,7 @@ export function createFacts(
   reviewing: Reviews,
   { factsOf }: Pick<Final, "factsOf">,
   { lastSent }: Pick<EarlyReader, "lastSent">,
+  shown: Pick<ShownWork, "seek">,
 ) {
   const { projects } = stores;
   const { branchesFor, readPull, workOf } = pulls;
@@ -42,6 +44,24 @@ export function createFacts(
   const { addOwnSteps, changesOf, reviewerOf, sentTo } = reviewing;
 
   async function readFacts(run: Run, catalog: Catalog): Promise<Facts> {
+    const read: Read = { records: {}, reviewers: new Map() };
+    const facts = await collect(run, catalog, read);
+    const { sourceId, repository } =
+      projects.list().find((p) => p.id === run.projectId) ?? {};
+    // Without its project, nothing was read.
+    if (sourceId && !facts.project)
+      await shown.seek(run, facts, catalog, read, {
+        repository: repository!,
+        root: rootOfWork(projects, { sourceId }, run.id),
+      });
+    return facts;
+  }
+
+  async function collect(
+    run: Run,
+    catalog: Catalog,
+    read: Read,
+  ): Promise<Facts> {
     const { next, result, settled = 0 } = run;
     const none: Turn = { kind: "none" };
     const linked = projects.list().find((p) => p.id === run.projectId);
@@ -89,9 +109,11 @@ export function createFacts(
     const go = goOf(stores, run);
     const author = go && !next.local ? undefined : projects.assignment(run.id);
     const code = go ?? author;
+    const opening = openingOf(run, projects);
+    Object.assign(read.records, { code, open: opening, fix });
     [turns.code, turns.open, turns.fix, facts.reviews] = await Promise.all([
       turn("code", code),
-      turn("open", openingOf(run, projects)),
+      turn("open", opening),
       next.local
         ? turnOf(of(run.local?.sends?.at(-1)), catalog)
         : // A correction of improvements that is over says nothing more about its agent.
@@ -102,12 +124,13 @@ export function createFacts(
         reviewers.map(async ({ requestId, ...reviewer }) => {
           const record = projects.assignment(requestId);
           const reply = repliedTo(requestId);
+          const answering = reply ? projects.assignment(reply) : record;
+          if (answering) read.reviewers.set(requestId, answering);
           return {
             ...{ ...reviewerOf(reviewer), requestId },
             // What it does after an answer is its turn.
             turn: await turnOf(
-              reply ? projects.assignment(reply) : record,
-              ...([catalog, wasReviewed(requestId)] as const),
+              ...([answering, catalog, wasReviewed(requestId)] as const),
             ),
             inFolder:
               next.local && worksInFolder(reviewer, record, author, catalog),
@@ -124,8 +147,10 @@ export function createFacts(
       head: f.revision,
       base: f.baseRevision,
     }));
-    if (fixes.length > settled)
+    if (fixes.length > settled) {
+      read.records.conflicts = fixes.at(-1);
       turns.conflicts = await turnOf(fixes.at(-1), catalog);
+    }
     // What its agent does after an answer is the turn of the step.
     const block = run.blocks?.at(-1);
     const answered = block && blockState(block);
@@ -143,8 +168,12 @@ export function createFacts(
       )
         ? await turnOf(reply, catalog)
         : undefined;
-    if (replied && block!.step !== "review" && block!.step !== "final")
+    if (replied && block!.step !== "review" && block!.step !== "final") {
       turns[block!.step] = replied;
+      if (["code", "open", "fix", "conflicts"].includes(block!.step))
+        read.records[block!.step as keyof Read["records"]] = reply;
+    }
+    if (replied && block!.step === "final") read.final = reply;
     if (turns.code.kind === "none")
       turns.code = { kind: "lost", reason: "Its agent was never started." };
     const { repository } = project;
@@ -261,7 +290,10 @@ export function createFacts(
         // Never cached, because the next step starts on this answer.
         .readFindings(repository, pull.number, "", "fresh")
         .then(
-          (found) => foundIn(run, found, facts.reviewed),
+          (found) => {
+            read.findings = found;
+            return foundIn(run, found, facts.reviewed);
+          },
           () => "unread" as const,
         );
     return facts;

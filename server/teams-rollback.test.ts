@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { linkOf } from "../shared/follow-sync.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { teamId } from "../shared/schema/team.ts";
+import { withLessons } from "../shared/team-lessons.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import {
   all,
@@ -11,6 +12,7 @@ import {
   bot,
   change,
   follow,
+  followed,
   join,
   post,
   rowsOf,
@@ -228,4 +230,17 @@ test("A restored copy never gives back an answer of a team that the project left
   await change(w, all(saving({ ...first, name: "New" })));
   await says(w, "lead", other);
   assert.deepEqual(await answers(w, other), ["you"]);
+});
+
+test("An older release has no table of lessons, and the bots keep their instructions", async (t) => {
+  const { w, other } = await followed(t);
+  const [first] = (await at(w, teamId)).bots;
+  const instructions = withLessons("Be kind.", ["Test an empty field."]);
+  await change(w, all(saving({ ...first, instructions })));
+  const saved = everything(w);
+  await w.restart(() => w.sql("DROP TABLE teamLessons"));
+  assert.deepEqual(everything(w), saved);
+  const [now] = (await at(w, teamId)).bots;
+  assert.equal(now.instructions, instructions);
+  await sameAsTeam(w, other);
 });

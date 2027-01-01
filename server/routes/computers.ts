@@ -3,8 +3,10 @@ import {
   cloneRequest,
   computerCheckRequest,
   computerRequest,
+  noSsh,
   pairingOf,
   runsOnRequest,
+  sameWay,
   toolsOn,
   type ComputerList,
   type SavedComputer,
@@ -48,6 +50,15 @@ export const computers: Routes = ({
 }) => {
   const { checks, computers } = services;
   const missing = refuse(409, "This Ducky has no other computers.");
+  const pairings = () =>
+    services.relay?.look().pairings.filter((p) => p.kind === "run") ?? [];
+  // The first of these tools that still has work there, with that work.
+  const workOn = ({ id }: SavedComputer, tools: OrchestratorId[]) => {
+    for (const tool of tools) {
+      const work = workThere(id, tool);
+      if (work) return { tool, work };
+    }
+  };
   return [
     {
       method: "GET",
@@ -57,13 +68,14 @@ export const computers: Routes = ({
         const [all, found] = await Promise.all([
           Promise.all(
             saved.map(async (computer) => {
-              const { ssh, ...rest } = computer;
+              const { pairing, ssh, ...rest } = computer;
               const now = stateOf(computers!, computer);
               const lacks =
                 now.state === "ready" && (await checks?.lacks(computer));
               return {
                 ...rest,
-                ...(!device && { ssh }),
+                ...(!device && { pairing }),
+                ...(!device && ssh !== noSsh && { ssh }),
                 ...(lacks ? { state: "missing" as const } : now),
                 items: await checks?.last(rest.id),
               };
@@ -73,6 +85,13 @@ export const computers: Routes = ({
         ]);
         return ok({
           ...{ computers: all, pairings: [] },
+          joined: device
+            ? []
+            : pairings()
+                .filter(({ id }) => !saved.some((c) => c.pairing === id))
+                .map(({ id, isHere, name }) => ({
+                  ...{ pairing: id, name, isHere },
+                })),
           ...found,
         } satisfies ComputerList);
       },
@@ -82,7 +101,7 @@ export const computers: Routes = ({
       path: "/api/computers",
       access,
       touches: "everything",
-      answer({ value }) {
+      async answer({ value }) {
         const { data } = computerRequest.safeParse(value);
         if (!data)
           return refuse(
@@ -93,43 +112,90 @@ export const computers: Routes = ({
         const all = computers.saved();
         const known = all.find((c) => c.id === data.id);
         if (data.id && !known) return refuse(404, unknown);
-        const others = all.filter((c) => c !== known);
+        // The page has no SSH name for a computer that never had one, so only `next` is compared
+        // and saved.
+        const next: SavedComputer = {
+          ...data,
+          id: known?.id ?? "computer-" + crypto.randomUUID().slice(0, 8),
+          ssh: data.ssh ?? known?.ssh ?? noSsh,
+        };
+        const { name, pairing } = next;
         const lower = (text: string) => text.toLowerCase();
-        if (others.some((c) => lower(c.name) === lower(data.name)))
-          return refuse(409, "Another computer already has this name.");
-        if (
-          others.some(
-            (c) =>
-              c.ssh === data.ssh ||
-              (pairingOf(data) && pairingOf(c) === pairingOf(data)),
+        const isTaken = (c: SavedComputer) =>
+          pairing ? c.pairing === pairing : !c.pairing && c.ssh === next.ssh;
+        const window = pairingOf(next);
+        // Why another computer, as they are now, does not let this one be saved.
+        const clash = () => {
+          const others = computers.saved().filter((c) => c.id !== next.id);
+          if (others.some((c) => lower(c.name) === lower(name)))
+            return "Another computer already has this name.";
+          if (
+            others.some(
+              (c) => isTaken(c) || (window && pairingOf(c) === window),
+            )
           )
-        )
-          return refuse(409, "This computer is already in Ducky.");
-        if (known?.on) {
-          // Another address can be another computer, where nothing of the work is.
-          const [was, is] = [known, data].map(pairingOf);
-          const isSame =
-            data.on && data.ssh === known.ssh && (!was || !is || was === is);
-          const stays = isSame ? toolsOn(data) : [];
-          const lost = toolsOn(known).filter(
-            (tool) => !stays.includes(tool),
-          ) as OrchestratorId[];
-          for (const tool of lost) {
-            const work = workThere(known.id, tool);
-            if (work)
+            return "This computer is already in Ducky.";
+        };
+        if (!pairing && next.ssh === noSsh)
+          return refuse(400, "Enter the SSH name of this computer.");
+        const isNeeded = pairing !== known?.pairing || (next.on && !known?.on);
+        if (pairing && isNeeded && !pairings().some((p) => p.id === pairing))
+          return refuse(
+            409,
+            "This computer is not paired any more. Join it again.",
+          );
+        const problem = clash();
+        if (problem) return refuse(409, problem);
+        // The owner turns a new one on after reading what it can do. The card of one that
+        // joined already said it.
+        if (!known && !pairing) next.on = false;
+        if (known) {
+          // Another way can lead to another computer, where nothing of the work is.
+          const isSameWay = sameWay(known, next);
+          let isProven = false;
+          if (
+            !isSameWay &&
+            (known.pairing || pairing) &&
+            (projects.checkouts().some((c) => c.computer === known.id) ||
+              workOn(known, toolsOn(known)))
+          ) {
+            const knows = await computers.knows(next);
+            if (knows === undefined)
               return refuse(
                 409,
-                `${orchestratorNames[tool]} on ${known.name} still has work of Ducky: ${work}. End it first. Nothing was changed.`,
+                `${name} does not answer this way now. Nothing was changed.`,
               );
+            if (!knows)
+              return refuse(
+                409,
+                "This is another computer or another account than before. Nothing was changed.",
+              );
+            const now = computers.saved().find((c) => c.id === known.id);
+            if (JSON.stringify(now) !== JSON.stringify(known))
+              return refuse(
+                409,
+                "This computer was changed at the same time. Nothing was changed.",
+              );
+            const newProblem = clash();
+            if (newProblem) return refuse(409, newProblem);
+            isProven = true;
           }
+          const [was, is] = [known, next].map(pairingOf);
+          const isSame = (isSameWay || isProven) && (!was || !is || was === is);
+          const turnsOff = known.on && !next.on;
+          // A joined computer can always be turned off, and its work waits.
+          const keeps = isSame && (!turnsOff || !!known.pairing);
+          const stays = keeps ? toolsOn(next) : [];
+          const lost = workOn(
+            known,
+            toolsOn(known).filter((tool) => !stays.includes(tool)),
+          );
+          if (lost)
+            return refuse(
+              409,
+              `${orchestratorNames[lost.tool]} on ${known.name} still has work of Ducky: ${lost.work}. End it first. Nothing was changed.`,
+            );
         }
-        // The owner turns a new one on after reading what it can do.
-        const next: SavedComputer = known
-          ? { ...data, id: known.id }
-          : {
-              ...{ ...data, on: false },
-              id: "computer-" + crypto.randomUUID().slice(0, 8),
-            };
         computers.change((now) =>
           known
             ? now.map((c) => (c.id === next.id ? next : c))

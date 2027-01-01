@@ -2,6 +2,7 @@ import { needsLook } from "../shared/workflows-runs.ts";
 import { runItem } from "../shared/workflows-words.ts";
 import { compare } from "./activity.ts";
 import { type Context } from "./context.ts";
+import { type Catalog } from "./orchestrators/index.ts";
 import { messageFor, type WentBack } from "./push.ts";
 import { remind } from "./reminders.ts";
 import { forgetTexts } from "./reviews.ts";
@@ -27,6 +28,10 @@ export async function observe(ducky: Context) {
     lessonEngine,
     lessons,
     overview,
+    ownBots,
+    ownEvents,
+    ownQuestions,
+    ownStarts,
     planner,
     plans,
     projects,
@@ -58,6 +63,8 @@ export async function observe(ducky: Context) {
         designs.latest(),
         garden.looks.list(),
         lessons.list(),
+        ownBots.questions.open(),
+        ownBots.starts.open(),
         plans.list(),
         projects.unattended(),
         roadmaps.list(),
@@ -70,7 +77,10 @@ export async function observe(ducky: Context) {
           (record as { projectId?: string }).projectId,
         ]),
     );
-  const listed = ducky.listedOnce();
+  const shared = ducky.listedOnce();
+  // The list of this check, which the small look then learns from.
+  let catalog: Catalog | undefined;
+  const listed = async () => (catalog = await shared());
   const known = started();
   // Before any start, which can depend on it.
   await Promise.all([quotaReader.ready(), services.tools?.ready()]);
@@ -86,6 +96,13 @@ export async function observe(ducky: Context) {
   );
   await patiently(() => splitEngine.tick(listed)).catch(() =>
     process.stderr.write("Ducky could not check the split tasks.\n"),
+  );
+  // Just before the planned agents, which start what these two decide.
+  await patiently(() => ownQuestions.tick()).catch(() =>
+    process.stderr.write("Ducky could not check which bots start.\n"),
+  );
+  await patiently(() => ownStarts.tick(listed)).catch(() =>
+    process.stderr.write("Ducky could not check the starts of the bots.\n"),
   );
   // Before the snapshot, so that what it starts or stops is in this refresh. A source
   // that fails below must not hold it back either.
@@ -143,11 +160,21 @@ export async function observe(ducky: Context) {
   let data = await overview.recent();
   // This refresh may have found lists that expired. The news is in the new ones.
   if (await services.arrived()) data = await overview.next();
+  // Two of them ask about the same pull requests, and one answer is enough.
+  const states = new Map<string, ReturnType<typeof services.readPRState>>();
+  const readPRState = (url: string) => {
+    const known = states.get(url) ?? services.readPRState(url);
+    states.set(url, known);
+    return known;
+  };
+  await ownEvents
+    .noteEvents(data, readPRState)
+    .catch(() => process.stderr.write("Ducky could not note what happened.\n"));
   const before = activity.seen();
   const { seen, found } = await compare(
     before,
     data,
-    services.readPRState,
+    readPRState,
     projects.inDoubt(),
   );
   try {
@@ -165,10 +192,10 @@ export async function observe(ducky: Context) {
   }
   const update = services.updates?.lastRun();
   // This version may not stay. What is new now still is when the update ended.
-  if (update?.active && update.step === "restart") return;
+  if (update?.active && update.step === "restart") return catalog;
   const failedAt = update?.wentBack ? update.at : before?.update;
   activity.save({ ...seen, update: failedAt }, found);
-  if (!ducky.publicOrigin) return;
+  if (!ducky.publicOrigin) return catalog;
   const back: WentBack | undefined =
     failedAt === before?.update
       ? undefined
@@ -195,4 +222,5 @@ export async function observe(ducky: Context) {
   await remind(ducky, data).catch(() =>
     process.stderr.write("Ducky could not send the reminders.\n"),
   );
+  return catalog;
 }

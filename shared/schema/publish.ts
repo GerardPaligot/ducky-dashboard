@@ -58,6 +58,8 @@ export const publication = z.object({
   previousUpdate: text,
   // Set once the code service had the work after this request.
   done: z.boolean().optional(),
+  // As for a launch: the end of the turn whose work was seen.
+  shown: z.iso.datetime().optional(),
 });
 
 export type Publication = z.infer<typeof publication>;

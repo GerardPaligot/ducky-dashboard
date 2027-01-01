@@ -112,8 +112,11 @@ export const splits = 37;
 // Until this format, no command of the owner read a task list.
 export const ownCommands = 38;
 
+// Until this format, the owner could not write the job of a bot.
+export const ownBots = 39;
+
 // Until this format, nobody else approved a design when the owner did not answer.
-export const ownerFirst = 39;
+export const ownerFirst = 40;
 
 // What older releases can read. It is a fact about them, not a list of the tools.
 const olderTools = ["claude", "codex"];
@@ -171,6 +174,9 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "cleanup-finder": garden,
   "task-researcher": splits,
   "task-splitter": splits,
+  "own-reader": ownBots,
+  "own-writer": ownBots,
+  "start-chooser": ownBots,
 };
 
 // The same for each kind, without those that came with the kinds.
@@ -178,6 +184,7 @@ const kindsSince: Partial<Record<KindId, number>> = {
   guardian: security,
   designer: screens,
   gardener: garden,
+  "own-job": ownBots,
 };
 
 export const raiseForBot = (

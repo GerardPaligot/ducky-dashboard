@@ -4,6 +4,7 @@ import { botsOf } from "../../shared/bots.ts";
 import { botDifferences } from "../../shared/follow-differences.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { lessonsIn } from "../../shared/team-lessons.ts";
 import { AgentFields, useAgentChoice } from "../components/AgentFields.tsx";
 import { firstOrchestrator } from "../components/OrchestratorSelect.tsx";
 import { Differences } from "../components/TeamEffects.tsx";
@@ -68,6 +69,8 @@ function CopyBot({ project, bot }: Props) {
   const next: Bot | undefined = settings && {
     ...{ ...original, id: replaced?.id ?? id, sourceId: team.id },
     ...{ name: name.trim(), settings },
+    // A lesson stays in its team.
+    instructions: lessonsIn(bot.instructions).text,
   };
   const wrongName = nameProblem(bots, {
     ...{ id: replaced?.id ?? id, name, sourceId: team.id },

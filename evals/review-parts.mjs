@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { giveKinds } from "../server/finding-kinds.ts";
+import { aboutCommand } from "../server/keys.ts";
 import { howToReview } from "../server/reviews.ts";
 import { codeOf } from "../services/index.ts";
 import {
@@ -22,6 +23,7 @@ import {
   architectureMethod,
   fillApproved,
 } from "../shared/architecture.ts";
+import { commandVersion, versionHeader } from "../shared/command-version.ts";
 import { problemsOfFinding } from "../shared/finding-kinds.ts";
 import { fillWorktree, launchPrompt } from "../shared/launch.ts";
 import { fillLocal, reviewPath } from "../shared/local.ts";
@@ -104,6 +106,8 @@ const hashOf = (one, variant) =>
           ...{ address: "<address>", commit: "<commit>" },
           requestId: "<request>",
         }).replaceAll(project.id, "<project>"),
+        // How it calls Ducky.
+        aboutCommand("<command>"),
         ...[one.files, one.work, one.title, one.task, one.body],
       ]),
     )
@@ -176,6 +180,7 @@ async function pretend({ name, one, variant }, { address, commit, parts }) {
   const headers = {
     authorization: "Bearer " + key,
     "content-type": "application/json",
+    [versionHeader]: commandVersion,
   };
   const report = {
     ...{ commit, notChecked: [] },

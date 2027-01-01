@@ -135,6 +135,15 @@ export function hub() {
             repository: { visibility: "PUBLIC" },
           },
         };
+      case "Owner":
+        return {
+          data: {
+            viewer: { login: "owner" },
+            repository: {
+              ...{ visibility: "PUBLIC", owner: { login: variable("owner") } },
+            },
+          },
+        };
       case "Findings": {
         const number = Number(query.match(/pullRequest\(number: (\d+)/)![1]);
         const { headRefOid } = about.pulls.find((p) => p.number === number)!;

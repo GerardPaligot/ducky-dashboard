@@ -8,6 +8,7 @@ import {
 // proposal can hold, and what follows from the answer of the owner.
 import { botsOf } from "./bots.ts";
 import { nameRule } from "./branches.ts";
+import { readCall, sendCall } from "./call.ts";
 import { afterPush } from "./publish.ts";
 import { type Bot } from "./schema/bots.ts";
 import { hasUse } from "./schema/kinds.ts";
@@ -88,6 +89,10 @@ export const plainOf = (value: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+// Whether a text has these words in a row, whatever their signs.
+export const hasWords = (text: string, words: string) =>
+  !!plainOf(words) && ` ${plainOf(text)} `.includes(` ${plainOf(words)} `);
+
 export const sameWords = (a: string, b: string) => plainOf(a) === plainOf(b);
 
 // How the tokens of some services begin.
@@ -99,20 +104,21 @@ const copied = 6;
 // One or two words, such as "Use tabs", are also normal ones in a rule.
 const fewest = 3;
 
-// Whether a text repeats some words in a row that the owner wrote, or all of a short text.
-export function copiesWords(value: string, said: string) {
+// The words in a row that a text has from what somebody else wrote, or all of a short text.
+export function copiedWords(value: string, said: string): string[] {
   const words = plainOf(said).split(" ");
   const own = ` ${plainOf(value)} `;
   const count = Math.min(copied, words.length);
-  return (
-    count >= fewest &&
-    words.some(
-      (_, i) =>
-        i + count <= words.length &&
-        own.includes(` ${words.slice(i, i + count).join(" ")} `),
-    )
-  );
+  if (count < fewest) return [];
+  return words.flatMap((_, i) => {
+    const run = words.slice(i, i + count);
+    const found = run.join(" ");
+    return run.length === count && own.includes(` ${found} `) ? [found] : [];
+  });
 }
+
+export const copiesWords = (value: string, said: string) =>
+  copiedWords(value, said).length > 0;
 
 const secrets = [
   tokenStart,
@@ -200,20 +206,20 @@ export function lessonMethod({
 }: Record<"address" | "key" | "principles" | "repository", string> & {
   ownLists?: boolean;
 }) {
-  const call = `curl -sS -H "Authorization: Bearer ${key}" ${address}${lessonPath}`;
+  const call = readCall({ address, key }, lessonPath);
   return [
     `The reviewers of ${repository} write comments on its pull requests, and its owner corrects the bots. Find the mistakes that come back, and propose rules that avoid them. The owner decides about each one.`,
     `1. Ask Ducky what to read with \`${call}\`. It lists the merged pull requests, the IDs of the robot comments of each one, what became of each, what the owner wrote to correct a bot, and the rules that the owner refused. If it cannot read all of them now, wait a minute and ask again, five times at most.`,
     "2. Read the text of those comments only with the command in `read`. It leaves out what other people wrote, so never read a comment in another way.",
     `3. Read the rules that the project has: AGENTS.md, CLAUDE.md, the files that they name, the settings of its checks and its tests. ${noPrinciple(principles)} Read the code that a comment is about when you need it.`,
-    "4. If Ducky sends `followedRules`, take them first. Find each of these rules in the default branch, and quote some words of it, or of its check, in `followed`. Say `gone` only when the project does not have it any more. Name in `comments` each fixed comment that the rule should have avoided, also in other words. Put it in `unsure` when you doubt. None of them can support another rule.",
+    "4. If Ducky sends `followedRules`, take them first. Find each of these rules in the default branch, and quote some words of it, or of its check, in `followed`. Say `gone` only when the project does not have it any more. Name in `comments` each fixed comment that the rule should have avoided, also in other words. Put it in `unsure` when you doubt. None of them can support another rule. If Ducky sends `teamRules`, follow its `how` too.",
     `5. Put together the comments about the same mistake. One is worth a rule only if it came back in at least ${cameBack} pull requests and was fixed there. Count only the comments with \`"fixed":true\`.`,
     `6. Do the same with \`corrections\`, what the owner wrote to correct a bot. ${correctedTwice} about the same mistake are worth a rule, and one is enough with \`"never":true\`. Without \`asked\`, Ducky does not know any more what the owner answered. A question, an answer to a question and a new wish are no correction, so leave them out. Never copy the words of the owner: say in your own words what to do.`,
     `7. Choose how to avoid each one. ${ruleOrder} If the project has the rule already, propose what makes it work better, or nothing.`,
     '8. Look also for a rule of the project that nobody needs any more, or that contradicts another one. Propose to remove it with "remove".',
     `9. A followed rule that comes back, or whose new comments are in at least ${cameBack} pull requests, needs a proposal with its ID in \`changes\`, never in \`replaces\`, because Ducky adds the rule of today itself. Take the first that works: a stronger way, a clearer text, and a removal only when nothing stronger is possible and the mistake comes as often as before. When the rule of today is a check, a test, a type or a structure, say in \`misses\` what it does not see, and complete it. The \`text\` says the whole new rule, because its writer does not see \`misses\`.`,
     "10. Before you propose a new text, look for a rule that can cover the mistake with a change, and propose this change in its place. A round with nothing to add and one rule to remove is a good round.",
-    `11. Send your answer once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`. It has ${mostRules} rules at most, the most useful first:`,
+    `11. Send your answer once as JSON, with \`${sendCall({ address, key }, lessonPath, "after")}\`. It has ${mostRules} rules at most, the most useful first:`,
     '{"rules":[{"type":"add","how":"test","text":"…","file":"path/in/the/repository","comments":[1,2,3]},{"type":"add","how":"text","text":"…","why":"…","file":"AGENTS.md","corrections":["…","…"]},{"type":"remove","text":"…","file":"AGENTS.md","reason":"…"}]}',
     'With `followedRules`: `{"rules":[{"type":"add","how":"check","text":"…","file":"path/in/the/repository","changes":"<id of a followed rule>","misses":"…"}],"followed":[{"rule":"<id>","place":{"file":"AGENTS.md","text":"some words of the rule"},"comments":[4,5],"unsure":[6]},{"rule":"<id>","gone":true}]}`.',
     'If nothing is worth a rule, send `{"rules":[]}`, with `followed` when there are such rules. That is a good answer.',

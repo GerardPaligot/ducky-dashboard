@@ -16,6 +16,7 @@ import { openCorrections } from "./corrections.ts";
 import { openCosts } from "./costs.ts";
 import { openDesigns } from "./designs.ts";
 import { openDevices } from "./devices.ts";
+import { openEvents } from "./events.ts";
 import { openGarden } from "./garden.ts";
 import { openHarnesses } from "./harnesses.ts";
 import { openKept } from "./kept.ts";
@@ -24,6 +25,7 @@ import { openLimits } from "./limits.ts";
 import { openLocal } from "./local.ts";
 import { openMerges } from "./merges.ts";
 import { openOutside } from "./outside.ts";
+import { openOwnBots } from "./own-bots.ts";
 import { openPlans } from "./plans.ts";
 import { openProgress } from "./progress.ts";
 import { openProjects } from "./projects.ts";
@@ -71,6 +73,7 @@ export function openStores(dbPath?: string) {
     costs: openCosts(path),
     designs: openDesigns(path),
     devices: openDevices(path),
+    events: openEvents(path),
     garden: openGarden(path),
     harnesses: openHarnesses(path),
     kept: openKept(path),
@@ -79,6 +82,7 @@ export function openStores(dbPath?: string) {
     local: openLocal(path),
     merges: openMerges(path),
     outside: openOutside(path),
+    ownBots: openOwnBots(path),
     plans: openPlans(path),
     progress: openProgress(path),
     projects: openProjects(path),
@@ -105,6 +109,8 @@ export function openStores(dbPath?: string) {
   };
   stores.team.repair();
   stores.team.relink(stores.bots.list());
+  // Before the next one, because both ask if this installation was used.
+  stores.ownBots.adopt();
   stores.harnesses.adopt();
   return {
     ...stores,

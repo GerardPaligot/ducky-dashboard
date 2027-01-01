@@ -7,7 +7,7 @@ import { orchestratorId } from "../../shared/schema/tools.ts";
 export type Part =
   "the connection" | "Git" | "files" | "agent tool" | "another command";
 
-// A small question over SSH, without the time that Ducky itself was busy meanwhile.
+// A small question over the connection, without the time that Ducky itself was busy meanwhile.
 export type Pulse = {
   ms: number;
   busy: number;
@@ -21,14 +21,14 @@ export type SlowQuestion = {
   ms: number;
   // The second line, which has only the part and the time.
   answered?: true;
-  // Undefined when SSH is not connected.
+  // Undefined without a connection.
   pulse?: Pulse;
   // How many ms Ducky itself was late, at the limit and during the small question.
   behind?: number;
   load?: number;
 };
 
-// The questions over SSH that are open for the list that is being read.
+// The questions that are open for the list that is being read.
 export const listing = new AsyncLocalStorage<Set<{ part: Part }>>();
 
 // How long the small question can take.
@@ -41,17 +41,21 @@ const tools: readonly string[] = orchestratorId.options;
 export function partOf(op: string, args: Record<string, unknown>): Part {
   if (op === "hello" || op === "listen") return "the connection";
   if (op !== "run") return "files";
-  const [program] = args.argv as string[];
+  const [path] = args.argv as string[];
+  const program = path.slice(path.lastIndexOf("/") + 1);
   if (program === "git") return "Git";
-  return tools.includes(program) ? "agent tool" : "another command";
+  // A tool can have a longer name on another system.
+  return tools.some((t) => program === t || program.startsWith(t + "-"))
+    ? "agent tool"
+    : "another command";
 }
 
 const seconds = (ms = 0) => `${(ms / 1000).toFixed(1)} s`;
 
-function sshText(pulse: Pulse | undefined) {
-  if (!pulse) return "SSH not connected";
+function connectionText(pulse: Pulse | undefined) {
+  if (!pulse) return "not connected";
   const { isOver, ms } = pulse;
-  return `SSH connected, answers in ${isOver ? `more than ${Math.round(ms / 1000)} s` : seconds(ms)}`;
+  return `connected, answers in ${isOver ? `more than ${Math.round(ms / 1000)} s` : seconds(ms)}`;
 }
 
 export function slowLine(
@@ -61,7 +65,7 @@ export function slowLine(
   const start = `Another computer (${number}) · slow · ${part}`;
   return answered
     ? `${start} · answered after ${seconds(ms)}`
-    : `${start} · no answer after ${seconds(ms)} · ${sshText(pulse)} · Ducky ${seconds(behind)} behind · load ${load.toFixed(1)}`;
+    : `${start} · no answer after ${seconds(ms)} · ${connectionText(pulse)} · Ducky ${seconds(behind)} behind · load ${load.toFixed(1)}`;
 }
 
 // Reports a question that took too long. Gives what reports its late answer, always as the second

@@ -9,8 +9,8 @@ import {
 import { type Assignment } from "./schema/launch.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 
-// The use that writes the code of a task.
-export const goalUses: ProfileId[] = ["auto"];
+// The uses that write the code of a task.
+export const goalUses: ProfileId[] = ["auto", "own-writer"];
 
 // It goes with the command that comes after it, which also says how a task ended.
 export const goalMethod = [

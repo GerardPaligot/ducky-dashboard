@@ -18,14 +18,14 @@ await proveDemo(async (demo) => {
   await area.getByText("https://relay.example.com").waitFor();
   await area.getByText(/^Answers · since 3h ago$/).waitFor();
   const row = (name) => area.getByRole("listitem").filter({ hasText: name });
-  await row("Studio").getByText("Runs agents · Here now").waitFor();
+  await row("Studio Tower").getByText("Runs agents · Here now").waitFor();
   await row("Laptop").getByText("Uses Ducky · Last there 2h ago").waitFor();
   assert.equal(
     await row("Laptop").getByText("New", { exact: true }).count(),
     1,
   );
   assert.equal(
-    await row("Studio").getByText("New", { exact: true }).count(),
+    await row("Studio Tower").getByText("New", { exact: true }).count(),
     0,
   );
   await views("ready", area);
@@ -33,7 +33,7 @@ await proveDemo(async (demo) => {
   await row("Laptop").waitFor({ state: "detached" });
   await area.getByRole("button", { name: "Turn off" }).click();
   await area.getByText("No relay. Your computers reach Ducky").waitFor();
-  await row("Studio").waitFor();
+  await row("Studio Tower").waitFor();
   await views("off", area);
   // Only an origin is an address.
   const use = area.getByRole("button", { name: "Use this relay" });

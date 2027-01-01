@@ -3,13 +3,17 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { type AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { openWorld } from "../server/relay/dishonest.fixture.ts";
 import { join as joinDucky } from "../server/relay/computer.ts";
+import { leadWorld } from "../server/roadmaps.fixture.ts";
 import { createDucky } from "../server/server.ts";
 import { fakeServices } from "../server/services.fixture.ts";
+import { versionHeader } from "../shared/command-version.ts";
+import { leadPath } from "../shared/chat.ts";
 import { folder } from "../testing/folder.ts";
 
 // Without DUCKY_ADDRESS, it would ask the Ducky of this computer.
@@ -63,7 +67,7 @@ test("Each failure has its exit code and one sentence", async (t) => {
   const [wrong, none, unknown, bot, noKey, noAddress] = await Promise.all([
     ducky(address, ["pair", "all"]),
     ducky(address, ["pair"]),
-    ducky(address, ["join"]),
+    ducky(address, ["join"], { HOME: folder("home") }),
     ducky(address, ["pair", "run"], { DUCKY_KEY_FILE: file }),
     ducky(address, ["pair", "run"], { DUCKY_KEY_FILE: file + "x" }),
     ducky("https://ducky.example.com/x", ["pair", "run"]),
@@ -89,4 +93,109 @@ test("help lists every command", async () => {
   const { code, out } = await ducky("http://127.0.0.1:1", ["help"]);
   assert.equal(code, 0);
   assert.match(out, /ducky pair <use\|run>[\s\S]*Example: ducky pair run/);
+  assert.match(out, /ducky join \[link\][\s\S]*ducky leave\n/);
+});
+
+test("A key of an agent opens only its own addresses", async (t) => {
+  const { key, w } = await leadWorld(t);
+  const { origin } = w.page();
+  const file = join(folder("key"), "one.header");
+  writeFileSync(file, `Authorization: Bearer ${key}\n`);
+  const given = { DUCKY_KEY_FILE: file };
+  const ended = file + "2";
+  writeFileSync(ended, `Authorization: Bearer ${"e".repeat(43)}\n`);
+  const [own, other, status, event, over, ...wrong] = await Promise.all([
+    ducky(origin, ["ask", leadPath], given),
+    ducky(origin, ["ask", "/api/check"], given),
+    ducky(origin, ["status", "--all"], given),
+    ducky(origin, ["event", "--project", "App", "ci"], given),
+    ducky(origin, ["ask", leadPath, "--key", ended]),
+    // None of these addresses gets the key.
+    ...["@example.com/", "//example.com/api/", "http://127.0.0.1:1/api/x"].map(
+      (path) => ducky(origin, ["ask", path], given),
+    ),
+    ducky(origin, ["ask", "/api/../index.html"], given),
+    ducky(origin, ["ask", leadPath]),
+  ]);
+  assert.equal(own.code, 0, own.err);
+  assert.ok(JSON.parse(own.out));
+  for (const { code, err, out } of [other, over]) {
+    assert.deepEqual([code, err], [1, ""]);
+    assert.equal(typeof JSON.parse(out).error, "string");
+  }
+  for (const one of [status, event]) {
+    assert.equal(one.code, 1);
+    assert.match(one.err, /^This key can only /);
+    isOneSentence(one);
+  }
+  for (const one of wrong) {
+    assert.equal(one.code, 2, one.err);
+    isOneSentence(one);
+  }
+});
+
+test("The command says when it and Ducky are of different versions, or when Ducky updates", async (t) => {
+  // What each Ducky answers, by the first part of the path.
+  const answers: Record<string, [number, string | undefined, string]> = {
+    older: [404, undefined, '{"error":"Not found."}'],
+    newer: [200, "2", '{"other":1}'],
+    updating: [409, "1", '{"error":"Ducky is restarting for an update."}'],
+    broken: [502, undefined, "<html>"],
+    moved: [302, undefined, ""],
+  };
+  const seen: string[] = [];
+  const start = async (kind: string) => {
+    const [status, version, body] = answers[kind];
+    const server = createServer((req, res) => {
+      seen.push(`${kind} ${req.url} ${req.headers["x-ducky-command"]}`);
+      if (version) res.setHeader(versionHeader, version);
+      res.writeHead(status, { location: "/elsewhere" }).end(body);
+    }).listen(0, "127.0.0.1");
+    t.after(() => server.close());
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    return ducky("http://127.0.0.1:" + port, ["needs", "--all"]);
+  };
+  const all = await Promise.all(Object.keys(answers).map(start));
+  for (const [i, says] of [
+    /^This Ducky is older than the command\./,
+    /^This command is older than Ducky\. Run npm run setup/,
+    /^Ducky is restarting for an update\.$/m,
+    /^Ducky does not answer at /,
+    /^Ducky does not answer at /,
+  ].entries()) {
+    assert.equal(all[i].code, 1);
+    assert.match(all[i].err, says);
+    isOneSentence(all[i]);
+  }
+  assert.equal(seen.length, 5);
+  for (const line of seen) assert.match(line, /^\w+ \/api\/needs 1$/);
+});
+
+test("An output that nobody reads to its end is no failure", async (t) => {
+  const need = { title: "T".repeat(100), reason: "Read it", projects: [] };
+  const answer = JSON.stringify({
+    ...{ age: 0, complete: true, count: 9000, missing: [], outside: [] },
+    items: Array(9000).fill(need),
+  });
+  const server = createServer((_, res) => res.end(answer));
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  const command = spawn(
+    process.execPath,
+    ["--import", "tsx", "command/index.ts", "needs", "--all"],
+    {
+      env: {
+        PATH: process.env.PATH,
+        DUCKY_ADDRESS: `http://127.0.0.1:${port}`,
+      },
+    },
+  );
+  let err = "";
+  command.stderr.on("data", (part) => (err += part));
+  command.stdout.once("data", () => command.stdout.destroy());
+  const [code] = await once(command, "close");
+  assert.deepEqual([code, err], [0, ""]);
 });

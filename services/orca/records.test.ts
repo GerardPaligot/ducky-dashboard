@@ -127,7 +127,7 @@ test("The conversations of Antigravity on another computer are found in the Orca
   conversation(there.path(path)).close();
   const tool = orcaOn(
     there.link,
-    "pairing",
+    undefined,
     "Linux",
     { folder: folder("no-orca") },
     () => Promise.reject(Error("No command")),

@@ -52,11 +52,14 @@ export function reminderOf({ entry, reason }: QueueItem): string | undefined {
         : undefined;
     case "Task":
     case "Lesson":
+    case "TeamLesson":
     case "Compass":
     case "Garden":
     case "Branch":
     case "Tool":
     case "Computer":
+    // Its start sends no notification either.
+    case "Own":
     // The work of its task is already over.
     case "End":
       return;

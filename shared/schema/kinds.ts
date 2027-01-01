@@ -122,7 +122,16 @@ export const kinds = [
     own: [
       ...(["project-lead", "task-lead", "final-checker"] as const),
       ...(["block-checker", "design-checker", "result-checker"] as const),
+      "start-chooser",
     ],
+  },
+  {
+    // The owner writes its job. `rightsOf` in `own-bots.ts` chooses its use.
+    ...{ id: "own-job", name: "Job of your own", picture: "shrimp" },
+    firstName: "Specialist",
+    task: [],
+    pull: [],
+    own: ["own-reader", "own-writer"],
   },
 ] as const satisfies Kind[];
 

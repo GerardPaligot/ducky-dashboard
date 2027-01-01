@@ -166,6 +166,22 @@ test("Each kind has its listener, and several computers work together", async (t
   assert.equal(world.listen("run").found.length, 1);
 });
 
+test("One computer that uses Ducky and runs agents keeps the pairing that is left", async (t) => {
+  const world = await openWorld(t);
+  const uses = world.listen("use");
+  const run = await connected(world, "run");
+  const use = world.stay(await world.pair("Studio", "use"));
+  await use.next();
+  await until(() => uses.found.length === 1);
+  assert.equal(world.ducky().look().pairings.length, 2);
+  world.ducky().remove(run.saved.id);
+  assert.equal(await run.ducky.ended, "removed");
+  const [left, ...others] = world.ducky().look().pairings;
+  assert.deepEqual([left.kind, left.isHere, others], ["use", true, []]);
+  use.connections[0].stream.write("still here");
+  assert.equal(String(await read(uses.found[0].stream, 10)), "still here");
+});
+
 test("A new connection of a pairing takes the place of the older one", async (t) => {
   const world = await openWorld(t);
   const { saved, ducky, found } = await connected(world);

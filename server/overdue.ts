@@ -67,13 +67,13 @@ export const awayTimes = (
   { computers }: Pick<Services, "computers">,
   { projects }: Pick<Stores, "projects">,
 ) => ({
-  // Since when that computer answers. While it does not, that is now, so no limit counts.
+  // Since when that computer answers. While it does not, or is off, that is now, so no limit
+  // counts.
   backAt: (computer?: ComputerId) => computers?.backAt(computer) ?? 0,
-  // Whether the computer of this work does not answer.
+  // Whether the computer of this work does not answer, or is off.
   isAwayFor(id: string) {
     const { computer } = projects.assignment(id) ?? {};
-    const state = computer && computers?.link(computer)?.state();
-    return !!state && state.kind !== "ready";
+    return !!computer && !!computers?.isAway(computer);
   },
 });
 

@@ -17,7 +17,10 @@ import { NotConfirmed } from "./orchestrators/guarded.ts";
 import { Refusal } from "./refusal.ts";
 import { partOf } from "./ranges.ts";
 import { refuse, type Answer, type Call, type Picture } from "./route.ts";
+import { createSignals, type Work } from "./signals.ts";
+import { createSmallLook } from "./small-look.ts";
 import * as features from "./routes/index.ts";
+import { commandVersion, versionHeader } from "../shared/command-version.ts";
 import { type Services } from "./services.ts";
 
 const headers = new Map([
@@ -29,9 +32,29 @@ const headers = new Map([
   ["X-Content-Type-Options", "nosniff"],
   ["Referrer-Policy", "no-referrer"],
   ["Cache-Control", "no-store"],
+  [versionHeader, String(commandVersion)],
 ]);
 
 const longestConnection = 5 * 60_000;
+
+// The work that this key of an agent is about.
+function workOf({
+  block,
+  check,
+  choice,
+  design,
+  end,
+  fix,
+  judge,
+  review,
+}: Call): Work | undefined {
+  if (design) return { kind: "design", id: design.designId };
+  // A test on known bugs is no workflow.
+  const run = review?.only === "test" ? undefined : review;
+  const id =
+    (run ?? fix ?? check ?? block ?? choice)?.runId ?? end ?? judge?.id;
+  return id ? { kind: "workflow", id } : undefined;
+}
 
 // `local` serves this computer without a login. `remote` serves paired devices
 // at the public origin.
@@ -40,6 +63,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
     "http://127.0.0.1:" + (local.address() as AddressInfo).port;
   const ducky = createContext(services, publicOrigin, address);
   const routes = Object.values(features).flatMap((open) => open(ducky));
+  const signals = createSignals(ducky);
+  const look = createSmallLook({ ...ducky, signals });
+  const { shown } = ducky.workflowEngine;
+  shown.use(signals.ask);
+  signals.listen((event) => {
+    if (event.type === "checked") look.wake();
+  });
+  const observed = async () => look.wake(await observe(ducky));
   const serve = async (
     req: IncomingMessage,
     res: ServerResponse,
@@ -92,6 +123,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findJudge: ducky.findJudge,
         findComparison: ducky.findComparison,
         findSplit: ducky.findSplit,
+        findStarter: ducky.findStarter,
         findTalk: ducky.findTalk,
         findReview: ducky.findReview,
         findFix: ducky.findFix,
@@ -140,6 +172,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         judge,
         compare: admitted.compare,
         split: admitted.split,
+        starter: admitted.starter,
         userAgent: req.headers["user-agent"],
         remember: (token) => res.setHeader("Set-Cookie", signedIn(token)),
       };
@@ -155,8 +188,13 @@ export function createDucky(services: Services, publicOrigin?: string) {
           const at = Date.now();
           ducky.changed(touched);
           res.setHeader("X-Ducky-Changed", ducky.run + " " + at);
+          look.wake();
         }
       }
+      // An agent sent a report or an answer, which its workflow can wait for.
+      const work = route.method === "POST" ? workOf(call) : undefined;
+      if (work && "status" in answer && answer.status === 200)
+        signals.ask(work);
       if ("content" in answer) await give(answer);
       else await json(answer);
     } catch (error) {
@@ -207,6 +245,9 @@ export function createDucky(services: Services, publicOrigin?: string) {
       remote?.close();
       agents.closeAllConnections();
       clearTimeout(timer);
+      look.close();
+      signals.close();
+      shown.close();
       ducky.close();
     },
   );
@@ -217,18 +258,28 @@ export function createDucky(services: Services, publicOrigin?: string) {
     ducky.endEngine.follow();
     // The first page then waits less.
     ducky.overview.recent().catch(() => {});
+    look.start();
     repeat(seconds);
   }
   function repeat(seconds: number) {
     timer = setTimeout(async () => {
-      await observe(ducky).catch(() =>
+      await observed().catch(() =>
         process.stderr.write("Ducky could not check for changes.\n"),
       );
       if (local.listening) repeat(seconds);
     }, seconds * 1000);
   }
   return {
-    ...{ local, remote, observe: () => observe(ducky), watch, routes },
+    ...{ local, remote, observe: observed, watch, routes },
+    // For the tests of what the check of each minute does alone.
+    byMinute: () => signals.close(),
+    // One small look, and what it asked for. The tests call it by hand.
+    async look() {
+      shown.due();
+      await look.look();
+      await shown.settled();
+      await signals.settled();
+    },
     // Until what the last check notes about the bots and the merges is saved.
     noted: () =>
       Promise.all([ducky.resultEngine.noted(), ducky.aftermathEngine.noted()]),

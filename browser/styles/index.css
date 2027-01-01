@@ -25,6 +25,7 @@
 @import "./costs.css";
 @import "./designs.css";
 @import "./devices.css";
+@import "./events.css";
 @import "./findings.css";
 @import "./garden.css";
 @import "./goals.css";
@@ -39,6 +40,7 @@
 @import "./outside.css";
 @import "./overlaps.css";
 @import "./overview.css";
+@import "./own-bots.css";
 @import "./pairing.css";
 @import "./plans.css";
 @import "./progress.css";
@@ -58,6 +60,7 @@
 @import "./step-times.css";
 @import "./tasks.css";
 @import "./team.css";
+@import "./team-lessons.css";
 @import "./updates.css";
 @import "./workflows.css";
 @import "./worktrees.css";

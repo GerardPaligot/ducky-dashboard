@@ -33,7 +33,6 @@ import {
 import { type Agents } from "./agents.ts";
 import { mergeOf } from "./final.ts";
 import { createCompletions } from "./completions.ts";
-import { undecided as openDesigns } from "./decisions.ts";
 import { createStacks, resumeEarly } from "./early-stacks.ts";
 import { createEarly, createUpdates } from "./early-updates.ts";
 import { type DesignEngine } from "./designs.ts";
@@ -49,6 +48,7 @@ import {
 import { createReturns } from "./returns.ts";
 import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
+import { createShownWork } from "./shown-work.ts";
 import { type Slots } from "./slots.ts";
 import { toStart } from "./slots-launchers.ts";
 import { type Stores } from "./storage/index.ts";
@@ -65,6 +65,7 @@ import { createTalking } from "./talking.ts";
 import { type Talks } from "./talks.ts";
 import { createUnblock } from "./unblock.ts";
 import { createTurns } from "./workflows-agents.ts";
+import { createCheck } from "./workflows-check.ts";
 import { createChoice } from "./workflows-choice.ts";
 import { createConflicts } from "./workflows-conflicts.ts";
 import { decide } from "./workflows-decide.ts";
@@ -111,7 +112,7 @@ export function createWorkflows(
   designers: Pick<DesignEngine, "follow" | "isWritten" | "leave">,
   does?: Outside,
 ) {
-  const { bots, checks, designs, projects, team, workflows } = stores;
+  const { bots, checks, projects, team, workflows } = stores;
 
   // When the default branch or the limit of the code service last held back each
   // workflow. That time does not count as a wait that lasts too long.
@@ -189,9 +190,10 @@ export function createWorkflows(
     ...{ address, launchFor, mergesFor, start, talking, turnOf },
     ...{ completed: merged, lastSeen, recent: overview },
   });
+  const shown = createShownWork(services, stores);
   const { readFacts } = createFacts(
     ...([services, stores, turnOf, pulls, conflicts, onMac] as const),
-    ...([reviewing, final, early] as const),
+    ...([reviewing, final, early, shown] as const),
   );
   const questions = createQuestions(stores, designers, { turnOf, unblock });
   const {
@@ -218,7 +220,12 @@ export function createWorkflows(
     return !!note;
   }
 
-  async function advance(run: Run, catalog: Catalog): Promise<void> {
+  // `soon` after a signal, which never merges: the check of each minute does.
+  async function advance(
+    run: Run,
+    catalog: Catalog,
+    soon?: true,
+  ): Promise<void> {
     const checkedAt = Date.now();
     const back = await returns.holds(run.id, catalog, turnOf);
     if (back && "note" in back) {
@@ -232,7 +239,7 @@ export function createWorkflows(
     const given = giveBack(run, facts);
     if (given) {
       workflows.change(run.id, given);
-      return advance(workflows.run(run.id)!, catalog);
+      return advance(workflows.run(run.id)!, catalog, soon);
     }
     // The time until the code service answers again does not count as a wait that lasts
     // too long.
@@ -268,7 +275,8 @@ export function createWorkflows(
       }
       run = workflows.run(run.id)!;
       // Work that stays on this Mac can end with this commit, so Git says more now.
-      if (run.next.local?.stays && !facts.here) return advance(run, catalog);
+      if (run.next.local?.stays && !facts.here)
+        return advance(run, catalog, soon);
       ({ decision, result } = decide(run, facts));
     }
     const here = facts.here !== "unread" ? facts.here?.pull : undefined;
@@ -424,7 +432,7 @@ export function createWorkflows(
     if (again && "next" in again) return change(again.next);
     if (again) {
       bringBack(run, again.back);
-      return advance(workflows.run(run.id)!, catalog);
+      return advance(workflows.run(run.id)!, catalog, soon);
     }
     switch (decision.kind) {
       case "over": {
@@ -447,7 +455,7 @@ export function createWorkflows(
       case "send":
         return send(round, decision.pull);
       case "merge":
-        return merge(round);
+        return soon ? undefined : merge(round);
       case "start":
         // A crash during the start must not lose what the steps ended with.
         if (decision.step === "conflicts" || decision.step === "review")
@@ -639,71 +647,20 @@ export function createWorkflows(
     return ok();
   }
 
+  const checking = createCheck(stores, {
+    ...{ linkedAgents, projectSnapshot, catalogAndAgents, offAt, ending },
+    ...{ talking, lookingHere, woken, retire, advanceDesign, mayAsk },
+    ...{ noteWaiting, followReviewers, goingOn, isPaused, advance },
+    follow: late.follow,
+  });
+
   return {
     turnOf,
+    // The reviewers of a stopped one that still work, and the proofs that are waited for.
+    ...{ goingOn, shown },
     // Also for the design of a task, which comes before its workflow.
     ...{ start, launchFor, talking, returns },
-    async tick(listed: typeof directory) {
-      const list = workflows
-        .runs()
-        .filter((run) => !run.dismissed || goingOn(run).length);
-      const ends = ending.open();
-      const unread = () =>
-        process.stderr.write("Ducky could not check a result.\n");
-      await Promise.all(
-        ends.rest.map(({ id }) =>
-          alone("workflow " + id, () => ending.look(id)).catch(unread),
-        ),
-      );
-      const open = openDesigns(stores).filter(mayAsk);
-      if (
-        !list.length &&
-        !open.length &&
-        !ends.moves.length &&
-        !talking.hasUnsettled()
-      )
-        return;
-      // Also confirms the launches whose agent a tool lists late.
-      const { catalog } = await catalogAndAgents(listed);
-      const lookHere = lookingHere();
-      const awake = await woken(list, lookHere);
-      await Promise.all([
-        ...open.map(({ build, id }) =>
-          alone("workflow " + build.requestId, async () => {
-            const design = designs.get(id);
-            if (design) await advanceDesign(design, catalog);
-          }),
-        ),
-        ...list.map(({ id }) =>
-          alone("workflow " + id, async () => {
-            const run = workflows.run(id);
-            if (!run) return;
-            if (goingOn(run).length) await followReviewers(run, catalog);
-            // Its agent found nothing to change, or waits for the owner.
-            if (run.dismissed || ending.holds(id, catalog) || isPaused(run))
-              return;
-            await talking
-              .first(...([run, offAt("final"), catalog, Date.now()] as const))
-              .catch(() => {});
-            const moved = await late.follow(run, lookHere).catch(() => {});
-            const now = workflows.run(id)!;
-            await (now.state.kind === "waiting" || awake.has(id) || moved
-              ? advance(now, catalog)
-              : retire(now, lookHere).catch(() => {}));
-          }),
-        ),
-      ]);
-      await Promise.all(
-        ends.moves.map(({ id }) =>
-          alone("workflow " + id, () =>
-            ending.advance(id, catalog, Date.now()),
-          ).catch(unread),
-        ),
-      );
-      noteWaiting(catalog);
-      // Last, because a step still needs to know how the turn of its message ended.
-      await talking.settle(catalog);
-    },
+    ...checking,
     completions: ending,
     asksInTask,
     startTalk: talking.byOwner,
