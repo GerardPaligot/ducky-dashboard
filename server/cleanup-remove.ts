@@ -36,7 +36,11 @@ const usedThisHour = "It was used in the last hour.";
 
 const usedThisWeek = "It was used in the last 7 days.";
 
-function refusal(row: Checked, { head, group }: WorktreeRemoval) {
+export function refusal(
+  row: Checked,
+  { head, group }: WorktreeRemoval,
+  now = Date.now(),
+) {
   const missing = group === "missing";
   if (missing && !row.missing) return "Its folder is back.";
   if (!missing && row.missing) return "Its folder is gone.";
@@ -45,7 +49,9 @@ function refusal(row: Checked, { head, group }: WorktreeRemoval) {
   if (row.removable) {
     // Its task can be complete since then, which makes it safe at once.
     if (group === "recent")
-      return isIdle(Date.parse(row.activeAt ?? "")) ? undefined : usedThisHour;
+      return isIdle(Date.parse(row.activeAt ?? ""), now)
+        ? undefined
+        : usedThisHour;
     return row.group === "recent" ? usedThisWeek : undefined;
   }
   if (row.note) return row.note;

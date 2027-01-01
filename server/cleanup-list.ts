@@ -5,7 +5,7 @@ import { isLaunchBranch, isNumbered } from "../shared/launch.ts";
 import { learnerOf } from "../shared/lessons.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Publication } from "../shared/schema/publish.ts";
-import { orchestratorId } from "../shared/schema/tools.ts";
+import { orchestratorId, type OrchestratorId } from "../shared/schema/tools.ts";
 import { worktreeList, type WorktreeList } from "../shared/schema/worktrees.ts";
 import {
   type Facts,
@@ -41,6 +41,7 @@ import { readOwners, type Linked, type Owners } from "./owners.ts";
 import { Refusal } from "./refusal.ts";
 import { readSpec } from "./specs.ts";
 import { inBatches } from "./sources/cache.ts";
+import { type Published } from "./sources/roles.ts";
 import { explain, isRefused } from "./sources/problems.ts";
 import { busy } from "./worktrees.ts";
 
@@ -189,6 +190,80 @@ export async function findAgents({ agents, disk }: Catalog) {
 const unreadPulls = (repository?: string) =>
   `Ducky could not read some pull requests on ${codeName(repository)}, so a worktree can lack its own. Refresh the page later to check again.`;
 
+// Why Ducky cannot check any worktree of a repository.
+export function sharedDoubt({
+  down,
+  unlisted,
+  repository,
+}: {
+  down: OrchestratorId[];
+  unlisted: string[];
+  repository?: string;
+}) {
+  return down.length
+    ? `Ducky could not check ${toolNames(down)}. Check that ${down.length > 1 ? "they run" : "it runs"}, then refresh the page.`
+    : unlisted.length
+      ? `Git could not list the worktrees of ${unlisted.join(", ")}, and one can be inside it. Run git worktree list in ${unlisted.length > 1 ? "each project" : "that project"} to see why.`
+      : repository
+        ? undefined
+        : `Its project has no ${codeName()} origin, so Ducky cannot check its commits. Set origin to its ${codeName()} address, then refresh the page.`;
+}
+
+// Why something else needs a worktree. `around` is true when another one is inside it.
+export const keepReason = ({
+  main,
+  linked,
+  around,
+}: {
+  main: boolean;
+  linked: boolean;
+  around: boolean;
+}) =>
+  main
+    ? "It is the main checkout."
+    : linked
+      ? "A project in Ducky or in an agent tool uses it."
+      : around
+        ? "Another worktree is inside it."
+        : undefined;
+
+// The others stay, whatever their tasks say.
+const decides = (f: Facts) => !f.missing && !f.running && !f.keep;
+
+// Adds what its owners and the code service say. Without `there`, the service did not
+// answer.
+export function settlePublished(
+  facts: Facts,
+  {
+    there,
+    failure,
+    repository,
+    owners,
+  }: {
+    there?: Published;
+    failure?: unknown;
+    repository?: string;
+    owners?: Owners;
+  },
+) {
+  facts.owners = owners;
+  if (decides(facts)) facts.standing = facts.owners?.standing;
+  if (!there) {
+    // A missing folder with a branch loses nothing, whatever the code service has.
+    if (!facts.missing)
+      facts.problem ??=
+        explain(codeName(repository), failure, { what: repository }) +
+        " Refresh the page later to check again.";
+    // The last fetch is no proof of what the code service has now.
+    if (facts.commits) facts.commits = undefined;
+  } else {
+    if (isPublished(facts, there)) facts.commits = 0;
+    facts.pr = openPR(facts, there);
+  }
+  if (facts.commits !== undefined) facts.commits += facts.hidden;
+  return facts;
+}
+
 async function checkRepository(
   context: Check,
   { source, sourceIds, root, rows }: Repository,
@@ -234,13 +309,7 @@ async function checkRepository(
       const id = await real(disk, path);
       if (!managers.has(id)) managers.set(id, { id: tool, path });
     }
-  const shared = down.length
-    ? `Ducky could not check ${toolNames(down)}. Check that ${down.length > 1 ? "they run" : "it runs"}, then refresh the page.`
-    : unlisted.length
-      ? `Git could not list the worktrees of ${unlisted.join(", ")}, and one can be inside it. Run git worktree list in ${unlisted.length > 1 ? "each project" : "that project"} to see why.`
-      : repository
-        ? undefined
-        : `Its project has no ${codeName()} origin, so Ducky cannot check its commits. Set origin to its ${codeName()} address, then refresh the page.`;
+  const shared = sharedDoubt({ down, unlisted, repository });
   const agentsOf = await findAgents(catalog);
   const base = await defaultBranch(git, root).catch(() => null);
   // The Git folder that every worktree shares.
@@ -258,13 +327,12 @@ async function checkRepository(
       problem: row.locked
         ? "It is locked in Git. Run git worktree unlock first."
         : shared,
-      keep: row.main
-        ? "It is the main checkout."
-        : linked.has(id) || catalog.sources.some((s) => s.project.id === id)
-          ? "A project in Ducky or in an agent tool uses it."
-          : folders.some((path) => path !== id && inside(path, id))
-            ? "Another worktree is inside it."
-            : undefined,
+      keep: keepReason({
+        main: row.main,
+        linked:
+          linked.has(id) || catalog.sources.some((s) => s.project.id === id),
+        around: folders.some((path) => path !== id && inside(path, id)),
+      }),
       running: busy(catalog, id, assignments, context.publications),
       design: context.designAt(row),
       reading: context.isReading(row) || undefined,
@@ -331,11 +399,9 @@ async function checkRepository(
           branches: [...new Set(branches)],
           pushes: all.flatMap((f) => f.pushes),
         })
-        .catch((error: unknown) => {
+        .catch((error: unknown): undefined => {
           failure = error;
         });
-  // The others stay, whatever their tasks say.
-  const decides = (f: Facts) => !f.missing && !f.running && !f.keep;
   const owners = repository
     ? await readOwners(
         ducky,
@@ -355,21 +421,10 @@ async function checkRepository(
     : new Map<string, Owners>();
   const now = Date.now();
   const checked = all.map((facts) => {
-    facts.owners = owners.get(facts.id);
-    if (decides(facts)) facts.standing = facts.owners?.standing;
-    if (!there) {
-      // A missing folder with a branch loses nothing, whatever the code service has.
-      if (!facts.missing)
-        facts.problem ??=
-          explain(codeName(repository), failure, { what: repository }) +
-          " Refresh the page later to check again.";
-      // The last fetch is no proof of what the code service has now.
-      if (facts.commits) facts.commits = undefined;
-    } else {
-      if (isPublished(facts, there)) facts.commits = 0;
-      facts.pr = openPR(facts, there);
-    }
-    if (facts.commits !== undefined) facts.commits += facts.hidden;
+    settlePublished(facts, {
+      ...{ there, failure, repository },
+      owners: owners.get(facts.id),
+    });
     const { activeAt, manager, missing } = facts;
     return {
       ...classify(facts, now),

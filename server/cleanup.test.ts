@@ -528,19 +528,6 @@ test("A branch that moved on GitHub is proof only while it contains the commit",
   await kept(f, path);
 });
 
-test("A pull request from a fork counts only at the same commit", async (t) => {
-  const f = fixture(inMemory);
-  const path = f.add("topic");
-  const head = f.head(path);
-  f.github.prs.set("topic", [
-    pull("a".repeat(40), { isCrossRepository: true }),
-  ]);
-  const { find } = await serve(t, f);
-  assert.equal((await find(path)).group, "safe");
-  f.github.prs.set("topic", [pull(head, { isCrossRepository: true })]);
-  assert.equal((await find(path)).group, "waiting");
-});
-
 test("A pull request of the branch that a local one follows counts, also with another name", async (t) => {
   const f = fixture();
   const path = f.add("topic");
@@ -685,16 +672,6 @@ test("A broken worktree inside the main checkout is not read as the main checkou
   assert.deepEqual([row.group, row.files], ["unknown", undefined]);
   assert.equal((await remove(confirm(row))).state, "stayed");
   assert.ok(existsSync(join(path, "new")));
-});
-
-test("Without GitHub, the last fetch does not say how many commits are missing", async (t) => {
-  const f = fixture(inMemory);
-  const path = f.add("topic", 2);
-  const { find } = await serve(t, f);
-  assert.equal((await find(path)).commits, 2);
-  f.github.down = true;
-  const row = await find(path);
-  assert.deepEqual([row.group, row.commits], ["unknown", undefined]);
 });
 
 test("A project whose worktrees cannot be listed is an error, not an empty list", async (t) => {
@@ -1039,14 +1016,6 @@ const changes: [string, RegExp, (f: Fixture, path: string) => unknown][] = [
     /agent is working/,
     (f, path) =>
       f.paseo.agents.push(f.agent("one", path, { status: "running" })),
-  ],
-  [
-    "an agent that worked there",
-    /used in the last 7 days/,
-    (f, path) => {
-      const updatedAt = new Date().toISOString();
-      f.paseo.agents.push(f.agent("one", path, { updatedAt }));
-    },
   ],
   [
     "a missing folder",
@@ -1694,87 +1663,23 @@ test("A worktree with nothing to lose is recent from an hour to a week after its
   }
 });
 
-// What makes a recent worktree stay, and the reason that a removal then gives.
+// What makes a recent worktree stay, and the reason that a removal then gives. The other
+// reasons are in `cleanup.quick.test.ts`.
 const stops: [
   string,
   RegExp,
   (f: ReturnType<typeof owned>, path: string) => unknown,
 ][] = [
-  // GitHub, Paseo, Orca and a lock. The rules treat the other doubts in the same way.
-  ...doubts.slice(0, 4),
-  [
-    "it has a file that is not committed",
-    /files.*not committed/,
-    (f, path) => f.write(path, "new"),
-  ],
   [
     "it has a commit that is not on GitHub",
     /commits.*not on GitHub/,
     (f) => f.github.branches.delete("topic"),
   ],
-  ...["running", "waiting"].map((status): (typeof stops)[number] => [
-    `an agent is ${status} there`,
+  [
+    "an agent is running there",
     /agent is working/,
-    (f, path) => f.paseo.agents.push(f.agent("one", path, { status })),
-  ]),
-  [
-    "an agent worked there in the last hour",
-    /used in the last hour/,
-    (f, path) => visit(f, path, 0.9),
-  ],
-  [
-    "its task is open",
-    /task is not complete/,
-    (f, path) => {
-      f.tasks.set("2", "open");
-      f.launched(path, { taskId: "2" });
-    },
-  ],
-  [
-    "its task cannot be read",
-    /could not check if its task/,
-    (f, path) => f.launched(path, { taskId: "4" }),
-  ],
-  [
-    "its branch has an open pull request",
-    /pull request is open/,
-    (f, path) => f.github.prs.set("topic", [pull(f.head(path))]),
-  ],
-  [
-    "the pull request that it reviews is open",
-    /pull request is still open/,
-    (f, path) => {
-      f.pulls.set(6, "OPEN");
-      f.launched(path, { prNumber: 6 });
-    },
-  ],
-  [
-    "its pull request cannot be read",
-    /could not check if its pull request/,
-    (f) => f.failing.add("topic"),
-  ],
-  [
-    "the owner chose to keep it",
-    /chose to keep it/,
-    (f, path) => mark(f, path),
-  ],
-  [
-    "a project uses it",
-    /project in Ducky/,
     (f, path) =>
-      link(f.dbPath, [
-        {
-          ...{ sourceId: f.root, workspaceId: path, name: "App" },
-          ...{ workspaceName: "Linked", repository: "example/app" },
-          tasks: { tracker: "asana", kind: "project", id: "8" },
-        },
-      ]),
-  ],
-  [
-    "another worktree is inside it",
-    /worktree is inside it/,
-    (f, path) =>
-      f.on.addWorktree(f.root, join(path, "ignored"), { create: "inner" }),
+      f.paseo.agents.push(f.agent("one", path, { status: "running" })),
   ],
 ];
 for (const [name, expected, prepare] of stops)
@@ -1786,8 +1691,7 @@ for (const [name, expected, prepare] of stops)
     prepare(f, path);
     const row = (await list()).worktrees.find((w) => w.branch === "topic");
     assert.ok(row);
-    // The page itself leaves out the ones that the owner keeps.
-    assert.ok(!row.removable || row.kept);
+    assert.equal(row.removable, false);
     // Selected before that, but at the commit and the path that it has now.
     const { state, reason } = await remove({
       ...confirm(row),
@@ -1843,28 +1747,6 @@ test("Only a request for a recent worktree removes one, and its branch stays", a
   assert.ok(!existsSync(path));
   assert.ok(!(await f.on.git.worktrees(f.root)).has(path));
   assert.equal(f.on.id(f.root, "topic"), row.head);
-});
-
-test("A recent worktree whose task was completed still needs an hour without activity", async (t) => {
-  const f = owned(t, real);
-  f.tasks.set("1", "complete");
-  const late = used(f, "late", 0.9);
-  const quiet = used(f, "quiet", 2);
-  const { find, findAll, removeAll } = await f.start();
-  assert.equal((await find(quiet)).group, "recent");
-  for (const path of [late, quiet]) f.launched(path, { taskId: "1" });
-  const rows = await findAll(late, quiet);
-  for (const { group } of rows) assert.equal(group, "safe");
-  // Selected before the task was complete.
-  const [first, second] = await removeAll(
-    rows.map((row) => ({ ...confirm(row), group: "recent" })),
-  );
-  assert.equal(first.state, "stayed");
-  assert.match(first.reason ?? "", /used in the last hour/);
-  await kept(f, late);
-  assert.equal(second.state, "removed");
-  assert.ok(!existsSync(quiet));
-  assert.equal(f.on.id(f.root, "quiet"), rows[1].head);
 });
 
 test("The branch of a launch names its task when its folder has another path", async (t) => {
@@ -2094,6 +1976,10 @@ test("After a merge, Ducky checks the worktrees again and the merge does not wai
     },
     settleMerge: () => {},
   });
+  // Ducky gives GitHub two seconds to know about the merge.
+  const later = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", ((run: () => void, ms?: number) =>
+    later(run, ms === 2_000 ? 20 : ms)) as typeof later);
   const paths = [author, reviewer, fixer];
   assert.deepEqual(
     (await findAll(...paths)).map((w) => w.group),
@@ -2454,51 +2340,6 @@ test(
   },
 );
 
-test("Each worktree has the title of its work, or else its branch", async (t) => {
-  const f = owned(t);
-  f.tasks.set("1", "complete").set("2", "open").set("3", undefined);
-  f.pulls.set("merged", "MERGED").set("review", "MERGED").set(5, "CLOSED");
-  f.failing.add("offline");
-  // Without an agent, and a month old.
-  const plain = (name: string) => {
-    const path = join(f.tmp, name);
-    f.on.addWorktree(f.root, path, { create: name });
-    return path;
-  };
-  const finished = plain("finished");
-  f.launched(finished, { taskId: "1" });
-  // The first task cannot be read, and this account cannot see the second.
-  const second = plain("second");
-  for (const taskId of ["4", "3", "2"]) f.launched(second, { taskId });
-  const review = f.add("review", 1);
-  f.push("review");
-  f.github.prs.set("review", [pull(f.head(review), { title: "In review" })]);
-  const talked = f.add("talked");
-  f.paseo.agents.push(
-    f.agent("last", talked, { updatedAt: "2999-01-01T00:00:00.000Z" }),
-    f.agent("first", talked),
-  );
-  const offline = f.add("offline");
-  f.launched(offline, { taskId: "4" });
-  const detached = join(f.tmp, "detached");
-  f.on.addWorktree(f.root, detached, { detach: "HEAD" });
-  const closed = plain("closed");
-  f.launched(closed, { prNumber: 5 });
-  const expected = new Map([
-    [finished, "Task 1"],
-    [second, "Task 2"],
-    [review, "In review"],
-    [f.add("merged"), "Pull merged"],
-    [closed, "Pull 5"],
-    [talked, "Agent last"],
-    [offline, "Agent at-offline"],
-    [plain("empty"), "empty"],
-    [detached, "No branch · " + f.head(f.root).slice(0, 7)],
-  ]);
-  const rows = await (await f.start()).findAll(...expected.keys());
-  assert.deepEqual(new Map(rows.map((w) => [w.id, w.title])), expected);
-});
-
 test("A finished task names a worktree that is in use, kept or missing, and changes nothing else", async (t) => {
   const f = owned(t);
   f.tasks.set("1", "complete").set("2", "open");
@@ -2511,6 +2352,12 @@ test("A finished task names a worktree that is in use, kept or missing, and chan
   };
   const outer = plain("outer");
   plain("inner", join(outer, "ignored"));
+  // The first task cannot be read, and this account cannot see the second.
+  const unread = plain("unread");
+  f.tasks.set("3", undefined);
+  for (const taskId of ["2", "3", "4"]) f.launched(unread, { taskId });
+  const merged = f.add("merged");
+  f.pulls.set("merged", "MERGED");
   const recent = f.add("recent");
   plain("in", join(recent, "ignored"));
   const missing = plain("missing");
@@ -2522,7 +2369,11 @@ test("A finished task names a worktree that is in use, kept or missing, and chan
   for (const path of paths) f.launched(path, { taskId: "1" });
   f.launched(f.root, { taskId: "1" });
   const { findAll, remove } = await f.start();
-  const [main, ...rows] = await findAll(f.root, ...paths);
+  const [main, second, pulled, ...rows] = await findAll(
+    ...[f.root, unread, merged, ...paths],
+  );
+  assert.deepEqual([second.title, second.taskIds], ["Task 2", ["4", "3", "2"]]);
+  assert.equal(pulled.title, "Pull merged");
   assert.deepEqual(
     rows.map((w) => [w.group, w.reason, w.removable]),
     [
