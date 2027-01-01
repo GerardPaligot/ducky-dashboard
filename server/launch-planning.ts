@@ -81,6 +81,8 @@ export type Planning = {
   fill?: (prompt: string) => string | Promise<string>;
   // Only for a start of a split. Ducky wrote its prompt, so nobody compares it.
   split?: true;
+  // Only for a bot with a job of the owner. Ducky wrote its prompt too.
+  own?: true;
   // Gives the agent that prepares a split its key.
   fillSplit?: (requestId: string, prompt: string) => string;
   // Gives the agent of a task the key to say how the task ended, and remembers the task.
@@ -150,6 +152,7 @@ export type HowDesigned = Pick<
   | "fillReview"
   | "fillSplit"
   | "gate"
+  | "own"
   | "planned"
   | "plannedAt"
   | "readyAt"

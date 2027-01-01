@@ -97,6 +97,7 @@ const uses: Partial<Record<ProfileId, HarnessUse>> = {
   auto: "build",
   architect: "design",
   challenger: "challenge",
+  "own-writer": "build",
   "perf-improver": "performance",
 };
 

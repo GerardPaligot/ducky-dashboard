@@ -219,8 +219,21 @@ const reopening = prove(async (tools) => {
     ...{ repository: "example/android", tasks: { tracker: "github" } },
   });
   overview.projects = [project];
+  // A job of the owner. One that is a skill has no text, so it gets no lesson.
+  const job = { on: "task", writes: false, asks: true, perDay: 5 };
+  const owned = (name, more, instructions) =>
+    bot(team, name, {
+      kind: "own-job",
+      job: { ...job, ...more },
+      instructions,
+    });
+  const bots = [
+    owned("Sorter", { skill: "sort-tasks" }, ""),
+    owned("Scribe", {}, "Write what is missing."),
+    bot(team, "Builder"),
+  ];
   Object.assign(overview, {
-    ...{ teams: [{ id: team, name: "My team" }], bots: [bot(team, "Builder")] },
+    ...{ teams: [{ id: team, name: "My team" }], bots },
     lessons: {
       ...{ list: [], weekly: [] },
       team: [{ id, team, at, name: "My team", projectIds: [project.id] }],
@@ -259,6 +272,8 @@ const reopening = prove(async (tools) => {
   assert.equal(reads, 1);
   await inDialog("button", "Accept").click();
   await inDialog("heading", "Change Builder").waitFor();
+  await inDialog("checkbox", "Scribe").waitFor();
+  assert.equal(await inDialog("checkbox", "Sorter").count(), 0);
   await inDialog("button", "Cancel").click();
   await need.click();
   await text.waitFor();
@@ -268,6 +283,20 @@ const reopening = prove(async (tools) => {
   const reason = map.getByText(other);
   await reason.waitFor();
   assert((await contrast(reason)) >= 4.5);
+
+  // The job keeps its text and its lessons apart. With a skill, it has neither.
+  const kept = withLessons("Write what is missing.", [words]);
+  bots[1].instructions = kept;
+  await page.reload();
+  const { bot: cardOf } = parts(tools);
+  await cardOf("Scribe").click();
+  await inDialog("button", "Change").click();
+  const does = dialog.getByLabel("What it does");
+  assert.equal(await does.inputValue(), "Write what is missing.");
+  await inDialog("button", "Remove the lesson: " + words).waitFor();
+  await does.fill(" ");
+  await dialog.getByText("Write what it does, or choose a skill.").waitFor();
+  assert(await inDialog("button", "Save bot").isDisabled());
 });
 
 await Promise.all([accepting, refusing, replacing, copying, reopening]);

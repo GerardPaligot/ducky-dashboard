@@ -62,6 +62,9 @@ export const withLessons = (text: string, lessons: string[]) =>
 export const hasLesson = (lessons: string[], text: string) =>
   lessons.some((lesson) => sameWords(lesson, text));
 
+// One that follows a skill of the project has no text of its own to hold them.
+export const canLearn = ({ job }: Pick<Bot, "job">) => !job?.skill;
+
 // Whether a bot has this lesson in its instructions.
 const has = ({ instructions }: Bot, { text }: TeamLesson) =>
   hasLesson(lessonsIn(instructions).lessons, text);

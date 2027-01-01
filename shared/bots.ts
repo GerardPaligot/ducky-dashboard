@@ -10,6 +10,7 @@ import {
   type LaunchRequest,
 } from "./schema/launch.ts";
 import { hasUse, usesOf, type KindId } from "./schema/kinds.ts";
+import { ownJob, type OwnJob } from "./schema/own-job.ts";
 import { isTeamId } from "./schema/team.ts";
 import { withServices } from "./services.ts";
 
@@ -131,11 +132,16 @@ export function botProblem(
     return "This bot changed. Choose it again, then check the prompt.";
 }
 
+const sameJob = (a?: OwnJob, b?: OwnJob) => {
+  const [one, other] = [a, b].map((j) => JSON.stringify(j && ownJob.parse(j)));
+  return one === other;
+};
+
 // Whether two copies of a bot start the same agent. Its name and picture do not count.
 export const sameBot = <
   T extends Pick<
     Bot,
-    "kind" | "instructions" | "comments" | "createsIssues" | "format"
+    "kind" | "instructions" | "comments" | "createsIssues" | "format" | "job"
   > & { settings: Partial<Bot["settings"]> },
 >(
   a: T,
@@ -144,6 +150,7 @@ export const sameBot = <
   (
     ["kind", "instructions", "comments", "createsIssues", "format"] as const
   ).every((key) => a[key] === b[key]) &&
+  sameJob(a.job, b.job) &&
   (
     ["orchestrator", "account", "provider", "model", "reasoning"] as const
   ).every((key) => a.settings[key] === b.settings[key]);

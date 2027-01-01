@@ -3,9 +3,11 @@ import { codeName } from "../services/index.ts";
 import { conditionOf } from "./rules.ts";
 import { placeDifferences } from "./local.ts";
 import { reviewersName } from "./limits.ts";
+import { placeNames } from "./own-bots.ts";
 import { type Facts } from "./follow-sync.ts";
 import { type Bot } from "./schema/bots.ts";
 import { kindOf } from "./schema/kinds.ts";
+import { type OwnJob } from "./schema/own-job.ts";
 import { profileOf } from "./schema/profiles.ts";
 import { type Difference } from "./schema/team.ts";
 import { orchestratorNames } from "./schema/tools.ts";
@@ -24,6 +26,21 @@ const only = (what: string, a?: string, b?: string): Difference[] =>
 // Without the two texts, because they are long.
 const text = (what: string, a = "", b = ""): Difference[] =>
   a === b ? [] : [{ what }];
+
+function jobDifferences(a?: OwnJob, b?: OwnJob) {
+  const place = (job?: OwnJob) => job && placeNames[job.on];
+  const rights = (job?: OwnJob) =>
+    job && (job.writes ? "Changes code" : "Only reads");
+  const most = (job?: OwnJob) => job && String(job.perDay);
+  return [
+    ...only("Skill", a?.skill, b?.skill),
+    ...text("When it starts", a?.when, b?.when),
+    ...only("Works on", place(a), place(b)),
+    ...only("Rights", rights(a), rights(b)),
+    ...only("Asks you first", yes(a?.asks), yes(b?.asks)),
+    ...only("Most starts in a day", most(a), most(b)),
+  ];
+}
 
 // Without a code service, a bot posts nowhere.
 export function botDifferences(a: Bot, b: Bot, stays = false): Difference[] {
@@ -53,6 +70,7 @@ export function botDifferences(a: Bot, b: Bot, stays = false): Difference[] {
       : only("Posts on " + codeName(), yes(a.comments), yes(b.comments))),
     ...only("Can create issues", yes(a.createsIssues), yes(b.createsIssues)),
     ...text("Format of the design", a.format, b.format),
+    ...jobDifferences(a.job, b.job),
   ];
 }
 

@@ -2,8 +2,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight, X } from "lucide-react";
 import { useId, useState } from "react";
 import { asSaved, botsOf } from "../../shared/bots.ts";
+import { longestOf } from "../../shared/follow-sync.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
-import { instructionLimit } from "../../shared/schema/launch.ts";
 import {
   mostLessons,
   shownTeamLessons,
@@ -12,6 +12,7 @@ import {
 import { type NamedTeam } from "../../shared/schema/team.ts";
 import { counted } from "../../shared/state/stage-line.ts";
 import {
+  canLearn,
   hasLesson,
   lessonsIn,
   notProven,
@@ -142,7 +143,7 @@ export function useNewLesson({
   const { data } = useDucky();
   const candidates = lesson
     ? botsOf(data.bots, sourceId).filter(
-        (b) => b.id !== id && !hasLesson(linesOf(b), lesson),
+        (b) => b.id !== id && canLearn(b) && !hasLesson(linesOf(b), lesson),
       )
     : [];
   // By bot, the lesson that goes. Empty while nobody chose it.
@@ -159,7 +160,7 @@ export function useNewLesson({
     .filter((b) => chosen[b.id] !== undefined)
     .map((bot) => ({ bot, instructions: into(bot.id, bot.instructions) }));
   const tooLong = picked.filter(
-    ({ instructions = "" }) => instructions.length > instructionLimit.project,
+    ({ bot, instructions = "" }) => instructions.length > longestOf(bot),
   );
   return {
     ...{ candidates, chosen, into, lesson },

@@ -43,6 +43,7 @@ import { answered, withAnswers, withNothingLeft } from "./blocked-answers.ts";
 import { clickOn } from "./clicked.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
+import { ownQueue, type OwnHead } from "./own-bots.ts";
 import { lessonQueue, type WaitingLesson } from "./lessonsWork.ts";
 import {
   toolQueue,
@@ -533,6 +534,7 @@ export type Entry =
   | { kind: "TeamLesson"; value: WaitingLesson }
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
   | { kind: "Garden"; value: GardenHead }
+  | { kind: "Own"; value: OwnHead }
   | { kind: "Branch"; value: Health & { id: string; title: string } }
   | { kind: "Tool"; value: MissingTool }
   | { kind: "Computer"; value: SilentComputer };
@@ -788,7 +790,8 @@ export function projectFor(e: Entry, data: Snapshot) {
     e.kind === "End" ||
     e.kind === "Lesson" ||
     e.kind === "Compass" ||
-    e.kind === "Garden"
+    e.kind === "Garden" ||
+    e.kind === "Own"
   )
     return projects.find((p) => p.id === e.value.projectId);
   // Several projects can wait for the same one.
@@ -816,7 +819,7 @@ export function projectFor(e: Entry, data: Snapshot) {
 
 export function linked(e: Entry, data: Snapshot) {
   const records: Entry[] = [];
-  if (e.kind !== "Agent" && e.kind !== "PR" && e.kind !== "Task")
+  if (e.kind !== "Agent" && e.kind !== "Task" && e.kind !== "PR")
     return records;
   if (e.kind === "Agent") {
     const agents = prAgents(data);
@@ -903,6 +906,7 @@ export function splitQueue(page: Snapshot, overview = page) {
   }
   items.push(...queueOfSplits(data), ...queueOfEnds(data));
   items.push(...lessonQueue(data), ...compassQueue(data), ...gardenQueue(data));
+  items.push(...ownQueue(data, overview));
   items.push(...outsideNeeds(data));
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);

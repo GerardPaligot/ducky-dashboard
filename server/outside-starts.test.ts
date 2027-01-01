@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { jobOf, ownWorld, reader } from "./own-bots.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -192,7 +193,32 @@ const splitting = (asked: "research" | "proposal"): Case => ({
   },
 });
 
+// A bot with a job of the owner, for a task from outside. Its launch names only the work that
+// Ducky wrote for it.
+const ofOwner = (writes: boolean): Case => ({
+  expects: "refused",
+  async scene(t) {
+    const o = await ownWorld(t, { jobs: { [reader]: jobOf({ writes }) } });
+    const on = "task:" + taskId;
+    const answer = await o.own({ type: "start", bot: reader, on });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    return { w: o.w, start: looks(o.w) };
+  },
+});
+
 const cases = {
+  ...{ "own-reader": ofOwner(false), "own-writer": ofOwner(true) },
+  // The question names tasks only as data, and starts nothing.
+  "start-chooser": {
+    expects: "no task",
+    async scene(t) {
+      const o = await ownWorld(t);
+      o.newTask();
+      // This look sees the task, and the next one asks.
+      await o.w.observe();
+      return { w: o.w, start: looks(o.w) };
+    },
+  },
   "task-researcher": splitting("research"),
   "task-splitter": splitting("proposal"),
   ...{ auto: ofTask("auto"), "perf-improver": ofTask("perf-improver") },

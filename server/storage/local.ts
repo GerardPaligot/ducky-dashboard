@@ -117,10 +117,12 @@ export function openLocal(path: string) {
         .all(runId)
         .map((row) => localReport.parse(recordOf(row))),
     // Those of every run at once, without reading the texts.
-    reportHeads(): Map<string, ReportHead[]> {
+    reportHeads(since = ""): Map<string, ReportHead[]> {
       const heads = db
-        .prepare(`SELECT ${headOf} AS record FROM localReports ORDER BY rowid`)
-        .all()
+        .prepare(
+          `SELECT ${headOf} AS record FROM localReports WHERE record ->> '$.at' >= ? ORDER BY rowid`,
+        )
+        .all(since)
         .map((row) => reportHead.parse(recordOf(row)));
       return Map.groupBy(heads, (r) => r.runId);
     },

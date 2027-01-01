@@ -3,6 +3,7 @@ import { type ComputerId } from "./places.ts";
 import { designItem } from "./designs.ts";
 import { gardenItem } from "./garden.ts";
 import { lessonItem } from "./lessons.ts";
+import { startKey } from "./own-bots.ts";
 import { planItem } from "./plans.ts";
 import { roadmapItem } from "./roadmaps.ts";
 import { type Queue } from "./schema/limits.ts";
@@ -26,8 +27,10 @@ export const isSuspended = (state: {
 
 // Every start that waits, with the item of its notification. `of` has its project.
 function starts({
+  bots,
   garden,
   lessons,
+  ownBots,
   plans,
   roadmaps = [],
   splits = [],
@@ -58,6 +61,14 @@ function starts({
         ...{ item: gardenItem(look.projectId), of: look },
         title: profileOf("cleanup-finder").use,
       }),
+    ),
+    ...(ownBots?.waiting ?? []).flatMap((start) =>
+      start.state.kind === "planned"
+        ? waits(start.state.plan, {
+            ...{ item: startKey(start.id), of: start },
+            title: bots?.find((b) => b.id === start.botId)?.name ?? "A bot",
+          })
+        : [],
     ),
     ...roadmaps
       .filter((r) => r.state.kind === "running")

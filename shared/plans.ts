@@ -11,6 +11,7 @@ export const pausedNote = "Planned starts are paused on the Agents page.";
 const never: ProfileId[] = [
   ...["final-checker", "block-checker", "result-checker"],
   ...["task-lead", "task-researcher", "task-splitter"],
+  "start-chooser",
 ] as ProfileId[];
 
 // A use that can push needs a person who starts it.

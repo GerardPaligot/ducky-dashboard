@@ -10,7 +10,11 @@ import {
   type TeamLessonRequest,
 } from "../../shared/schema/team-lessons.ts";
 import { type NamedTeam } from "../../shared/schema/team.ts";
-import { notProven, teamLessonsPath } from "../../shared/team-lessons.ts";
+import {
+  canLearn,
+  notProven,
+  teamLessonsPath,
+} from "../../shared/team-lessons.ts";
 import { keepLesson, useTeamLessons } from "../components/TeamLessons.tsx";
 import { holding } from "../lib/client.ts";
 import { send } from "../lib/connection.ts";
@@ -68,7 +72,7 @@ function Decision({
   const { data, finish, refresh, report } = useDucky();
   const gone = useGone();
   const [text, setText] = useState(known);
-  const bots = botsOf(data.bots, team.id);
+  const bots = botsOf(data.bots, team.id).filter(canLearn);
   const bot = bots.find((b) => b.kind === "implementer") ?? bots[0];
   const change = useMutation({
     mutationKey: holding("lesson"),

@@ -203,6 +203,21 @@ export const explanations = {
     text: `The Gardener reads the whole project and proposes ${mostCleanups} cleanups at most, each with a rule that prevents it from coming back. You decide about each one, and only you merge its pull request.`,
     chapter: "let-a-gardener-find-what-to-clean",
   },
+  ownSkill: {
+    name: "its job",
+    text: "Write the job here, or choose a skill of the project. The bot follows the skill as it is in the default branch.",
+    chapter: "give-a-bot-a-job-of-your-own",
+  },
+  ownWhen: {
+    name: "when it starts",
+    text: "The Chief of Staff compares this sentence with what happens in the project, and says when it fits. Without a sentence, the bot starts only by click.",
+    chapter: "how-a-bot-starts-by-itself",
+  },
+  ownLimit: {
+    name: "the starts in one day",
+    text: "How many times it can start by itself in one day. The next ones wait until tomorrow. Your clicks do not count.",
+    chapter: "how-a-bot-starts-by-itself",
+  },
   gardenStarts: {
     name: "when the Gardener looks",
     text: "Ducky counts the pull requests that were merged since the last look began. It counts in the limits of agents, and waits for a free place, its account and your last decisions.",

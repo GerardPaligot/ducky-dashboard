@@ -46,6 +46,8 @@ export function detailOf(entry: Entry): string | undefined {
       return compassNeed(entry.value)?.detail;
     case "Garden":
       return entry.value.need?.detail;
+    case "Own":
+      return entry.value.detail;
     case "Split":
       return splitNeed(entry.value)?.detail;
     case "End":

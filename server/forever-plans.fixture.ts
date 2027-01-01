@@ -223,6 +223,10 @@ const stores = strict<Stores>("stores", {
   }),
   bots: base.stores.bots,
   roadmaps,
+  ownBots: strict("ownBots", {
+    starts: { open: () => [], get: () => undefined },
+    questions: { open: () => [], get: () => undefined },
+  }),
   splits: strict("splits", { list: () => [], get: () => undefined }),
   plans: strict("plans", { list: () => [], get: () => undefined }),
   workflows: strict("workflows", { run: runOf, moveEarly: () => {} }),

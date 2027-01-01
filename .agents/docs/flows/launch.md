@@ -45,7 +45,7 @@ The code has no list of tools. `tools` of each adapter gives what its orchestrat
 
 ## The harness
 
-Four uses have a method: `auto`, `architect`, `challenger` and `perf-improver`. The harness of a project says if they start with Ducky's instructions, in `shared/methods/` and `shared/performance.ts`, or with a skill of a plugin that the owner chose.
+Four uses have a method: `auto`, `architect`, `challenger` and `perf-improver`. `own-writer` uses the one of `auto`. The harness of a project says if they start with Ducky's instructions, in `shared/methods/` and `shared/performance.ts`, or with a skill of a plugin that the owner chose.
 
 - `harnessOf` in `shared/harness.ts` is the only rule for which harness counts: the row of the project, the one of its team, the one of `my-team`, then Ducky's instructions. The server gives it its tables with `setHarnesses`, and the page its snapshot. `chosenIn` gives the skill of one use with one tool.
 - No request and no launch has the harness, because an older release refuses a field that it does not know. The prompt is the only record: `skillIn` reads the skill from its first word. So a step that was approved keeps its skill after a change of the harness.

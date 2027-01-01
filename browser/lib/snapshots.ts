@@ -4,6 +4,7 @@ import { codeOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
+import { ownBotsOf, ownEntry } from "../../shared/state/own-bots.ts";
 import { gardenItem } from "../../shared/garden.ts";
 import { withPaths } from "../../shared/history.ts";
 import { lessonItem, needsDecision } from "../../shared/lessons.ts";
@@ -89,6 +90,7 @@ export const entriesOf = (data: Snapshot) => {
     ...(lessons?.team ?? []).map(teamLessonEntry),
     ...(compass ?? []).filter(compassNeed).map(compassEntry),
     ...gardenHeads(data).map(gardenEntry),
+    ...ownBotsOf(data).waiting.map((start) => ownEntry(start, data)),
     ...(health ?? []).map(branchEntry),
   ];
 };

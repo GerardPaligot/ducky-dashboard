@@ -37,6 +37,9 @@ export const cleanupsName = "Cleanups";
 // The work of the agents that test a reviewer. They can see it, so it does not say why.
 export const oldCommits = "Old commits";
 
+// The question to the Chief of Staff about the bots with a job of the owner.
+export const ownBotsName = "Which bots start";
+
 // The name of every other agent. The task comes first, because a tab cuts the end.
 export function agentName({
   taskId,
@@ -72,7 +75,9 @@ export function agentName({
           ? lessonsName
           : bugTestUses.includes(profile)
             ? oldCommits
-            : prNumber && "PR #" + prNumber;
+            : profile === "start-chooser"
+              ? ownBotsName
+              : prNumber && "PR #" + prNumber;
   return [work, plain(bot?.name ?? "") || profileOf(profile).use]
     .filter(Boolean)
     .join(" · ");

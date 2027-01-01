@@ -41,7 +41,9 @@ function SearchPanel() {
                         ? "Principles"
                         : e.kind === "Garden"
                           ? "Cleanups"
-                          : e.kind,
+                          : e.kind === "Own"
+                            ? "Start"
+                            : e.kind,
         title: e.value.title,
         choose: () => open(e),
       })),
