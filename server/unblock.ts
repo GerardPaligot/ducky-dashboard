@@ -73,9 +73,11 @@ import {
   isTaken,
   isUnread,
   isUnsure,
+  noAnswerReason,
   placeIn,
   stillAsked,
   turnAt,
+  usableAnswer,
   why,
   type Blocked,
   type Pull,
@@ -628,15 +630,7 @@ export function createUnblock(
         run = workAt(stores, run.id)!;
         return look(run, openBlock(run)!.block, catalog, checkedAt);
       }
-      return ask(
-        run,
-        "The Chief of Staff gave no answer. " +
-          (turn.kind === "lost"
-            ? turn.reason
-            : turn.kind === "unsure"
-              ? turn.note
-              : "Its agent ended without one."),
-      );
+      return ask(run, noAnswerReason(turn));
     }
     // Two agents never work in one worktree. The conversation of the task writes nothing
     // there, and the owner can talk to it.
@@ -750,20 +744,20 @@ export function createUnblock(
         `${restoredCopy} Read what it wrote, then choose Resume.`,
       );
     if (useless.get(agent.id) === agent.updatedAt) return;
-    let said: string | undefined;
+    const goesOn = failed || again;
+    // Nobody has to read all of it to tell the agent to go on.
+    let said = goesOn ? "" : undefined;
     try {
-      const { text, whole } = await answerOf(agent.orchestrator, agent.id);
+      const last = await answerOf(agent.orchestrator, agent.id);
       failing.delete(agent.id);
-      // Nobody has to read all of it to tell the agent to go on.
-      if (whole || failed || again) said = text;
+      said = usableAnswer(last, goesOn);
     } catch {
-      if (!failed && !again)
+      if (!goesOn)
         return failsFor(agent.id, readsFor)
           ? undefined
           : wait(place, "Ducky reads the last answer of the agent.");
     }
-    if (failed || again) said = tailOf(said ?? "", longestSaid);
-    else if (!said?.trim() || said.length > longestSaid) {
+    if (said === undefined) {
       // Its tool can write the end of an answer late.
       if (hasRested(Date.parse(agent.updatedAt)))
         useless.set(agent.id, agent.updatedAt);
