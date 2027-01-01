@@ -4,12 +4,12 @@
 import {
   fillName,
   nameBlanks,
-  neverNamed,
+  whyNever,
   whyNotName,
 } from "../shared/branches.ts";
 import { isOver as hasEnded } from "../shared/completions.ts";
 import { isLaunchBranch, launchBranch } from "../shared/launch.ts";
-import { longLived, numberOf, repositoryOf } from "../shared/links.ts";
+import { numberOf, repositoryOf } from "../shared/links.ts";
 import {
   type BranchName,
   type SentName,
@@ -143,38 +143,31 @@ async function findPushed(
   {
     base,
     local,
-    named,
     origin,
+    others,
     sent,
     start,
   }: {
     base: string | null;
     local: string;
-    // Those of the tasks of this repository. Its own one has no name there yet.
-    named: BranchName[];
     origin: Map<string, string>;
+    // Those of the other tasks of this repository.
+    others: BranchName[];
     sent: string;
     // Where an early task started.
     start?: string;
   },
 ): Promise<string | undefined> {
   if (!base) return;
-  const head = await git.commitAt(root, "refs/heads/" + local);
-  const taken = new Set(
-    [
-      ...[branchOf(base), ...longLived, ...neverNamed],
-      ...named.flatMap(({ local, remote }) =>
-        remote ? [local, remote] : [local],
-      ),
-    ].map((name) => name.toLowerCase()),
+  const taken = new Set(others.map(({ remote }) => remote?.toLowerCase()));
+  const free = [...origin].filter(
+    ([name]) =>
+      !taken.has(name.toLowerCase()) && !whyNever(name, branchOf(base)),
   );
-  const fits = [...origin]
+  if (!free.length) return;
+  const head = await git.commitAt(root, "refs/heads/" + local);
+  const fits = free
     .filter(([name, tip]) => name === sent || tip === head)
-    .filter(
-      ([name]) =>
-        !taken.has(name.toLowerCase()) &&
-        !name.toLowerCase().startsWith(launchBranch("")),
-    )
     .sort(([a], [b]) => Number(b === sent) - Number(a === sent));
   for (const [name, tip] of fits)
     if (
@@ -275,6 +268,12 @@ export async function receiveName(
       save({ usual: true });
       return usual(local);
     }
+    const others = branches
+      .list()
+      .filter(
+        (b) => b.repository.toLowerCase() === same && b.launch !== launch,
+      );
+
     if (record.remote) {
       const { pulls, remote } = record;
       const tip = origin.get(remote);
@@ -301,10 +300,7 @@ export async function receiveName(
       await git.unfollow(root, local);
       const start = early?.start;
       const pushed = await findPushed(git, root, {
-        ...{ local, origin, base, start, sent: sent.name },
-        named: branches
-          .list()
-          .filter((b) => b.repository.toLowerCase() === same),
+        ...{ base, local, origin, others, start, sent: sent.name },
       });
       if (pushed) {
         await git.follow(root, local, pushed);
@@ -315,10 +311,7 @@ export async function receiveName(
 
     const reason = whyNotName(sent, {
       existing: [...origin.keys()],
-      reserved: branches
-        .list()
-        .filter((b) => b.repository.toLowerCase() === same)
-        .flatMap((b) => b.remote ?? []),
+      reserved: others.flatMap((b) => b.remote ?? []),
       fallback: branchOf(base ?? ""),
       titles,
       taskId: assignment.taskId,

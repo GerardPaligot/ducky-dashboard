@@ -77,6 +77,20 @@ test("A branch with a name that Ducky gives is never the one of another task", a
   assert.equal(record()!.remote, chosen);
 });
 
+test("A name that a command could read in another way is never kept", async (t) => {
+  for (const name of ["fix/$(id)", "fix/a;id", "fix/" + "a".repeat(100)]) {
+    const { ask, push, record } = await opening(t);
+    push(name);
+    assert.equal((await ask(name)).status, 409, name);
+    assert.equal(record()!.remote, undefined);
+    // Its bot sends another name, which is free.
+    const { body } = await ask(chosen);
+    assert.equal(body.push, chosen, name);
+    assert.ok(!body.command.includes(name));
+    t.mock.timers.reset();
+  }
+});
+
 test("The branch of another task stays with it, also with the same work", async (t) => {
   const { ask, push, w } = await opening(t);
   const request = await w.launch(w.approved({ taskId: "example/app#2" }));
