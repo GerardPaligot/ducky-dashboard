@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import {
   completion,
@@ -11,16 +12,14 @@ import { transaction } from "./transaction.ts";
 // How many times an agent can change what it understood before the first one goes.
 const mostGoals = 20;
 
-const parse = (row: Record<string, unknown>) =>
-  completion.parse(JSON.parse(z.string().parse(row.record)));
-
 // How long the pages have a result after the end of its task.
 export const keptFor = 90 * 24 * 60 * 60_000;
 
 // How each task without a pull request ended, and which launch each key belongs to. An older
 // release does not read these tables, so they need no newer format.
-export function openCompletions(path: string) {
-  const db = new DatabaseSync(path);
+export function openCompletions(path: At) {
+  const db = openDatabase(path);
+  const toRecords = createRows(completion);
   db.exec(`
     CREATE TABLE IF NOT EXISTS completions (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
@@ -29,17 +28,17 @@ export function openCompletions(path: string) {
       id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE
     ) STRICT;
   `);
-  const get = (id: string): Completion | undefined => {
-    const row = db.prepare("SELECT record FROM completions WHERE id=?").get(id);
-    return row && parse(row);
-  };
-  const select = (where: string, ...values: string[]): Completion[] =>
-    db
-      .prepare(`SELECT record FROM completions WHERE ${where} ORDER BY rowid`)
-      .all(...values)
-      .map(parse);
+  const one = db.kept(
+    "SELECT id, record FROM completions WHERE id=?",
+    toRecords,
+  );
+  const get = (id: string): Completion | undefined => one(id)[0];
+  const select = (where: string) =>
+    `SELECT id, record FROM completions WHERE ${where} ORDER BY rowid`;
   const last = "coalesce(json_extract(record, '$.events[#-1].kind'), '')";
   const isOpen = `${last} NOT IN ('completed', 'over')`;
+  const every = db.kept(select("true"), toRecords);
+  const open = db.kept(select(isOpen), toRecords);
   const replace = (value: Completion) =>
     db
       .prepare("UPDATE completions SET record=? WHERE id=?")
@@ -47,16 +46,21 @@ export function openCompletions(path: string) {
   return {
     get,
     // The oldest first.
-    list: () => select("true"),
+    list: () => every(),
     // The ones that are not over, which are few.
-    open: () => select(isOpen),
+    open: () => open(),
     // What the pages have: also the ones that ended lately. With a task, only its own.
     shown(task?: Pick<Completion, "projectId" | "taskId">) {
       const since = new Date(Date.now() - keptFor).toISOString();
       const ofTask = `json_extract(record, '$.taskId')=? AND json_extract(record, '$.projectId')=?`;
-      return select(
-        `(${isOpen} OR json_extract(record, '$.events[#-1].at') > ?) AND ${task ? ofTask : "true"}`,
-        ...[since, ...(task ? [task.taskId, task.projectId] : [])],
+      return toRecords(
+        db
+          .prepare(
+            select(
+              `(${isOpen} OR json_extract(record, '$.events[#-1].at') > ?) AND ${task ? ofTask : "true"}`,
+            ),
+          )
+          .all(since, ...(task ? [task.taskId, task.projectId] : [])),
       );
     },
     // A start that is tried again keeps the first one.

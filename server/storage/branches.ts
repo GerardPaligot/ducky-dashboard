@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createParsed } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { branchName, type BranchName } from "../../shared/schema/branches.ts";
 import { branchNames, raiseFormat } from "./format.ts";
@@ -6,8 +7,8 @@ import { transaction } from "./transaction.ts";
 
 // The two names of a branch, for the launches whose bot asked for one, and which launch each
 // key belongs to.
-export function openBranches(path: string) {
-  const db = new DatabaseSync(path);
+export function openBranches(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS branchNames (
       launch TEXT PRIMARY KEY, record TEXT NOT NULL
@@ -16,14 +17,16 @@ export function openBranches(path: string) {
       launch TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, late INTEGER NOT NULL
     ) STRICT;
   `);
-  const parse = (row: Record<string, unknown>) =>
-    branchName.parse(JSON.parse(z.string().parse(row.record)));
-  const of = (launch: string): BranchName | undefined => {
-    const row = db
-      .prepare("SELECT record FROM branchNames WHERE launch=?")
-      .get(launch);
-    return row && parse(row);
-  };
+  const parsed = createParsed(branchName);
+  const keptList = db.kept(
+    "SELECT launch, record FROM branchNames ORDER BY rowid",
+    (rows) => rows.map((row) => parsed(row.launch, row.record)),
+  );
+  const keptOne = db.kept(
+    "SELECT launch, record FROM branchNames WHERE launch=?",
+    (rows) => rows.map((row) => parsed(row.launch, row.record)),
+  );
+  const of = (launch: string): BranchName | undefined => keptOne(launch)[0];
   const save = (value: BranchName) => {
     raiseFormat(db, branchNames);
     db.prepare(
@@ -31,11 +34,7 @@ export function openBranches(path: string) {
     ).run(value.launch, JSON.stringify(value));
   };
   return {
-    list: (): BranchName[] =>
-      db
-        .prepare("SELECT record FROM branchNames ORDER BY rowid")
-        .all()
-        .map(parse),
+    list: (): BranchName[] => keptList(),
     of,
     save,
     // Remembers that a pull request is its own, once.

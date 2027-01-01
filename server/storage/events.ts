@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import {
   event,
   type DuckyEvent,
@@ -19,8 +19,8 @@ const read = (row: Record<string, unknown>): DuckyEvent =>
 
 // What the scripts of the owner said about a project. Alone, an event starts nothing. In a table of
 // its own, because an older release ignores it.
-export function openEvents(path: string) {
-  const db = new DatabaseSync(path);
+export function openEvents(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS events (
       id INTEGER PRIMARY KEY AUTOINCREMENT, projectId TEXT NOT NULL, type TEXT NOT NULL,

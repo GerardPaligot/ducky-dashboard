@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import {
   gardenCleanup,
@@ -7,14 +8,14 @@ import {
   type GardenLook,
 } from "../../shared/schema/garden.ts";
 import { type ProposalState } from "../../shared/schema/proposals.ts";
-import { recordOf, recordsIn } from "./records.ts";
+import { recordsIn } from "./records.ts";
 import { transaction } from "./transaction.ts";
 
 const startsRow = z.object({ projectId: z.string(), after: z.number() });
 
 // What the Gardener found. An older release ignores these tables, and then nobody looks.
-export function openGarden(path: string) {
-  const db = new DatabaseSync(path);
+export function openGarden(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS gardenLooks (
       id TEXT PRIMARY KEY, projectId TEXT NOT NULL, record TEXT NOT NULL
@@ -31,6 +32,19 @@ export function openGarden(path: string) {
     db,
     "gardenCleanups",
     gardenCleanup,
+  );
+  const ofLast = db.kept(
+    `SELECT id, record FROM gardenCleanups
+              WHERE projectId=?1 AND record ->> '$.look' = (
+                SELECT id FROM gardenLooks
+                WHERE projectId=?1 AND record ->> '$.read' IS NOT NULL
+                ORDER BY rowid DESC LIMIT 1)
+              ORDER BY rowid DESC`,
+    cleanups.toRecords,
+  );
+  const begins = db.kept(
+    'SELECT projectId AS id, projectId, "after" FROM gardenStarts ORDER BY rowid',
+    createRows(startsRow),
   );
   // Changes nothing when it is not in one of these states any more. Nothing waits between
   // the read and the write.
@@ -57,18 +71,7 @@ export function openGarden(path: string) {
       change: changeIn(cleanups),
       // Those of the last look that had an answer. Each overview asks, so nothing else is
       // parsed.
-      latest: (projectId: string): GardenCleanup[] =>
-        db
-          .prepare(
-            `SELECT record FROM gardenCleanups
-              WHERE projectId=?1 AND record ->> '$.look' = (
-                SELECT id FROM gardenLooks
-                WHERE projectId=?1 AND record ->> '$.read' IS NOT NULL
-                ORDER BY rowid DESC LIMIT 1)
-              ORDER BY rowid DESC`,
-          )
-          .all(projectId)
-          .map((row) => gardenCleanup.parse(recordOf(row))),
+      latest: (projectId: string): GardenCleanup[] => ofLast(projectId),
     },
     // The answer of a look with its cleanups, all of them or none. One that comes back
     // keeps its ID.
@@ -89,11 +92,7 @@ export function openGarden(path: string) {
       return took;
     },
     // After how many merged pull requests a look starts by itself, for each project.
-    starts: () =>
-      db
-        .prepare('SELECT projectId, "after" FROM gardenStarts ORDER BY rowid')
-        .all()
-        .map((row) => startsRow.parse(row)),
+    starts: () => begins(),
     setStarts: (projectId: string, after: number | null) =>
       void (after === null
         ? db

@@ -1,4 +1,6 @@
-import { type DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import { createRows } from "./parsed.ts";
+import { type Database } from "./database.ts";
 import { type ComputerId } from "../../shared/places.ts";
 import { checkout, type Checkout } from "../../shared/schema/computers.ts";
 import { computers, raiseFormat } from "./format.ts";
@@ -6,7 +8,7 @@ import { transaction } from "./transaction.ts";
 
 // Where each project is on the other computers. The folder of this Mac has no row, because
 // it is the first folder of the project.
-export function checkoutsIn(db: DatabaseSync) {
+export function checkoutsIn(db: Database) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS checkouts (
       home TEXT NOT NULL, computer TEXT NOT NULL, root TEXT NOT NULL,
@@ -14,18 +16,25 @@ export function checkoutsIn(db: DatabaseSync) {
       PRIMARY KEY (home, computer)
     ) STRICT;
   `);
-  const read = (rows: Record<string, unknown>[]): Checkout[] =>
-    rows.map((row) => checkout.parse({ ...row, runs: row.runs === 1 }));
+  const read = createRows(
+    z
+      .looseObject({})
+      .transform((row): Checkout =>
+        checkout.parse({ ...row, runs: row.runs === 1 }),
+      ),
+  );
+  const every = db.kept(
+    "SELECT *, json_array(home, computer) AS id FROM checkouts ORDER BY home, computer",
+    read,
+  );
+  const of = db.kept(
+    "SELECT *, json_array(home, computer) AS id FROM checkouts WHERE home=? ORDER BY computer",
+    read,
+  );
   return {
     // Those of removed projects too.
-    checkouts: () =>
-      read(db.prepare("SELECT * FROM checkouts ORDER BY home, computer").all()),
-    checkoutsOf: (home: string) =>
-      read(
-        db
-          .prepare("SELECT * FROM checkouts WHERE home=? ORDER BY computer")
-          .all(home),
-      ),
+    checkouts: () => every(),
+    checkoutsOf: (home: string) => of(home),
     saveCheckout({
       home,
       computer,

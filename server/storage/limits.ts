@@ -1,4 +1,6 @@
-import { DatabaseSync } from "node:sqlite";
+import { createParsed } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
+import { type DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { firstLimits, limitsOf, withLimit } from "../../shared/limits.ts";
 import {
@@ -10,26 +12,24 @@ import {
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
 
-function readLimits(db: DatabaseSync): Limits {
-  const mac = db.prepare("SELECT record FROM macLimit").get();
-  const account = db.prepare("SELECT record FROM accountLimit").get();
-  const computers = db
-    .prepare("SELECT record FROM computerLimits ORDER BY rowid")
-    .all()
-    .map(recordOf);
-  return limits.parse({
-    running: mac ? recordOf(mac) : firstLimits.running,
-    account: account ? recordOf(account) : firstLimits.account,
-    projects: db
-      .prepare("SELECT record FROM projectLimits ORDER BY rowid")
-      .all()
-      .map(recordOf),
+const sqlOf = (table: string) => `SELECT record FROM ${table} ORDER BY rowid`;
+
+function readLimits(
+  read: (table: string) => unknown[],
+  parse = (value: unknown) => limits.parse(value),
+): Limits {
+  const [running = firstLimits.running] = read("macLimit");
+  const [account = firstLimits.account] = read("accountLimit");
+  const computers = read("computerLimits");
+  return parse({
+    ...{ running, account, projects: read("projectLimits") },
     ...(computers.length && { computers }),
   });
 }
 
 export function saveLimit(db: DatabaseSync, request: LimitRequest) {
-  const next = withLimit(readLimits(db), request);
+  const read = (table: string) => db.prepare(sqlOf(table)).all().map(recordOf);
+  const next = withLimit(readLimits(read), request);
   if (request.type === "mac")
     db.prepare("INSERT OR REPLACE INTO macLimit VALUES (1,?)").run(
       JSON.stringify(next.running),
@@ -52,8 +52,9 @@ export function saveLimit(db: DatabaseSync, request: LimitRequest) {
 
 // How many agents work at the same time, and how many bots review. In tables of their
 // own, because an older release cannot read a workflow with another field.
-export function openLimits(path: string) {
-  const db = new DatabaseSync(path);
+export function openLimits(path: At) {
+  const db = openDatabase(path);
+  const kept = createParsed(limits);
   db.exec(`
     CREATE TABLE IF NOT EXISTS macLimit (
       id INTEGER PRIMARY KEY CHECK (id = 1), record TEXT NOT NULL
@@ -68,8 +69,24 @@ export function openLimits(path: string) {
       computer TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
   `);
+  const tables = [
+    "macLimit",
+    "accountLimit",
+    "computerLimits",
+    "projectLimits",
+  ];
+  const rows = Object.fromEntries(
+    tables.map((table) => [
+      table,
+      db.kept(sqlOf(table), (found) => found.map(recordOf)),
+    ]),
+  );
   return {
-    get: () => readLimits(db),
+    get: () =>
+      readLimits(
+        (table) => rows[table](),
+        (value) => kept("limits", JSON.stringify(value)),
+      ),
     save: (request: LimitRequest) => saveLimit(db, request),
     close: () => db.close(),
   };

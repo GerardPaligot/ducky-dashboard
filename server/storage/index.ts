@@ -1,3 +1,4 @@
+import { Database } from "./database.ts";
 import { openActivity } from "./activity.ts";
 import { openAftermath } from "./aftermath.ts";
 import { openAnswers } from "./answers.ts";
@@ -53,7 +54,7 @@ import { openWritten } from "./written.ts";
 
 // Without a path, nothing outlives the server.
 export function openStores(dbPath?: string) {
-  const path = dbPath ?? ":memory:";
+  const path = new Database(dbPath ?? ":memory:");
   // One line for each, in alphabetical order.
   const stores = {
     activity: openActivity(path),

@@ -1,3 +1,4 @@
+import { newDatabase } from "../testing/database.ts";
 import { folder } from "../testing/folder.ts";
 import { wholePage } from "./whole-page.fixture.ts";
 import { checkout } from "./fixture.ts";
@@ -194,7 +195,7 @@ export async function world(
   more: Parameters<typeof link>[1] = [],
 ) {
   const g = github();
-  const dbPath = join(folder("merge"), "db");
+  const dbPath = newDatabase(join(folder("merge"), "db"));
   link(dbPath, [
     {
       ...{ ...followed, name: "App", sourceId: checkout },

@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { accountKey } from "../../shared/quotas.ts";
 import { quota, type Quota, type Quotas } from "../../shared/schema/quotas.ts";
@@ -11,8 +11,8 @@ const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
 
 // What each account used of its subscription, as its tool last said it.
-export function openQuotas(path: string) {
-  const db = new DatabaseSync(path);
+export function openQuotas(path: At) {
+  const db = openDatabase(path);
   const has = (table: string) =>
     !!db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(table);
   if (!has("accountUse"))

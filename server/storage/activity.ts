@@ -1,4 +1,6 @@
-import { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { activity, type Activity } from "../../shared/schema/activity.ts";
 import { type Found, type Seen } from "../activity.ts";
 import { anyTool, endings, quotaNews, raiseFormat, repairs } from "./format.ts";
@@ -7,8 +9,8 @@ const keptDays = 7;
 
 const shown = 100;
 
-export function openActivity(path: string) {
-  const db = new DatabaseSync(path);
+export function openActivity(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS activity (
       id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL,
@@ -26,6 +28,18 @@ export function openActivity(path: string) {
       .get()
   )
     db.exec("ALTER TABLE activity ADD COLUMN detail TEXT");
+  const last = db.kept(
+    "SELECT * FROM activity ORDER BY id DESC LIMIT ?",
+    createRows(
+      z.looseObject({}).transform((row) =>
+        activity.parse({
+          ...row,
+          url: row.url ?? undefined,
+          detail: row.detail ?? undefined,
+        }),
+      ),
+    ),
+  );
   return {
     seen(): Seen | undefined {
       const row = db.prepare("SELECT value FROM seen").get();
@@ -78,17 +92,7 @@ export function openActivity(path: string) {
         throw error;
       }
     },
-    list: (): Activity[] =>
-      db
-        .prepare("SELECT * FROM activity ORDER BY id DESC LIMIT ?")
-        .all(shown)
-        .map((row) =>
-          activity.parse({
-            ...row,
-            url: row.url ?? undefined,
-            detail: row.detail ?? undefined,
-          }),
-        ),
+    list: (): Activity[] => last(shown),
     close: () => db.close(),
   };
 }

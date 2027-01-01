@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import {
   compass,
@@ -19,8 +19,8 @@ const pathsRow = z.object({ principles: z.string(), goals: z.string() });
 
 // The proposals for the principles and the goals of a project, and their tests. An older
 // release ignores these tables.
-export function openCompass(path: string) {
-  const db = new DatabaseSync(path);
+export function openCompass(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS compassProposals (
       id TEXT PRIMARY KEY, projectId TEXT NOT NULL, record TEXT NOT NULL

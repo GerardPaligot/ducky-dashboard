@@ -1,10 +1,10 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { mergeMethod, type MergeMethod } from "../../shared/schema/merges.ts";
 
 // How the owner last merged in each repository, and when Ducky last asked for a merge there.
-export function openMerges(path: string) {
-  const db = new DatabaseSync(path);
+export function openMerges(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS merges (
       repository TEXT PRIMARY KEY, method TEXT NOT NULL

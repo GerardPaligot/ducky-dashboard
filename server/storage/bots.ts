@@ -1,5 +1,8 @@
+import { createRows } from "./parsed.ts";
+import { createParsed } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { existsSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { type DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { withRenames, type Rename } from "../../shared/bot-names.ts";
 import { deletedBot, keptBots, withBots } from "../../shared/bots.ts";
@@ -26,8 +29,13 @@ export function saveBot(db: DatabaseSync, value: Bot) {
 }
 
 // The bots of each project, and what a new one starts with.
-export function openBots(path: string) {
-  const db = new DatabaseSync(path);
+export function openBots(path: At) {
+  const db = openDatabase(path);
+  const toKept = createParsed(bot);
+  const keptList = db.kept(
+    "SELECT id, record FROM bots ORDER BY rowid",
+    (rows) => rows.map((row) => toKept(row.id, row.record)),
+  );
   db.exec(`
     CREATE TABLE IF NOT EXISTS bots (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
@@ -39,29 +47,28 @@ export function openBots(path: string) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS keptNames (sourceId TEXT PRIMARY KEY) STRICT;
   `);
-  adoptConfigurations(db, path);
-  giveKinds(db, path);
-  const list = (): Bot[] =>
-    db
-      .prepare("SELECT record FROM bots ORDER BY rowid")
-      .all()
-      .map((row) => bot.parse(JSON.parse(z.string().parse(row.record))));
+  const suggested = db.kept(
+    "SELECT json_array(sourceId, job) AS id,sourceId,job AS use,settings FROM botSuggestions WHERE side='first' ORDER BY rowid",
+    createRows(
+      z
+        .looseObject({ settings: z.string() })
+        .transform(({ id: _, ...row }) =>
+          suggestion.parse({ ...row, settings: JSON.parse(row.settings) }),
+        ),
+    ),
+  );
+  const named = db.kept(
+    "SELECT sourceId FROM keptNames ORDER BY rowid",
+    (rows) => rows.map((row) => z.string().parse(row.sourceId)),
+  );
+  adoptConfigurations(db, db.file);
+  giveKinds(db, db.file);
+  const list = (): Bot[] => keptList();
   const write = (value: Bot) => saveBot(db, value);
   return {
     list,
     // The second side was for a comparison. Its rows stay for an older version.
-    suggestions: (): Suggestion[] =>
-      db
-        .prepare(
-          "SELECT sourceId,job AS use,settings FROM botSuggestions WHERE side='first' ORDER BY rowid",
-        )
-        .all()
-        .map((row) =>
-          suggestion.parse({
-            ...row,
-            settings: JSON.parse(z.string().parse(row.settings)),
-          }),
-        ),
+    suggestions: (): Suggestion[] => suggested(),
     // Saves all of them or none.
     save(saved: Bot[]) {
       transaction(db, () =>
@@ -86,11 +93,7 @@ export function openBots(path: string) {
     keepNames(sourceId: string) {
       db.prepare("INSERT OR IGNORE INTO keptNames VALUES (?)").run(sourceId);
     },
-    keptNames: () =>
-      db
-        .prepare("SELECT sourceId FROM keptNames ORDER BY rowid")
-        .all()
-        .map((row) => z.string().parse(row.sourceId)),
+    keptNames: () => named(),
     remove(id: string) {
       const known = list().find((b) => b.id === id);
       if (known) write(deletedBot(known));

@@ -1,4 +1,6 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
+import { type DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import {
   savedHarness,
@@ -6,7 +8,7 @@ import {
   type SavedHarness,
 } from "../../shared/schema/harness.ts";
 import { teamId } from "../../shared/schema/team.ts";
-import { has, recordOf } from "./starts-rows.ts";
+import { has } from "./starts-rows.ts";
 import { transaction } from "./transaction.ts";
 
 const table = "harnesses";
@@ -56,16 +58,15 @@ export const wasUsed = (db: DatabaseSync) =>
 
 // The harness of each team and of each project that has its own. In a table of its own, because
 // an older release ignores it and then starts what it always did.
-export function openHarnesses(path: string) {
-  const db = new DatabaseSync(path);
+export function openHarnesses(path: At) {
+  const db = openDatabase(path);
+  const keptList = db.kept(
+    `SELECT place AS id, record FROM ${table} ORDER BY rowid`,
+    createRows(savedHarness),
+  );
+  let there = false;
   return {
-    list: (): SavedHarness[] =>
-      has(db, table)
-        ? db
-            .prepare(`SELECT record FROM ${table} ORDER BY rowid`)
-            .all()
-            .map((row) => savedHarness.parse(recordOf(row)))
-        : [],
+    list: (): SavedHarness[] => ((there ||= has(db, table)) ? keptList() : []),
     // Once, at the first start with this table and after the teams are repaired. The table says
     // that it is done, so a choice of the owner is never replaced. An installation that was
     // used before keeps what its bots start with.

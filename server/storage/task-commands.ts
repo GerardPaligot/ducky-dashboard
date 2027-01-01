@@ -1,6 +1,7 @@
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { DatabaseSync } from "node:sqlite";
 import {
   commands,
   kept,
@@ -14,8 +15,8 @@ import { transaction } from "./transaction.ts";
 
 // The task lists that a command of the owner reads: the commands, and what the last run of
 // each one gave.
-export function openTaskCommands(path: string) {
-  const db = new DatabaseSync(path);
+export function openTaskCommands(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS taskCommands (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
@@ -24,12 +25,11 @@ export function openTaskCommands(path: string) {
       id TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
   `);
-  const get = (id: string): Commands | undefined => {
-    const row = db
-      .prepare("SELECT record FROM taskCommands WHERE id=?")
-      .get(id);
-    return row && commands.parse(recordOf(row));
-  };
+  const one = db.kept(
+    "SELECT id, record FROM taskCommands WHERE id=?",
+    createRows(commands),
+  );
+  const get = (id: string): Commands | undefined => one(id)[0];
   return {
     get,
     // Undefined when the list changed since `revision`, or is not there.

@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { type KeptAnswer } from "../sources/sources.ts";
 import { transaction } from "./transaction.ts";
@@ -13,8 +13,8 @@ const answer = z.object({
 
 // The last answers of the services that are paused, because nothing reads them again after
 // a restart.
-export function openAnswers(path: string) {
-  const db = new DatabaseSync(path);
+export function openAnswers(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS pausedAnswers (
       name TEXT NOT NULL, key TEXT NOT NULL, readAt INTEGER NOT NULL,

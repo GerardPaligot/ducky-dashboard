@@ -1,7 +1,7 @@
 import { type z } from "zod";
 
 // A record that a caller changed would be wrong for all the others.
-function freeze<T>(value: T): T {
+export function freeze<T>(value: T): T {
   if (value && typeof value === "object" && !Object.isFrozen(value)) {
     Object.values(value).forEach(freeze);
     Object.freeze(value);
@@ -20,4 +20,12 @@ export function createParsed<T>(schema: z.ZodType<T>) {
     kept.set(String(id), { text, value });
     return value;
   };
+}
+
+// The records of the rows of a query. Each row has its `id`, and the text of its record in
+// `record`. Without one, its columns are the record.
+export function createRows<T>(schema: z.ZodType<T>) {
+  const parsed = createParsed(schema);
+  return (rows: Record<string, unknown>[]): T[] =>
+    rows.map((row) => parsed(row.id, row.record ?? JSON.stringify(row)));
 }

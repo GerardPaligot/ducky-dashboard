@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { type FindingKind } from "../../shared/schema/finding-kinds.ts";
 import {
@@ -50,8 +51,8 @@ const toFinding = (row: Record<string, unknown>) =>
   localFinding.parse(recordOf(row));
 
 // What the bots found before the pull request of a task, and what became of it.
-export function openLocal(path: string) {
-  const db = new DatabaseSync(path);
+export function openLocal(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     -- A row for each reviewer that answered, also without a finding. The digest tells the
     -- same answer from another one.
@@ -82,6 +83,39 @@ export function openLocal(path: string) {
     UPDATE localReports SET record=json_set(record, '$.told', json(${oldTold}))
       WHERE record -> '$.told' IS NULL AND record -> '$.criteria' IS NOT NULL;
   `);
+  const heads = `SELECT id, ${headOf} AS record FROM localReports`;
+  const toHeads = createRows(reportHead);
+  const everyHead = db.kept(`${heads} ORDER BY rowid`, toHeads);
+  const everyProof = db.kept(
+    `SELECT runId AS id, json_set(record, '$.rows', json(${bareRows})) AS record FROM checkProofs`,
+    createRows(checkProof),
+  );
+  const toFindings = createRows(localFinding);
+  const findingsOf = db.kept(
+    "SELECT id, record FROM localFindings WHERE runId=? ORDER BY rowid",
+    toFindings,
+  );
+  const everyCount = db.kept(
+    `SELECT runId AS id, count(*) AS found,
+              count(*) FILTER (WHERE record ->> '$.answer.kind' = 'fixed') AS fixed,
+              count(*) FILTER (WHERE record ->> '$.answer.kind' = 'refused') AS refused,
+              count(*) FILTER (WHERE record -> '$.answer' IS NULL AND NOT ${held}) AS open,
+              count(*) FILTER (WHERE record -> '$.answer' IS NULL AND ${held}) AS toRead,
+              ${fixedAs("bug")} AS fixedBugs,
+              ${fixedAs("test")} AS fixedTests,
+              ${fixedAs("improvement")} AS fixedImprovements,
+              count(*) FILTER (WHERE record ->> '$.secret'
+                AND record ->> '$.replacedAt' IS NULL) AS secrets
+            FROM localFindings GROUP BY runId`,
+    createRows(
+      z
+        .looseObject({ id: z.string() })
+        .transform((row): [string, FindingCounts] => [
+          row.id,
+          findingCounts.parse(row),
+        ]),
+    ),
+  );
   const save = (value: LocalFinding) =>
     void db
       .prepare("UPDATE localFindings SET record=? WHERE id=?")
@@ -117,15 +151,17 @@ export function openLocal(path: string) {
         .all(runId)
         .map((row) => localReport.parse(recordOf(row))),
     // Those of every run at once, without reading the texts.
-    reportHeads(since = ""): Map<string, ReportHead[]> {
-      const heads = db
-        .prepare(
-          `SELECT ${headOf} AS record FROM localReports WHERE record ->> '$.at' >= ? ORDER BY rowid`,
-        )
-        .all(since)
-        .map((row) => reportHead.parse(recordOf(row)));
-      return Map.groupBy(heads, (r) => r.runId);
-    },
+    reportHeads: (since?: string): Map<string, ReportHead[]> =>
+      Map.groupBy(
+        since === undefined
+          ? everyHead()
+          : toHeads(
+              db
+                .prepare(`${heads} WHERE record ->> '$.at' >= ? ORDER BY rowid`)
+                .all(since),
+            ),
+        (r) => r.runId,
+      ),
     // Takes the place of the last list of its workflow.
     saveProof: (proof: CheckProof) =>
       void db
@@ -139,18 +175,7 @@ export function openLocal(path: string) {
     },
     // The last list of every run at once, without a text.
     proofHeads: (): Map<string, CheckProof> =>
-      new Map(
-        db
-          .prepare(
-            `SELECT json_set(record, '$.rows', json(${bareRows})) AS record
-              FROM checkProofs`,
-          )
-          .all()
-          .map((row) => {
-            const head = checkProof.parse(recordOf(row));
-            return [head.runId, head];
-          }),
-      ),
+      new Map(everyProof().map((head) => [head.runId, head])),
     // What a reviewer sent, once. False when it is here already.
     addReview(
       review: LocalReview,
@@ -223,37 +248,10 @@ export function openLocal(path: string) {
         .prepare("SELECT record FROM localReviews WHERE runId=? ORDER BY rowid")
         .all(runId)
         .map((row) => localReview.parse(recordOf(row))),
-    findings: (runId: string): LocalFinding[] =>
-      db
-        .prepare(
-          "SELECT record FROM localFindings WHERE runId=? ORDER BY rowid",
-        )
-        .all(runId)
-        .map(toFinding),
+    findings: (runId: string): LocalFinding[] => findingsOf(runId),
     // The same as `countFindings` for every run at once, without reading the texts. A run
     // without a finding has none.
-    counts: (): Map<string, FindingCounts> =>
-      new Map(
-        db
-          .prepare(
-            `SELECT runId, count(*) AS found,
-              count(*) FILTER (WHERE record ->> '$.answer.kind' = 'fixed') AS fixed,
-              count(*) FILTER (WHERE record ->> '$.answer.kind' = 'refused') AS refused,
-              count(*) FILTER (WHERE record -> '$.answer' IS NULL AND NOT ${held}) AS open,
-              count(*) FILTER (WHERE record -> '$.answer' IS NULL AND ${held}) AS toRead,
-              ${fixedAs("bug")} AS fixedBugs,
-              ${fixedAs("test")} AS fixedTests,
-              ${fixedAs("improvement")} AS fixedImprovements,
-              count(*) FILTER (WHERE record ->> '$.secret'
-                AND record ->> '$.replacedAt' IS NULL) AS secrets
-            FROM localFindings GROUP BY runId`,
-          )
-          .all()
-          .map((row) => [
-            z.string().parse(row.runId),
-            findingCounts.parse(row),
-          ]),
-      ),
+    counts: (): Map<string, FindingCounts> => new Map(everyCount()),
     // The runs that still have a text, for the days that it stays.
     withText: (): string[] =>
       db

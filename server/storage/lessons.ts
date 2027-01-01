@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import {
   learnedRule,
@@ -28,8 +29,8 @@ export type RuleChange = Pick<LearnedRule, "id"> &
 
 // What was learned from the reviews. An older release ignores these tables, and then learns
 // nothing.
-export function openLessons(path: string) {
-  const db = new DatabaseSync(path);
+export function openLessons(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS lessons (
       id TEXT PRIMARY KEY, projectId TEXT NOT NULL, record TEXT NOT NULL
@@ -59,8 +60,19 @@ export function openLessons(path: string) {
     const known = learned.get(id);
     if (known && !known.end) learned.save({ ...known, ...change });
   };
-  const readTeam = (rows: Record<string, unknown>[]) =>
-    rows.map((row): TeamLesson => teamLesson.parse(recordOf(row)));
+  const readTeam = createRows(teamLesson);
+  const everyTeam = db.kept(
+    "SELECT id, record FROM teamLessons ORDER BY rowid",
+    readTeam,
+  );
+  const looks = db.kept(
+    "SELECT json_array(l.lesson, l.rule) AS id, l.record FROM ruleLooks l JOIN learnedRules r ON r.id = l.rule WHERE r.projectId=? ORDER BY l.rowid",
+    createRows(ruleLook),
+  );
+  const weeks = db.kept(
+    "SELECT projectId FROM weeklyLessons ORDER BY rowid",
+    (rows) => rows.map((row) => z.string().parse(row.projectId)),
+  );
   const saveTeam = (value: TeamLesson) =>
     db
       .prepare(
@@ -135,13 +147,7 @@ export function openLessons(path: string) {
     // The merged rules of a project, the oldest first, also those that ended.
     learnedOf: (projectId: string): LearnedRule[] =>
       learned.of(projectId).reverse(),
-    looksOf: (projectId: string): RuleLook[] =>
-      db
-        .prepare(
-          "SELECT l.record FROM ruleLooks l JOIN learnedRules r ON r.id = l.rule WHERE r.projectId=? ORDER BY l.rowid",
-        )
-        .all(projectId)
-        .map((row) => ruleLook.parse(recordOf(row))),
+    looksOf: (projectId: string): RuleLook[] => looks(projectId),
     // The rules that a merge brought, and what it changed in others. The same merge twice
     // changes nothing.
     learn(added: LearnedRule[], changed: RuleChange[]) {
@@ -155,24 +161,19 @@ export function openLessons(path: string) {
     teamLessonsOf: (team: string): TeamLesson[] =>
       readTeam(
         db
-          .prepare("SELECT record FROM teamLessons WHERE team=? ORDER BY rowid")
+          .prepare(
+            "SELECT id, record FROM teamLessons WHERE team=? ORDER BY rowid",
+          )
           .all(team),
       ),
     teamLesson: (id: string): TeamLesson | undefined =>
       readTeam(
-        db.prepare("SELECT record FROM teamLessons WHERE id=?").all(id),
+        db.prepare("SELECT id, record FROM teamLessons WHERE id=?").all(id),
       )[0],
-    teamLessonsList: (): TeamLesson[] =>
-      readTeam(
-        db.prepare("SELECT record FROM teamLessons ORDER BY rowid").all(),
-      ),
+    teamLessonsList: (): TeamLesson[] => everyTeam(),
     saveTeamLessons: (list: TeamLesson[]) =>
       transaction(db, () => list.forEach(saveTeam)),
-    weekly: (): string[] =>
-      db
-        .prepare("SELECT projectId FROM weeklyLessons ORDER BY rowid")
-        .all()
-        .map((row) => z.string().parse(row.projectId)),
+    weekly: (): string[] => weeks(),
     setWeekly: (projectId: string, on: boolean) =>
       void db
         .prepare(

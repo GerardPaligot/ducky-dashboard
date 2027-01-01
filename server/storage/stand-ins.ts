@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { type ComputerId, computerId } from "../../shared/places.ts";
 import { accountId } from "../../shared/schema/accounts.ts";
@@ -22,8 +22,8 @@ export type StandIn = z.infer<typeof row>;
 type Key = Pick<StandIn, "computer" | "orchestrator" | "provider" | "account">;
 
 // The accounts that the owner allowed on another computer, in place of one of this Mac.
-export function openStandIns(path: string) {
-  const db = new DatabaseSync(path);
+export function openStandIns(path: At) {
+  const db = openDatabase(path);
   db.exec(`CREATE TABLE IF NOT EXISTS standIns (
     computer TEXT NOT NULL, orchestrator TEXT NOT NULL, provider TEXT NOT NULL,
     account TEXT NOT NULL, owner TEXT, other TEXT NOT NULL, otherOwner TEXT,

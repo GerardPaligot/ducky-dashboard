@@ -1,4 +1,6 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
+import { type DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { mergingOf } from "../../shared/final.ts";
 import {
@@ -48,8 +50,7 @@ const written = <T extends { by: string }>({ by, ...rest }: T) =>
 
 const stored = z.looseObject({ then: z.literal("lead").optional() });
 
-function asWritten(record: unknown) {
-  const { then, ...rest } = stored.parse(JSON.parse(z.string().parse(record)));
+function asWritten({ then, ...rest }: z.infer<typeof stored>) {
   return then ? { ...rest, by: "later" } : rest;
 }
 
@@ -57,7 +58,11 @@ export const listAnswering = (db: DatabaseSync): Answering[] =>
   db
     .prepare("SELECT record FROM answering ORDER BY rowid")
     .all()
-    .map((row) => answering.parse(asWritten(row.record)));
+    .map((row) =>
+      answering.parse(
+        asWritten(stored.parse(JSON.parse(z.string().parse(row.record)))),
+      ),
+    );
 
 export function setAnswerer(
   db: DatabaseSync,
@@ -83,12 +88,6 @@ export const setFirstAnswerer = (db: DatabaseSync, sourceId: string) =>
       JSON.stringify({ sourceId, by: "you", first: true } satisfies Answering),
     );
 
-const listApproving = (db: DatabaseSync): Approving[] =>
-  db
-    .prepare("SELECT record FROM approving ORDER BY rowid")
-    .all()
-    .map((row) => approving.parse(asWritten(row.record)));
-
 function setApprover(db: DatabaseSync, value: Approving) {
   // An older release refuses every choice when one of them has another field.
   if (value.by === "later") raiseFormat(db, ownerFirst);
@@ -100,8 +99,8 @@ function setApprover(db: DatabaseSync, value: Approving) {
 
 // Who merges, who answers a blocked agent and who approves a design in each checkout, and
 // which check, look or lesson each key belongs to. In tables of their own, because an older release cannot read a workflow with another field.
-export function openChecks(path: string) {
-  const db = new DatabaseSync(path);
+export function openChecks(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS merging (
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
@@ -117,19 +116,30 @@ export function openChecks(path: string) {
       requestId TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE
     ) STRICT;
   `);
-  const of = (sourceId: string) => mergingOf(list(db), sourceId);
+  const records = (table: string) =>
+    `SELECT sourceId AS id, record FROM ${table} ORDER BY rowid`;
+  const merges = db.kept(records("merging"), createRows(merging));
+  const answers = db.kept(
+    records("answering"),
+    createRows(stored.transform((row) => answering.parse(asWritten(row)))),
+  );
+  const approves = db.kept(
+    records("approving"),
+    createRows(stored.transform((row) => approving.parse(asWritten(row)))),
+  );
+  const of = (sourceId: string) => mergingOf(merges(), sourceId);
   return {
-    merging: () => list(db),
+    merging: () => merges(),
     mergingOf: of,
     setMerger: (sourceId: string, by: Merging["by"]) =>
       setMerger(db, sourceId, by),
     setGuarded: (sourceId: string, guarded: string[]) =>
       save(db, { ...of(sourceId), guarded }),
-    answering: () => listAnswering(db),
+    answering: () => answers(),
     setAnswerer: (sourceId: string, by: AnswererChoice) =>
       setAnswerer(db, sourceId, by),
     setFirstAnswerer: (sourceId: string) => setFirstAnswerer(db, sourceId),
-    approving: () => listApproving(db),
+    approving: () => approves(),
     setApprover: (value: Approving) => setApprover(db, value),
     // Only the hash, so the database cannot give a key away. A start that is tried again
     // has a new key.

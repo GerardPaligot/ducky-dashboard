@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { findingKind } from "../../shared/schema/finding-kinds.ts";
 import { type CausedItem } from "../../shared/schema/merge-days.ts";
@@ -95,8 +96,8 @@ const itemOf = (key: string): CausedItem => {
 // What each bot brought, as far as no other table has it. Only numbers, categories, times
 // and IDs, never a text. It stays when a bot, an agent or a project is gone. Each row has a
 // natural key, so that nothing counts twice.
-export function openResults(path: string) {
-  const db = new DatabaseSync(path);
+export function openResults(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     -- Since when Ducky records.
     CREATE TABLE IF NOT EXISTS resultSince (
@@ -144,19 +145,31 @@ export function openResults(path: string) {
   const { at: since } = z
     .object({ at })
     .parse(db.prepare("SELECT at FROM resultSince").get());
-  const rowsOf = (
+  const listOf = <T>(
     table: "resultEnds" | "resultQuestions",
-    ids?: string[],
+    id: string,
+    schema: z.ZodType<T>,
     order = "",
-  ) =>
-    ids
-      ? db
-          .prepare(
-            `SELECT * FROM ${table}
+  ) => {
+    const toRecords = createRows(schema);
+    const every = db.kept(
+      `SELECT *, ${id} AS id FROM ${table} ${order}`,
+      toRecords,
+    );
+    const some = db.kept(
+      `SELECT *, ${id} AS id FROM ${table}
               WHERE requestId IN (SELECT value FROM json_each(?)) ${order}`,
-          )
-          .all(JSON.stringify(ids))
-      : db.prepare(`SELECT * FROM ${table} ${order}`).all();
+      toRecords,
+    );
+    return (ids?: string[]) => (ids ? some(JSON.stringify(ids)) : every());
+  };
+  const ended = listOf("resultEnds", "requestId", end);
+  const asked = listOf(
+    "resultQuestions",
+    "json_array(requestId, since)",
+    question,
+    "ORDER BY since",
+  );
   const saveJudgment = db.prepare(
     "INSERT OR REPLACE INTO resultJudgments VALUES ($url,$id,$by,$importance,$problem,$at)",
   );
@@ -233,12 +246,7 @@ export function openResults(path: string) {
     },
     // With `ids`, only of these launches.
     ends: (ids?: string[]): Map<string, SavedEnd> =>
-      new Map(
-        z
-          .array(end)
-          .parse(rowsOf("resultEnds", ids))
-          .map((row) => [row.requestId, row]),
-      ),
+      new Map(ended(ids).map((row) => [row.requestId, row])),
     // Once it finished, what the agent does is other work. Before, it can still go on.
     saveEnd: (requestId: string, at: string, outcome: SavedEnd["outcome"]) =>
       void db
@@ -252,8 +260,7 @@ export function openResults(path: string) {
       void db
         .prepare("UPDATE resultEnds SET known=1 WHERE requestId=? AND known=0")
         .run(requestId),
-    questions: (ids?: string[]): Question[] =>
-      z.array(question).parse(rowsOf("resultQuestions", ids, "ORDER BY since")),
+    questions: (ids?: string[]): Question[] => asked(ids),
     ask: (requestId: string, since: string) =>
       void db
         .prepare("INSERT OR IGNORE INTO resultQuestions VALUES (?,?,NULL)")

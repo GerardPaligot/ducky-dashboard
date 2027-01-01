@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { chat } from "../../shared/schema/chats.ts";
 import { transaction } from "./transaction.ts";
@@ -12,8 +13,14 @@ const savedChat = chat.omit({ state: true }).extend({
 export type SavedChat = z.infer<typeof savedChat>;
 
 // The conversations of each project. The tool owns everything else about them.
-export function openChats(path: string) {
-  const db = new DatabaseSync(path);
+export function openChats(path: At) {
+  const db = openDatabase(path);
+  const lists = ["chats", "moreChats"].map((table) =>
+    db.kept(
+      `SELECT ${table}.*, botId FROM ${table} LEFT JOIN chatBots USING (id) ORDER BY ${table}.rowid`,
+      createRows(savedChat),
+    ),
+  );
   // An older version reads and writes only `chats`, by position. So it keeps its columns
   // and one conversation of each project, and the others are in `moreChats`.
   db.exec(`
@@ -45,16 +52,7 @@ export function openChats(path: string) {
   transaction(db, fill);
   return {
     // Those that an older version knows come first.
-    list: (): SavedChat[] =>
-      ["chats", "moreChats"].flatMap((table) =>
-        db
-          .prepare(
-            `SELECT ${table}.*, botId FROM ${table} LEFT JOIN chatBots USING (id)
-            ORDER BY ${table}.rowid`,
-          )
-          .all()
-          .map((row) => savedChat.parse(row)),
-      ),
+    list: (): SavedChat[] => lists.flatMap((l) => l()),
     save(
       { projectId, id, botId, orchestrator, agentId }: SavedChat,
       replaces?: string,
