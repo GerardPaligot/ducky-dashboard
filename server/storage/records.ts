@@ -7,8 +7,8 @@ type Row = Record<string, unknown>;
 export const recordOf = (row: Row): unknown =>
   JSON.parse(z.string().parse(row.record));
 
-// The records of one table with the columns `id`, `projectId` and `record`. Each reader
-// parses them again, because an older release can have written them.
+// The records of one table with the columns `id`, `projectId` and `record`. Each record is
+// checked once, and again only after it changed, because an older release can have written it.
 export function recordsIn<T extends { id: string; projectId: string }>(
   db: Database,
   name:

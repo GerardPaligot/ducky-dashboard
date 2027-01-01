@@ -66,10 +66,7 @@ async function run() {
       PATH: [...realGit(), process.env.PATH].join(delimiter),
       DUCKY_EMPTY_DATABASE: emptyDatabase,
       // The trace costs time, so only a full run has it.
-      // Without the folder of a full run, tsx would leave its cache on the disk.
-      ...(everything
-        ? { DUCKY_GIT_TRACES: traces }
-        : { TSX_DISABLE_CACHE: "1" }),
+      ...(everything && { DUCKY_GIT_TRACES: traces }),
     },
   });
   if (everything) countGit();

@@ -1,4 +1,4 @@
-import { createParsed } from "./parsed.ts";
+import { createRows } from "./parsed.ts";
 import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { talk, type Talk } from "../../shared/schema/talks.ts";
@@ -9,10 +9,10 @@ import { transaction } from "./transaction.ts";
 // only the last one counts.
 export function openTalks(path: At) {
   const db = openDatabase(path);
-  const toKept = createParsed(talk);
+  const toRecords = createRows(talk);
   const keptList = db.kept(
     "SELECT id, record FROM talks ORDER BY rowid",
-    (rows) => rows.map((row) => toKept(row.id, row.record)),
+    toRecords,
   );
   db.exec(`
     CREATE TABLE IF NOT EXISTS talks (
@@ -31,7 +31,7 @@ export function openTalks(path: At) {
   };
   const ofWork = db.kept(
     "SELECT id, record FROM talks WHERE work=? ORDER BY rowid",
-    (rows) => rows.map((row) => toKept(row.id, row.record)),
+    toRecords,
   );
   const of = (work: string): Talk[] => ofWork(work);
   const replace = (value: Talk) =>

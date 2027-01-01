@@ -1,5 +1,4 @@
 import { createRows } from "./parsed.ts";
-import { createParsed } from "./parsed.ts";
 import { openDatabase, type At } from "./database.ts";
 import { existsSync } from "node:fs";
 import { type DatabaseSync } from "node:sqlite";
@@ -31,10 +30,10 @@ export function saveBot(db: DatabaseSync, value: Bot) {
 // The bots of each project, and what a new one starts with.
 export function openBots(path: At) {
   const db = openDatabase(path);
-  const toKept = createParsed(bot);
+  const toRecords = createRows(bot);
   const keptList = db.kept(
     "SELECT id, record FROM bots ORDER BY rowid",
-    (rows) => rows.map((row) => toKept(row.id, row.record)),
+    toRecords,
   );
   db.exec(`
     CREATE TABLE IF NOT EXISTS bots (

@@ -198,7 +198,7 @@ Every page, phone and minute check shares these refreshes:
 
 ## The database
 
-`server/storage/database.ts` is the only way to the database of Ducky. All the stores share its connection.
+The stores of the main database reach it through `server/storage/database.ts`, and share one connection. The exceptions: `screenshots.ts` and `pages.ts` have a file and a connection of their own, and `backups.ts`, `starts.ts` and `starts-return.ts` open the main file by themselves.
 
 - **Read a list once, then give it to the functions that need it.** Never read it again in a loop. `db.kept` keeps a list until one of its tables changes, also by another store or another process, and `createRows` checks only the records that changed. With a time in the query, use only `createRows`. What it gives is frozen, so copy a record before you change it.
 - **Do not prepare the same query again.** `db.prepare` keeps each one until the database closes. Put what changes in the values, never in the text.

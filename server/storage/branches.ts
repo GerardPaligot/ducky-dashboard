@@ -1,4 +1,4 @@
-import { createParsed } from "./parsed.ts";
+import { createRows } from "./parsed.ts";
 import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { branchName, type BranchName } from "../../shared/schema/branches.ts";
@@ -17,14 +17,14 @@ export function openBranches(path: At) {
       launch TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, late INTEGER NOT NULL
     ) STRICT;
   `);
-  const parsed = createParsed(branchName);
+  const toRecords = createRows(branchName);
   const keptList = db.kept(
-    "SELECT launch, record FROM branchNames ORDER BY rowid",
-    (rows) => rows.map((row) => parsed(row.launch, row.record)),
+    "SELECT launch AS id, record FROM branchNames ORDER BY rowid",
+    toRecords,
   );
   const keptOne = db.kept(
-    "SELECT launch, record FROM branchNames WHERE launch=?",
-    (rows) => rows.map((row) => parsed(row.launch, row.record)),
+    "SELECT launch AS id, record FROM branchNames WHERE launch=?",
+    toRecords,
   );
   const of = (launch: string): BranchName | undefined => keptOne(launch)[0];
   const save = (value: BranchName) => {

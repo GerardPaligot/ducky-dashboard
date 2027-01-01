@@ -32,6 +32,7 @@ test("Neither refresh reads a list again that nothing changed", async (t) => {
   queries.start();
   for (const view of [ducky.work, ducky.projectView(made.projects[0].id)])
     for (const _ of [1, 2, 3]) {
+      queries.nextRefresh();
       await view.next();
       assert.deepEqual(queries.problems(), []);
     }
@@ -49,6 +50,12 @@ test("The check names a list that is read again", (t) => {
   assert.deepEqual(queries.problems(), [
     'The list things was read 2 times, and nothing changed it. Read "The database" in .agents/docs/architecture.md#the-database.',
   ]);
+  // Also when each read asks with its own time.
+  const since = db.prepare("SELECT id FROM things WHERE id > ?");
+  queries.start();
+  since.all("2000-01-01T00:00:00.000Z");
+  since.all("2000-01-01T00:00:00.005Z");
+  assert.equal(queries.problems().length, 1);
 });
 
 type Ducky = ReturnType<typeof world>["ducky"];

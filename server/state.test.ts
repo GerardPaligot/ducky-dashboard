@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { setImmediate, setTimeout as wait } from "node:timers/promises";
 import { folder } from "../testing/folder.ts";
+import { newDatabase } from "../testing/database.ts";
 import { heldBy } from "../shared/held.ts";
 import { matchPath } from "../shared/paths.ts";
 import { forOverview } from "../shared/history.ts";
@@ -91,7 +92,7 @@ function saved(
 ) {
   const real = createContext({
     ...fakeServices,
-    dbPath: join(folder("state"), "db.sqlite"),
+    dbPath: newDatabase(join(folder("state"), "db.sqlite")),
   });
   t.after(() => real.close());
   const empty = { agents: [], tasks: [], prs: [], errors: {} };

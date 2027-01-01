@@ -1,4 +1,4 @@
-import { createParsed } from "./parsed.ts";
+import { createRows } from "./parsed.ts";
 import { openDatabase, type At } from "./database.ts";
 import {
   taskEnd,
@@ -18,10 +18,10 @@ export function openTaskEnds(path: At) {
     ) STRICT;
   `);
   const parse = (row: Record<string, unknown>) => taskEnd.parse(recordOf(row));
-  const toKept = createParsed(taskEnd);
+  const toRecords = createRows(taskEnd);
   const keptIn = db.kept(
     "SELECT id, record FROM taskEnds WHERE record ->> '$.state.kind' IN (SELECT value FROM json_each(?)) ORDER BY rowid",
-    (rows) => rows.map((r) => toKept(r.id, r.record)),
+    toRecords,
   );
   const done = db.kept(
     "SELECT record ->> '$.taskId' AS task, record ->> '$.state.at' AS at FROM taskEnds WHERE record ->> '$.state.kind'='done'",

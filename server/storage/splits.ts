@@ -1,4 +1,4 @@
-import { createParsed } from "./parsed.ts";
+import { createRows } from "./parsed.ts";
 import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
@@ -33,18 +33,17 @@ export const splitLaunches = (value: Split): ApprovedLaunch[] =>
 // is one write.
 export function openSplits(path: At) {
   const db = openDatabase(path);
-  const toKept = createParsed(split);
+  const toRecords = createRows(split);
   const keptList = db.kept(
     "SELECT id, record FROM splits ORDER BY rowid",
-    (rows) => rows.map((row) => toKept(row.id, row.record)),
+    toRecords,
   );
   db.exec(`
     CREATE TABLE IF NOT EXISTS splits (
       id TEXT PRIMARY KEY, taskId TEXT NOT NULL, record TEXT NOT NULL
     ) STRICT;
   `);
-  const read = (row: Record<string, unknown>): Split =>
-    toKept(row.id, row.record);
+  const read = (row: Record<string, unknown>): Split => toRecords([row])[0]!;
   const get = (id: string): Split | undefined => {
     const row = db.prepare("SELECT id, record FROM splits WHERE id=?").get(id);
     return row && read(row);

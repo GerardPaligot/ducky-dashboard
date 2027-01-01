@@ -5,8 +5,16 @@ const tablesIn = (sql: string, words: string) =>
   [...sql.matchAll(new RegExp(`\\b(?:${words})\\s+"?(\\w+)`, "gi"))]
     .map((m) => m[1])
     .filter((n) => n !== "json_each");
+// A list with a time in its values is read again by each refresh, with a later time. So the
+// count leaves the time out, and starts such a list again with each refresh.
+const isTime = (value: unknown) =>
+  typeof value === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(value);
+
 export function watchQueries(t: TestContext) {
-  const reads = new Map<string, { sql: string; count: number }>();
+  const reads = new Map<
+    string,
+    { sql: string; count: number; timed?: boolean }
+  >();
   const again = new Map<string, number>();
   let total = 0;
   const wrote = (sql: string) => {
@@ -30,8 +38,15 @@ export function watchQueries(t: TestContext) {
         const sql = this.sourceSQL;
         if (isRead(sql)) {
           total++;
-          const key = sql + JSON.stringify(values);
-          const known = reads.get(key) ?? { sql, count: 0 };
+          let timed = false;
+          const key =
+            sql +
+            JSON.stringify(values, (_, value) => {
+              if (!isTime(value)) return value;
+              timed = true;
+              return "time";
+            });
+          const known = reads.get(key) ?? { sql, count: 0, timed };
           reads.set(key, known);
           if (++known.count > 1)
             again.set(tablesIn(sql, "FROM|JOIN").join(", "), known.count);
@@ -54,6 +69,10 @@ export function watchQueries(t: TestContext) {
       reads.clear();
       again.clear();
       total = 0;
+    },
+    // Call it before each refresh.
+    nextRefresh() {
+      for (const [key, { timed }] of reads) if (timed) reads.delete(key);
     },
     total: () => total,
     problems: () =>

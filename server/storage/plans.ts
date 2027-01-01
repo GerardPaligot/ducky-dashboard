@@ -1,4 +1,4 @@
-import { createParsed } from "./parsed.ts";
+import { createRows } from "./parsed.ts";
 import { openDatabase, type At } from "./database.ts";
 import { type DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -25,11 +25,11 @@ export function setPaused(db: DatabaseSync, paused: boolean, reason?: string) {
 
 export function openPlans(path: At) {
   const db = openDatabase(path);
-  const toKept = createParsed(plan);
+  const toRecords = createRows(plan);
   const isPaused = db.kept("SELECT 1 FROM plansPaused", (rows) => rows);
   const keptList = db.kept(
     "SELECT id, record FROM plans ORDER BY rowid",
-    (rows) => rows.map((row) => toKept(row.id, row.record)),
+    toRecords,
   );
   db.exec(`
     CREATE TABLE IF NOT EXISTS plans (

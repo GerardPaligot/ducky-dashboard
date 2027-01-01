@@ -1,4 +1,4 @@
-import { createParsed } from "./parsed.ts";
+import { createRows } from "./parsed.ts";
 import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import {
@@ -20,10 +20,10 @@ const isAnswer = ({ state }: Roadmap) =>
 // then starts nothing.
 export function openRoadmaps(path: At) {
   const db = openDatabase(path);
-  const toKept = createParsed(roadmap);
+  const toRecords = createRows(roadmap);
   const keptList = db.kept(
     `SELECT id, record FROM roadmaps WHERE ?1 IS NULL OR json_extract(record, '$.projectId') = ?1 ORDER BY rowid`,
-    (rows) => rows.map((row) => toKept(row.id, row.record)),
+    toRecords,
   );
   db.exec(`
     CREATE TABLE IF NOT EXISTS roadmaps (
