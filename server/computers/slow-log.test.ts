@@ -21,21 +21,18 @@ const late: SlowQuestion = {
 test("The log says which part was slow, and nothing personal", () => {
   const rest = "Ducky 0.0 s behind · load 20.3";
   const cases: [Partial<SlowQuestion>, string][] = [
-    [
-      {},
-      `agent tool · no answer after 2.5 s · SSH connected, answers in 0.1 s`,
-    ],
+    [{}, `agent tool · no answer after 2.5 s · connected, answers in 0.1 s`],
     [
       { part: "Git", ms: 3000 },
-      `Git · no answer after 3.0 s · SSH connected, answers in 0.1 s`,
+      `Git · no answer after 3.0 s · connected, answers in 0.1 s`,
     ],
     [
       { pulse: { ms: 5003, busy: 0, isOver: true } },
-      `agent tool · no answer after 2.5 s · SSH connected, answers in more than 5 s`,
+      `agent tool · no answer after 2.5 s · connected, answers in more than 5 s`,
     ],
     [
       { part: "files", pulse: undefined },
-      `files · no answer after 2.5 s · SSH not connected`,
+      `files · no answer after 2.5 s · not connected`,
     ],
   ];
   for (const [change, text] of cases)
@@ -54,13 +51,14 @@ test("Each question to another computer is about one part", () => {
   const run = (program: string) => partOf("run", { argv: [program, "/a"] });
   assert.equal(run("git"), "Git");
   assert.equal(run("paseo"), "agent tool");
+  assert.equal(run("/opt/orca/bin/orca"), "agent tool");
   assert.equal(run("du"), "another command");
   assert.equal(partOf("hello", {}), "the connection");
   assert.equal(partOf("listen", {}), "the connection");
   assert.equal(partOf("info", { paths: ["/a"] }), "files");
 });
 
-test("Both lines of a question name the same part, which is the connection when SSH is slow", async () => {
+test("Both lines of a question name the same part, which can be the connection", async () => {
   const cases: [Pulse | undefined, string][] = [
     [{ ms: 1000, busy: 0 }, "Git"],
     [{ ms: 1001, busy: 0 }, "the connection"],

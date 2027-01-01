@@ -447,7 +447,8 @@ await prove(async (demo) => {
     if (url.pathname === "/api/accounts") {
       if (query.computer && query.account) {
         assert.equal(query.account, "codex");
-        assert.equal(query.bot, coder.id);
+        // The form of a bot asks for its account only.
+        if (!server.notHere) assert.equal(query.bot, coder.id);
       }
       return route.fulfill({
         json: query.computer
@@ -478,6 +479,7 @@ await prove(async (demo) => {
         ...{ bots: [coder], tasks: [task], projects: [project] },
         sources: [source],
         plans: { paused: false, list: server.plans },
+        ...(server.notHere && { notHere: server.notHere }),
         computers: [
           { id: computer, name: "Studio", state: "ready", tools: ["paseo"] },
         ],
@@ -625,6 +627,15 @@ await prove(async (demo) => {
   await again.click();
   await dialog.getByText("Studio: " + problem).waitFor();
   assert.equal(await again.count(), 0);
+  assert.equal(await dialog.getByText("Accounts of Studio").count(), 0);
+  // Without its tool on this Mac, the form has the accounts there, and says so.
+  server.notHere = ["paseo"];
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects/" + id + "/team");
+  await row.click();
+  await button("Change").click();
+  await dialog.getByText("Accounts of Studio").waitFor();
+  await views("accounts-there");
 });
 console.log(
   "no account of another computer takes the place of the one of a bot",

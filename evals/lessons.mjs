@@ -9,10 +9,9 @@
 // It never reaches Ducky or GitHub. Its server plays Ducky, and the comments come with their
 // text, as those of a review in Ducky.
 import { howToTeach } from "../server/lessons.ts";
-import { hasWords } from "../server/lessons-rules.ts";
 import { ruleStateOf } from "../shared/learned-rules.ts";
 import { launchPrompt } from "../shared/launch.ts";
-import { lessonMethod, lessonPath } from "../shared/lessons.ts";
+import { hasWords, lessonMethod, lessonPath } from "../shared/lessons.ts";
 import { lessonAnswer } from "../shared/schema/lessons.ts";
 import {
   chosen,

@@ -1,6 +1,7 @@
-# The part of Ducky that works on another computer. `link.ts` sends this text over SSH, so
-# nothing is installed there. It speaks one JSON object on each line, and never starts a shell
-# with something that Ducky sent. It has only ASCII characters, and needs Python 3.6.
+# The part of Ducky that works on another computer. `link.ts` sends this text over each
+# connection, so it is never installed there. It speaks one JSON object on each line, and never
+# starts a shell with something that Ducky sent. It has only ASCII characters, and needs
+# Python 3.6.
 import base64
 import errno
 import json
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 # An answer has 64 MB at most, and base64 makes the bytes longer.
@@ -25,10 +27,19 @@ CONNECTIONS = 16
 output = threading.Lock()
 login = {}
 running = {}
+# The commands between their start and their place in `running`.
+starting = set()
+# Has something once the helper has to end.
+leaving = []
 cancelled = set()
 connections = {}
 listener = {}
 state = threading.Lock()
+
+# Whether the service of a joined computer wants the names of the programs, for its log.
+LOGS = os.environ.pop("DUCKY_LOGS", None) is not None
+# The first arguments that say what a program does, and nothing private.
+KNOWN = "account agent clone fetch push run send stop workspace worktree".split()
 
 
 class Failed(Exception):
@@ -89,8 +100,12 @@ def hello(args, _):
     except (OSError, subprocess.SubprocessError):
         pass
     login["PATH"] = path
+    home = os.path.realpath(os.path.expanduser("~"))
+    # Before `listen` can make it. The ID is random, so only an account that Ducky used has it.
+    folder = os.path.join(home, ".ducky-agents", args.get("computer") or "")
     return {
-        "home": os.path.realpath(os.path.expanduser("~")),
+        "knows": bool(args.get("computer")) and os.path.isdir(folder),
+        "home": home,
         "platform": sys.platform,
         "path": path,
     }
@@ -102,6 +117,32 @@ def stop(process, how):
         os.killpg(process.pid, how)
     except OSError:
         pass
+
+
+def note(argv):
+    if not LOGS:
+        return
+    known = argv[1:2] if argv[1:2] and argv[1] in KNOWN else []
+    try:
+        sys.stderr.write("ran " + " ".join([os.path.basename(argv[0])] + known) + "\n")
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def leave(*_):
+    """Ends now, with each command. It interrupts the main thread, which can hold a lock, so it
+    takes none."""
+    leaving.append(True)
+    end = time.monotonic() + 1
+    while starting and time.monotonic() < end:
+        time.sleep(0.01)
+    for process in list(running.values()):
+        stop(process, signal.SIGTERM)
+    found = dict(listener)
+    if "made" in found and same(found["path"], found["made"]):
+        os.unlink(found["path"])
+    os._exit(0)
 
 
 def run(args, number):
@@ -118,18 +159,25 @@ def run(args, number):
     with state:
         if number in cancelled:
             raise Failed("ABORT_ERR")
-    process = subprocess.Popen(
-        [raw(part) for part in args["argv"]],
-        cwd=raw(cwd) if cwd else os.path.expanduser("~"),
-        env={raw(k): raw(v) for k, v in env.items()},
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        start_new_session=True,
-    )
+    starting.add(number)
+    try:
+        if leaving:
+            raise Failed("ABORT_ERR")
+        process = subprocess.Popen(
+            [raw(part) for part in args["argv"]],
+            cwd=raw(cwd) if cwd else os.path.expanduser("~"),
+            env={raw(k): raw(v) for k, v in env.items()},
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        running[number] = process
+    finally:
+        starting.discard(number)
+    note(args["argv"])
     ended = {}
     with state:
-        running[number] = process
         if number in cancelled:
             stop(process, signal.SIGTERM)
 
@@ -562,6 +610,7 @@ def work(number, op, args):
 
 
 def main():
+    signal.signal(signal.SIGTERM, leave)
     commands = ThreadPoolExecutor(16)
     files = ThreadPoolExecutor(16)
     # What came with the first line is already in this buffer, so nothing else may read.

@@ -4,7 +4,8 @@ import { type Duplex } from "node:stream";
 import { z } from "zod";
 import { isLong } from "../../relay/wire.ts";
 import { computerName } from "../../shared/schema/computers.ts";
-import { pairingId, relayKind } from "../../shared/schema/relay.ts";
+import { pairingId } from "../../shared/schema/basics.ts";
+import { relayKind } from "../../shared/schema/relay.ts";
 
 const longest = 4_096;
 

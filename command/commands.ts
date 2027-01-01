@@ -107,6 +107,21 @@ async function readInput(tools: Tools) {
   return bytes;
 }
 
+// Only loaded when it is used, because it needs much of the server. It copies the folder of
+// Ducky, so the installed command, which is one file, does not have it.
+async function loadJoin(name: "join" | "leave") {
+  try {
+    return await import("./join.ts");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ERR_MODULE_NOT_FOUND")
+      throw error;
+    throw new Failed(
+      1,
+      `Run this in the folder of Ducky, after npm ci: npm run --silent ducky -- ${name}`,
+    );
+  }
+}
+
 const overLimit =
   "Ducky has 20 events of this type in this hour, so it only counted this one.";
 
@@ -297,6 +312,33 @@ export const commands: Command[] = [
     options: [],
     changes: false,
     run: async () => String(commandVersion),
+  },
+  {
+    name: "join",
+    usage: "ducky join [link]",
+    about:
+      "Lets the Ducky of a link run agents on this computer. Without the link, it asks for it, or installs the service of a paired computer again.",
+    example: "ducky join",
+    answers: "One sentence, once its service runs.",
+    options: [],
+    changes: true,
+    async run({ values }) {
+      const { join, partsHere } = await loadJoin("join");
+      return join(values, partsHere());
+    },
+  },
+  {
+    name: "leave",
+    usage: "ducky leave",
+    about: "Ends what ducky join began on this computer.",
+    example: "ducky leave",
+    answers: "One sentence, with what goes on there.",
+    options: [],
+    changes: true,
+    async run({ values }) {
+      const { leave, partsHere } = await loadJoin("leave");
+      return leave(values, partsHere());
+    },
   },
 ];
 

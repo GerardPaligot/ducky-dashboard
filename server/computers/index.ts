@@ -2,6 +2,7 @@ import { type Duplex } from "node:stream";
 import { z } from "zod";
 import { type ComputerId } from "../../shared/places.ts";
 import {
+  sameWay,
   toolsOn,
   type SavedComputer,
   type ShownComputer,
@@ -10,20 +11,32 @@ import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { createGit, type Git } from "../git.ts";
 import { type Inventory } from "../orchestrators/inventory.ts";
 import { type ComputerStates } from "../storage/computer-states.ts";
+import { waits } from "../sources/cache.ts";
 import { type OpenSettings } from "../storage/settings.ts";
 import { ComputerAway } from "./away.ts";
 import { createToolStates } from "./tool-states.ts";
 import { reasonText } from "./words.ts";
-import { createLink, type Events, type Link } from "./link.ts";
+import { createLink, type Events, type Link, settled } from "./link.ts";
 import { type Run } from "./run.ts";
+import { bySsh, type Way } from "./way.ts";
 import { slowLine, type SlowQuestion } from "./slow-log.ts";
 
 // The other computers of the owner that are on, each with its connection. Nothing here asks a
 // computer that is off.
 
-export type Open = (computer: SavedComputer, events: Events) => Link;
+export type Open = (
+  computer: SavedComputer,
+  events: Events,
+  isTrial?: boolean,
+) => Link;
 
-const openLink: Open = ({ id, ssh }, events) => createLink(id, ssh, events);
+// `joined` gives the way to a computer that joined.
+export const openLink =
+  (joined: (pairing: string) => Way): Open =>
+  ({ id, pairing, ssh }, events, isTrial) => {
+    const way = pairing ? joined(pairing) : bySsh(ssh);
+    return createLink(id, way, events, undefined, isTrial);
+  };
 
 // What a tool said last about each computer. A page shows it while the computer is away.
 export type Last = { at: string; inventory: Inventory };
@@ -49,7 +62,7 @@ type Listeners = {
 
 export function openComputers(
   settings: OpenSettings,
-  open: Open = openLink,
+  open: Open,
   gitOn = ({ disk, run }: Link): Git => createGit(run, disk),
   note: (text: string) => void = () => {},
 ) {
@@ -99,7 +112,7 @@ export function openComputers(
     const on = saved().filter((c) => c.on);
     for (const [id, { link, saved }] of all) {
       const now = on.find((c) => c.id === id);
-      if (now?.ssh === saved.ssh) continue;
+      if (now && sameWay(now, saved)) continue;
       all.delete(id);
       link.close();
     }
@@ -120,6 +133,13 @@ export function openComputers(
       last.set(id, (kept.data ?? {}) as Partial<Record<OrchestratorId, Last>>);
     }
     return last.get(id)!;
+  }
+  // One that is off counts as away, so its work waits. One that was removed does not.
+  function isAway(id: ComputerId) {
+    const now = link(id);
+    return now
+      ? now.state().kind !== "ready"
+      : saved().some((c) => c.id === id);
   }
   // What the owner calls it, also when it is off.
   const nameOf = (id: ComputerId) =>
@@ -144,12 +164,24 @@ export function openComputers(
       if (!found) throw new ComputerAway(id);
       return found.run;
     },
-    // Since when its work can go on, because no limit counts while it does not answer. It is 0
-    // for this Mac, and for a computer that is off.
+    isAway,
+    // Since when its work can go on, because no limit counts while it does not answer or is
+    // off. It is 0 for this Mac, and for a computer that was removed.
     backAt(id: ComputerId | undefined) {
-      const state = id && link(id)?.state();
-      if (!state) return 0;
-      return state.kind === "ready" ? Date.parse(state.since) : Date.now();
+      if (!id) return 0;
+      if (isAway(id)) return Date.now();
+      return Date.parse(link(id)?.state().since ?? "") || 0;
+    },
+    // Whether Ducky already used this account of this computer, reached in this way. Undefined
+    // when it does not answer.
+    async knows(saved: SavedComputer): Promise<boolean | undefined> {
+      const trial = open(saved, { changed() {}, connected() {} }, true);
+      try {
+        const { kind } = await waits.exit(() => settled(trial));
+        return kind === "ready" ? trial.there()?.knows : undefined;
+      } finally {
+        trial.close();
+      }
     },
     // Those that are on, for the pages.
     shown(): ShownComputer[] {

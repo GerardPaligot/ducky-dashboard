@@ -130,6 +130,8 @@ export const snapshot = z.object({
   sameModel: z.array(z.object({ botId: z.uuid(), as: z.uuid() })).optional(),
   // Only the overview has them.
   limits: limits.optional(),
+  // The agent tools that are not installed on the computer of Ducky. Only the overview has them.
+  notHere: z.array(orchestratorId).optional(),
   // The texts from outside that the owner confirmed, and what waits for that. Only the
   // overview has them.
   outside: shownOutside.optional(),

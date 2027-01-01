@@ -3,6 +3,7 @@ import { folder } from "../../testing/folder.ts";
 import { fakeServices } from "../../server/services.fixture.ts";
 import { unfilled } from "../../server/workflows.fixture.ts";
 import { test, type TestContext } from "node:test";
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import fs, { existsSync, writeFileSync } from "node:fs";
@@ -554,6 +555,13 @@ console.log(JSON.stringify({ok: true, result: {env, args: process.argv.slice(2)}
     },
     args: ["agent", "list", "--environment", "local", "--json"],
   });
+  // Open looks for the agent of another computer, never for one of this Mac.
+  assert.deepEqual(
+    z
+      .object({ args: z.array(z.string()) })
+      .parse(await orca(["agent", "list"], "pairing")).args,
+    ["agent", "list", "--environment", "pairing", "--json"],
+  );
 });
 
 test(

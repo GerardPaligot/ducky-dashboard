@@ -2,10 +2,11 @@ import "../testing/setup.ts";
 import { withWorkbench } from "./harness.fixture.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { reviewPath } from "../shared/local.ts";
 import { farWorld } from "./computers/world.fixture.ts";
 import { ask, keyOf } from "./final.fixture.ts";
+import { world } from "./workflows.fixture.ts";
 import { leadWorld, step } from "./roadmaps.fixture.ts";
 
 // A start on another computer.
@@ -287,7 +288,10 @@ test("A bot of a workflow whose start got lost starts once more, and nothing els
   await later(f, 10);
   assert.equal(f.state.starts, 2);
   f.there.become("ready");
+  // An old start can still make its agent just after.
   await later(f, 1);
+  assert.equal(f.state.starts, 2);
+  await later(f, 6);
   assert.deepEqual([f.state.starts, f.state.started.length], [3, 2]);
   assert.equal(
     f.state.started[1].requestId,
@@ -306,4 +310,126 @@ test("A click whose start got lost says that nothing started", async (t) => {
   assert.ok(state.kind === "stopped", JSON.stringify(state));
   assert.match(state.reason, /^Nothing was started on The Linux computer/);
   assert.equal(f.state.starts, 1);
+});
+
+// A planned start whose answer got lost, on a computer that is away since then.
+async function lostStart(t: TestContext, how: { isJoined?: boolean } = {}) {
+  const f = await farWorld(t, { review: undefined }, "paseo", how);
+  const request = { ...f.onIt(), workflow: undefined };
+  await f.w.plan("earlier", request);
+  f.w.end("earlier");
+  f.state.loses = "before";
+  await later(f, 3, 1);
+  assert.deepEqual([f.state.starts, f.state.started.length], [1, 0]);
+  return {
+    f,
+    request,
+    // The old command makes its agent, which Ducky did not hear of.
+    appears() {
+      const path = f.there.folder("/srv/trees/" + request.requestId);
+      const at = new Date().toISOString();
+      f.state.workspaces.push({
+        ...{ path, root: f.root, name: "New", handle: path },
+      });
+      f.state.agents.push({
+        ...{ id: "far-late", tool: "paseo", provider: "codex" },
+        ...{ title: "Work", parsableTitle: "", status: "running" },
+        ...{ updatedAt: at, cwd: path, path, reusable: true, unread: false },
+        launchId: request.requestId,
+      });
+    },
+  };
+}
+
+test("An agent that appears just after its computer is back is found, and stays the only one", async (t) => {
+  const { appears, f, request } = await lostStart(t);
+  f.there.become("away");
+  await later(f, 60);
+  f.there.become("ready");
+  await later(f, 1, 1);
+  appears();
+  await later(f, 1);
+  await later(f, 10);
+  const { agents, plans } = await f.w.read();
+  assert.equal(
+    agents.filter((a) => a.launchId === request.requestId).length,
+    1,
+  );
+  assert.deepEqual([f.state.starts, plans!.list], [1, []]);
+});
+
+test("A start that is not there 5 minutes after its computer is back starts once more", async (t) => {
+  const { f } = await lostStart(t);
+  f.there.become("away");
+  await later(f, 60);
+  f.there.become("ready");
+  await later(f, 1, 3);
+  assert.equal(f.state.starts, 1);
+  await later(f, 2);
+  assert.deepEqual([f.state.starts, f.state.started.length], [2, 1]);
+  await later(f, 60);
+  assert.deepEqual([f.state.starts, f.state.started.length], [2, 1]);
+});
+
+test("Turn off in the middle of a start, then on again, gives one agent", async (t) => {
+  const { appears, f } = await lostStart(t, { isJoined: true });
+  const turn = (on: boolean) =>
+    f.computers.change((all) => all.map((c) => ({ ...c, on })));
+  turn(false);
+  // The command that was already there finishes.
+  appears();
+  await later(f, 60);
+  assert.equal((await f.w.read()).plans!.list[0].state.kind, "waiting");
+  turn(true);
+  await later(f, 1);
+  await later(f, 10);
+  assert.equal(f.state.starts, 1);
+  assert.deepEqual((await f.w.read()).plans!.list, []);
+});
+
+test("A workflow runs on the other computer without an agent tool on this Mac", async (t) => {
+  const w = await world(t);
+  const { bots, project, services, state, workflow } = w;
+  state.inDucky = inDucky;
+  // Neither tool was ever installed here, so the project comes from the other computer.
+  w.sql("DELETE FROM tools");
+  const f = await farWorld(t, {}, "paseo", { bare: true, isAlone: true, w });
+  const page = await f.w.read();
+  assert.deepEqual(
+    page.notHere,
+    services.orchestrators.map((o) => o.id),
+  );
+  assert.deepEqual(page.errors, {});
+  const post = async (path: string, body: object) => {
+    const answer = await f.w.post(path, body);
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    return answer.body;
+  };
+  const place = `${f.computer}:${f.root}`;
+  const added = await post("projects", {
+    ...{ sourceId: place, workspaceId: place, orchestrators: ["paseo"] },
+    tasks: project.tasks,
+  });
+  Object.assign(project, added.project);
+  // Each bot has an account of that computer.
+  const account = f.computer + "_codex";
+  for (const bot of bots)
+    Object.assign(bot, {
+      ...{ id: crypto.randomUUID(), sourceId: place },
+      settings: { ...bot.settings, account },
+    });
+  await post("bots", { type: "save", bots });
+  Object.assign(workflow, { sourceId: place, review: [bots[1].id] });
+  await post("workflows", { type: "save", workflow });
+  const bot = { id: bots[0].id, instructions: bots[0].instructions };
+  const request = await f.start(f.onIt({ account, bot }));
+  f.write(request);
+  await f.w.observe();
+  f.w.pass(1);
+  f.write(request);
+  await f.w.observe();
+  await f.w.observe();
+  assert.equal(f.state.started.length, 2);
+  assert.deepEqual(f.state.used, ["codex", "codex"]);
+  assert.deepEqual(state.started, []);
 });

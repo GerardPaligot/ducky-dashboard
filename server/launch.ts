@@ -15,7 +15,7 @@ import { startAgent } from "./launch-start.ts";
 import { refuseSteps } from "./launch-steps.ts";
 import { readSubject } from "./launch-subject.ts";
 import { findLinked, seenBy } from "./linked.ts";
-import { whereOfWork } from "./located.ts";
+import { checkoutAt, whereOfWork } from "./located.ts";
 import { unknownProject } from "./messages.ts";
 import {
   sourceRef,
@@ -93,6 +93,7 @@ export async function launch(
     ? undefined
     : await services.checks?.problem(computer, {
         code: hasCode(project),
+        folder: checkoutAt(projects, project, { computer })?.root,
         tool: request.orchestrator,
       });
   if (lacks) return error(planning.planned ? 502 : 409, lacks);

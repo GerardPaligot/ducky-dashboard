@@ -49,6 +49,7 @@ export { taskCommands } from "./task-commands.ts";
 export { taskEnds } from "./task-ends.ts";
 export { tasks } from "./tasks.ts";
 export { team } from "./team.ts";
+export { teamLessons } from "./team-lessons.ts";
 export { tools } from "./tools.ts";
 export { updates } from "./updates.ts";
 export { work } from "./work.ts";

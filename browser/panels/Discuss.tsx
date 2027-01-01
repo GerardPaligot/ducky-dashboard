@@ -14,14 +14,14 @@ import { openProblem } from "../lib/chats.ts";
 import { remote } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
-import { type Popup } from "../lib/popup.ts";
+import { type Popup, type Proposals } from "../lib/popup.ts";
 import { appLink } from "../../shared/state/work.ts";
 
 type Props = {
   projectId: string;
   about: Proposal;
   // The dialog with the proposals, to show again.
-  from: "lesson" | "garden" | "compass";
+  from: Proposals;
 };
 
 function DiscussPanel(props: Props) {
@@ -79,9 +79,7 @@ function Question({ project, ...props }: Props & { project: DuckyProject }) {
 }
 
 export const discuss: Popup<Props> = {
-  back: ({ about, from, projectId }) => ({
-    ...{ kind: from, projectId, at: about.value.id },
-  }),
+  back: ({ about, from }) => ({ ...from, at: about.value.id }),
   form: ({ about, projectId }) => `discuss:${projectId}:${about.value.id}`,
   className: "project-form launch-form",
   Content: DiscussPanel,

@@ -131,8 +131,7 @@ describe("setup", { concurrency: 6, skip }, () => {
     await once(busy, "listening");
     t.after(() => busy.close());
     const only = { PATH: f.bin };
-    for (const name of ["git", "gh", "paseo", "claude"])
-      rmSync(join(f.bin, name));
+    for (const name of ["git", "gh", "paseo"]) rmSync(join(f.bin, name));
     f.script("sw_vers", "echo 13.4.1");
     const all = await f.setup([], only);
     assert.equal(all.ok, false);
@@ -142,17 +141,15 @@ describe("setup", { concurrency: 6, skip }, () => {
       /^Git 2\.41 .*xcode-select --install/,
       /gh is needed.*cli\.github\.com.*gh auth login/,
       /^Paseo or Orca/,
-      /^Claude Code or Codex/,
       /^Another program uses the port \d+\..*DUCKY_PORT/,
       /^Nothing changed\.$/,
     ].entries())
       assert.match(lines[i], expected);
-    assert.equal(lines.length, 7);
+    assert.equal(lines.length, 6);
 
     // Each one alone, with its own words.
     busy.close();
     f.script("sw_vers", "echo 26.0");
-    f.script("claude", "exit 0");
     f.script("orca-own", "exit 0");
     f.script("git", 'echo "git version 2.39.5 (Apple Git-154)"');
     f.script("gh", '[ "$1" = --version ]');

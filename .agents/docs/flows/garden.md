@@ -43,7 +43,7 @@ The three looks (`cleanup-finder`, `lesson-finder`, `compass-finder`) have `look
 
 ## Discuss
 
-`askProposal` in `shared/discuss.ts` writes the message about a rule, a cleanup or a line of the principles. The proposal is quoted as data, without the characters that a screen hides. It has no comment, ID or link. `browser/components/ToAssistant.tsx` sends it, as it sends [an idea](chat.md). It changes nothing in the proposal.
+`askProposal` in `shared/discuss.ts` writes the message about a rule, a cleanup, a line of the principles or a [lesson for a team](lessons.md#a-lesson-for-the-whole-team). The proposal is quoted as data, without the characters that a screen hides. It has no comment, ID or link. `browser/components/ToAssistant.tsx` sends it, as it sends [an idea](chat.md). It changes nothing in the proposal.
 
 ## What Ducky checks
 

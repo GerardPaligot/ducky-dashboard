@@ -14,6 +14,10 @@ import {
   type LessonState,
   type RefusedRule,
 } from "../../shared/schema/lessons.ts";
+import {
+  teamLesson,
+  type TeamLesson,
+} from "../../shared/schema/team-lessons.ts";
 import { garden, raiseFormat } from "./format.ts";
 import { recordOf, recordsIn } from "./records.ts";
 import { transaction } from "./transaction.ts";
@@ -43,6 +47,9 @@ export function openLessons(path: string) {
       lesson TEXT NOT NULL, rule TEXT NOT NULL, record TEXT NOT NULL,
       PRIMARY KEY (lesson, rule)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS teamLessons (
+      id TEXT PRIMARY KEY, team TEXT NOT NULL, record TEXT NOT NULL
+    ) STRICT;
   `);
   const lessons = recordsIn<Lesson>(db, "lessons", lesson);
   const learned = recordsIn<LearnedRule>(db, "learnedRules", learnedRule);
@@ -52,6 +59,14 @@ export function openLessons(path: string) {
     const known = learned.get(id);
     if (known && !known.end) learned.save({ ...known, ...change });
   };
+  const readTeam = (rows: Record<string, unknown>[]) =>
+    rows.map((row): TeamLesson => teamLesson.parse(recordOf(row)));
+  const saveTeam = (value: TeamLesson) =>
+    db
+      .prepare(
+        "INSERT INTO teamLessons VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record",
+      )
+      .run(value.id, value.team, JSON.stringify(value));
   // An older release cannot read these two ways to enforce a rule.
   const raiseFor = (rules: LessonRule[]) => {
     if (rules.some((r) => "how" in r && /^(structure|type)$/.test(r.how)))
@@ -76,6 +91,7 @@ export function openLessons(path: string) {
         forget = [],
         looks = [],
         rules = [],
+        team = [],
       }: {
         refused?: RefusedRule[];
         // What the answer says about the rules that Ducky follows.
@@ -83,6 +99,8 @@ export function openLessons(path: string) {
         rules?: RuleChange[];
         // The IDs of those that nobody has to remember as refused any more.
         forget?: string[];
+        // The lessons of the team that this answer changes.
+        team?: TeamLesson[];
       } = {},
     ): boolean {
       const known = lessons.get(id);
@@ -99,6 +117,7 @@ export function openLessons(path: string) {
           db.prepare("INSERT OR REPLACE INTO ruleLooks VALUES (?,?,?)").run(
             ...([look.lesson, look.rule, JSON.stringify(look)] as const),
           );
+        team.forEach(saveTeam);
       });
       version++;
       return true;
@@ -132,6 +151,23 @@ export function openLessons(path: string) {
       });
       version++;
     },
+    // The lessons of one team, the oldest first.
+    teamLessonsOf: (team: string): TeamLesson[] =>
+      readTeam(
+        db
+          .prepare("SELECT record FROM teamLessons WHERE team=? ORDER BY rowid")
+          .all(team),
+      ),
+    teamLesson: (id: string): TeamLesson | undefined =>
+      readTeam(
+        db.prepare("SELECT record FROM teamLessons WHERE id=?").all(id),
+      )[0],
+    teamLessonsList: (): TeamLesson[] =>
+      readTeam(
+        db.prepare("SELECT record FROM teamLessons ORDER BY rowid").all(),
+      ),
+    saveTeamLessons: (list: TeamLesson[]) =>
+      transaction(db, () => list.forEach(saveTeam)),
     weekly: (): string[] =>
       db
         .prepare("SELECT projectId FROM weeklyLessons ORDER BY rowid")

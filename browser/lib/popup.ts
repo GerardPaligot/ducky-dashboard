@@ -1,9 +1,15 @@
 import { createContext, type ReactNode } from "react";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type NamedTeam } from "../../shared/schema/team.ts";
 import { type Ducky } from "./ducky.ts";
 import { type Overlay } from "./navigation.ts";
 import { type Entry } from "../../shared/state/work.ts";
+
+// The dialogs with proposals, which can show another one and come back.
+export type Proposals =
+  | { kind: "lesson" | "garden" | "compass"; projectId: string }
+  | { kind: "teamLesson"; id: string; team: NamedTeam["id"] };
 
 // What a file of `panels/` adds to the list of dialogs.
 export interface Popup<Props> {
@@ -12,9 +18,7 @@ export interface Popup<Props> {
   // The item to show again when it closes.
   origin?(props: Props): Entry | undefined;
   // The dialog to show again when it closes, or once its action is sent.
-  back?(props: Props): {
-    kind: "lesson" | "garden" | "compass";
-    projectId: string;
+  back?(props: Props): Proposals & {
     // The proposal whose button gets the focus again.
     at: string;
   };

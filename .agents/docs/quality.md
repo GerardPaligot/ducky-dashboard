@@ -73,6 +73,8 @@ After a change of a file of `shared/methods/`, or of `shared/performance.ts`, ru
 
 After a change of `lessonMethod` in `shared/lessons.ts`, or of `howToFollow` in `server/lessons-changes.ts`, run `node evals/lessons.mjs`, and give its answers in the pull request. It gives a real agent one rule of an invented project and three kinds of comments: the mistake of the rule in other words, one that only looks like it, and a new one. It takes about a minute. It uses a subscription too, so CI does not run it.
 
+After a change of `teamHow` in `server/team-lessons.ts`, or of `lessonMethod`, run `node evals/team-lessons.mjs`, and give its answers in the pull request. It gives a real agent a rule of an invented project, and two rules of other projects: one about the same mistake and one that only looks like it. It takes about a minute. It uses a subscription too, so CI does not run it.
+
 `evals/agent.mjs` has what they share: the agent, its folder and the server that plays Ducky.
 
 ### How to add a state

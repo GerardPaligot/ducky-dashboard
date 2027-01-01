@@ -58,7 +58,13 @@ export function overviewOf(
       waiting: ownBots.waiting.filter(isOwn),
       failed: ownBots.failed.filter(isOwn),
     },
-    lessons: lessons && { ...lessons, list: lessons.list.filter(isOwn) },
+    lessons: lessons && {
+      ...lessons,
+      list: lessons.list.filter(isOwn),
+      team: lessons.team?.filter(
+        (l) => !projectId || l.projectIds.includes(projectId),
+      ),
+    },
   };
 }
 

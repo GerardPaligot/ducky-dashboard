@@ -26,6 +26,8 @@ async function pack() {
       fileURLToPath(new URL("../command/index.ts", import.meta.url)),
     ],
     ...{ bundle: true, minify: true, write: false, logLevel: "silent" },
+    // It works only in the folder of Ducky.
+    external: ["*/join.ts"],
     ...{ platform: "node", format: "esm", target: "node" + leastNode },
   });
   // Its process would stay as long as the server.

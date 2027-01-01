@@ -65,6 +65,7 @@ export function otherComputer(now: () => Known) {
     isWrong: (request: Pick<Assignment, "computer">) =>
       isAway() || request.computer !== elsewhere(),
     computers: {
+      isAway,
       backAt: (id?: string) =>
         !id ? 0 : isAway() ? now().now : (now().backAt ?? 0),
       nameOf: () => "The computer",

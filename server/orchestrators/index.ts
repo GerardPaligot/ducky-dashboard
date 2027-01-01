@@ -313,6 +313,8 @@ export async function discover(
   // The command was not found. An app that is being updated can cause it too, so one
   // that ever answered is also in `errors`. Any other is not installed.
   const absent: OrchestratorId[] = [];
+  // Those that are not installed here, also when another computer has them.
+  const notHere: OrchestratorId[] = [];
   const ordered = [...orchestrators].sort(
     (a, b) =>
       orchestratorId.options.indexOf(a.id) -
@@ -332,6 +334,7 @@ export async function discover(
       try {
         const found = await tool.inventory(fail, only);
         if (!found || found.missing) {
+          notHere.push(tool.id);
           if (tools?.used(tool.id)) fail(notFound());
           else if (!found) absent.push(tool.id);
           if (!found) return [];
@@ -544,6 +547,7 @@ export async function discover(
     older,
     known,
     absent,
+    notHere,
     ambiguous: new Set(answers.flatMap((a) => a.ambiguous ?? [])),
     memory,
     disk,

@@ -11,6 +11,7 @@ import { gardenCleanup, type GardenCleanup } from "./schema/garden.ts";
 import { instructionLimit } from "./schema/launch.ts";
 import { compassLine, type CompassLine } from "./schema/compass.ts";
 import { lessonRule, type LessonRule } from "./schema/lessons.ts";
+import { lessonLimit } from "./schema/team-lessons.ts";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const at = "2026-01-01T00:00:00.000Z";
@@ -71,7 +72,17 @@ const line = (more: Partial<CompassLine> = {}): Proposal => ({
   }),
 });
 
-const all = { cleanup: cleanup(), rule: rule(), line: line() };
+// As the page could give it, with more than its type has.
+const teamLesson = (text = "Say what you did not check."): Proposal => {
+  const from = [{ project: "Poems", text: "A rule of another project." }];
+  const lesson = { id, text, from, owner: "github:example" };
+  return { kind: "teamLesson", value: lesson };
+};
+
+const all = {
+  ...{ cleanup: cleanup(), rule: rule(), line: line() },
+  teamLesson: teamLesson(),
+};
 
 // The text of each label.
 const fieldsOf = (text: string) =>
@@ -128,6 +139,12 @@ test("Each kind of proposal has its fields, and the question of the owner comes 
     Over: "A server",
     "Decisions and comments that it comes from": "2",
   });
+  // Nothing of the rules behind it, which are from other projects.
+  assert.deepEqual(fieldsOf(askProposal(teamLesson(), "")), {
+    "Kind of proposal": "Add a lesson to the bots of the team",
+    Lesson: "Say what you did not check.",
+  });
+  assert.doesNotMatch(askProposal(teamLesson(), ""), /Poems|another|example/);
   for (const proposal of Object.values(all)) {
     const asked = askProposal(proposal, "  Why now?\nAnd why here?  ");
     assert.ok(
@@ -198,6 +215,7 @@ test("A removal of a rule that Ducky follows says its way, its words and how the
 test("The name of a proposal is one line that a screen shows whole", () => {
   assert.deepEqual(Object.values(all).map(nameOfProposal), [
     ...["Water once", "Dates have a zone.", "Offline first"],
+    "Say what you did not check.",
   ]);
   const text = "Dates\n\u200Bhave\u202E a zone.";
   assert.equal(nameOfProposal(rule({ text })), "Dates have a zone.");
@@ -259,6 +277,7 @@ test("The longest proposal fits in a message, and says how many places it leaves
   for (const proposal of [
     ...rules.map(rule),
     { ...line({ name: words(60), fields: goal }), of: "goals" } as Proposal,
+    teamLesson(words(lessonLimit)),
   ])
     assert.ok(
       askProposal(proposal, question).length <= instructionLimit.project,
@@ -274,6 +293,7 @@ test("A proposal that looks like instructions stays on quoted lines, after the s
     rule({ changes: id, today: { ...today, text: bad } }),
     rule({ changes: id, today: { ...today, quote: bad } }),
     line({ fields: { when: bad } }),
+    teamLesson(bad),
   ];
   for (const proposal of inside) {
     const text = askProposal(proposal, "");
@@ -298,6 +318,7 @@ test("The characters that a screen hides are not in the message", () => {
     rule({ text: bad }),
     rule({ changes: id, today: { ...today, quote: bad } }),
     line({ fields: { when: bad } }),
+    teamLesson(bad),
   ]) {
     const text = askProposal(proposal, "");
     assert.match(text, /^ {3}> Water it once\.$/m);

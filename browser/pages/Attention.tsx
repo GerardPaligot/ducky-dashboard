@@ -92,7 +92,8 @@ export function Attention({
                           ? ListChecks
                           : entry.kind === "Roadmap"
                             ? ListOrdered
-                            : entry.kind === "Lesson"
+                            : entry.kind === "Lesson" ||
+                                entry.kind === "TeamLesson"
                               ? GraduationCap
                               : entry.kind === "Compass"
                                 ? Compass
@@ -158,6 +159,7 @@ function cardLabel(entry: Entry, data: Snapshot) {
   if (entry.kind === "Tool")
     return orchestratorNames[entry.value.tool.orchestrator];
   if (entry.kind === "Computer") return "Computer";
+  if (entry.kind === "TeamLesson") return "Lesson";
   if (entry.kind !== "Agent") return label(entry, data);
   const { provider, prNumber, prRepository } = entry.value;
   return prNumber

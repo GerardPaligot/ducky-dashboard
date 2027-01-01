@@ -3,6 +3,7 @@ import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { outcomeOf } from "../../shared/follow.ts";
 import { type TeamRequest } from "../../shared/schema/team.ts";
+import { lessonsIn } from "../../shared/team-lessons.ts";
 import { teamsWithBots } from "../../shared/team.ts";
 import { TeamName } from "../components/TeamName.tsx";
 import { useDucky } from "../lib/ducky.ts";
@@ -38,7 +39,9 @@ function NewTeam() {
           ...{ from: original.id, to: id },
           bots: botsOf(data.bots, original.id).map((bot) => ({
             ...{ from: bot.id, id: idOf(bot.id), name: bot.name },
-            ...{ instructions: bot.instructions, settings: bot.settings },
+            // A lesson stays in its team.
+            instructions: lessonsIn(bot.instructions).text,
+            settings: bot.settings,
           })),
         },
       }),

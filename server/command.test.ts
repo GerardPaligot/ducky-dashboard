@@ -155,6 +155,13 @@ test("The launcher runs the whole command here, and says when Node.js is gone", 
   const status = await use(launcher, ["status", "--all"]);
   assert.match(status.out, /Nothing needs you|Needs you/, status.err);
 
+  // It copies the folder of Ducky, which this one file is not in.
+  for (const name of ["join", "leave"]) {
+    const { code, err } = await use(launcher, [name]);
+    const how = `in the folder of Ducky, after npm ci: npm run --silent ducky -- ${name}\n`;
+    assert.deepEqual([code, err], [1, "Run this " + how]);
+  }
+
   await command.install();
   const link = join(home, ".local/bin/ducky");
   assert.equal(readlinkSync(link), launcher);

@@ -250,7 +250,7 @@ export function together(
     of: Orchestrator;
     asked: Asked;
     start: number;
-    // What it asks over SSH now.
+    // What it asks over the connection now.
     open: Set<{ part: Part }>;
     answer: Promise<Inventory>;
     // The log has it already.
@@ -328,7 +328,7 @@ export function together(
   }
 
   async function inTime(computer: ComputerId, there: Orchestrator) {
-    // A tool that is asked in another way than SSH can take long to say it.
+    // A tool that does not use the connection of Ducky can take long to say it.
     if (!isReady(computer)) {
       states.forget(tool, computer);
       throw new ComputerAway(computer);
@@ -342,7 +342,7 @@ export function together(
         reject(new ComputerSlow(computer));
         if (question.isReported) return;
         question.isReported = true;
-        // A tool can ask another computer with a command on this Mac, which is not in `open`.
+        // `open` is empty while nothing waits on the connection, such as between two questions.
         const [first] = open;
         const answered = reportSlow(
           (question) => computers!.noteSlow(computer, question),
@@ -370,12 +370,10 @@ export function together(
 
   async function inventory(only?: "mac"): Promise<Inventory | null> {
     // Nobody may think that the agents there are gone.
-    const off = computers!
-      .saved()
-      .filter((c) => !c.on)
-      .map(({ id, name }) => ({
-        ...{ computer: id, reason: `${name} is turned off in Settings.` },
-      }));
+    const turnedOff = computers!.saved().filter((c) => !c.on);
+    const off = turnedOff.map(({ id, name }) => ({
+      ...{ computer: id, reason: `${name} is turned off in Settings.` },
+    }));
     const skipped = only
       ? all().map(({ computer }) => ({
           ...{
@@ -396,7 +394,10 @@ export function together(
         }
       }),
     ]);
-    if (!others.length)
+    // Without this tool on this Mac, a computer that is off can still be where it is.
+    const isOnlyOff =
+      !mac && turnedOff.some((saved) => toolsOn(saved).includes(tool));
+    if (!others.length && !isOnlyOff)
       return mac && unasked.length ? { ...mac, away: unasked } : mac;
     const found = answers.filter((a) => "projects" in a);
     const away = [...unasked, ...answers.filter((a) => "computer" in a)];
