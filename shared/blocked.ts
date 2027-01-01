@@ -2,6 +2,7 @@
 // the Chief of Staff is told, and where the answer is.
 import { askRules } from "./asking.ts";
 import { botsOf } from "./bots.ts";
+import { readCall, sendCall } from "./call.ts";
 import { leadBlanks } from "./chat.ts";
 import { quotedLines } from "./final.ts";
 import { hereIn, type ComputerId } from "./places.ts";
@@ -49,7 +50,7 @@ export const fillLook = (prompt: string, address: string, key: string) =>
 
 // What the agent that looks is told after its job and its task.
 export function lookMethod() {
-  const call = `curl -sS -H "Authorization: Bearer ${blockBlanks.key}" ${blockBlanks.address}${blockPath}`;
+  const call = readCall(blockBlanks, blockPath);
   return [
     "The agent of a task of this project has a question, ended its turn or failed, and the task does not go on without an answer. It writes the code, or a design before that.",
     `1. Read what Ducky knows with \`${call}\`: the task, the step of the plan with its direction if there is one, the step that is blocked and why, what the agent wrote, the earlier answers, and the path of its worktree.`,
@@ -60,7 +61,7 @@ export function lookMethod() {
     ...askRules,
     "  `message` is what you recommend to tell the agent. The owner can send it as it is, or change it.",
     "`question` says each question in plain words, for someone who read neither the code nor the answer of the agent. Without a question, it says what keeps the agent from going on.",
-    `Send all of them once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`:`,
+    `Send all of them once as JSON, with \`${sendCall(blockBlanks, blockPath, "after")}\`:`,
     '{"answers":[{"answer":"answer","question":"…","message":"…","reason":"…"},{"answer":"ask","because":"…","question":"…","message":"…","reason":"…"}]}',
     `Each reason has a few short sentences for the owner. Each text has at most ${reasonLimit} characters. Ducky says if it took the answers. If it refuses the format, correct it and send it again. Then end your turn, because Ducky sends the message only after that.`,
     `If \`how\` has \`nothingLeft\` and the agent has nothing left to do, send that instead of the answers: a new final check starts, and the agent gets nothing.`,
@@ -272,6 +273,12 @@ export function blockState({
   };
 }
 
+// Since when a block that asks the owner waits for them. Its own time is the one of the stop.
+export function askedAt({ answer, at, events }: Block) {
+  const last = events.at(-1);
+  return last?.kind === "asked" ? last.at : (answer?.at ?? at);
+}
+
 type Blocks = Pick<Run, "blocks">;
 
 // The last blocked moment of a workflow, unless it is over.
@@ -291,6 +298,27 @@ export function askingBlock(
     ? { block: open.block, asks: open.state }
     : undefined;
 }
+
+// The one that the Chief of Staff looks at because the owner did not answer. The owner still
+// can, until it did.
+export function takenBlock(
+  run: Blocks & { dismissed?: true; state: { kind: string } },
+) {
+  const open =
+    run.state.kind === "waiting" && !run.dismissed ? openBlock(run) : undefined;
+  return open?.state.kind === "looking" && open.block.later?.passed
+    ? { block: open.block, asks: openAsks(open.block) }
+    : undefined;
+}
+
+const openAsks = ({ failed, why }: Block): Asks => ({
+  ...{ kind: "asks", reason: why, questions: [] },
+  message: failed ? goOnText : undefined,
+});
+
+// What the owner can answer now, also while the Chief of Staff looks at it.
+export const answerable = (...[run]: Parameters<typeof askingBlock>) =>
+  askingBlock(run) ?? takenBlock(run);
 
 // Whether somebody looks at the agent, or answered it without a message yet.
 export const isLooked = (run: Blocks) =>
@@ -350,7 +378,7 @@ export const wasAnswered = (
             head === commit &&
             events.some(
               (e) =>
-                ((e.kind === "sent" && e.text !== undefined) ||
+                ((e.kind === "sent" && e.text !== undefined && !e.late) ||
                   (e.kind === "again" && e.failed === undefined && !e.newer)) &&
                 Date.parse(e.at) >= Date.parse(b.at),
             ),
@@ -428,6 +456,10 @@ export const choiceOf = (
   sourceId: string,
 ): Answering["by"] | undefined =>
   all?.find((a) => a.sourceId === sourceId && !a.first)?.by;
+
+// Whether a choice lets the Chief of Staff decide, at once or after the owner.
+export const letsChief = (by?: AnswererChoice): by is "lead" | "later" =>
+  by === "lead" || by === "later";
 
 type Answers = { answering?: Answering[]; follows?: Following[] };
 

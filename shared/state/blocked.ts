@@ -5,9 +5,11 @@ import {
   chiefOf,
   choiceOf,
   isOfOwner,
+  takenBlock,
   withChoice,
 } from "../blocked.ts";
 import { asksOwner, isOpen } from "../designs.ts";
+import { lateDecision } from "../later.ts";
 import {
   lookingNote,
   type Answering,
@@ -24,6 +26,7 @@ import { folderName } from "./follow.ts";
 
 export const answererNames: Record<Answering["by"], string> = {
   you: "You",
+  later: "You, then the Chief of Staff",
   lead: "Chief of Staff",
 };
 
@@ -31,28 +34,33 @@ export const answererNames: Record<Answering["by"], string> = {
 export function answererIn(
   { bots, follows, workflows }: Snapshot,
   sourceId: string,
-): { by: "you" | "lead"; missing?: true; off?: true } {
+): { by: Answering["by"]; missing?: true; off?: true } {
   const { final, on } = workflowOf(workflows?.saved, sourceId);
   const { answering } = workflows ?? {};
-  return answererOf({ answering, follows }, sourceId) === "you"
-    ? { by: "you" }
+  const by = answererOf({ answering, follows }, sourceId);
+  return by === "you"
+    ? { by }
     : !chiefOf(bots, sourceId, final)
       ? { by: "you", missing: true }
       : on
-        ? { by: "lead" }
+        ? { by }
         : { by: "you", off: true };
 }
 
 // What a choice of a team changes: nothing in a project of another team or with its own
 // choice, without a Chief of Staff or without its workflow.
-export function reachOfTeam(data: Snapshot, team: string) {
+export function reachOfTeam(
+  data: Snapshot,
+  team: string,
+  by: Exclude<Answering["by"], "you">,
+) {
   const { follows } = data;
   const answering = data.workflows?.answering;
-  const lead = {
+  const after = {
     ...data,
     workflows: {
       ...(data.workflows ?? { saved: [], runs: [] }),
-      answering: withChoice({ answering, follows }, team, "lead"),
+      answering: withChoice({ answering, follows }, team, by),
     },
   };
   const all = [
@@ -70,13 +78,13 @@ export function reachOfTeam(data: Snapshot, team: string) {
         data.unavailable?.find((p) => p.sourceId === id)?.name ??
         folderName(data, id),
     );
-  const changed = following.filter((id) => answererIn(lead, id).by === "lead");
+  const changed = following.filter((id) => answererIn(after, id).by === by);
   return {
     // What the owner confirms, for the server.
     ids: changed,
     changed: names(changed),
-    missing: names(following.filter((id) => answererIn(lead, id).missing)),
-    off: names(following.filter((id) => answererIn(lead, id).off)),
+    missing: names(following.filter((id) => answererIn(after, id).missing)),
+    off: names(following.filter((id) => answererIn(after, id).off)),
     own: names(all.filter((id) => choiceOf(answering, id))),
   };
 }
@@ -88,6 +96,13 @@ export const askedByDesigner = (design: ShownDesign) =>
   asksOwner(design)
     ? askingBlock({ blocks: design.blocks, state: { kind: "waiting" } })
     : undefined;
+
+// The same, also while the Chief of Staff looks because the owner did not answer.
+export const answerableDesigner = (design: ShownDesign) =>
+  askedByDesigner(design) ??
+  (isOpen(design)
+    ? takenBlock({ blocks: design.blocks, state: { kind: "waiting" } })
+    : undefined);
 
 // The first words of the card that has the questions. It shows each of them, so one is
 // enough to name only when it is alone.
@@ -197,7 +212,7 @@ export function blockEventText(event: BlockEvent, block: Block) {
           ? "Ducky did not start it again."
           : "Ducky started it again, with what was already done.";
       if (event.by === "lead")
-        return `Ducky ${event.unsent ? "did not send" : "sent"} ${these(block.answer?.answers.length)} to the agent.`;
+        return `Ducky ${event.unsent ? "did not send" : "sent"} ${these(block.answer?.answers.length)} to the agent.${block.later?.passed ? " " + lateDecision : ""}`;
       if (event.talk)
         return `You asked for this message to the agent in the conversation${event.unsent ? ", and Ducky did not send it" : ""}: “${event.text}”`;
       // Each one is with its question.
@@ -210,7 +225,7 @@ export function blockEventText(event: BlockEvent, block: Block) {
         : `You wrote to the agent: “${event.text}”`;
     case "over":
       if (event.check)
-        return `${event.check === "you" ? "You" : "The Chief of Staff"} said that nothing is left to do, so a new final check of the same commit follows. The agent got nothing.`;
+        return `${event.check === "you" ? "You" : "The Chief of Staff"} said that nothing is left to do, so a new final check of the same commit follows. The agent got nothing.${event.check === "lead" && block.later?.passed ? " " + lateDecision : ""}`;
       switch (event.how) {
         case "on":
           return "The task went on.";

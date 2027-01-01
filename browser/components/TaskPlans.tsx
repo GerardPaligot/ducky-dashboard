@@ -2,6 +2,7 @@ import { ListChecks, User } from "lucide-react";
 import { type ReactNode } from "react";
 import { linksTask, taskIds } from "../../shared/links.ts";
 import { whoIsOn } from "../../shared/occupied.ts";
+import { approvers } from "../../shared/later.ts";
 import { nobodyThere, pausedNote } from "../../shared/plans.ts";
 import { type NextSteps } from "../../shared/schema/launch.ts";
 import { type Condition, type Plan } from "../../shared/schema/plans.ts";
@@ -13,7 +14,8 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { approverOf, mergesItself } from "../../shared/workflows-deciders.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { pageHash, projectHash } from "../lib/navigation.ts";
+import { projectHash } from "../../shared/page-address.ts";
+import { pageHash } from "../lib/navigation.ts";
 import {
   awaitedOf,
   botOfPlan,
@@ -272,9 +274,7 @@ function PlanCard({
         {request.designer && !unconfirmed && (
           <p>
             {designerName} writes a design first.{" "}
-            {approver === "lead"
-              ? "The Chief of Staff approves it."
-              : "You approve it."}
+            {approver && approvers[approver]}
           </p>
         )}
         {request.workflow && !unconfirmed && (

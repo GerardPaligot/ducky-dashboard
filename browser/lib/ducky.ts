@@ -1,14 +1,10 @@
 import { createContext, useContext, type RefObject } from "react";
+import { type ProjectTab } from "../../shared/page-address.ts";
 import { type WorktreePlace } from "../../shared/schema/worktrees.ts";
 import { type useFilter } from "../components/useFilter.tsx";
 import { type useAway } from "./away.ts";
 import { type Click } from "./clicks.ts";
-import {
-  type Open,
-  type Overlay,
-  type Page,
-  type ProjectTab,
-} from "./navigation.ts";
+import { type Open, type Overlay, type Page } from "./navigation.ts";
 import { type Kept, type Linked } from "./screen.ts";
 import { type Snapshots } from "./snapshots.ts";
 import { type Update } from "./update.ts";

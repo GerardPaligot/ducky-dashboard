@@ -5,6 +5,11 @@ import { taskFromPath } from "../../shared/tasks.ts";
 import { isTeamId, teamId } from "../../shared/schema/team.ts";
 import { type pages } from "../pages/index.ts";
 import type * as dialogs from "../panels/index.ts";
+import {
+  projectHash,
+  projectTabs,
+  type ProjectTab,
+} from "../../shared/page-address.ts";
 import { type Popup } from "./popup.ts";
 import { lineIds, type LineId } from "../../shared/state/stage-line.ts";
 import { type Entry } from "../../shared/state/work.ts";
@@ -25,19 +30,6 @@ export type Overlay = {
 
 export const pageHash = (name: Page) =>
   "#" + name.toLowerCase().replaceAll(" ", "-");
-
-// The tabs of a project, by their name in its address. The board has a button of its own.
-const projectTabs = [
-  "overview",
-  "tasks",
-  "team",
-  "workflow",
-  "results",
-  "code",
-  "board",
-] as const;
-
-export type ProjectTab = (typeof projectTabs)[number];
 
 const projectAddress = new RegExp(
   `^#projects/([a-zA-Z0-9_-]+)(?:/(${projectTabs.join("|")}))?(?:/tasks/([^/]+)(?:/([^/]*))?)?$`,
@@ -67,19 +59,6 @@ export function projectRoute(): {
         tab: (tab as ProjectTab) ?? "overview",
       };
 }
-
-type Place = { taskId?: string; line?: LineId; tab?: ProjectTab };
-
-// A project, one of its tabs, or a task over that tab, with the line to show there.
-export const projectHash = (
-  projectId: string,
-  { taskId, line, tab = "overview" }: Place = {},
-) =>
-  "#projects/" +
-  projectId +
-  (tab === "overview" ? "" : "/" + tab) +
-  (taskId ? "/tasks/" + encodeURIComponent(taskId) : "") +
-  (taskId && line ? "/" + line : "");
 
 // A task over the tab on screen, if its project is there.
 export function taskHash(projectId: string, taskId: string, line?: LineId) {

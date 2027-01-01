@@ -15,6 +15,7 @@ import { mergesItself } from "../../shared/workflows-deciders.ts";
 import { botsOfSteps } from "../../shared/workflows-runs.ts";
 import { leftBehind } from "./chats.ts";
 import { factsOf, folderName } from "../../shared/state/follow.ts";
+import { ownerHours } from "../../shared/schema/later.ts";
 import { reviewedOtherwise } from "../../shared/state/planned.ts";
 
 // What the owner decides before a request is sent.
@@ -219,7 +220,10 @@ export function changesOf(effect: TeamEffect, data: Snapshot): Change[] {
     ...(answers
       ? [
           {
-            text: "The Chief of Staff will answer the blocked agents here.",
+            text:
+              answers === "later"
+                ? `The Chief of Staff will answer the blocked agents here, when you did not answer for ${ownerHours} hours.`
+                : "The Chief of Staff will answer the blocked agents here.",
             warns: true as const,
           },
         ]

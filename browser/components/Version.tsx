@@ -63,7 +63,7 @@ export function Version() {
     );
   const { live, previous, offer, held, problem, run, sending, preparing } =
     status;
-  const { other, repository } = status;
+  const { command, other, repository } = status;
   return (
     <>
       <h2>
@@ -207,6 +207,18 @@ export function Version() {
                 Change
               </button>
             )}
+          </div>
+        )}
+        {command && (
+          <div className="row">
+            <span>
+              <b>Command ducky</b>
+              <small>{command.path}</small>
+              {command.problem && (
+                <small className="waiting">{command.problem}</small>
+              )}
+              {command.line && <pre>{command.line}</pre>}
+            </span>
           </div>
         )}
         {previous && (

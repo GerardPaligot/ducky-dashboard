@@ -16,6 +16,7 @@ import {
 import { holdsMerges } from "../shared/health.ts";
 import { isImproving } from "../shared/improvements.ts";
 import { fillWorktree } from "../shared/launch.ts";
+import { wentLate } from "../shared/later.ts";
 import { countFindings, secretNote } from "../shared/local.ts";
 import { pausedNote } from "../shared/plans.ts";
 import { pointsText } from "../shared/reports.ts";
@@ -147,11 +148,15 @@ export function createFinal(
     return id ? projects.assignment(id) : undefined;
   }
 
+  // Whether the author got a recommendation that the owner did not see. Then they merge.
+  const isLate = (run: Run) =>
+    wentLate(run, stores.designs, (id) => !!projects.assignment(id));
+
   // Whether Ducky merges after the answer of this check. The owner can change it at any
   // time.
   const merging = (run: Run, sourceId: string) => {
     const at = lastCheck(run)?.answer?.at;
-    if (!at || run.next.final?.byYou) return false;
+    if (!at || run.next.final?.byYou || isLate(run)) return false;
     return mergesFor(sourceId, at);
   };
 
@@ -501,7 +506,9 @@ export function createFinal(
         ? "Ducky could not ask for the proof."
         : sent.text === undefined
           ? "Ducky could not send the work back."
-          : "Ducky could not send your answer.",
+          : sent.late
+            ? "Ducky could not send the recommendation."
+            : "Ducky could not send your answer.",
     );
   }
 

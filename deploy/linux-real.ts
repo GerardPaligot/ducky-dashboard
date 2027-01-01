@@ -160,14 +160,17 @@ else
     assert.deepEqual(left, []);
   });
 
-// What an agent is for the server: a program that must outlive it.
+// What an agent is for the server: a program that must outlive it. The block keeps its names
+// apart from those of the pretend Ducky.
 const startsChild = `
-const { spawn } = await import("node:child_process");
-const { existsSync, writeFileSync } = await import("node:fs");
-if (!existsSync(env.HOME + "/child")) {
-  const child = spawn("sleep", ["3000"], { detached: true, stdio: "ignore" });
-  child.unref();
-  writeFileSync(env.HOME + "/child", String(child.pid));
+{
+  const { spawn } = await import("node:child_process");
+  const { existsSync, writeFileSync } = await import("node:fs");
+  if (!existsSync(env.HOME + "/child")) {
+    const child = spawn("sleep", ["3000"], { detached: true, stdio: "ignore" });
+    child.unref();
+    writeFileSync(env.HOME + "/child", String(child.pid));
+  }
 }`;
 
 if (process.env.DUCKY_PHASE === "install")
@@ -176,7 +179,10 @@ if (process.env.DUCKY_PHASE === "install")
     f.publish("one", { broken: startsChild });
     const done = await f.setup();
     assert.ok(done.ok, done.text);
+    // The account has bash, and nothing gives SHELL to this setup.
+    assert.match(done.text, /\nAdd this line to ~\/\.bashrc, then /);
     await shows(f, "one");
+    assert.equal(f.terminal(), "one");
     const child = Number(fs.readFileSync(join(home, "child"), "utf8"));
     assert.ok(runs(child));
     for (const path of [
@@ -241,6 +247,7 @@ else
     const removed = await f.setup(["remove"]);
     assert.ok(removed.ok, removed.text);
     assert.equal(await manager!.state(label), undefined);
+    assert.equal(f.terminal(), undefined);
     const left = fs
       .readdirSync(units, { recursive: true })
       .filter((path) => String(path).includes("local.ducky."));

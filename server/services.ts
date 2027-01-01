@@ -5,6 +5,7 @@ import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Disk } from "./computers/disk.ts";
 import { type Unclear } from "./unclear.ts";
+import { type DuckyCommand } from "./command.ts";
 import { type Checks } from "./computers/check.ts";
 import { type Computers } from "./computers/index.ts";
 import { type Git } from "./git.ts";
@@ -54,6 +55,9 @@ export interface Services extends Sources {
   tools?: ToolReader;
   // The accounts that the owner allowed on another computer. The context adds it.
   standIns?: StandIns;
+  // The command that the agents and the owner call Ducky with. Without it, an agent uses
+  // `curl`.
+  command?: DuckyCommand;
   // Absent when this server is not the live release.
   updates?: Updates;
   // The two names of the branch of a launch. The context adds it.

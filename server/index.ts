@@ -8,6 +8,7 @@ import { toolOf } from "../services/index.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { adapters } from "./adapters.ts";
 import { createCannotShow } from "./cannot-show.ts";
+import { openCommand } from "./command.ts";
 import { dbPath } from "./config.ts";
 import { diskOf } from "./computers/disk-there.ts";
 import { diskHere } from "./computers/disk.ts";
@@ -108,6 +109,10 @@ const services = {
     ? undefined
     : (path: string) => read("open", ["-a", "Finder", path]),
   cannotShow: isLinux ? createCannotShow(tools) : undefined,
+  command: openCommand({
+    ...{ address: `http://127.0.0.1:${port}`, computers, dbPath },
+    ...{ home: homedir(), note: failures.note },
+  }),
   updates: openUpdates({
     readMain: (repository) => readMain(read, repository),
     own: ownRepository,
@@ -122,6 +127,8 @@ watch();
 local.listen(port, "127.0.0.1", () =>
   process.stdout.write(`Ducky is running at http://127.0.0.1:${port}\n`),
 );
+// Nobody waits for it, and it never rejects.
+if (services.updates) void services.command.install();
 remote?.listen(remotePort, "127.0.0.1", () =>
   process.stdout.write(
     `Paired devices reach it at ${publicOrigin} through port ${remotePort}\n`,

@@ -75,8 +75,10 @@ export const skills: ProjectSkill[] = [
   { name: "sort-tasks", schedule: "When a task is new or closed." },
 ];
 
-// What the Chief of Staff of the demo answers to every sentence about a task.
+// What the Chief of Staff of the demo reads for every sentence.
+// The first one is from a script, so it is about the whole project.
 export const events: OwnTrial["events"] = [
+  { id: 1, at: ago(300), kind: "script", title: "deploy.failed" },
   {
     id: 2,
     at: ago(191),

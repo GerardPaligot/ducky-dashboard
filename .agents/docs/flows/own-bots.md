@@ -23,15 +23,23 @@ The owner writes what a bot does and when it starts. The Chief of Staff only say
 4. `receive` refuses a wrong answer with each problem. A right one saves the starts through `addStarts`, which also asks `whyNotStart`. A yes that Ducky refused is in `no` of the answer, with the reason of Ducky.
 5. A start is `asks`, or `held` until `prepare` gives it a launch. It is then `planned`, and `server/starts.ts` gives it to the planner like a step of a plan. The planner checks the places, the accounts and the switch. There is no second loop.
 
+## The events of the scripts
+
+`noteEvents` also notes what `ducky event` saved, with the kind `script`: its type in `script` and in `title`, and the first 200 characters of its text in `detail`. An event has the time of the script, so an old one starts nothing.
+
+- The subject `scripts` of `eventStates` is the cursor. Its state is the last event that was noted, and it is saved in the same transaction. So each event is noted once, also after a restart. One that Ducky only counted has no number, so it is not noted.
+- It is about no task and no pull request, so only a bot for the whole project can start for it.
+- Its text is from a stranger. Only the question quotes it, as data. `addStarts` asks the owner when it led to a start of a bot that changes code.
+
 ## Rules
 
 - **The task of a launch is always new written work**, with `about` for the real one. The real task in `taskId` would be built and closed in place of the job. `sources` has the tasks of its events, and `fork` says that a pull request from a fork led to it. `server/outside.ts` follows all of them, so a text from outside still needs its confirmation, and only the owner merges the result.
 - `taskId` is saved in the start before the work itself, so an event about this work always finds its start and its causes.
-- **Causes** stop the loops: an event has the bots that led to it, through its run, its pull request or its work. None of them starts for it. Nothing says which merge repaired the default branch, so `main-repaired` has the bots of each merge since it broke. An issue that an agent wrote with the account of the owner has no cause.
+- **Causes** stop the loops: an event has the bots that led to it, through its run, its pull request or its work. None of them starts for it. Nothing says which merge repaired the default branch, so `main-repaired` has the bots of each merge since it broke. An issue that an agent wrote with the account of the owner has no cause, and neither has an event of a script, because Ducky does not know who ran it. Then only the limit of the day helps.
 - The bot of a launch has empty `instructions`, because the text of the work has the job.
 - A launch with one of the two uses is refused without `planning.own`, so no form can start one.
 - The kinds of `Entry` have `Own` for a start that asks, or that nobody confirmed. It has no notification.
 
 ## An older release
 
-The kind and the three uses raise the format of the database to 39. A restore of an older copy keeps the tables of now, except `ownDefaults`, so no event starts a bot twice.
+The kind and the three uses raise the format of the database to 39. A restore of an older copy keeps the tables of now, except `ownDefaults`, so no event starts a bot twice. The numbers of both kinds of events go on, because a cursor can be there.

@@ -7,6 +7,7 @@ import {
   judgeLimit,
 } from "../shared/completions.ts";
 import { changeLimit, changesOf, returnLimit } from "../shared/approval.ts";
+import { afterHours } from "../shared/later.ts";
 import * as designs from "./forever-designs.fixture.ts";
 import * as designEvents from "./forever-designs-events.fixture.ts";
 import {
@@ -138,6 +139,10 @@ async function silence<W, E>(
   return failures;
 }
 
+// Whether it names a limit that is over. The time that the owner has is none.
+const saysTime = (why?: string) =>
+  /\d+ (days|hours)/.test(why?.replace(afterHours, "") ?? "");
+
 // The computer of the work is off for 20 days. No limit counts then, and each one starts again
 // once it is back.
 async function away<W extends { kind: { elsewhere?: true } }, E>(
@@ -164,7 +169,7 @@ async function away<W extends { kind: { elsewhere?: true } }, E>(
     await rules.check();
     pass(3);
     await rules.check();
-    if (/\d+ (days|hours)/.test(why(rules.now()) ?? ""))
+    if (saysTime(why(rules.now())))
       failures.push(
         failure(node, `it is back after 20 days → ${shows(rules.now())}`),
       );
@@ -181,7 +186,7 @@ async function acted<W extends { agents: { status: string }[] }, E>(
   nodes: Node<W>[],
 ) {
   const failures: Failure<W>[] = [];
-  const isOverdue = (world: W) => /\d+ (days|hours)/.test(why(world) ?? "");
+  const isOverdue = (world: W) => saysTime(why(world));
   const deeds = () =>
     rules
       .eventsOf()
@@ -281,6 +286,12 @@ const ofDesign: [designs.DesignKind, Limits?][] = [
       ...{ lead: true, answers: true, opinion: true, elsewhere: true },
     },
     { wrong: 1, acts: 0 },
+  ],
+  [
+    {
+      name: "a design that the owner approves first",
+      ...{ lead: "later", answers: "later" },
+    },
   ],
   [
     {

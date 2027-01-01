@@ -36,7 +36,8 @@ await proveDemo(async (demo) => {
   await workflowOf("poems");
   await setting.is("Same as My team");
   assert.deepEqual(await setting.group.getByRole("button").allInnerTexts(), [
-    ...["Same as My team", "You", "Chief of Staff"],
+    ...["Same as My team", "You"],
+    ...["You, then the Chief of Staff", "Chief of Staff"],
   ]);
   await box.getByText("My team says You.").waitFor();
   await blockedLine.stateIs("You");
@@ -249,14 +250,13 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert(await fits(dialog));
   await shot("design-sent-phone");
-  // An answer is no approval. The Chief of Staff gives that one after it, and the code starts.
-  await later(
-    now.getByText("Chief of Staff reads the design", { exact: true }),
-    { within: 10_000 },
-  );
-  await later(now.getByText("Writing the code", { exact: true }), {
+  // An answer is no approval. The owner gives that one after it, and the code starts.
+  await later(now.getByText(/^The Chief of Staff decides .*at \d+:\d\d\.$/), {
     within: 10_000,
   });
+  await openLine("Design");
+  await button("Approve and start Cook").click();
+  await now.getByText("Writing the code", { exact: true }).waitFor();
   await wide();
 
   // The one that the Chief of Staff answered writes again, and nobody has to do anything.

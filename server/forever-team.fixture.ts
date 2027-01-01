@@ -25,8 +25,8 @@ export type Kind = {
   conflicts?: "author" | "bot";
   // Who merges after the final check.
   final?: "you" | "lead";
-  // The Chief of Staff answers the blocked agents.
-  answers?: true;
+  // The Chief of Staff answers the blocked agents, at once or after the owner.
+  answers?: true | "later";
   // A rule skips the last reviewer.
   rule?: true;
   // The Chief of Staff chooses the reviewers, and a fix changes another file.

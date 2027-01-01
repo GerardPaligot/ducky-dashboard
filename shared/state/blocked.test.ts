@@ -8,7 +8,8 @@ import { type Snapshot } from "../schema/snapshot.ts";
 import { type ShownRun, type WorkflowRequest } from "../schema/workflows.ts";
 import { type DuckyProject } from "../schema/projects.ts";
 import { teamId } from "../schema/team.ts";
-import { askingBlock } from "../blocked.ts";
+import { answerable, askingBlock } from "../blocked.ts";
+import { answersItself } from "../workflows-deciders.ts";
 import { withServices } from "../services.ts";
 import { runLabel } from "../workflows-words.ts";
 import {
@@ -67,6 +68,32 @@ test("each blocked moment says who answered", () => {
     "The Chief of Staff asked for a new final check",
   );
   assert.match(blockEventText(checked, block()), /The agent got nothing\.$/);
+});
+
+test("a decision after the time of the owner says why the Chief of Staff took it", () => {
+  const later = { until: at, passed: at };
+  const why = /because you did not answer for 4 hours\.$/;
+  const checked: BlockEvent = { kind: "over", at, how: "on", check: "lead" };
+  for (const event of [sent("lead"), checked]) {
+    assert.match(blockEventText(event, block({ later })), why);
+    assert.doesNotMatch(blockEventText(event, block()), why);
+    assert.doesNotMatch(
+      blockEventText(event, block({ later: { until: at } })),
+      why,
+    );
+  }
+  assert.doesNotMatch(blockEventText(sent("you"), block({ later })), why);
+});
+
+test("the owner can answer while the Chief of Staff looks after 4 hours", () => {
+  const later = { until: at, passed: at };
+  const looked = (more: Partial<Block>, of: Partial<ShownRun> = {}) =>
+    answerable(run({ blocks: [block(more)], ...of }))?.block.id;
+  assert.equal(looked({ later }), id);
+  // Without that time, the look is not theirs to take away.
+  assert.equal(looked({}), undefined);
+  assert.equal(looked({ later, events: [sent("lead")] }), undefined);
+  assert.equal(looked({ later }, { dismissed: true }), undefined);
 });
 
 test("the task says that Ducky started a failed agent again, without the owner", () => {
@@ -339,13 +366,14 @@ const several: Snapshot = {
 };
 
 test("a choice of a team reaches only its projects that have none and can use it", () => {
-  assert.deepEqual(reachOfTeam(several, teamId), {
+  assert.deepEqual(reachOfTeam(several, teamId, "lead"), {
     ids: ["/follows"],
     ...{ changed: ["follows"], missing: ["bare"], off: ["off"] },
     own: ["chose"],
   });
   const { workflows } = several;
-  const by = (choice: "you" | "lead") => ({
+  assert.deepEqual(reachOfTeam(several, teamId, "later").ids, ["/follows"]);
+  const by = (choice: "you" | "later" | "lead") => ({
     ...several,
     workflows: withWorkflow(workflows, {
       ...{ type: "answering", sourceId: teamId, by: choice },
@@ -357,9 +385,22 @@ test("a choice of a team reaches only its projects that have none and can use it
     ),
     ["lead", "you", "you", "you", "you", "you"],
   );
-  assert.deepEqual(answererIn(by("lead"), "/bare"), {
-    ...{ by: "you", missing: true },
-  });
+  for (const choice of ["lead", "later"] as const) {
+    assert.equal(answererIn(by(choice), "/follows").by, choice);
+    assert.deepEqual(answererIn(by(choice), "/bare"), {
+      ...{ by: "you", missing: true },
+    });
+    assert.deepEqual(answererIn(by(choice), "/off"), {
+      ...{ by: "you", off: true },
+    });
+  }
+  // Only the Chief of Staff without the owner first answers by itself.
+  const alone = (choice: "you" | "later" | "lead") =>
+    answersItself("/follows", by(choice));
+  assert.deepEqual(
+    [alone("you"), alone("later"), alone("lead")],
+    [false, false, true],
+  );
   assert.equal(answererIn(by("you"), "/follows").by, "you");
 });
 

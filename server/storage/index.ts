@@ -16,6 +16,7 @@ import { openCorrections } from "./corrections.ts";
 import { openCosts } from "./costs.ts";
 import { openDesigns } from "./designs.ts";
 import { openDevices } from "./devices.ts";
+import { openEvents } from "./events.ts";
 import { openGarden } from "./garden.ts";
 import { openHarnesses } from "./harnesses.ts";
 import { openKept } from "./kept.ts";
@@ -32,6 +33,7 @@ import { openProjects } from "./projects.ts";
 import { openPulls } from "./pulls.ts";
 import { openQuotas } from "./quotas.ts";
 import { openReading } from "./reading.ts";
+import { openReminders } from "./reminders.ts";
 import { openRemovals } from "./removals.ts";
 import { openResults } from "./results.ts";
 import { openRoadmaps } from "./roadmaps.ts";
@@ -72,6 +74,7 @@ export function openStores(dbPath?: string) {
     costs: openCosts(path),
     designs: openDesigns(path),
     devices: openDevices(path),
+    events: openEvents(path),
     garden: openGarden(path),
     harnesses: openHarnesses(path),
     kept: openKept(path),
@@ -88,6 +91,7 @@ export function openStores(dbPath?: string) {
     pulls: openPulls(path),
     quotas: openQuotas(path),
     reading: openReading(path),
+    reminders: openReminders(path),
     removals: openRemovals(path),
     results: openResults(path),
     roadmaps: openRoadmaps(path),

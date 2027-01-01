@@ -101,6 +101,7 @@ function tryIt({ on, projectId }: Extract<OwnBotsRequest, { type: "try" }>) {
   trials.set(id, { id, events, state: { kind: "working", at: ago(0) } });
   const bot = crypto.randomUUID();
   const [newest] = events.toReversed();
+  const [script] = events;
   setTimeout(() => {
     trials.set(id, {
       ...{ id, events, state: { kind: "answered", at: ago(0) } },
@@ -115,7 +116,17 @@ function tryIt({ on, projectId }: Extract<OwnBotsRequest, { type: "try" }>) {
               ],
               no: [],
             }
-          : { starts: [], no: [{ bot, why: "No event is about this." }] },
+          : on === "project"
+            ? {
+                starts: [
+                  {
+                    ...{ bot, on: "project", events: [script.id] },
+                    why: "A script said that a deployment failed.",
+                  },
+                ],
+                no: [],
+              }
+            : { starts: [], no: [{ bot, why: "No event is about this." }] },
     });
   }, 1500);
   return { id };

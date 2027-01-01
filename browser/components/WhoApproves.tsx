@@ -20,7 +20,7 @@ export function WhoApproves({
   const { data } = useDucky();
   const { act } = useWorkflowChange();
   const form = "approves " + sourceId;
-  const { by } = approverOf(sourceId, data);
+  const { by, why: laterText } = approverOf(sourceId, data);
   const chief = chiefOf(data.bots, sourceId, final);
   const { on } = workflowOf(data.workflows?.saved, sourceId);
   // The Chief of Staff answers nothing while the workflow is off.
@@ -36,11 +36,16 @@ export function WhoApproves({
         explain={<Explain of="approval" />}
         options={[
           { value: "you", name: answererNames.you },
+          {
+            ...{ value: "later", name: answererNames.later },
+            disabled: !!cannot,
+          },
           { value: "lead", name: answererNames.lead, disabled: !!cannot },
         ]}
         value={by}
         choose={(by) => act({ type: "approving", sourceId, by }, form)}
       />
+      {by === "later" && <small>{laterText}</small>}
       {cannot && <small>{cannot}</small>}
       <ClickNote form={form} />
     </>

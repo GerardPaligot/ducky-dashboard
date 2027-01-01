@@ -1,5 +1,6 @@
 import { answererOf, chiefOf } from "./blocked.ts";
 import { checkState, lastCheck, mergingOf } from "./final.ts";
+import { ownerHours } from "./schema/later.ts";
 import { type Approving } from "./schema/checks.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { type ShownRun } from "./schema/workflows.ts";
@@ -23,6 +24,11 @@ export function approverOf(
     return you(
       "You approve each design, because the workflow of this project is off.",
     );
+  if (chosen === "later")
+    return {
+      ...{ by: chosen, chosen },
+      why: `You approve each design. After ${ownerHours} hours without an answer, ${chief.name} decides.`,
+    };
   return { by: "lead", chosen, why: `${chief.name} approves each design.` };
 }
 
@@ -42,8 +48,9 @@ export const mergesItself = (
 ) =>
   workflowOf(data.workflows?.saved, sourceId).on && letsMerge(sourceId, data);
 
-// Whether the Chief of Staff answers the blocked agents of a project.
-export function answersItself(
+// Who answers the blocked agents of a project now. Without a Chief of Staff or without its
+// workflow, the owner.
+export function answererNow(
   sourceId: string,
   {
     bots,
@@ -53,12 +60,16 @@ export function answersItself(
 ) {
   const { final, on } = workflowOf(workflows?.saved, sourceId);
   const { answering } = workflows ?? {};
-  return (
-    on &&
-    answererOf({ answering, follows }, sourceId) === "lead" &&
-    !!chiefOf(bots, sourceId, final)
-  );
+  return on && chiefOf(bots, sourceId, final)
+    ? answererOf({ answering, follows }, sourceId)
+    : "you";
 }
+
+// Whether the Chief of Staff answers them, without the owner first.
+export const answersItself = (
+  sourceId: string,
+  data: Parameters<typeof answererNow>[1],
+) => answererNow(sourceId, data) === "lead";
 
 // Who merged the pull request of a workflow after its final check, if someone did.
 export function mergerOf(run: Pick<ShownRun, "checks">) {

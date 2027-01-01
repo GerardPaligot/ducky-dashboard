@@ -14,6 +14,7 @@ import {
   inLesson,
   inWork,
   outside,
+  says,
   type Scene,
 } from "./outages.fixture.ts";
 import { inTeamLesson } from "./team-lessons.fixture.ts";
@@ -126,9 +127,11 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ["/api/costs/project", "/api/costs/project?" + about],
       ["/api/costs/task", `/api/costs/task?${about}&task=${task}`],
       ["/api/devices", "/api/devices"],
+      ["/api/events", "/api/events?" + about],
       ["/api/folder", "/api/folder?path=" + root],
       ["/api/folder/commenter", "/api/folder/commenter?path=" + root],
       ["/api/folders", "/api/folders"],
+      ["/api/here", "/api/here?folder=" + root],
       ["/api/history", `/api/history?of=${task}`],
       ["/api/merge", "/api/merge?url=" + encodeURIComponent(url)],
       ["/api/models", "/api/models?" + tool],
@@ -283,9 +286,6 @@ async function inResultCheck(t: TestContext): Promise<Scene> {
     ],
   };
 }
-
-// Where an answer gives a reason.
-const says = /^(errors?|note|notRead|partial|problem|reason|why)$/;
 
 // Where an answer has a shorter list than before, or nothing in its place.
 function lost(before: unknown, after: unknown, at = ""): string[] {

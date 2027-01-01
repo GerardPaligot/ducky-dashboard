@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { commitId, resourceId, text } from "./basics.ts";
 import { askReason, inTalk, words } from "./checks.ts";
+import { later } from "./later.ts";
 
 // An agent that failed, or ended its turn, while its step is not done.
 
@@ -131,6 +132,8 @@ export const block = z.object({
   nothingLeft: z.object({ at, reason: words }).optional(),
   // Absent until then, and when there was none.
   answer: z.union([z.object({ at, answers: replies }), oldAnswer]).optional(),
+  // The owner answers first. An older release drops it.
+  later: later.optional(),
   events: z.array(blockEvent),
 });
 
@@ -141,7 +144,9 @@ export type Block = z.infer<typeof block>;
 // the first team and does as that one: for an older release, no record means just that.
 export const answering = z.object({
   sourceId: resourceId,
-  by: z.enum(["you", "lead"]),
+  // With "later", the Chief of Staff answers when the owner did not. An older release reads
+  // it as the owner, see `server/storage/checks.ts`.
+  by: z.enum(["you", "later", "lead"]),
   // Ducky wrote it, and the owner chose nothing for this checkout: it does as its team, or
   // the owner answers without a team. An older release reads it without this, as the owner.
   first: z.literal(true).optional(),

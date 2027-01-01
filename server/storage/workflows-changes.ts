@@ -2,6 +2,7 @@ import { lastCheck } from "../../shared/final.ts";
 import { openChoice } from "../../shared/reviewer-choice.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
+import { type Later } from "../../shared/schema/later.ts";
 import { type ReviewerChoice } from "../../shared/schema/reviewer-choice.ts";
 import { type Run } from "../../shared/schema/workflows.ts";
 import { resumedState } from "../../shared/workflows-runs.ts";
@@ -135,6 +136,17 @@ export const runChanges = ({
         ...known,
         checks: known.checks?.map((c) =>
           c.requestId === requestId ? { ...c, tried } : c,
+        ),
+      });
+    },
+    // How long the question of the last check waits for the owner.
+    setLater(id: string, requestId: string, later?: Later) {
+      const known = get(id);
+      if (!known) return;
+      replace({
+        ...known,
+        checks: known.checks?.map((c) =>
+          c.requestId === requestId ? { ...c, later } : c,
         ),
       });
     },

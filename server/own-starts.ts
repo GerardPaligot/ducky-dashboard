@@ -143,7 +143,11 @@ export function createOwnStarts({
         refused.push({ bot: botId, why: reason });
         return reason;
       }
-      const asks = by === "chief" && (bot!.job!.asks || !!fork);
+      // Anybody can have written the text of a script.
+      const isToldToWrite =
+        bot!.job!.writes && events.some((e) => e.kind === "script");
+      const asks =
+        by === "chief" && (bot!.job!.asks || !!fork || isToldToWrite);
       const start: OwnStart = {
         ...{ id: randomUUID(), projectId: project.id, botId, on, by, why },
         events: events.map((e) => e.id),

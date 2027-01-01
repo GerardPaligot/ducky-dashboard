@@ -4,11 +4,14 @@ import {
 } from "../../shared/schema/updates.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const updates: Routes = ({ services: { updates } }) => [
+export const updates: Routes = ({ services: { command, updates } }) => [
   {
     method: "GET",
     path: "/api/update",
-    answer: async () => ok((await updates?.status()) ?? null),
+    async answer() {
+      const status = await updates?.status();
+      return ok(status ? { ...status, command: command?.installed() } : null);
+    },
   },
   {
     method: "POST",

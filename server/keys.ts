@@ -1,20 +1,16 @@
 // The only place that makes a key of an agent and hands it over. An argument of a command
 // is visible to the other accounts of the Mac, so the agent gets the path of a private file.
 import { randomBytes, randomUUID } from "node:crypto";
-import {
-  chmodSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { lstatSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { withCommand } from "../shared/call.ts";
 import { computerOf, type ComputerId } from "../shared/places.ts";
+import { type DuckyCommand } from "./command.ts";
 import { ComputerAway } from "./computers/away.ts";
 import { type Computers } from "./computers/index.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
+import { openPrivate, quoted } from "./private-folder.ts";
 import { NotStarted } from "./refusal.ts";
 
 // The keys that no tool got yet.
@@ -33,6 +29,13 @@ export const aboutKeys =
 // Only for an agent on another computer.
 const aboutSocket =
   " Ducky runs on another computer. If `curl` cannot connect, wait one minute and run the same command again, for 30 minutes at most. Each call to Ducky needs the same `--unix-socket` and `-H \"@<file>\"`, also a POST with 'the same header' and the link to an answer.";
+
+// In the place of both when the prompt has the command of Ducky.
+export const aboutCommand = (command: string) =>
+  `\n\nThe command of Ducky: \`"${command}" ask\` above calls Ducky, and each file after \`--key\` holds a key that it reads. Use these commands as they are. With \`--send\`, it sends the JSON of its standard input. To read a link of Ducky from an answer, put the link in the place of the path, and add \`> <file>\` for an image. Never open, show, copy or change such a file, and never write its key in a command. What is said above about a key counts for its file too. If the command cannot run or cannot read a file, send nothing more with it, and say so in your answer.`;
+
+const aboutAway =
+  " Ducky runs on another computer. If the command says that Ducky does not answer, wait one minute and run it again, for 30 minutes at most.";
 
 const inAnotherForm =
   "A key of Ducky is in this prompt in a form that others could read. Nothing was started or sent. This is a mistake in Ducky.";
@@ -62,6 +65,7 @@ export type KeyFiles = {
 export function openKeyFiles(
   dbPath?: string,
   computers?: Pick<Computers, "link" | "nameOf">,
+  command?: Pick<DuckyCommand, "at">,
 ): KeyFiles {
   // Beside the database, and named after it, because two can share a folder.
   let folder = dbPath && resolve(dbPath.replace(/(\.sqlite)?$/, "-keys"));
@@ -92,24 +96,11 @@ export function openKeyFiles(
     // One that stays goes later, when its computer answers.
     Promise.all(paths.map((path) => removeOne(path).catch(() => {})));
 
-  function open(path: string) {
-    mkdirSync(path, { recursive: true, mode: 0o700 });
-    const found = lstatSync(path);
-    if (!found.isDirectory() || found.uid !== process.getuid!()) throw Error();
-    chmodSync(path, 0o700);
-  }
-
-  // It goes between double quotes in a shell.
-  const quoted = (path: string) => {
-    if (/["$`\\\r\n]/.test(path)) throw Error();
-    return path;
-  };
-
   // Adds the path to `written` before the write, so that a part of a file goes too.
   function write(key: string, written: string[], computer?: ComputerId) {
     folder ??= mkdtempSync(join(tmpdir(), "ducky-keys-"));
-    open(folder);
-    if (computer) open(join(folder, computer));
+    openPrivate(folder);
+    if (computer) openPrivate(join(folder, computer));
     const path = quoted(join(folder, computer ?? "", randomUUID() + ".header"));
     written.push(path);
     held.add(path);
@@ -118,16 +109,20 @@ export function openKeyFiles(
     return path;
   }
 
-  // What takes the place of the header in the command of the agent.
+  // What takes the place of the header in the command of the agent, and the file of the key
+  // where the agent works.
   async function given(key: string, written: string[], computer?: ComputerId) {
-    if (!computer)
-      return { from: headerIn(key), to: "@" + write(key, written) };
+    if (!computer) {
+      const file = write(key, written);
+      return { file, from: headerIn(key), to: "@" + file };
+    }
     const far = there(write(key, written, computer));
     if (!far) throw Error();
     const { disk, there: known } = far.link!;
     const socket = quoted(known()!.socket);
     await disk.write(quoted(far.path), headerOf(key), 0o600);
     return {
+      file: far.path,
       from: `-H "${headerIn(key)}"`,
       to: `--unix-socket "${socket}" -H "@${far.path}"`,
     };
@@ -145,11 +140,21 @@ export function openKeyFiles(
     const written: string[] = [];
     try {
       let safe = prompt;
+      let about = "";
       try {
+        let usesCurl = false;
         for (const key of keys) {
-          const { from, to } = await given(key, written, computer);
+          const { file, from, to } = await given(key, written, computer);
+          const path = await command?.at(computer);
+          const before = safe;
+          if (path) safe = withCommand(safe, key, { command: path, file });
+          if (path && safe !== before)
+            about = aboutCommand(path) + (computer ? aboutAway : "");
+          usesCurl ||= !path || safe.includes(from);
+          // What is left of `curl`.
           safe = safe.replaceAll(from, () => to);
         }
+        if (usesCurl) about = aboutKeys + (computer ? aboutSocket : "") + about;
       } catch {
         // Its error can name the path, so it stays here.
         await remove(written);
@@ -164,7 +169,7 @@ export function openKeyFiles(
       }
       let result: T;
       try {
-        result = await call(safe + aboutKeys + (computer ? aboutSocket : ""));
+        result = await call(safe + about);
       } catch (error) {
         // After another error, an agent can have the prompt.
         if (error instanceof NotStarted) await remove(written);

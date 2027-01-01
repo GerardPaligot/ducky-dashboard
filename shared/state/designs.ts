@@ -1,3 +1,4 @@
+import { designAdvice, lateDecision, lateText } from "../later.ts";
 import { type ShownDesign } from "../schema/designs.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 
@@ -20,13 +21,31 @@ export type DesignEvent = {
 };
 
 // Who approved a design, when and why, and what came before. The latest is first.
-export function designEvents({
-  checks = [],
-  returns = [],
-  state,
-  byLead,
-}: ShownDesign): DesignEvent[] {
+export function designEvents(
+  { checks = [], returns = [], state, byLead }: ShownDesign,
+  {
+    designer = "the designer",
+    started = () => true,
+  }: { designer?: string; started?: (requestId: string) => boolean } = {},
+): DesignEvent[] {
+  // Each time that the owner did not answer, once.
+  const unanswered = new Set(
+    checks.flatMap((c) => (c.answer && c.unanswered) ?? []),
+  );
   const events = [
+    // Why the Chief of Staff answered, and not the owner.
+    ...[...unanswered].map((at) => ({ at, label: lateDecision })),
+    ...checks.flatMap((check): DesignEvent[] => {
+      const text = designAdvice(check);
+      return check.later?.passed && check.sent && text !== undefined
+        ? [
+            {
+              at: check.later.passed,
+              label: lateText(designer, text, started(check.sent)),
+            },
+          ]
+        : [];
+    }),
     ...checks.flatMap(({ answer, asked, at }): DesignEvent[] => [
       ...(answer
         ? [

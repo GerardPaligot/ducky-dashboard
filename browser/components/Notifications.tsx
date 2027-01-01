@@ -21,6 +21,11 @@ const options: [keyof NotificationChoices, string, string][] = [
     "An agent finishes, fails or needs input. A planned agent starts or needs you.",
   ],
   [
+    "remind",
+    "Remind me",
+    "Ducky tells you again after 15 minutes and after 4 hours, not between 22:00 and 8:00.",
+  ],
+  [
     "prs",
     "Pull requests",
     "CI fails, changes are requested or your review is requested.",
@@ -101,7 +106,8 @@ export function Notifications() {
                 <label key={id} className="row select-project">
                   <input
                     type="checkbox"
-                    checked={choices[id]}
+                    checked={choices[id] ?? true}
+                    disabled={id === "remind" && !choices.agents}
                     onChange={(e) =>
                       save({ ...choices, [id]: e.target.checked }, true)
                     }

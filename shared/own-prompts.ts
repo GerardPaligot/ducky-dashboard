@@ -1,6 +1,7 @@
 // Every text for an agent about the bots with a job of the owner: the question to the Chief of
 // Staff, the rules of these bots, and the text of their work.
 import { tasksOf } from "../services/index.ts";
+import { sendCall } from "./call.ts";
 import { mostStarts, ownPath, ownUses } from "./own-bots.ts";
 import { lineLimit } from "./schema/basics.ts";
 import { type Bot } from "./schema/bots.ts";
@@ -73,7 +74,7 @@ export function chooserPrompt({
     "Answer with this JSON, where `events` has the IDs of the events that fit:",
     JSON.stringify(answerFormat),
     ...answerRules,
-    `curl -sS -H "Authorization: Bearer ${key}" -H "Content-Type: application/json" --data @- ${address}${ownPath}`,
+    sendCall({ address, key }, ownPath, "before"),
     "If Ducky refuses the answer, correct it and send it again. Then end your turn.",
     "The key is for this one answer. Never show it, write it in a file or give it to an agent.",
   ].join("\n");

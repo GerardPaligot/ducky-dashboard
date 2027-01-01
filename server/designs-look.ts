@@ -14,7 +14,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Services } from "./services.ts";
 import { resumedAt } from "../shared/services.ts";
-import { whyOwner } from "./blocks.ts";
+import { isRead } from "./blocks.ts";
 import { type isGone } from "./computers/disk.ts";
 import { isAway } from "./computers/away.ts";
 import { noAnswer } from "./computers/words.ts";
@@ -284,7 +284,7 @@ export function createLooking(
       agent &&
       left.get(design.id) !== agent.updatedAt &&
       run &&
-      !whyOwner(stores, run)
+      isRead(stores, run)
       ? {
           ...seen,
           state: {

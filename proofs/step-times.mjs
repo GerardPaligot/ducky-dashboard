@@ -45,7 +45,8 @@ await proveDemo(async (demo) => {
     ["photos of a plant in order", "Waiting for 18 min"],
     ["which soil", "Waiting for 6 min"],
     ["tools in the shed", "Waiting for 17 min"],
-    ["Save space", "Waiting for you for 14 min"],
+    // Since its question, and not since its agent stopped.
+    ["Save space", "Waiting for you for 10 min"],
     ["packet of seeds", "Waiting for you for 2 h 5 min"],
     ["Ready to merge", "Waiting for you for 25 min"],
     // The steps before it are not over, so it waits since the approval.

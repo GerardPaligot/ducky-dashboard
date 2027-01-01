@@ -148,7 +148,14 @@ export function pretend(saved = linux) {
     },
   }) as Git;
 
-  const programs: Record<string, Program> = {};
+  const programs: Record<string, Program> = {
+    // Only what Ducky uses of it.
+    mv({ argv: [, how, from, to, ...more] }) {
+      if (how !== "-f" || more.length) throw Error("Not known here: mv");
+      renameSync(real(from), real(to));
+      return "";
+    },
+  };
   const run: Link["run"] = (command) => {
     const lost = state.lost;
     state.lost = undefined;

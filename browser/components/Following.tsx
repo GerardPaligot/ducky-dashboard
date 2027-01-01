@@ -1,5 +1,6 @@
 import { RefreshCw, Undo2, Unlink, Users } from "lucide-react";
-import { choiceOf } from "../../shared/blocked.ts";
+import { choiceOf, letsChief } from "../../shared/blocked.ts";
+import { answererNames } from "../../shared/state/blocked.ts";
 import { standing } from "../../shared/follow.ts";
 import { linkOf } from "../../shared/follow-sync.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -97,8 +98,9 @@ export function Following({
   const teamName = teamNameOf(data, team);
   // Only the team said it, so it ends with the team.
   const { answering } = data.workflows ?? {};
+  const ofTeam = choiceOf(answering, team);
   const answers =
-    !choiceOf(answering, sourceId) && choiceOf(answering, team) === "lead";
+    !choiceOf(answering, sourceId) && letsChief(ofTeam) ? ofTeam : undefined;
   const missing = bots.filter((b) => !b.bot && b.link);
   const held = bots.some((b) => b.link?.held);
   return (
@@ -181,7 +183,7 @@ export function Following({
           onClick={() =>
             ask({
               title: `Stop following ${teamName}?`,
-              text: `${name} keeps the bots and the workflow that it has now. A change of ${teamName} does not change it any more.${answers ? " You then answer its blocked agents." : ""}`,
+              text: `${name} keeps the bots and the workflow that it has now. A change of ${teamName} does not change it any more.${answers ? ` You then answer its blocked agents, because only the team says ${answererNames[answers]}.` : ""}`,
               request: { type: "stop", sourceId },
               action: "Stop following",
               done: () =>

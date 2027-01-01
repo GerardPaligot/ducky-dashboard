@@ -50,6 +50,8 @@ export async function answerOverview(page) {
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });
+    if (req.url().includes("/api/events?"))
+      return route.fulfill({ json: { events: [] } });
     if (req.url().includes("/api/tools?"))
       return route.fulfill({ json: toolList });
     if (req.url().includes("/api/models?"))

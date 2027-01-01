@@ -11,7 +11,7 @@ import {
 } from "../shared/schema/designs.ts";
 import { type DesignKey } from "./access.ts";
 import { type Context } from "./context.ts";
-import { approverIn, decisionOn } from "./decisions.ts";
+import { decisionOn, leadsDesign } from "./decisions.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -77,7 +77,7 @@ function waitingFor(
     !check.answer &&
     !check.asked &&
     !decisionOn(design, ducky.projects) &&
-    approverIn(ducky, sourceId).by === "lead"
+    leadsDesign(ducky, design, sourceId)
     ? { design, check }
     : undefined;
 }

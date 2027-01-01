@@ -208,6 +208,9 @@ export function OwnJobFields({
       {on === "pull" && !asks && (
         <small>It always asks you for a pull request from a fork.</small>
       )}
+      {on === "project" && writes && !asks && (
+        <small>It always asks you after an event of a script.</small>
+      )}
       <Named
         field={ids + "most"}
         name="Starts in one day at most"

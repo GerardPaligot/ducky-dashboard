@@ -316,6 +316,9 @@ test("The owner answered an agent only for the same commit and the same reason",
   assert.equal(was({}, asLead, write(later)), true);
   assert.equal(was({}, asLead, write("2026-03-10T09:00:00.000Z")), false);
   assert.equal(was({}, asLead, write(later, "b".repeat(40))), false);
+  // What went out because the owner did not answer is no answer.
+  const late = { ...own(later), late: true } as CheckEvent;
+  assert.equal(was({}, asLead, write(later, commit, late)), false);
   // Ducky starts a new check too, after a failure or another review.
   const again = { kind: "again", at: later } as const;
   const after = (more: object) =>

@@ -28,6 +28,7 @@ import {
   plannedBot,
   useBotChoice,
 } from "./BotChoice.tsx";
+import { afterHours } from "../../shared/later.ts";
 import { Cards, CreateCard } from "./Cards.tsx";
 import { Step, you, type Mate } from "./Team.tsx";
 
@@ -81,8 +82,9 @@ export function useDesignStep({
   const [requestId] = useKept("designId", () => crypto.randomUUID(), {
     text: true,
   });
+  const approver = sourceId ? approverOf(sourceId, data).by : "you";
   const lead =
-    !!sourceId && approverOf(sourceId, data).by === "lead"
+    sourceId && approver === "lead"
       ? chiefOf(data.bots, sourceId, workflow.final)
       : undefined;
   const { picked, choice, stale } = designer;
@@ -102,6 +104,8 @@ export function useDesignStep({
         : undefined,
     // Who approves it, unless the owner does.
     lead,
+    // The Chief of Staff approves it when the owner did not answer.
+    later: approver === "later",
     direction,
     setDirection,
     // Why the design cannot start, the first ones first.
@@ -155,7 +159,7 @@ export type DesignChoice = ReturnType<typeof useDesignStep>;
 
 // The switch, and who does what until the code starts.
 export function DesignStep({
-  step: { on, want, designer, designers, lead, name },
+  step: { on, want, designer, designers, later, lead, name },
   builder,
   create,
 }: {
@@ -202,6 +206,7 @@ export function DesignStep({
               <Step who={builder}>builds from it</Step>
             </ol>
           )}
+          {picked && later && <p>You approve first. {afterHours}</p>}
         </>
       )}
     </section>

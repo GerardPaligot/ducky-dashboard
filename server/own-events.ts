@@ -1,7 +1,8 @@
 // What happened in each project, for the bots with a job of the owner. The only writer of
 // these events. It compares what Ducky sees now with what it saw last, so a restart repeats
 // nothing. It reads no list: a full one comes from the page of an open project, and the tasks
-// at work only say how what they hold changed.
+// at work only say how what they hold changed. What the scripts of the owner said is saved
+// already, so a cursor is enough for it, in every project.
 import { codeOf, tasksIn } from "../services/index.ts";
 import { isLaunchBranch } from "../shared/launch.ts";
 import { isPullOf, prAgents, pullAt, pullTaskIds } from "../shared/links.ts";
@@ -35,8 +36,9 @@ type Known = {
   services: Pick<Services, "readPRState" | "readTaskDetail">;
   stores: Pick<
     Stores,
-    "local" | "ownBots" | "projects" | "roadmaps" | "workflows" | "written"
-  >;
+    "events" | "local" | "ownBots" | "projects" | "roadmaps" | "workflows"
+  > &
+    Pick<Stores, "written">;
 };
 
 const sources = [
@@ -131,7 +133,8 @@ export function createCauses(stores: Known["stores"]) {
 }
 
 export function createOwnEvents({ services, stores }: Known) {
-  const { local, ownBots, projects, roadmaps, workflows, written } = stores;
+  const { events, local, ownBots, projects, roadmaps, workflows, written } =
+    stores;
   const causes = createCauses(stores);
   // When Ducky last asked about something that left its list, so that one that never answers
   // does not keep the others waiting.
@@ -589,6 +592,23 @@ export function createOwnEvents({ services, stores }: Known) {
     };
   }
 
+  // The state is the last event that Ducky noted, and is saved with what it noted. Its text
+  // is from a stranger, and nothing says which bot could have sent it. Ducky forgets this state
+  // after 60 days without an event, when none of those that it noted is left.
+  function noteScripts(projectId: string, now: number) {
+    const cursor = Number(ownBots.states(projectId).get("scripts")?.state ?? 0);
+    const changes: Change[] = events
+      .after(projectId, cursor, now)
+      .map(({ at, id, text, type }) => ({
+        ...{ subject: "scripts", state: String(id), at },
+        event: {
+          ...{ kind: "script", script: type, title: type, causes: [] },
+          detail: cut(text.trim()) || undefined,
+        },
+      }));
+    ownBots.note(projectId, changes, [], now);
+  }
+
   return {
     // `data` is about the tasks at work. `readState` can have answers that this check
     // already got, and `heard` gives only those.
@@ -634,6 +654,12 @@ export function createOwnEvents({ services, stores }: Known) {
         }),
       );
       for (const { save } of compared) save();
+      // Nothing is read for these, so a project that is not open has them too.
+      for (const id of new Set([
+        ...known.keys(),
+        ...projects.list().map((p) => p.id),
+      ]))
+        noteScripts(id, now);
     },
   };
 }

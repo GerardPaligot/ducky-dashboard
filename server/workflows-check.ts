@@ -9,6 +9,7 @@ import { type createCompletions } from "./completions.ts";
 import { undecided as openDesigns } from "./decisions.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { type Stores } from "./storage/index.ts";
+import { type createLate } from "./late.ts";
 import { type createTalking } from "./talking.ts";
 import { type createQuestions } from "./workflows-questions.ts";
 import { type createReviews } from "./workflows-reviews.ts";
@@ -47,6 +48,8 @@ export function createCheck(
     followReviewers: Reviewing["followReviewers"];
     goingOn: Reviewing["goingOn"];
     isPaused: (run: Run) => boolean;
+    // Sends the work back when the owner does not answer.
+    follow: ReturnType<typeof createLate>["follow"];
     advance: (run: Run, catalog: Catalog, soon?: true) => Promise<void>;
   },
 ) {
@@ -73,8 +76,8 @@ export function createCheck(
     id: string,
     catalog: Catalog,
     awake: Set<string>,
-    // Looks at a finished workflow. Only the check of each minute does it.
-    retire?: (run: Run) => Promise<void>,
+    // To look at a finished workflow. Only the check of each minute does it.
+    lookHere?: ReturnType<typeof parts.lookingHere>,
   ) {
     const run = workflows.run(id);
     if (!run) return;
@@ -85,9 +88,12 @@ export function createCheck(
     await talking
       .first(...([run, parts.offAt("final"), catalog, Date.now()] as const))
       .catch(() => {});
-    if (run.state.kind === "waiting" || awake.has(id))
-      await parts.advance(run, catalog, retire ? undefined : true);
-    else await retire?.(run);
+    const moved =
+      lookHere && (await parts.follow(run, lookHere).catch(() => {}));
+    const now = workflows.run(id)!;
+    if (now.state.kind === "waiting" || awake.has(id) || moved)
+      await parts.advance(now, catalog, lookHere ? undefined : true);
+    else if (lookHere) await parts.retire(now, lookHere).catch(() => {});
   }
 
   async function tick(listed: Directory) {
@@ -117,11 +123,7 @@ export function createCheck(
         locked(build.requestId, catalog, () => checkDesign(id, catalog)),
       ),
       ...list.map(({ id }) =>
-        locked(id, catalog, () =>
-          checkRun(id, catalog, awake, (run) =>
-            parts.retire(run, lookHere).catch(() => {}),
-          ),
-        ),
+        locked(id, catalog, () => checkRun(id, catalog, awake, lookHere)),
       ),
     ]);
     await Promise.all(

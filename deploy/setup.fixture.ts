@@ -5,6 +5,7 @@ import { once } from "node:events";
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -227,12 +228,18 @@ export async function pretend(
 // A small Ducky, as a version of GitHub. `broken` is code that runs at its start.
 const app = (version: string, { broken = "", sending = 0 }) => `
 import { createServer } from "node:http";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { commandFolder, link } from ${JSON.stringify(join(worktree, "server/command-link.ts"))};
 const { env } = process;
 appendFileSync(env.HOME + "/starts", ${JSON.stringify(version)} + "\\n");
+const file = env.DUCKY_DB || env.HOME + "/.ducky/projects.sqlite";
+const command = commandFolder(file);
+mkdirSync(command, { recursive: true });
+writeFileSync(command + "/ducky", "#!/bin/sh\\necho " + ${JSON.stringify(version)} + "\\n", { mode: 0o700 });
+link(env.HOME, command + "/ducky");
 ${broken}
-const db = new DatabaseSync(env.DUCKY_DB || env.HOME + "/.ducky/projects.sqlite");
+const db = new DatabaseSync(file);
 db.exec("CREATE TABLE IF NOT EXISTS note (value TEXT)");
 createServer((req, res) => {
   if (req.url === "/api/update") return res.end('{"sending":${sending}}');
@@ -316,6 +323,12 @@ case "$PWD $1" in '${ducky} ci') ln -s '${worktree}/node_modules' node_modules ;
       mac.start(join(ducky, "deploy/setup.mjs"), args, more).done,
     starting: (more: NodeJS.ProcessEnv = {}) =>
       mac.start(join(ducky, "deploy/setup.mjs"), [], more),
+    // What the command of the terminal prints, or nothing without one.
+    terminal() {
+      const command = join(mac.home, ".local/bin/ducky");
+      if (!lstatSync(command, { throwIfNoEntry: false })) return;
+      return execFileSync(command, { encoding: "utf8" }).trim();
+    },
     // What started, the first one first. A broken version starts several times.
     starts: () =>
       existsSync(join(mac.home, "starts"))

@@ -8,6 +8,7 @@ import {
 // proposal can hold, and what follows from the answer of the owner.
 import { botsOf } from "./bots.ts";
 import { nameRule } from "./branches.ts";
+import { readCall, sendCall } from "./call.ts";
 import { afterPush } from "./publish.ts";
 import { type Bot } from "./schema/bots.ts";
 import { hasUse } from "./schema/kinds.ts";
@@ -205,7 +206,7 @@ export function lessonMethod({
 }: Record<"address" | "key" | "principles" | "repository", string> & {
   ownLists?: boolean;
 }) {
-  const call = `curl -sS -H "Authorization: Bearer ${key}" ${address}${lessonPath}`;
+  const call = readCall({ address, key }, lessonPath);
   return [
     `The reviewers of ${repository} write comments on its pull requests, and its owner corrects the bots. Find the mistakes that come back, and propose rules that avoid them. The owner decides about each one.`,
     `1. Ask Ducky what to read with \`${call}\`. It lists the merged pull requests, the IDs of the robot comments of each one, what became of each, what the owner wrote to correct a bot, and the rules that the owner refused. If it cannot read all of them now, wait a minute and ask again, five times at most.`,
@@ -218,7 +219,7 @@ export function lessonMethod({
     '8. Look also for a rule of the project that nobody needs any more, or that contradicts another one. Propose to remove it with "remove".',
     `9. A followed rule that comes back, or whose new comments are in at least ${cameBack} pull requests, needs a proposal with its ID in \`changes\`, never in \`replaces\`, because Ducky adds the rule of today itself. Take the first that works: a stronger way, a clearer text, and a removal only when nothing stronger is possible and the mistake comes as often as before. When the rule of today is a check, a test, a type or a structure, say in \`misses\` what it does not see, and complete it. The \`text\` says the whole new rule, because its writer does not see \`misses\`.`,
     "10. Before you propose a new text, look for a rule that can cover the mistake with a change, and propose this change in its place. A round with nothing to add and one rule to remove is a good round.",
-    `11. Send your answer once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`. It has ${mostRules} rules at most, the most useful first:`,
+    `11. Send your answer once as JSON, with \`${sendCall({ address, key }, lessonPath, "after")}\`. It has ${mostRules} rules at most, the most useful first:`,
     '{"rules":[{"type":"add","how":"test","text":"…","file":"path/in/the/repository","comments":[1,2,3]},{"type":"add","how":"text","text":"…","why":"…","file":"AGENTS.md","corrections":["…","…"]},{"type":"remove","text":"…","file":"AGENTS.md","reason":"…"}]}',
     'With `followedRules`: `{"rules":[{"type":"add","how":"check","text":"…","file":"path/in/the/repository","changes":"<id of a followed rule>","misses":"…"}],"followed":[{"rule":"<id>","place":{"file":"AGENTS.md","text":"some words of the rule"},"comments":[4,5],"unsure":[6]},{"rule":"<id>","gone":true}]}`.',
     'If nothing is worth a rule, send `{"rules":[]}`, with `followed` when there are such rules. That is a good answer.',

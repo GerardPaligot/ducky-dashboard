@@ -186,7 +186,7 @@ const answers = proveDemo(async (demo) => {
   await blocked.open();
   await setting.is("You");
   assert.deepEqual(await setting.group.getByRole("button").allInnerTexts(), [
-    ...["You", "Chief of Staff"],
+    ...["You", "You, then the Chief of Staff", "Chief of Staff"],
   ]);
   await areas("answers-you", box);
   await setting.value("Chief of Staff").click();
@@ -265,7 +265,7 @@ const answers = proveDemo(async (demo) => {
   // Without a team, there is nothing to do the same as.
   await setting.is("You");
   assert.deepEqual(await setting.group.getByRole("button").allInnerTexts(), [
-    ...["You", "Chief of Staff"],
+    ...["You", "You, then the Chief of Staff", "Chief of Staff"],
   ]);
   await openTab("poems", "workflow");
   await blocked.open();

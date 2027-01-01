@@ -23,7 +23,7 @@ function ConfirmMerging({ project }: Props) {
     answererOf(
       { answering: data.workflows?.answering, follows: data.follows },
       sourceId,
-    ) !== "lead";
+    ) === "you";
   const { act } = useWorkflowChange({
     done: () => finish(),
     again: { kind: "merging", ...{ project } },

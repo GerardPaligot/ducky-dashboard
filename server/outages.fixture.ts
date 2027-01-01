@@ -231,3 +231,6 @@ export async function inWork(t: TestContext): Promise<Scene> {
     ],
   };
 }
+
+// Where an answer gives a reason.
+export const says = /^(errors?|note|notRead|partial|problem|reason|why)$/;

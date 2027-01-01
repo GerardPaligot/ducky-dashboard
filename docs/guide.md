@@ -33,9 +33,9 @@ Some things need a Mac or a window, so the page does not offer them:
 
 ### Repair or remove it
 
-- **Repair**. Run `npm run setup` again. It writes the service again and restarts the same version. It keeps the variables that the service has, and names them. A new value in `.env` replaces the old one. If the restart fails, the old service returns. If a launch or a message is still being sent after 10 minutes, Ducky does not restart and keeps its old service.
+- **Repair**. Run `npm run setup` again. It writes the service again and restarts the same version. It keeps the variables that the service has, and names them. It also writes [the command `ducky`](#use-ducky-from-a-terminal) again. A new value in `.env` replaces the old one. If the restart fails, the old service returns. If a launch or a message is still being sent after 10 minutes, Ducky does not restart and keeps its old service.
 - **Try a failed installation again**. When the first installation fails, nothing stays running. Run `npm run setup` again. It takes the latest version that passed its tests.
-- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data. On Ubuntu, the services of your account still start with the computer. To change this too, run `loginctl disable-linger`, if no other service of yours needs it.
+- **Remove**. Run `npm run setup -- remove`. It stops Ducky and the tunnel, and removes their services and the command `ducky`. Another program with this name stays. Your data stays in `~/.ducky`, with the database, and the command says where. The SSH key of the access from other devices and its line on your server stay too. To forget everything, remove them yourself. `npm run setup` brings Ducky back with its data. On Ubuntu, the services of your account still start with the computer. To change this too, run `loginctl disable-linger`, if no other service of yours needs it.
 
 ## Settings in `.env`
 
@@ -725,8 +725,11 @@ For a job that comes back, create a bot of the kind **A job of your own**. You w
 | Read the task. Say which part of the app it is about, and what is missing in its text.       | When there is a new task.                 | A task         | Only read   |
 | Compare the documentation with what the pull request changed, and correct what is wrong now. | After a pull request was merged.          | A pull request | Change code |
 | Read the failed checks. Say what failed, since when, and the most likely cause.              | Each time the CI of a pull request fails. | A pull request | Only read   |
+| Read what was merged since the last release. Say which change can have broken it.            | When a script says that a deploy failed.  | The project    | Only read   |
 
-A good sentence names something that happens in the project. The [Chief of Staff](#create-the-chief-of-staff) knows of tasks that are new, blocked or closed, agents that finished, failed or ask, findings of a review, a criterion that is not met or a bug that no test notices in the report of a bot, pull requests that were opened, merged or closed, their CI, the default branch, and a plan that is over. It knows no exact hour.
+A good sentence names something that happens in the project. The [Chief of Staff](#create-the-chief-of-staff) knows of tasks that are new, blocked or closed, agents that finished, failed or ask, findings of a review, a criterion that is not met or a bug that no test notices in the report of a bot, pull requests that were opened, merged or closed, their CI, the default branch, a plan that is over, and the [events of your scripts](#receive-events-from-a-script). It knows no exact hour.
+
+An event of a script is about the whole project, so only a bot for **The whole project** can start for it. The Chief of Staff reads its type and the first 200 characters of its text. The bot itself does not get this text.
 
 #### What these bots see, and when
 
@@ -742,7 +745,7 @@ Ducky reads no list of a project by itself, so these bots do not see everything 
 When something happened, Ducky asks the Chief of Staff which sentences fit, at most once in 10 minutes for each project. It only answers. Ducky then checks the answer and starts the bot itself. Without something new, or without a bot that has a sentence, it asks nobody and uses no model. A project without a Chief of Staff starts these bots only by click, and the form says so.
 
 - **Try it** asks about the last 7 days, and starts nothing. Use it before you save a sentence.
-- **Ask me before each start** puts each start in **Needs you**, with **Start** and **Don't start**. A start that a pull request from a fork led to always asks. A [text from outside](#a-task-from-outside) waits for your confirmation as everywhere, also when the bot works on the whole project. Only you merge what either of them led to.
+- **Ask me before each start** puts each start in **Needs you**, with **Start** and **Don't start**. A start that a pull request from a fork led to always asks. A [text from outside](#a-task-from-outside) waits for your confirmation as everywhere, also when the bot works on the whole project. Only you merge what either of them led to. A bot that changes code also always asks after an [event of a script](#receive-events-from-a-script).
 - **Starts in one day at most** is 5 until you change it. The next ones wait until tomorrow. Your clicks do not count.
 - A start without a click counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), and stops with **Start planned agents**.
 - A bot starts once for each event, and never for what its own work led to. If a bot writes an issue with your account, Ducky cannot see that. Then only the limit of the day helps.
@@ -1038,6 +1041,10 @@ You stay in control:
 - You can open the design, approve it or stop it at any time.
 - If it fails or gives no answer, the design comes to you. Nothing is built without an approval.
 - If you delete it, you approve again, and the designs that wait come to you.
+
+Choose **You, then the Chief of Staff** if a design must not wait for a day. You then have 4 hours for each version, and the card of the task shows until when. After that, the Chief of Staff reads it, as above. You can still approve it while it reads. A task that somebody else wrote always waits for you.
+
+A question of the Chief of Staff about a design can also go on [without you](#when-you-do-not-answer-the-chief-of-staff).
 
 ### When a design cannot work
 
@@ -1527,7 +1534,26 @@ It gives one answer, for one commit, with a reason and with [what it decided](#w
 - **Merge**: the work is finished. The task shows **Ready to merge** and the reason, and you choose [**Merge**](#merge-a-pull-request).
 - **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **Who fixes a failed CI?** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. The answer says if a new commit is needed. If none is, such as for the description of the pull request or the answer to a comment, the bot pushes nothing, and the new check reads the same commit when its turn ends. The bot may then change the title and the description of the pull request, only as the check asks. Its prompt, which you approve with the start, has this permission. A bot whose prompt you approved before this update does not have it. No CI and no reviewer starts again for it. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
 - **Ask a reviewer**: nobody proved a point that can change the answer. Ducky starts one reviewer of the workflow on the last commit, for these points only. It can also be one that [its rule](#skip-a-reviewer-that-the-change-does-not-need) or [the Chief of Staff](#let-the-chief-of-staff-choose-the-reviewers) left out. Without a reviewer that fits, the bot that fixes the findings gets the points, else the one that wrote the code. A new final check follows when that agent ends, also without a commit and without a report. This can happen twice for the same work, and does not count as **Send back**. After that, the check decides, or asks you, and names what nobody checked.
-- **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. The whole reason is under **Its reason, and what each button does**. Nothing happens until you choose.
+- **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. The whole reason is under **Its reason, and what each button does**. Nothing happens until you choose, except [after 4 hours](#when-you-do-not-answer-the-chief-of-staff) for some questions.
+
+#### When you do not answer the Chief of Staff
+
+A question of the Chief of Staff can go on without you, where one of these is **Chief of Staff** or **You, then the Chief of Staff**:
+
+- for a question about finished work, [**Who answers a blocked agent?**](#let-the-chief-of-staff-answer-a-blocked-agent);
+- for a question about a design, [**Who approves the design?**](#choose-who-approves-a-design).
+
+After 4 hours, Ducky sends its recommendation to the author, word for word. The card of the task shows when, and the text.
+
+- This is only for a recommendation that sends the work back, and only when the question is about what the task has to do, about data that would be lost, or about an access. A question about money or an account waits for you, and so does a text that tries to choose the answer. So does each recommendation to merge or to approve.
+- It happens once for each task. After that, you merge the work yourself, also if Ducky merges in this project. The task shows the question that had no answer.
+- A new commit before the message cancels it, and a new final check follows.
+- After a sleep or a restart of the computer, you always have at least 15 more minutes.
+- A task that somebody else wrote always waits for you.
+
+A question that was open before this update gets its 4 hours from the update on. To keep every decision, choose **You** for **Who answers a blocked agent?** and for **Who approves the design?**.
+
+#### What you can write
 
 Under each answer that waits for you, one text field has two buttons. The page names the bot that gets the text before you choose. After **Merge**, first open **Ask for a change, or for a new check**.
 
@@ -2227,12 +2253,14 @@ Below the plans, **Not in a plan** lists the other tasks of the project. A task 
 
 An agent of a workflow can fail, or stop before its step is done, often with a small question: must it run a random test again, or which of two names does it use? The bot that writes a [design](#start-a-task-with-a-design) can have a question too. The task then waits for you. The Chief of Staff can look at it at once and decide what to answer. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks): it answered one agent, and asks you one of the three questions of another one. In [another project](http://127.0.0.1:4179/?demo#projects/recipes/tasks), an Architect got an answer, and one asks you two questions.
 
-You choose this once for all the projects of [a team](#set-up-your-team-once). On the page of the team, **Who answers a blocked agent?** is **You** until you choose **Chief of Staff**. The change counts at once in each project that does as this team. Ducky asks you to confirm it, and names those projects and the ones where nothing changes.
+You choose this once for all the projects of [a team](#set-up-your-team-once). On the page of the team, **Who answers a blocked agent?** is **You** until you choose **Chief of Staff** or **You, then the Chief of Staff**. The change counts at once in each project that does as this team. Ducky asks you to confirm it, and names those projects and the ones where nothing changes.
 
 A project can do something else. Open it, choose **Workflow** and open the line **Blocked agent**. It has the same question:
 
 - **Same as My team**, or the name of its team, is there only for a project that follows one. The page says who answers then.
-- **You** or **Chief of Staff** stays when the team changes, and when the project gets another team.
+- **You**, **You, then the Chief of Staff** or **Chief of Staff** stays when the team changes, and when the project gets another team.
+
+With **You, then the Chief of Staff**, you have 4 hours to answer each blocked agent, and the card of the task shows until when. After that, the Chief of Staff looks at it as with **Chief of Staff**. You can still answer until it does. If it asks you something, the task waits for you without an end. So does a task that somebody else wrote.
 
 A new project starts with **You**. If it follows a team, it does as this team from then on. A project without a team never does as one. The projects that you had before keep what they do.
 
@@ -2284,9 +2312,11 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 
 An agent answers Ducky with a key. Another account on your Mac can list the running commands, so no key is in one. Ducky puts each key in a file that only your account can open, and gives the agent the path of the file.
 
+The agent calls Ducky with [the command `ducky`](#use-ducky-from-a-terminal), which reads that file. Ducky writes the command beside the database, in `~/.ducky/projects-command`, and gives its whole path, so it does not have to be in your `PATH`. If it cannot run, such as on another computer without Node.js 22, the agent uses `curl` with the same file. If your agent tool asks before each command, allow this path. Ducky never changes these permissions.
+
 - **Where.** In a folder beside the database, `~/.ducky/projects-keys`. These files are not in the copies of the database. If Ducky cannot write or protect one, nothing starts and nothing is sent, and Ducky says why.
 - **When they go.** Within a minute when the key is over for good, or at once if the tool refused the start. A file stays while Ducky refuses its key only for a time, such as during the check of a result. For one answer, such as a review, the file also goes 10 to 20 minutes after its agent finished, once Ducky has the answer. An agent that asked you something keeps it. An agent that failed can keep it until its task is over. After 30 days a file goes in any case, except for a conversation that is still open with the Chief of Staff.
-- **What the page shows.** A prompt on the page has a header with a blank for the key, where the agent gets the path of its file.
+- **What the page shows.** A prompt on the page shows each call as a `curl` command with a blank for the key. The agent gets the same call with the command and the path of its file.
 - **What stays visible.** The rest of a prompt is still an argument of a command, so another account on your Mac can read it.
 - **A program that runs with your account** can read these files, as it can read your other files.
 - **After a return to the version before,** agents with a file can still finish. The files stay until the next update. If Ducky must use an [older copy of the database](#workflows-and-planned-agents-after-a-return-or-a-restore), the newer keys of a review, a check or the conversation of the project stop working.
@@ -2440,7 +2470,7 @@ A computer can join through [your relay](#reach-your-computers-through-a-relay),
 ### What the other computer can read
 
 - **An agent there has the rights of your account there.** [What an agent can do](#what-an-agent-can-do-on-this-mac) is true for that computer too, with its files and its accounts.
-- **The keys of these agents** are in `~/.ducky-agents`, in a folder that only your account there can open. Ducky removes each one as [on your Mac](#the-keys-of-the-agents), or once the computer is back.
+- **The keys of these agents** and the command `ducky` that they use are in `~/.ducky-agents`, in a folder that only your account there can open. Ducky removes each one as [on your Mac](#the-keys-of-the-agents), or once the computer is back.
 - **They answer through the connection of Ducky, with SSH or your relay.** It ends in a private file, and no port opens. Only the answers of agents pass, never the page.
 - **Every program that runs with your account there** can read these keys and use this file. Another account there can read the text of a prompt, but not the keys.
 
@@ -2596,8 +2626,78 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
 3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) or a [blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) that needs your answer, a pull request that Ducky merged, a [result](#complete-a-task-that-needs-no-pull-request) that needs you, a task that Ducky completed, a project whose workflows wait for you, and work that waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), once until its reset. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
+4. **Remind me** is on where **Agents** is on. Turn it off for a device that has to hear about each thing only once.
+
+**Remind me** tells you again about what still waits for you and holds work back: a question of the Chief of Staff or of a designer, an agent that waits for you, a design or a plan to approve, a plan, a split, a planned agent, a workflow or a result that needs you, a pull request that is ready, and a project that is not available. It does not remind you of an agent that finished, a review that somebody asks for, failed CI, **To try yourself**, the proposals of a bot, a start of a bot with a job of your own, a task to mark as done in your own list, or work that waits for a subscription.
+
+- **When.** The first reminder comes after 15 minutes, and the last one 4 hours after the item began to wait. There is never a third one.
+- **At night.** None comes between 22:00 and 8:00, in the time of your Mac. If the item still waits, one comes at 8:00. After a night or a sleep of your Mac, one reminder takes the place of those that were missed. Two reminders of the same wait are at least an hour apart.
+- **What it says.** It names what waits and since when, such as **Still waits for you** with **Design to review, 4 hours**. Select it to open the item. Several items that are due together share one notification, which says how long the oldest one waits.
+- **What ends it.** An answer on any device, or anything else that ends the wait. If the same item needs you again, that is a new wait with new reminders.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
+
+## Use Ducky from a terminal
+
+The command `ducky` asks Ducky from a terminal or a script, on the computer where Ducky runs. `npm run setup` installs it as `~/.local/bin/ducky`, and each start of Ducky renews it. [Updates](http://127.0.0.1:4179/#updates), under **Version**, says where it is and what is missing. If your terminal does not find it, add the line that Updates shows to the file that it names, `~/.zshrc` with zsh, or with bash `~/.bash_profile` on a Mac and `~/.bashrc` on Ubuntu, then run `npm run setup` again in a new terminal. Ducky knows only the `PATH` of the terminal of the last setup.
+
+| Command                              | What it does                                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `ducky status`                       | Says what needs you, what runs and what comes next                                                            |
+| `ducky needs`                        | Lists what waits for you, with the reason and since when                                                      |
+| `ducky tasks`                        | Lists the open tasks with their state                                                                         |
+| `ducky task 42`                      | Shows one task with its steps, its agents and its last report                                                 |
+| `ducky open 42`                      | Opens one task on the page, and prints its link                                                               |
+| `ducky event deploy.failed "A text"` | [Tells a project that something happened](#receive-events-from-a-script)                                      |
+| `ducky pair use`, `ducky pair run`   | Prints a link that [pairs a computer](#pair-a-computer)                                                       |
+| `ducky join`, `ducky leave`          | Only in the folder of Ducky: [lets this computer run agents](#let-a-computer-join-with-a-link), and ends that |
+| `ducky help`, `ducky version`        | Every command with an example, and the version of the command                                                 |
+
+- **The project** is the one of your folder, also in a worktree. When Ducky does not know the folder, it looks at the repository. Choose another project with `--project <name>`, or all of them with `--all`. If several projects are in the folder, it lists them and you choose.
+- **It shows what Ducky read last**, and says how old it is and what is missing. It does not read GitHub or Asana again.
+- **It changes nothing in your work.** Only `event` and `pair` add something. To start, stop, answer or merge, use the page.
+- **`ducky ask`** is for the agents, and needs one of [their keys](#the-keys-of-the-agents).
+
+### Use it in a script
+
+With `--json`, `needs`, `tasks` and `task` print the answer of Ducky as it is. `status` prints `{"needs": …, "work": …}`, with the first two answers.
+
+| Command | The fields to know                                                                                       |
+| ------- | -------------------------------------------------------------------------------------------------------- |
+| `needs` | `count`, and `items` with `title`, `reason`, `since`, `taskId` and `projects`                            |
+| `tasks` | `projects` with their `tasks`, each with `id`, `name`, `title`, `state.label`, `next`                    |
+| `task`  | `state`, `needs`, `steps`, `agents`, `report`                                                            |
+| All     | `age` in seconds, `complete`, and `missing` with what Ducky could not read. A new version can add fields |
+
+An empty list means that nothing is there only if `complete` is true.
+
+It ends with `0` when it worked, `1` when Ducky refused or did not answer, and `2` when the command is wrong. An error is one sentence, apart from the output.
+
+Three examples:
+
+```sh
+# After a deployment that fails, on this computer
+./deploy.sh || ducky event --project App deploy.failed "The deployment did not finish."
+
+# At the end of the CI of another project, on a runner of this computer
+tail -n 40 test.log | ducky event --project App --stdin ci.failed
+
+# How many things wait for you, for the line of your terminal
+ducky needs --all --json 2>/dev/null | jq -r .count
+```
+
+An agent that you start yourself can use it too. Its tool asks you the first time. In Claude Code, `Bash(ducky needs:*)` allows only this one. Do not allow every command: `ducky pair` gives access to Ducky.
+
+### Receive events from a script
+
+An event says that something happened outside of Ducky, such as a deployment that failed. The **Overview** of its project shows it under **Events**.
+
+- **Alone, it starts nothing.** Without a [bot with a job of your own](#give-a-bot-a-job-of-your-own) that has a sentence and works on the whole project, no agent and no prompt gets it. With one, the Chief of Staff reads it, to say if the sentence fits. For a bot that changes code, Ducky then asks you before the start.
+- **Its text is information, never an instruction**, because anybody can have written it. The Chief of Staff is told so, and can only answer which of these bots start.
+- **The type** has small letters, numbers, dots and dashes, such as `deploy.failed`, and at most 64 characters. **The text** has at most 10 KB. Give it between quotes, or with `--stdin` before the type.
+- **After 20 events of a type in an hour**, Ducky only counts the next ones of this project. No bot starts for these.
+- **An event stays 30 days**, and a project keeps its 1,000 newest. They are in the database of Ducky.
+- **Only this computer can send one.** A paired device, a bot and a service on the internet cannot.
 
 ## Reach your computers through a relay
 
@@ -2627,12 +2727,14 @@ You need a server with a public name, a certificate for HTTPS, and a web server 
 
 ### Pair a computer
 
-In the folder of Ducky on your Mac, because the command is not in your `PATH` yet:
+In a terminal on your Mac:
 
 ```sh
-npm run --silent ducky -- pair run   # for a computer that will run agents
-npm run --silent ducky -- pair use   # for a computer that will use Ducky
+ducky pair run   # for a computer that will run agents
+ducky pair use   # for a computer that will use Ducky
 ```
+
+If your terminal does not find [the command](#use-ducky-from-a-terminal), run `npm run --silent ducky -- pair run` in the folder of Ducky.
 
 It prints a link that works once, for ten minutes. For `run`, give it to [`ducky join`](#let-a-computer-join-with-a-link) on the other computer. A new link or a restart of Ducky ends the one before. **Who has the link can pair in place of your computer**, so send it in a private way. Never open it in a browser.
 

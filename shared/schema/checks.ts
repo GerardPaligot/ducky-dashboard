@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { commitId, resourceId, text } from "./basics.ts";
+import { later } from "./later.ts";
 import { sentRows } from "./proofs.ts";
 
 // The final check of a pull request, at the end of a workflow.
@@ -147,6 +148,9 @@ export const checkEvent = z.discriminatedUnion("kind", [
     // What the owner wrote. Without it, the agent gets the reason of the check.
     text: words.optional(),
     talk: inTalk,
+    // The owner did not answer the question, so the text is what the Chief of Staff
+    // recommended. An older release drops it.
+    late: z.literal(true).optional(),
   }),
   // The owner wants another check of the same commit. With `failed`, Ducky starts it,
   // because its agent failed or gave no answer.
@@ -165,6 +169,8 @@ export const checkEvent = z.discriminatedUnion("kind", [
     ...{ kind: z.literal("outdated"), at },
     reported: z.literal(true).optional(),
     unchanged,
+    // The new commit came before the message of the event `late` started, so nobody got it.
+    unsent: z.literal(true).optional(),
   }),
   // Ducky asked the code service for the merge, which can have happened.
   z.object({ kind: z.literal("merging"), at }),
@@ -205,6 +211,8 @@ export const check = z.object({
     .optional(),
   // When the owner tried what only they can check.
   tried: at.optional(),
+  // How long its question waits for the owner. An older release drops it.
+  later: later.optional(),
   events: z.array(checkEvent),
 });
 
@@ -240,7 +248,8 @@ export type Merging = z.infer<typeof merging>;
 // follows the bots of the project.
 export const approving = z.strictObject({
   sourceId: resourceId,
-  by: z.enum(["you", "lead"]),
+  // With "later", the Chief of Staff approves when the owner did not answer.
+  by: z.enum(["you", "later", "lead"]),
 });
 
 export type Approving = z.infer<typeof approving>;

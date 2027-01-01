@@ -13,7 +13,7 @@ import { noteIn, said, sends, tryAgain } from "./lib/clicks.mjs";
 import { later, openLine, pairedDevice } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 import { useTheme, viewsOf } from "./lib/views.mjs";
-import { workflowIn } from "./lib/workflow.mjs";
+import { approverOf } from "./lib/workflow.mjs";
 
 const start = "Start with a design";
 
@@ -38,6 +38,11 @@ await proveDemo(async (demo) => {
     await openMore();
     await newAgent.click();
   };
+  const approves = approverOf(demo);
+  const scale = async () => {
+    await approves("Chief of Staff");
+    await form("Scale a recipe for more people");
+  };
   const toggle = dialog.getByRole("switch", { name: start });
   const line = dialog.getByRole("list", { name: "Design" });
   const people = async () =>
@@ -51,8 +56,7 @@ await proveDemo(async (demo) => {
 
   // The workflow has an Architect, so it is on, and the owner can turn it off for one task.
   // The designer is not one of those who take the task.
-  await recipe(31);
-  await another();
+  await scale();
   assert.equal(await mate("Sage").count(), 0);
   assert.equal(await toggle.count(), 0);
   await pickBot("Cook");
@@ -128,8 +132,7 @@ await proveDemo(async (demo) => {
   console.log("the form keeps two texts, and shows the prompts of both bots");
 
   // The whole start needs no mouse, and two clicks start one designer.
-  await recipe(31);
-  await another();
+  await scale();
   await mate("Cook").focus();
   await page.keyboard.press("Space");
   // What Cook does is between them.
@@ -252,8 +255,7 @@ await proveDemo(async (demo) => {
 
   // The Chief of Staff approves a design. The owner sees when and why, and the builder
   // starts without them.
-  await recipe(31);
-  await another();
+  await scale();
   await pickBot("Cook");
   await button("Start Sage").click();
   await openLine("Design");
@@ -285,7 +287,8 @@ await proveDemo(async (demo) => {
   await without.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await views("without");
   // The owner has the last question, and can ask for changes.
-  await recipe(38);
+  await approves("Chief of Staff");
+  await map.getByText("Plan the meals of a week").click();
   await openLine("Design");
   await panel.getByText("Should a past week stay for eight").first().waitFor();
   await panel.getByText("The Chief of Staff suggests this.").waitFor();
@@ -302,8 +305,7 @@ await proveDemo(async (demo) => {
   console.log("the Chief of Staff approves a design, or the owner decides");
 
   // A start with a design can wait for a time. Its card says who does what.
-  await recipe(31);
-  await another();
+  await scale();
   await pickBot("Cook");
   await direction.fill("Round to what a kitchen can measure.");
   await adjust();
@@ -323,14 +325,7 @@ await proveDemo(async (demo) => {
   });
   const approve = button("Approve and start Cook");
   // Here the owner chose to approve the designs.
-  await visit("projects/recipes");
-  await tabs.getByText("Workflow").click();
-  const workflow = workflowIn(page);
-  await workflow.line("Design").open();
-  const approver = workflow.choice("Who approves the design?");
-  await approver.value("You").click();
-  await approver.is("You");
-  await tabs.getByText("Tasks", { exact: false }).first().click();
+  await approves("You");
   await map.getByText("Plan the meals of a week").click();
   await openLine("Design");
   await opinion.getByText("Critic", { exact: true }).waitFor();

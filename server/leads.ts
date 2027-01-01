@@ -46,6 +46,7 @@ import {
 } from "../shared/tasks.ts";
 import { designerAt, workflowOf } from "../shared/workflows-bots.ts";
 import {
+  answererNow,
   approverOf,
   answersItself,
   mergesItself,
@@ -352,7 +353,9 @@ export function describe(
           : "The owner",
       whoAnswersABlockedAgent: answersItself(project.sourceId, data)
         ? "The Chief of Staff, in a separate look at each one. Else the owner. You cannot answer an agent here."
-        : "The owner",
+        : answererNow(project.sourceId, data) === "later"
+          ? "The owner. After 4 hours without an answer, the Chief of Staff, in a separate look at each one. You cannot answer an agent here."
+          : "The owner",
       whoDesignsATask:
         designer &&
         `${designer.name}, before the code. ${approverOf(project.sourceId, data).why}`,

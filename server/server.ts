@@ -21,6 +21,7 @@ import { refuse, type Answer, type Call, type Picture } from "./route.ts";
 import { createSignals, type Work } from "./signals.ts";
 import { createSmallLook } from "./small-look.ts";
 import * as features from "./routes/index.ts";
+import { commandVersion, versionHeader } from "../shared/command-version.ts";
 import { type Services } from "./services.ts";
 
 const headers = new Map([
@@ -32,6 +33,7 @@ const headers = new Map([
   ["X-Content-Type-Options", "nosniff"],
   ["Referrer-Policy", "no-referrer"],
   ["Cache-Control", "no-store"],
+  [versionHeader, String(commandVersion)],
 ]);
 
 const longestConnection = 5 * 60_000;

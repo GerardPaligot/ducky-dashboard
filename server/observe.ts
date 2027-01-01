@@ -1,10 +1,12 @@
 import { decidedLately } from "./lists.ts";
+import { withKnown } from "../shared/state/known.ts";
 import { needsLook } from "../shared/workflows-runs.ts";
 import { runItem } from "../shared/workflows-words.ts";
 import { compare } from "./activity.ts";
 import { type Context } from "./context.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { messageFor, type WentBack } from "./push.ts";
+import { remind } from "./reminders.ts";
 import { forgetTexts } from "./reviews.ts";
 import { why } from "./refreshes.ts";
 import { waits } from "./sources/cache.ts";
@@ -241,6 +243,10 @@ async function check(ducky: Context) {
         process.stderr.write("A notification could not be sent.\n");
       }
     }),
+  );
+  // Of what the page says needs the owner, also in a project with nothing at work.
+  await remind(ducky, withKnown(data, ducky.known())).catch(() =>
+    process.stderr.write("Ducky could not send the reminders.\n"),
   );
   return catalog;
 }

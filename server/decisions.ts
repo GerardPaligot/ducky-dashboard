@@ -65,6 +65,17 @@ export const shownPart = ({
   ...rest
 }: Design) => rest;
 
+// Whether the Chief of Staff decides about this design now, at once or after the time of the
+// owner.
+export function leadsDesign(
+  stores: Parameters<typeof approverIn>[0],
+  design: Pick<Design, "later"> | undefined,
+  sourceId: string,
+) {
+  const { by } = approverIn(stores, sourceId);
+  return by === "lead" || (by === "later" && !!design?.later?.passed);
+}
+
 // Who approves the designs of a checkout now.
 export const approverIn = (
   { bots, checks, workflows }: Pick<Stores, "bots" | "checks" | "workflows">,

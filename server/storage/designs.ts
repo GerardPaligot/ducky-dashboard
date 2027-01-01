@@ -107,7 +107,12 @@ export function openDesigns(path: string) {
     // The rest that can change: what others said about it, and what holds it back.
     change(
       id: string,
-      values: Partial<Pick<Design, "opinions" | "checks" | "returns" | "hold">>,
+      values: Partial<
+        Pick<
+          Design,
+          "build" | "checks" | "hold" | "later" | "opinions" | "returns"
+        >
+      >,
     ) {
       const known = get(id);
       if (known) replace({ ...known, ...values });

@@ -203,7 +203,9 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
   if (!moved && !newer && decided && run.state.kind === "ready")
     return { kind: "ready" };
   // The words of the owner go to the author whatever the commit is.
-  if (state.kind === "sent" && !started && (!moved || state.text !== undefined))
+  const unsent = state.kind === "sent" && !started;
+  const isLate = state.kind === "sent" && !!state.late;
+  if (unsent && (!moved || (state.text !== undefined && !isLate)))
     return { kind: "send" };
   // It is told as one end, so its agent is at rest before anything else happens.
   if (turn.kind === "working")
@@ -211,7 +213,11 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
   const acts = state.kind === "checking" || state.kind === "sent";
   if (turn.kind === "lost" && turn.hidden && (acts || moved))
     return { kind: "wait", hidden: turn.hidden, agent: true };
-  if (moved) return note({ kind: "outdated", at: new Date(now).toISOString() });
+  if (moved)
+    return note({
+      ...{ kind: "outdated", at: new Date(now).toISOString() },
+      ...(unsent && isLate && { unsent: true }),
+    });
   // The code service can show a push late.
   if (acts && "rested" in turn && !turn.rested)
     if (state.kind === "sent" || turn.kind === "unsure")
