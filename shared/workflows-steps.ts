@@ -11,6 +11,7 @@ import {
   worktreeBlank,
 } from "./launch.ts";
 import { commitPrompt, localBlanks } from "./local.ts";
+import { likeApproved } from "./project-first.ts";
 import { publishPrompt } from "./publish.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
@@ -202,16 +203,19 @@ export function currentCheck(
   base = "",
   tasks?: Task[],
 ) {
-  const { prompt: _, ...check } = next.final!.check;
+  const { prompt: approved, ...check } = next.final!.check;
   const branch = launchBranch(id);
   return {
     ...check,
-    prompt: promptWithBlanks(
-      { ...check, requestId: id },
-      {
-        ...{ project: asStarted(next, linked), branch, base, tasks },
-        inDucky: next.local && branch,
-      },
+    prompt: likeApproved(
+      approved,
+      promptWithBlanks(
+        { ...check, requestId: id },
+        {
+          ...{ project: asStarted(next, linked), branch, base, tasks },
+          inDucky: next.local && branch,
+        },
+      ),
     ),
   };
 }
@@ -225,17 +229,20 @@ export function improvementStep(
   base = "",
   tasks?: Task[],
 ): Omit<ApprovedLaunch, "requestId"> {
-  const { prompt: _, requestId: __, ...fix } = next.fix!;
+  const { prompt: approved, requestId: _, ...fix } = next.fix!;
   const step = { ...fix, profile: "final-fixer" as const };
   return {
     ...step,
-    prompt: promptWithBlanks(
-      { ...step, requestId: id },
-      {
-        ...{ project: asStarted(next, linked), base, tasks },
-        branch: launchBranch(id),
-        existingAgentId: step.bot ? undefined : "author",
-      },
+    prompt: likeApproved(
+      approved,
+      promptWithBlanks(
+        { ...step, requestId: id },
+        {
+          ...{ project: asStarted(next, linked), base, tasks },
+          branch: launchBranch(id),
+          existingAgentId: step.bot ? undefined : "author",
+        },
+      ),
     ),
   };
 }

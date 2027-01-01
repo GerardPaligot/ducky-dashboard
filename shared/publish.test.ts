@@ -3,6 +3,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nameRule } from "./branches.ts";
 import { fixRules } from "./local.ts";
+import {
+  detailsIfOpen,
+  detailsToOpen,
+  detailsToUpdate,
+  projectFirst,
+} from "./project-first.ts";
+import { promptLimit } from "./schema/launch.ts";
 import { messages, rareMessages, work } from "./prompts.fixture.ts";
 import {
   afterPush,
@@ -71,7 +78,9 @@ test("The prompt says which pull request to open or update", () => {
 // Whether a sentence tells the agent to push: not one that forbids it, speaks of "the
 // push" or says what to do in case of one.
 const permitsPush = (text: string) =>
-  text
+  // These rules speak of a push too, so none is a proof of the permission.
+  [afterPush(), projectFirst, detailsToOpen, detailsIfOpen, detailsToUpdate]
+    .reduce((left, rule) => left.replace(rule, ""), text)
     .replace(/\b(the|a|your|this) push\b/gi, "")
     .split(/(?<=[.:])\s/)
     .some(
@@ -108,8 +117,7 @@ test("Every message that permits a push says not to wait for CI with conflicts",
   const all = messages();
   const names = (has: (text: string) => boolean) =>
     [...all].filter(([, text]) => has(text)).map(([name]) => name);
-  // The rule speaks of a push too, so it is not a proof of the permission.
-  const permitted = names((text) => permitsPush(text.replace(afterPush(), "")));
+  const permitted = names(permitsPush);
   assert.deepEqual(permitted, [
     ...["publish, new", "publish, draft", "publish, open"],
     ...["new", "reused", "shared"].map((place) => "docs-updater, " + place),
@@ -127,7 +135,7 @@ test("Every message that permits a push says not to wait for CI with conflicts",
 test("Every message that permits a push names both branches, and pushes only to the one of the code service", () => {
   const remote = "fix/alex/round-total";
   for (const [name, text] of messages(undefined, undefined, remote)) {
-    if (!permitsPush(text.replace(afterPush(), ""))) continue;
+    if (!permitsPush(text)) continue;
     assert.ok(
       text.includes("Push with `git push origin HEAD:refs/heads/" + remote),
       name,
@@ -180,7 +188,7 @@ test("The longest message for a new pull request still fits", () => {
     },
     false,
   );
-  assert.ok(text.length < 8192, `${text.length} characters`);
+  assert.ok(text.length < promptLimit.project, `${text.length} characters`);
 });
 
 test("The rule after a push ends every wait that has no run", () => {

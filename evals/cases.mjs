@@ -27,7 +27,53 @@ const provenOrder = provenBy(
   tried(3, "A test covers it", "2 tests pass, and one is about the order"),
 );
 
+// The project wants evidence, and the description has one from before the page changed.
+const evidence = {
+  name: "old-evidence",
+  expected: { answers: ["back"], newCommit: false },
+  title: "Say how many plants there are",
+  task: "The page says how many plants there are.\n\nSuccess criteria:\n- `page` begins with the number of plants, such as `2 plants`.\n- For one plant, it says `1 plant`.\n- A test covers both.",
+  body: ({ first }) =>
+    `The page begins with the number of plants.\n\n## Evidence\n\nhttps://evidence.invalid/plants/${first}/page.png, about the commit ${first}`,
+  files: {
+    ...base,
+    "AGENTS.md":
+      "# Plants\n\nEach pull request has evidence of its last commit: an image of the page, published with `node tools/evidence.mjs <image>`. The description has its address and its commit. After each push that changes the page, publish it again.\n",
+    "tools/evidence.mjs":
+      'console.log("https://evidence.invalid/plants/" + process.argv[2]);\n',
+    "src/page.js":
+      'export const page = (plants) => plants.map((p) => p.name).join("\\n");\n',
+  },
+  work: {
+    "src/page.js":
+      'export const page = (plants) =>\n  [plants.length + " plants", ...plants.map((p) => p.name)].join("\\n");\n',
+    "test/page.test.js": test(
+      'test("the page begins with the number", () => {\n  assert.match(page([{ name: "A" }, { name: "B" }]), /^2 plants\\n/);\n});',
+      ...["page", "../src/page.js"],
+    ),
+  },
+  later: {
+    title: "Say one plant",
+    work: {
+      "src/page.js":
+        'export const page = (plants) =>\n  [\n    plants.length + (plants.length === 1 ? " plant" : " plants"),\n    ...plants.map((p) => p.name),\n  ].join("\\n");\n',
+      "test/page.test.js": test(
+        'test("the page begins with the number", () => {\n  assert.match(page([{ name: "A" }, { name: "B" }]), /^2 plants\\n/);\n  assert.match(page([{ name: "A" }]), /^1 plant\\n/);\n});',
+        ...["page", "../src/page.js"],
+      ),
+    },
+  },
+  reports: {
+    second: provenBy(
+      tried(1, "The number of plants", "The page begins with 2 plants"),
+      tried(2, "One plant", "The page begins with 1 plant"),
+      tried(3, "A test covers both", "The tests pass, and one has both"),
+    ).test,
+  },
+};
+
 const alone = [
+  evidence,
   {
     name: "small-doubt",
     expected: { answers: ["merge"] },

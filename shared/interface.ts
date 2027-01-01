@@ -12,7 +12,7 @@ export const interfaceMethod = (code: Code) =>
     // A workflow has its prompts approved before the pull request and its base exist.
     `${readBase(code)} Judge only the change since their merge base. If nothing is visible, start and report nothing, and say so in your answer here.`,
     `Approved design: ${approvedBlank}`,
-    "Start the app as the project or instructions below say. See each changed screen whole, before (base branch) and after, wide and phone size, same data, and one or two others of the same kind. Never judge from code alone.",
+    "Start the app as the project or instructions below say. See each changed screen whole, before (base branch) and after, in the sizes that the project supports, or else wide and phone size, same data, and one or two others of the same kind. Never judge from code alone.",
     safely("start it"),
     "Compare with the app:",
     "- Components, colours, sizes, spaces and icons: its own, not near copies.",

@@ -4,6 +4,7 @@ import { partNames } from "../../shared/parts.ts";
 import { reportLabel } from "../../shared/reports.ts";
 import { taskReview, type TaskReview } from "../../shared/schema/local.ts";
 import {
+  type Followed,
   type LocalReport,
   type ShownReport,
 } from "../../shared/schema/reports.ts";
@@ -25,6 +26,11 @@ export const reportTone = ({
   tests,
 }: Pick<ShownReport, "state" | "tests">) =>
   tests && tests.caught < tests.of ? "waiting" : tones[state];
+
+const sourceOf = ({ from, kind }: Followed) =>
+  kind === "instructions"
+    ? `Instructions of ${from === "project" ? "the project" : "this computer"}`
+    : `Skill of ${from === "project" ? "the project" : "this computer"}`;
 
 // The reports of a task with their texts.
 export const useReports = ({ checks, id, proof, reports = [] }: ShownRun) =>
@@ -128,6 +134,7 @@ function Report({
   );
   if (!report) return <li className="report-head">{head}</li>;
   const { bugs, checked, criteria, notChecked, parts, said, told } = report;
+  const { followed, notFollowed } = report;
   return (
     <li>
       <details>
@@ -138,6 +145,36 @@ function Report({
             <code title={report.commit}>{report.commit.slice(0, 7)}</code>
           </small>
         </p>
+        {followed && (
+          <>
+            <h5>Instructions and skills</h5>
+            {followed.length ? (
+              <ul>
+                {followed.map((one, i) => (
+                  <li key={i}>
+                    {one.name}
+                    <small>{sourceOf(one)}</small>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>It found no instructions and no skill.</p>
+            )}
+          </>
+        )}
+        {!!notFollowed?.length && (
+          <>
+            <h5>Rules not followed</h5>
+            <ul>
+              {notFollowed.map(({ rule, why }, i) => (
+                <li key={i}>
+                  {rule}
+                  <small>{why}</small>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         {!checked && (
           <p>
             Ducky removes the texts {findingDays} days after the end of a task.

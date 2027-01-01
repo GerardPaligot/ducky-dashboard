@@ -69,6 +69,8 @@ test("The texts of a report go away, and its state and its commit stay", (t) => 
     said: [{ number: 1, kind: "bug", about: "The list is empty.", proof }],
     tests: { caught: 0, of: 1, notTried: 0 },
     bugs: [{ about: "The order is reversed" }],
+    followed: [{ kind: "skill", from: "project", name: "start-plants" }],
+    notFollowed: [{ rule: "Ask for a review", why: "Ducky forbids it." }],
   });
   const [first, other] = [report(10, 1), report(20, 2)];
   assert.equal(store.addReport(first, "one"), true);
@@ -77,8 +79,10 @@ test("The texts of a report go away, and its state and its commit stay", (t) => 
   store.addReport(other, "other");
   assert.equal(store.reportDigest(first.id), "one");
   assert.deepEqual(store.reports(uuid(1)), [first]);
-  const { bugs, checked, criteria, notChecked, said, ...head } = first;
+  const { bugs, checked, criteria, notChecked, said, ...others } = first;
+  const { followed, notFollowed, ...head } = others;
   assert.ok(bugs && checked && criteria && notChecked && said);
+  assert.ok(followed && notFollowed);
   assert.deepEqual(store.reportHeads().get(uuid(1)), [head]);
   assert.deepEqual(store.withText().toSorted(), [uuid(1), uuid(2)]);
   store.forget(uuid(1));

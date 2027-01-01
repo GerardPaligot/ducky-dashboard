@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { findingMark } from "../shared/marker.ts";
+import { asBefore, detailsToUpdate } from "../shared/project-first.ts";
 import { findingId } from "../shared/schema/local.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import {
@@ -180,6 +181,25 @@ test("The click sends an improvement once, with its mark and the words of its re
   assert.equal((await w.result())!.toRead, undefined);
   assert.equal(w.state.sent.length, length + 1);
 });
+
+for (const [when, change, has] of [
+  ["before", asBefore, false],
+  ["today", (now: string) => now, true],
+] as const)
+  test(`Improvements keep the permission of a correction that was approved ${when}`, async (t) => {
+    const w = await onlyBugs(t);
+    w.sql(
+      "UPDATE workflowRuns SET record=json_set(record,'$.next.fix.prompt',?)",
+      change(w.request.workflow!.fix!.prompt),
+    );
+    await w.restart();
+    await w.reviewed([w.improvement(1)]);
+    assert.equal((await w.improve(w.key(1))).status, 200);
+    await w.observe();
+    const { prompt } = w.state.sent.at(-1)!;
+    assert.ok(prompt.includes(findingMark(w.launch, 1, "improvement")));
+    assert.equal(prompt.includes(detailsToUpdate), has);
+  });
 
 test("A bot that corrects the findings also gets the improvements", async (t) => {
   const w = await onlyBugs(t, { fix: uuid(3) });

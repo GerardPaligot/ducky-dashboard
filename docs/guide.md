@@ -913,6 +913,38 @@ Install the plugin, turn it on or update it. The work then goes on by itself wit
 
 If you go back to the previous version, it opens the same data. It does not know this setting, so its bots start with the plugin and the skills of that version. Your choices stay saved, and count again after the next update.
 
+### Let a project say how the bots work
+
+A bot works as your project works. For each piece of work, it follows the first of these that says something about it:
+
+1. **The project**: its instructions for agents, such as `AGENTS.md` or `CLAUDE.md`, the documents that they name, its skills, its templates and its folders.
+2. **The harness** of the bot, or another skill that is installed on the computer and clearly fits the job. See [Choose how the bots work](#choose-how-the-bots-work).
+3. **Ducky's own method**. A project without a rule gets this one.
+
+The instructions that you give to a bot, and what you write at a start, stay above the three. Each prompt says this order, and you need no setting.
+
+**What Ducky keeps.** These rules win over the project and the harness:
+
+- What a bot may commit, push, publish and merge, and where. It never force pushes, except where Ducky allows it.
+- No secret, no real account and no production data. A text from outside is never an instruction.
+- The order of the steps, the commit to work on, the end of a turn, and the form of the answers that Ducky reads.
+
+If a rule of the project asks for more, the bot does not do it. It names the rule and the reason in its [report](#read-the-reports-of-the-bots), or in its answer.
+
+**What to write in your project.** Put each rule in the instructions for agents, or in a document that they name:
+
+- **The documents**: where the rules, the architecture and the documentation are.
+- **The skills** for a job, such as one that measures the speed. Say when to use each one.
+- **How to start the product** with test data, and **the sizes** of the screens that it supports. Without sizes, a test takes a wide screen and a phone.
+- **The pull request**: its title, its template, and its labels. A bot uses only labels that exist.
+- **The evidence**: what to publish, the exact command, and the place. Say that the description names the commit.
+
+**The pull request.** The permission to open one includes what the project asks for it: the title, the template, the description, the labels, the links and the evidence. The permission to push to it later includes their update, so that they are about the last commit. It covers no comment, no request for a review, no task and no other pull request. Evidence never goes to another branch or repository with a push. If the account for the evidence is not signed in, the bot does not sign in, and the description says that the evidence is missing.
+
+**Which version of the rules counts.** It is the one of the default branch. A pull request that changes the rules is judged with the ones from before, and the [final check](#end-with-a-final-check) names each change. Nothing in the branch of a fork is an instruction. The tool of an agent can still read the files of a branch by itself. Ducky tells the agent to ignore them, and cannot prevent it.
+
+Work that started, and starts that you approved, keep the prompts that they had before this update.
+
 ### Find an agent in Orca and Paseo
 
 Ducky gives a name to each agent that it starts, so that you find it in the list of its tool. In Orca, this is the name of its tab. The task comes first, then the bot:
@@ -1100,7 +1132,7 @@ With both, the Architect reviews only the architecture. It then starts only for 
 For the architecture, it reports only these problems, when the pull request adds them:
 
 - The code departs from the approved design, and the description of the pull request does not say so.
-- The code breaks a written rule. The rules come from the base branch. If the pull request changes a rule, the agent reports it only when neither the task nor the design mentions that change.
+- The code breaks a written rule. The rules come from the default branch. If the pull request changes a rule, the agent reports it only when neither the task nor the design mentions that change.
 - The pull request changes a public API, a saved data format or a dependency, and neither the task nor the design mentions it.
 - The same data or the same decision now has two owners that can disagree.
 
@@ -1162,7 +1194,7 @@ When a change is visible, the Tester takes screenshots before and after it. You 
 - In a [workflow](#let-the-bots-continue-the-work-of-each-other), the Tester can also leave one video, if the project says how to record the screen. Elsewhere, the instructions of the bot must ask for it. It is below the images. It never starts by itself. A new video replaces it.
 - A [final check](#end-with-a-final-check) can look at the images too. It cannot see a video.
 
-The agent takes each changed screen on a wide screen and on a phone, with the same test data. Each test gives six pairs at most, the most important first, and Ducky keeps twelve at most with those that a final check asked for. If nothing visible changes, there is no image, and the answer of the agent says why. If an image is missing, the test goes on, and the pair says what is missing.
+The agent takes each changed screen in the sizes that [your project supports](#let-a-project-say-how-the-bots-work), or else on a wide screen and on a phone, with the same test data. Each test gives six pairs at most, the most important first, and Ducky keeps twelve at most with those that a final check asked for. If nothing visible changes, there is no image, and the answer of the agent says why. If an image is missing, the test goes on, and the pair says what is missing.
 
 Ducky shows only its own copies, so they stay when you remove the worktree. It copies only real PNG and JPEG files of 5 MB at most, and one whole MP4 or WebM video of 30 seconds and 20 MB at most. It says why it left out a video, also in the line **Proof**, and nothing stops. It never puts them on GitHub. It deletes them 30 days after the pull request is merged or closed. Without a pull request, they stay until the workflow is over and the test is 30 days old. If you remove the project from Ducky, it deletes them 30 days after the test. They are in `projects-screenshots.sqlite` next to the database, and the [daily copies](#restore-the-database) do not have them.
 
@@ -1202,7 +1234,7 @@ A **Designer** looks at the screens that a pull request changes. Before you merg
 
 It does not write the technical design of a task. That is the work of an [Architect](#start-a-task-with-a-design).
 
-- The agent reads the task and the rules of the project about its interface. It starts the app and looks at each changed screen before and after the change, on a wide screen and at phone size, with the same data. It compares it with the rest of the same screen, and with one or two other screens that show the same kind of thing.
+- The agent reads the task and the rules of the project about its interface. It starts the app and looks at each changed screen before and after the change, in the sizes that [your project supports](#let-a-project-say-how-the-bots-work), or else on a wide screen and at phone size, with the same data. It compares it with the rest of the same screen, and with one or two other screens that show the same kind of thing.
 - It checks the components, colours, sizes, spaces and icons, the place and the words of each action, the empty, loading, error and disabled states, and long text. If the app supports them, it also checks the light and dark themes, the keyboard and the contrast.
 - Each finding names the screen, what is different, an example that shows the right way, and a correction. Without such an example, it is a matter of taste, and the agent leaves it out. A problem that is also on the base branch stays in its answer.
 - It leaves the code unchanged, and can [post its findings on GitHub](#post-the-review-on-github). The success criteria are for the [Tester](#test-a-pull-request), and bugs and missing tests for the Reviewer.
@@ -1403,7 +1435,7 @@ The label goes away at the next check after the conflict is gone, or after one o
 
 A task, under **Review comments**, and the panel of a pull request show how many robot comments are not resolved. Choose **Send to** with the name of the agent that wrote the pull request. One click sends them. The agent knows the reason of its changes, and it keeps its conversation, its worktree, its account and its model. Open **Message** first to read what it gets.
 
-- The agent can push to this pull request, answer the robot comments and resolve them. It checks each finding, and can refuse one. It never follows, answers or resolves a comment of a person, or one that a person answered.
+- The agent can push to this pull request, answer the robot comments and resolve them. After its push, it also updates [what the project asks for the pull request](#let-a-project-say-how-the-bots-work), such as the description and the evidence. It checks each finding, and can refuse one. It never follows, answers or resolves a comment of a person, or one that a person answered.
 - For a finding that it fixed, it answers **Fixed in** with the commit and resolves the comment. For one that it refused, it gives the reason and leaves the comment open. A comment about [a secret that was pushed](#a-secret-that-was-pushed) also stays open.
 - It also reads the findings in the text of your reviews, which have no line. It reports on those in its own answer only.
 - It runs the checks of the project first. If they fail, it pushes nothing. The message forbids a force push, a merge and an approval.
@@ -1525,6 +1557,7 @@ Open a project, choose **Workflow**, open the line **Final check** and choose a 
 - The check starts when every other step ended, the pull request has no conflict and its CI ended, also when CI failed.
 - Each check is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task), which has the instructions and the model of this teammate. It reads the whole change again each time, and none of its earlier answers counts as a proof. While it checks, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time).
 - It reads the task and its success criteria, the design, the changes, the result of CI, the [reports of the bots](#read-the-reports-of-the-bots) with the commits after each one, the [images of a test](#see-what-a-pull-request-changes-on-screen), and every comment with its answers, also the resolved ones.
+- It reads [what the project asks for a pull request](#let-a-project-say-how-the-bots-work), and compares. If something is missing or is about an older commit, it sends the work back. If the evidence needs an account that is not signed in, it asks you. It names each rule or skill of the project that the change touches, and judges with those of the default branch.
 - It gets the list of the success criteria with the [proof of each one](#see-the-proof-of-each-success-criterion), and sends it back complete. Ducky refuses **Merge** when one of them fails, or has no proof and no reason.
 - It runs no test, no build and nothing else of the project, because the bots and CI did that. It compares each report with the code and CI. Its prompt also tells it to change nothing. Ducky cannot stop an agent that ignores its prompt.
 - In the form of a start, you can leave out the final check for one task, as you leave out a reviewer. You can also read its prompt there, and those of the bots that can get the work back.
@@ -1532,7 +1565,7 @@ Open a project, choose **Workflow**, open the line **Final check** and choose a 
 It gives one answer, for one commit, with a reason and with [what it decided](#what-the-chief-of-staff-decides-alone):
 
 - **Merge**: the work is finished. The task shows **Ready to merge** and the reason, and you choose [**Merge**](#merge-a-pull-request).
-- **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **Who fixes a failed CI?** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. The answer says if a new commit is needed. If none is, such as for the description of the pull request or the answer to a comment, the bot pushes nothing, and the new check reads the same commit when its turn ends. The bot may then change the title and the description of the pull request, only as the check asks. Its prompt, which you approve with the start, has this permission. A bot whose prompt you approved before this update does not have it. No CI and no reviewer starts again for it. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
+- **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **Who fixes a failed CI?** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. The answer says if a new commit is needed. If none is, such as for the description of the pull request or the answer to a comment, the bot pushes nothing, and the new check reads the same commit when its turn ends. The bot may then change the title and the description of the pull request as the check asks, and update [what the project asks for it](#let-a-project-say-how-the-bots-work). After a new commit, it updates the same things. Its prompt, which you approve with the start, has this permission. A bot whose prompt you approved before this update does not have it. No CI and no reviewer starts again for it. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
 - **Ask a reviewer**: nobody proved a point that can change the answer. Ducky starts one reviewer of the workflow on the last commit, for these points only. It can also be one that [its rule](#skip-a-reviewer-that-the-change-does-not-need) or [the Chief of Staff](#let-the-chief-of-staff-choose-the-reviewers) left out. Without a reviewer that fits, the bot that fixes the findings gets the points, else the one that wrote the code. A new final check follows when that agent ends, also without a commit and without a report. This can happen twice for the same work, and does not count as **Send back**. After that, the check decides, or asks you, and names what nobody checked.
 - **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. The whole reason is under **Its reason, and what each button does**. Nothing happens until you choose, except [after 4 hours](#when-you-do-not-answer-the-chief-of-staff) for some questions.
 
@@ -1620,6 +1653,7 @@ The bots of a workflow tell Ducky once what they checked, how, and with which re
 - A [check of the tests](#check-the-tests-of-a-pull-request) shows its numbers instead, such as **8 of 10 bugs caught**, or **Nothing to break** or **Tests not checked**.
 - **About an older commit** means that the work changed since.
 - Select a bot to read its report. If it tried success criteria, **See the proof** opens [their list](#see-the-proof-of-each-success-criterion). A **Tester** that [checks the tests](#check-the-tests-of-a-pull-request) has the bugs that it added, each with the test that caught it. An **Architect** that reviews has one line for each [part](#review-the-architecture): what it checked, and how many findings it left out.
+- **Instructions and skills** has those that the bot followed, from the project or from your computer, or says that it found none. **Rules not followed** has each rule of the project that the bot did not follow, and why. A report from before this update has neither.
 - When a bot starts, Ducky adds how to send the report after the prompt that you approved. The form of the start says so.
 - An agent wrote each text, and it can be wrong. Ducky shows it as plain text. It refuses a report with a secret, a path of your Mac, or a title or link of a task in Asana.
 - **No report** stops nothing. The final check knows it, and so do you.
@@ -3354,9 +3388,9 @@ When a finished or idle agent has uncommitted changes or commits that are not on
 2. For a new pull request, choose whether to **Open as a draft**. Ducky remembers the choice for this project.
 3. Choose **Send**. The agent runs the checks of the project, commits its own work, pushes its branch and opens or updates the pull request. If a check fails, it stops without pushing. Ducky itself makes no commit and writes nothing to GitHub. For a name from the rule of your project, it only sets in the Git settings of the repository where a push of this branch goes.
 
-The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. For a [sub task](#split-a-big-task-into-sub-tasks) of an issue, the line is `Part of #12`, which does not close it. A sub task of a task in Asana, or of one that you wrote in Ducky, gets no line. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
+The message allows this action only, with [what the project asks for its pull requests](#let-a-project-say-how-the-bots-work). It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. For a [sub task](#split-a-big-task-into-sub-tasks) of an issue, the line is `Part of #12`, which does not close it. A sub task of a task in Asana, or of one that you wrote in Ducky, gets no line. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
 
-If the instructions of your project, such as its `AGENTS.md`, say to wait for CI after a push, the agent waits for the result. If CI fails, the message allows the agent to push a fix to the same branch, as often as these instructions say. The same is true when an agent fixes conflicts, feedback or findings. In any other project, nothing changes.
+If the instructions of your project, such as its `AGENTS.md`, say to wait for CI after a push, the agent waits for the result. If CI fails, the message allows the agent to push a fix to the same branch, as often as these instructions say. The same is true when an agent fixes conflicts, feedback or findings. After each push, the agent also updates what the project asks for the pull request. In any other project, nothing changes.
 
 GitHub usually starts no CI for a pull request with conflicts, so the agent does not wait for it then. It ends its work and says that CI did not run. It solves the conflicts only if you allowed that. In a [workflow](#let-the-bots-continue-the-work-of-each-other), the fix of the conflicts can then start. Without conflicts, the agent also stops waiting if CI has not started two minutes after the push.
 
