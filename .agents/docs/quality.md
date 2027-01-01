@@ -11,7 +11,7 @@
 - Get a temporary folder from `folder(name)` in `testing/folder.ts`, in a test, a fixture or a proof. It goes when the process ends, also after a failure. The next run removes what a killed run left, after a day. Never make one in another way.
 - A test that needs a new database passes its path through `newDatabase` of `testing/database.ts`, which copies an empty one. A test of an older format makes its own file.
 - `link` in `server/prepared.fixture.ts` links a project without a refresh. Do not read the page again when nothing changed.
-- A proof never waits in real time for a timer of the page. The page has a simulated clock, which also moves by itself. `later(target)` in `proofs/lib/page.mjs` moves it until a notice, a retry or a delay of the demo shows or hides something. Use `page.clock.runFor` to pass a known time. A page that `prove` did not open needs `page.clock.install()` before its first address.
+- A proof never waits in real time for a timer of the page. The page has a simulated clock, which also moves by itself. `later(target)` in `proofs/lib/page.mjs` moves it until a notice, a retry or a delay of the page itself shows or hides something. Never use it to wait until the demo has played what Ducky does: open a scene, as [Proofs](#proofs) says. Use `page.clock.runFor` to pass a known time. A page that `prove` did not open needs `page.clock.install()` before its first address.
 - A proof never calls the page, such as with `page.evaluate`, from the answer to a request, because the page can reload at that moment and the call then fails at random.
 - Test a rule that is true for every service of a role in `services/roles.test.ts`, not in the test of one service. Each folder has its data in `cases.fixture.ts`. To prove that a feature needs no service by name, use `services/sample.fixture.ts`, and import it just after `testing/setup.ts`.
 - Test what can run on [another computer](flows/computers.md#tests) also with the pretend one of `server/computers/pretend.fixture.ts`. Never use SSH in a test.
@@ -28,7 +28,7 @@
 
 CI runs every test, every proof, the types, the build, the format, the lengths and the check for private values on each pull request. It skips the tests that need macOS, such as those in `deploy/setup.test.ts`, `deploy/install.test.ts`, `deploy/release.test.ts`, `deploy/release-return.test.ts`, `deploy/release-repository.test.ts` and `deploy/remote.test.ts`, and a release does not run them either. So run these files on a Mac after a change in `deploy/`. The tests of Linux, such as `deploy/setup-linux.test.ts`, run in CI with a pretend systemd. On the Mac, run only what is close to your change.
 
-1. **While you work**, run the files that you name: `npm test -- <file>`. `npm run quick` runs every [quick test](#quick-tests-and-service-tests) in less than 10 seconds. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
+1. **While you work**, run the files that you name: `npm test -- <file>`. `npm run quick` runs every [quick test](#quick-tests-and-service-tests) in less than 10 seconds. After a visible change, run `npm run proof`, which builds the page and runs the [proofs](#proofs) of the change, or name some: `npm run build`, then `npm run proof -- plans tasks`. A named proof uses the last build.
 2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the lengths, the types, the build, [the check for private values](#nothing-personal-in-the-project) and every quick test. Then it runs the other test files that changed, those beside the changed code and those that use a changed script or fixture. It runs every test only for the files of [the short check](#the-short-check). It can miss a failure. CI then finds it.
 3. **After a push to a pull request**, wait for the result of CI before you end your turn. A commit that arrives during a review stops a workflow of Ducky.
 
@@ -44,8 +44,8 @@ CI runs every test, every proof, the types, the build, the format, the lengths a
 
    Conflicts that come while CI runs change nothing: the command still waits for the result.
 
-4. **If CI fails**, read the log and run only what failed. If that passes on the Mac or the cause is not clear, run everything: `npm run check -- all` and `npm run proof`. Fix the cause, run the short check, push and wait again. After two pushes that did not make CI pass, stop and say what fails.
-5. **If CI cannot run**, or gives no result, run everything on the Mac and say so. This happens when GitHub does not answer. It is not for a pull request with conflicts: see step 3.
+4. **If CI fails**, read the log and run only what failed. If that passes on the Mac or the cause is not clear, run everything: `npm run check -- all` and `npm run proof -- all`. Fix the cause, run the short check, push and wait again. After two pushes that did not make CI pass, stop and say what fails.
+5. **If CI cannot run**, or gives no result, run everything on the Mac, with `npm run check -- all` and `npm run proof -- all`, and say so. This happens when GitHub does not answer. It is not for a pull request with conflicts: see step 3.
 
 Push again only if you already have the permission to push to this branch. If you have no permission to push, end with the short check and say that CI did not run.
 
@@ -143,7 +143,7 @@ A code file has at most 800 lines, also a test or a proof, so that an agent can 
 
 ### Full runs on one computer
 
-`npm run check -- all`, `npm test` and `npm run proof` without a name are full runs. Each one starts at once, also when others work on the same computer. How many agents work at the same time is a setting of Ducky, **Agents at the same time**, and nothing here limits it.
+`npm run check -- all`, `npm test` and `npm run proof -- all` are full runs. Each one starts at once, also when others work on the same computer. How many agents work at the same time is a setting of Ducky, **Agents at the same time**, and nothing here limits it.
 
 - **The time limit.** A full run works for 30 minutes at most. Then it is stopped with everything that it started. It ends with the exit code 124, and counts as stopped, not as failed.
 - **The guard.** Each run of the tests or of the proofs, also of named files, has its own process for this: `scripts/guard.mjs`. When the run ends in any way, also killed, the guard stops what its tests left within 10 seconds, such as a server or a test in an endless loop. It stops only what it saw descend from its tests, or what has the mark of its run. If the guard itself is killed, the run says that some tests can still work. It looks once a second, and macOS hides the mark of a system program such as `sleep`. So one that a test starts with `detached: true` can go on if the test ends before the next look.
@@ -182,6 +182,21 @@ CI refuses a file that takes more than 30 seconds, because its machines are slow
 - **Such a file can get faster, but not slower.** CI compares it with its seconds in the list.
 - **A file leaves the list** when it takes at most 10 seconds in CI, or when it is gone. CI then says so. Take out its line.
 - **A new file in this list** needs its reason in `why`. First try to divide it, or to move its cases to a quick test.
+
+## Proofs
+
+A **proof** drives the page in Chrome.
+
+- **Write one only for what somebody sees, clicks or types.** A decision gets a [quick test](#quick-tests-and-service-tests).
+- **Open the screen in the state that it needs.** `/?demo=<name>` opens a scene of `browser/demo/scenes.ts`, and a proof can also give its own answers. Never wait for the demo to play what Ducky does.
+- **Ask the page once for a whole list**, as `readable` does in `proofs/lib/views.mjs`. Never ask for one element after the other.
+- **Add a step to a page that is open.** Load it again only to check the load.
+- **Wait for something on the page**, never for a number of seconds.
+- **A proof takes at most 30 seconds** on a computer that does nothing else. Divide a longer one by subject.
+
+`npm run proof` runs the proofs that the change concerns, and says why for each one. It finds them by the texts, the classes and the names that a proof and a file share, so a new proof needs no list. If it cannot tell, it runs every proof. It can miss one. CI then finds it. `npm run proof -- all` runs every proof, the longest first.
+
+Each run ends with the names of the proofs over the limit. Only CI fails, when one takes more than 90 seconds. There is no list of exceptions and no second try.
 
 ## Git in the tests
 
