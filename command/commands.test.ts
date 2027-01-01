@@ -3,45 +3,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { studio } from "../server/designs.fixture.ts";
 import { world, type World } from "../server/workflows.fixture.ts";
-import { commands, run, type Tools } from "./commands.ts";
+import { commands, type Tools } from "./commands.ts";
+import { shown, terminal } from "./flow.fixture.ts";
 import { openService } from "./service.ts";
 import { needsText } from "./text.ts";
 
-// What a world needs for the commands.
-type Around = Pick<
-  World,
-  "get" | "page" | "project" | "restart" | "root" | "services"
->;
-
-function terminal(w: Pick<Around, "page" | "root">, more: Partial<Tools> = {}) {
-  const opened: string[] = [];
-  const tools: Tools = {
-    service: (asking) =>
-      openService({ DUCKY_ADDRESS: w.page().origin }, asking),
-    signs: async () => ({ agents: [], unclear: false }),
-    ...{ folder: w.root, git: async () => undefined },
-    openLink: (url) => opened.push(url),
-    input: async () => Buffer.from(""),
-    ...more,
-  };
-  const ducky = async (...args: string[]) => {
-    const answer = await run(args, tools);
-    assert.equal(typeof answer, "string");
-    return answer as string;
-  };
-  return { ducky, opened };
-}
-
 const api = async (w: World, path: string) =>
   (await fetch(w.page().origin + path)).json();
-// The commands show what the page read before.
-async function shown(w: Around) {
-  // As the installed version keeps it.
-  w.services.shared = true;
-  await w.restart();
-  assert.equal((await w.get("snapshot")).status, 200);
-  assert.equal((await w.get(`projects/${w.project.id}`)).status, 200);
-}
 const encoded = (id: string) => encodeURIComponent(id);
 
 test("Each reading command shows what Ducky answers, as text and as JSON", async (t) => {
@@ -194,17 +162,20 @@ test("What the command cannot do is refused with one sentence and nothing is sen
 
 test("What is missing twice is said once, and what is in no project is not counted", () => {
   const lost = { name: "GitHub", reason: "No answer." };
-  const need = { title: "One", reason: "Read it", projects: [] };
+  const need = { id: "a1", title: "One", reason: "Read it", projects: [] };
   const base = { age: 120, complete: false, count: 0, items: [], outside: [] };
   assert.equal(
     needsText({ ...base, missing: [lost, lost] }),
     "Nothing needs you in what Ducky could read, which is not everything.\n\nRead 2 minutes ago.\nMissing: GitHub. No answer.",
   );
   const all = { ...base, complete: true, missing: [], outside: [need] };
-  const outside = "\n\nNeeds you, in no project\n  One: Read it\n\nRead 2";
+  const outside =
+    "\n\nNeeds you, in no project\n  One: Read it, ID a1\n\nRead 2";
   assert.ok(needsText(all).startsWith("No project needs you." + outside));
+  // A task has a number, so nobody needs its ID.
+  const items = [{ ...need, taskId: "example/app#1" }];
   assert.ok(
-    needsText({ ...all, count: 1, items: [need] }).startsWith(
+    needsText({ ...all, count: 1, items }).startsWith(
       "Needs you: 1\n  One: Read it" + outside,
     ),
   );

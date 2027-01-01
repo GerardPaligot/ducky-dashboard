@@ -1,4 +1,5 @@
 import { type IncomingMessage } from "node:http";
+import { versionHeader } from "../shared/command-version.ts";
 import { matchPath } from "../shared/paths.ts";
 import { refuse, type Answer, type Route } from "./route.ts";
 
@@ -100,6 +101,13 @@ export const byKey = [
 export const isForOwner = ({ access, method }: Route) =>
   !byKey.includes(access?.only ?? "") &&
   (method === "POST" || access?.only === "mac");
+
+// The only changes of the owner for which the command may ask. It shows what each action does
+// before it does it, so it never uses an address of the page.
+const ofCommand = [
+  ...["/api/actions", "/api/confirmations/confirm"],
+  ...["/api/confirmations/propose", "/api/events", "/api/relay/link"],
+];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
 const deviceCookie = "__Host-ducky";
@@ -249,6 +257,15 @@ export async function admit(
   if (match && !publicOrigin && isForOwner(match.route)) {
     const refusal = await refusalOf(req);
     if (refusal) return refusal;
+    if (
+      match.route.method === "POST" &&
+      req.headers[versionHeader.toLowerCase()] !== undefined &&
+      !ofCommand.includes(match.route.path)
+    )
+      return refuse(
+        403,
+        "The command cannot use this address. Use ducky help.",
+      );
   }
   if (
     agentsOnly &&

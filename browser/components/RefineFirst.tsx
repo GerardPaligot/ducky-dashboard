@@ -1,15 +1,10 @@
 import { useId } from "react";
-import { botsOf } from "../../shared/bots.ts";
 import { kindFor, type KindId } from "../../shared/schema/kinds.ts";
-import { type ProfileId, profileOf } from "../../shared/schema/profiles.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import {
-  partLimits,
-  refineFrom,
-  splitUses,
-} from "../../shared/schema/splits.ts";
+import { partLimits, refineFrom } from "../../shared/schema/splits.ts";
+import { refineOf } from "../../shared/start-build.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { canPlan } from "../../shared/plans.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
@@ -38,28 +33,13 @@ export function useRefineFirst({
 }) {
   const { data } = useDucky();
   const [chosen, choose] = useKept<boolean | undefined>("refine", undefined);
-  const count = task?.criteria?.length ?? 0;
-  const off = data.workflows?.refining?.some(
-    (s) => s.sourceId === project?.sourceId,
-  );
-  const shown =
-    offered &&
-    !task?.openSubtasks &&
-    !!profile &&
-    profileOf(profile).edits &&
-    canPlan(profile);
-  const on = shown && !later && (chosen ?? (count >= refineFrom && !off));
-  const bots = botsOf(data.bots, project?.sourceId);
-  const missing = splitUses.filter(
-    (use) => !bots.some((b) => b.kind === kindFor(use)),
-  );
+  const refine = refineOf(data, {
+    ...{ chosen, later, offered, profile, task },
+    sourceId: project?.sourceId,
+  });
   return {
-    ...{ shown, on, later, choose, count, missing },
-    // Who reads the task first.
-    name: bots.find((b) => b.kind === kindFor(splitUses[0]))?.name,
-    kinds: missing.slice(0, 1).map(kindFor) as KindId[],
-    reason:
-      on && missing.length ? "Create the bots of the split first." : undefined,
+    ...{ ...refine, later, choose },
+    kinds: refine.missing.slice(0, 1).map(kindFor) as KindId[],
   };
 }
 

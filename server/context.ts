@@ -80,6 +80,7 @@ import { type Services } from "./services.ts";
 import { createScreenshots } from "./screenshots.ts";
 import { createSplits } from "./splits.ts";
 import { findSplit, giveSplitKey, noteOfSplit } from "./splits-answers.ts";
+import { createConfirmations } from "./confirmations.ts";
 import { createSlots } from "./slots.ts";
 import { createSizes, measureWith } from "./sizes.ts";
 import { createReviewRequests } from "./review-requests.ts";
@@ -642,7 +643,8 @@ export function createContext(
         projects: linked,
       });
     },
-    // In place of its store, which nothing else uses.
+    // In place of their stores, which nothing else uses. `server.ts` opens the first one.
+    confirmations: createConfirmations(stores.confirmations),
     outside,
     projectView,
     // A random ID of this run of the server. It is not the page token.

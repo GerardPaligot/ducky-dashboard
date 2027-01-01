@@ -14,6 +14,7 @@ const base = {
 };
 
 const need = z.object({
+  id: text.optional(),
   title: text,
   reason: text,
   since: text.optional(),
@@ -60,6 +61,7 @@ export const workAnswer = z.object({
 export const taskAnswer = z.object({
   ...{ ...base, ...work },
   project: named.optional(),
+  needsYou: z.boolean(),
   needs: z.array(z.object({ reason: text })),
   steps: z.array(z.object({ name: text, state: text, bot: text.optional() })),
   agents: z.array(z.object({ title: text, tool: text, state: text })),

@@ -1,5 +1,6 @@
 import { GitPullRequestArrow } from "lucide-react";
 import {
+  canPublish,
   publicationLabels,
   publicationState,
   publishLabel,
@@ -9,9 +10,6 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Entry } from "../../shared/state/work.ts";
-
-export const canPublish = ({ status, unsent }: Agent) =>
-  !!unsent && ["idle", "done"].includes(status);
 
 // Sends the work of an agent to the code service, and says what became of the last
 // request.

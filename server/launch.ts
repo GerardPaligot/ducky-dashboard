@@ -164,7 +164,8 @@ export async function launch(
 
   const problem = await validateModel(orchestrator, request, account);
   if (problem) return problem;
-  if (planning.check) return { status: 200, body: { title } };
+  if (planning.check || planning.look)
+    return { status: 200, body: { title, account } };
   const rechecks = createRechecks(launching, subject, prompt);
   return startAgent(launching, subject, prompt, rechecks, {
     orchestrator,

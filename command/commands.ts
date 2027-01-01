@@ -7,6 +7,7 @@ import { needsAnswer, taskAnswer, workAnswer } from "./answers.ts";
 import { readArguments, type Given, type Option } from "./arguments.ts";
 import { findProject, type Place } from "./project.ts";
 import { Failed, Refused, type Asking, type Service } from "./service.ts";
+import { workCommands } from "./work.ts";
 import { needsText, statusText, tasksText, taskText } from "./text.ts";
 
 // What a command uses of the computer, so that a test can replace it.
@@ -17,20 +18,29 @@ export type Tools = Place & {
   signs(): Promise<Signs>;
   // Does nothing where no browser can open.
   openLink(url: string): void;
+  // Whether the owner reads and writes in a terminal.
+  terminal: boolean;
+  // Prints a text before the end of the command.
+  say(text: string): void;
+  // The answer of the owner, or nothing once the input ended.
+  ask(question: string): Promise<string | undefined>;
+  pause(milliseconds: number): Promise<void>;
   // The whole standard input, or more than the limit of it.
   input(most: number): Promise<Buffer>;
 };
 
 // The same for one command, whose name and agent go with each request. A key file takes the
 // place of the one of the variables.
-type Own = Omit<Tools, "service" | "signs"> & {
+export type Own = Omit<Tools, "service" | "signs"> & {
+  // The name of the command and what the owner wrote after it.
+  words: string[];
   service(keyFile?: string): Service;
 };
 
-// An answer to print as it came.
-export type Output = { body: Buffer | string; code: 0 | 1 };
+// What to print as it is. With 3, nobody knows yet if it worked.
+export type Output = { body: Buffer | string; code: 0 | 1 | 3 };
 
-type Command = {
+export type Command = {
   name: string;
   usage: string;
   about: string;
@@ -224,6 +234,7 @@ export const commands: Command[] = [
       return link;
     },
   },
+  ...workCommands,
   {
     name: "event",
     usage: "ducky event [--project <name>] [--stdin] <type> [text]",
@@ -363,15 +374,15 @@ const help = () =>
         `\n  ${usage}\n    ${about}${kind === "reads" ? "" : " It changes Ducky."}\n    Answer: ${answers}\n    Example: ${example}`,
     ),
     "\nWithout --project, it uses the project of this folder.",
-    "It ends with 0 when it worked, 1 when Ducky refused or did not answer, and 2 when the command is wrong.",
+    "It ends with 0 when it worked, 1 when Ducky refused or did not answer, 2 when the command is wrong, and 3 when nobody knows yet if it worked. Then run the same command again.",
   ].join("\n");
 
 // What the owner can only do on the page for now.
 const actions = new Set([
-  ...["start", "launch", "run", "stop", "cancel", "pause", "resume", "retry"],
+  ...["launch", "run", "cancel", "pause"],
   ...["merge", "approve", "answer", "accept", "refuse", "review", "publish"],
   ...["add", "create", "new", "remove", "delete", "close", "complete", "done"],
-  ...["set", "settings", "update", "send", "message", "plan", "assign"],
+  ...["set", "settings", "update", "send", "plan", "assign"],
 ]);
 
 // Ducky says if the agent around the command is one of its bots. Without an agent, nothing asks
@@ -400,5 +411,5 @@ export async function run([name = "help", ...rest]: string[], tools: Tools) {
   const service = (keyFile?: string) =>
     tools.service({ keyFile, signs, action: command.name });
   if (command.local) await mayChangeHere(await signs(), service);
-  return command.run(given, { ...tools, service });
+  return command.run(given, { ...tools, service, words: [known, ...rest] });
 }

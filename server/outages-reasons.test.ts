@@ -83,6 +83,7 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       // First, because it only shows what the others noted.
       ["/api/results", "/api/results?" + about],
       ["/api/accounts", `/api/accounts?${tool}&run=${task}`],
+      ["/api/actions", "/api/actions"],
       ["/api/answer", "/api/answer?id=" + agent],
       ["/api/task-lists", "/api/task-lists?tracker=asana&q=Tasks"],
       ["/api/task-places", "/api/task-places?tracker=asana"],

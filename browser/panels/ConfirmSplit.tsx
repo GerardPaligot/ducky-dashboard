@@ -1,12 +1,16 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { FormNote } from "../components/ClickNotes.tsx";
 import { ActButton, Reason } from "../components/ui.tsx";
-import { toolNames } from "../../services/index.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSplitChange } from "../lib/split-clicks.ts";
+import {
+  maybeRunning,
+  startsAgain,
+  stopSplitNotes,
+} from "../../shared/state/follow-notes.ts";
 import { asPlan } from "../../shared/state/splits.ts";
-import { agentsAtWork, waitingFor } from "../../shared/state/steps.ts";
+import { waitingFor } from "../../shared/state/steps.ts";
 import { type Entry } from "../../shared/state/work.ts";
 import { type ShownSplit } from "../../shared/schema/splits.ts";
 
@@ -65,24 +69,7 @@ function ConfirmSplit({ split: asked, change, from }: Props) {
 
 function Stop({ split }: { split: ShownSplit }) {
   const { data } = useDucky();
-  const count = agentsAtWork(asPlan(split), data).length;
-  return (
-    <>
-      <p>
-        Ducky starts nothing more for this task, and you cannot start this split
-        again. The task stays open.
-      </p>
-      {split.state.kind === "running" && (
-        <p>
-          The pull requests that are open stay open.
-          {count > 0 &&
-            (count === 1
-              ? " 1 agent works now. It ends its turn, and nothing follows it."
-              : ` ${count} agents work now. They end their turn, and nothing follows them.`)}
-        </p>
-      )}
-    </>
-  );
+  return stopSplitNotes(split, data).map((note) => <p key={note}>{note}</p>);
 }
 
 function Stuck({
@@ -105,18 +92,9 @@ function Stuck({
     <>
       <p>{title}</p>
       {"reason" in state && <p className="waiting">{state.reason}</p>}
-      {state.kind === "unconfirmed" && (
-        <p>
-          An agent may be running already. Look in {toolNames("or")} before you
-          continue.
-        </p>
-      )}
+      {state.kind === "unconfirmed" && <p>{maybeRunning()}</p>}
       {type === "retry" ? (
-        <p>
-          This starts a new agent with the text that you approved.
-          {started &&
-            " The earlier agent and its pull request stay as they are."}
-        </p>
+        <p>{startsAgain(started)}</p>
       ) : (
         <>
           <p>

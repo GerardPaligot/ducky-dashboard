@@ -1,7 +1,4 @@
-import {
-  type ShownRun,
-  type WorkflowRequest,
-} from "../../shared/schema/workflows.ts";
+import { type WorkflowRequest } from "../../shared/schema/workflows.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { linkOf } from "../../shared/follow-sync.ts";
 import { teamNameOf } from "../../shared/team.ts";
@@ -10,33 +7,8 @@ import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
 import { useEdit } from "./team.ts";
+import { workflowNotices } from "../../shared/state/follow-notes.ts";
 import { designEntry, runEntry } from "../../shared/state/work.ts";
-
-const notices: Record<
-  Exclude<WorkflowRequest["type"], "answering" | "approving" | "merging">,
-  string
-> = {
-  save: "Workflow saved",
-  stop: "Workflow stopped",
-  dismiss: "Workflow dismissed",
-  resume: "Workflow resumed",
-  guard: "List saved",
-  answer: "Your answer goes to the agent soon",
-  reply: "Your answer goes to the agent soon",
-  tried: "Marked as done",
-  done: "Marked as done",
-  recheck: "A new final check starts soon",
-  nothingLeft: "A new final check starts soon",
-  rule: "Choice saved",
-  review: "The review starts soon",
-  place: "Choice saved",
-  refining: "Choice saved",
-  stacking: "Choice saved",
-  improve: "The author corrects them soon",
-  resend: "The findings go out again soon",
-  anyway: "The workflow goes on without the missing answers",
-  replaced: "Secret marked as replaced",
-};
 
 const noticeOf = (request: WorkflowRequest, data: Snapshot) =>
   request.type === "merging"
@@ -58,13 +30,7 @@ const noticeOf = (request: WorkflowRequest, data: Snapshot) =>
           }[request.by]
         : request.type === "anyway" && request.head
           ? "The workflow goes on with this pull request"
-          : notices[request.type];
-
-// The stop on screen, so that an old page cannot resume a later one.
-export const resumeOf = ({ id, state }: ShownRun): WorkflowRequest => ({
-  ...{ type: "resume", id },
-  at: state.kind === "stopped" ? state.at : undefined,
-});
+          : workflowNotices[request.type];
 
 // Changes the workflow of a project, or of a task. `on` is the work whose buttons it has.
 // `done` runs at the click, or once the owner answered the question of its team. A dialog gives

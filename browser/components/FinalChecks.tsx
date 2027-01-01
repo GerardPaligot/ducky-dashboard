@@ -14,7 +14,11 @@ import { askOf, lastCheck, toTryOf } from "../../shared/final.ts";
 import { reportLabel } from "../../shared/reports.ts";
 import { imagesKey } from "../../shared/screenshots.ts";
 import { type ShownReport } from "../../shared/schema/reports.ts";
-import { mergesItself } from "../../shared/workflows-deciders.ts";
+import {
+  afterCheck,
+  mergesAlone,
+  mergesNext,
+} from "../../shared/state/follow-notes.ts";
 import { finalAnswer } from "../../shared/workflows-runs.ts";
 import {
   answerLabel,
@@ -355,9 +359,7 @@ export function FinalAnswer({
     data.bots?.find((b) => b.id === botId)?.name;
   const author = nameOf(run.botId);
   const checker = nameOf(run.steps.find((s) => s.id === "final")?.by);
-  const home = data.projects?.find((p) => p.id === run.projectId);
-  const automatic =
-    !stays && !run.byYou && !!home && mergesItself(home.sourceId, data);
+  const automatic = !stays && mergesAlone(run, data);
   const pr = pulls.find((p) => p.url.toLowerCase() === pull?.url.toLowerCase());
   const asks = state.kind === "asks";
   const secret = !!run.local?.secrets && seeFinding;
@@ -436,12 +438,8 @@ export function FinalAnswer({
   );
   const after = (
     <>
-      <p>
-        A new final check follows what you send to the author. When you ask only
-        for a new final check, it looks at all the work again, and the author
-        gets nothing.
-      </p>
-      {automatic && <p>If the next answer is Merge, Ducky merges it.</p>}
+      <p>{afterCheck}</p>
+      {automatic && <p>{mergesNext}</p>}
       <Reason projectId={run.projectId}>{off}</Reason>
     </>
   );

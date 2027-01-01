@@ -24,6 +24,9 @@ import { type Located } from "./linked.ts";
 export type Planning = {
   // Checks everything and starts nothing.
   check?: true;
+  // The same for a click of the owner that comes later. It never refuses a launch only because
+  // it cannot be planned.
+  look?: true;
   // Runs just before the start, with no wait in between, and again when a tool
   // made the launch wait for its turn. A reason refuses it.
   gate?: () => string | undefined;

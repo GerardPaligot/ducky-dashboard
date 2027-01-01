@@ -46,6 +46,7 @@ const reasonsIn = (value: unknown, isReason = false): string[] =>
 export const routesOf = {
   final: [
     "/api/accounts",
+    "/api/actions",
     "/api/answer",
     "/api/changes",
     "/api/check",

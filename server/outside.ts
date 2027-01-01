@@ -108,7 +108,7 @@ export function createOutside({
 
   // The confirmed text of each task from outside, for the agent, and the text of each other
   // one that it cannot read itself. It throws when a task from outside has none.
-  async function pass(about: About, agentId?: string) {
+  async function pass(about: About, agentId?: string, isLook?: true) {
     if ("none" in about) return [];
     const all = new Map(
       about.taskIds.flatMap((given) =>
@@ -145,7 +145,7 @@ export function createOutside({
       }
       const { author, title } = origin;
       const at = new Date().toISOString();
-      asked.set(taskId, { title: shownText(title), author, at });
+      if (!isLook) asked.set(taskId, { title: shownText(title), author, at });
       throw new NotConfirmed(
         taskId,
         outside.get(taskId)
@@ -242,6 +242,15 @@ export function createOutside({
 
   return {
     guard,
+    // The digest of each text from outside that an agent of this task gets. It throws when the
+    // owner did not confirm one, and then only the page can go on.
+    async digestsOf(taskId: string) {
+      const found = await pass({ taskIds: [taskId] }, undefined, true);
+      return found
+        .filter((text) => text.isOutside)
+        .map((text) => text.digest)
+        .join();
+    },
     // What the owner reads before the confirmation, with what it hides.
     async text(taskId: string): Promise<OutsideText> {
       const origin = await readOutside(taskId);

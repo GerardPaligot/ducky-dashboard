@@ -132,7 +132,7 @@ const allowed: Record<string, { why: string; uses: string[] }> = {
 const looking: Record<string, number> = Object.fromEntries(
   `
   App.tsx 2
-  components/Accounts.tsx 2
+  components/Accounts.tsx 1
   components/Answer.tsx 1
   components/BranchHealth.tsx 3
   components/BugTestResult.tsx 5
@@ -161,7 +161,6 @@ const looking: Record<string, number> = Object.fromEntries(
   components/Progress.tsx 1
   components/ProjectChat.tsx 3
   components/ProviderField.tsx 1
-  components/Publish.tsx 1
   components/ResultCard.tsx 12
   components/Roadmap.tsx 16
   components/RunCard.tsx 4
@@ -175,7 +174,7 @@ const looking: Record<string, number> = Object.fromEntries(
   components/TaskEnd.tsx 2
   components/TaskLines.tsx 3
   components/TaskPlans.tsx 9
-  components/TaskWorkflow.tsx 7
+  components/TaskWorkflow.tsx 6
   components/ToAssistant.tsx 1
   components/TryIt.tsx 1
   components/ui.tsx 1
@@ -193,7 +192,6 @@ const looking: Record<string, number> = Object.fromEntries(
   lib/task.ts 1
   lib/update.ts 1
   lib/workflowLines.ts 1
-  lib/workflows.ts 1
   pages/Overview.tsx 1
   pages/PullRequests.tsx 1
   panels/Chat.tsx 1
@@ -201,7 +199,7 @@ const looking: Record<string, number> = Object.fromEntries(
   panels/ConfirmMerge.tsx 1
   panels/ConfirmPublish.tsx 1
   panels/ConfirmRoadmap.tsx 2
-  panels/ConfirmSplit.tsx 3
+  panels/ConfirmSplit.tsx 2
   panels/ConfirmUpdate.tsx 1
   panels/Details.tsx 1
   panels/EditRoadmap.tsx 1

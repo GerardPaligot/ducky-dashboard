@@ -3,7 +3,7 @@ import { ActButton, Reason } from "../components/ui.tsx";
 import { onAgent, useClick, useOff } from "../lib/clicking.ts";
 import { useForm, useKept } from "../lib/forms.ts";
 import { tasksOf, toolOf } from "../../services/index.ts";
-import { mayUseActive } from "../components/Accounts.tsx";
+import { mayUseActive } from "../../shared/start-notes.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { publishLabel, publishPrompt } from "../../shared/publish.ts";
 import { type Agent } from "../../shared/schema/agents.ts";

@@ -1,4 +1,4 @@
-import { codeName } from "../../services/index.ts";
+import { feedback } from "../../shared/start-notes.ts";
 import { Bot, Plus } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { formProblem } from "../../shared/state/computers.ts";
@@ -57,8 +57,6 @@ export type Draft = {
   // The design to challenge, in the version that the owner reads.
   challenge?: { design: ShownDesign; version: string };
 };
-
-export const feedback = `The agent reads the latest PR comments and applies valid fixes. It can push to the PR branch only if verification passes. Then it can answer and resolve robot comments with your ${codeName()} account. It never answers a person.`;
 
 // The reviews of a pull request. One that is not always there needs a bot that
 // does it.

@@ -1,3 +1,4 @@
+import { readersInShort } from "../../shared/start-notes.ts";
 import { codeName } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { unreadCommenter } from "../../shared/launch.ts";
@@ -9,14 +10,6 @@ const readers: Record<Commenter["audience"], string> = {
   internal:
     "Everyone in the enterprise that owns this repository can read them.",
   private: "Only people with access to this repository can read them.",
-};
-
-// The same, in the sentence that says who posts.
-const readersInShort: Record<Commenter["audience"], string> = {
-  public: "everyone can read them",
-  internal:
-    "everyone in the enterprise that owns this repository can read them",
-  private: "only people with access to this repository can read them",
 };
 
 // The account that would post the comments, and who can read them.

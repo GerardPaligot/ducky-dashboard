@@ -1,14 +1,12 @@
 import { useKept } from "../lib/forms.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { hasCode } from "../../shared/tasks.ts";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   conflictLimit,
-  type ApprovedLaunch,
   type LaunchRequest,
   type NextSteps,
 } from "../../shared/schema/launch.ts";
-import { onPull, type ReviewPlace } from "../../shared/schema/local.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -17,17 +15,15 @@ import {
   projectStart,
   type StepId,
 } from "../../shared/schema/workflows.ts";
-import { botsAt, onlyWithDesign, useAt } from "../../shared/workflows-bots.ts";
-import { mergesItself } from "../../shared/workflows-deciders.ts";
 import {
-  blanks,
-  canFollow,
-  opensItself,
-  stepsAfter,
-  followedBy,
-} from "../../shared/workflows-steps.ts";
+  firstTeam,
+  reviewersOf,
+  teamOf,
+  teamOfPlan,
+} from "../../shared/start-build.ts";
+import { sentBack, shown } from "../../shared/start-prompts.ts";
+import { blanks, opensItself } from "../../shared/workflows-steps.ts";
 import { stepNames } from "../../shared/workflows-words.ts";
-import { chiefOf } from "../../shared/blocked.ts";
 import { approvedBlank } from "../../shared/architecture.ts";
 import { nameBlanks } from "../../shared/branches.ts";
 import { endBlanks } from "../../shared/completions.ts";
@@ -35,8 +31,7 @@ import { fileBlank, opinionBlank } from "../../shared/designs.ts";
 import { updateBlanks } from "../../shared/early.ts";
 import { checkBlanks, sendBacks } from "../../shared/final.ts";
 import { worktreeBlank } from "../../shared/launch.ts";
-import { localBlanks, reviewPlaceOf } from "../../shared/local.ts";
-import { alwaysReviews, ruleOf } from "../../shared/rules.ts";
+import { localBlanks } from "../../shared/local.ts";
 import { read } from "../lib/connection.ts";
 import { whereName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -56,10 +51,14 @@ export function useNextSteps(
   // The work that only Ducky has the text of.
   tasks: Task[] = [],
 ) {
-  const planned = plan?.request;
   const { data } = useDucky();
-  const { bots } = data;
-  const [follow, setFollow] = useKept("follow", !planned || !!planned.workflow);
+  // A plan that is changed keeps its own choices.
+  const [first] = useState(() =>
+    plan
+      ? teamOfPlan(plan.request, plan, reviewersOf(project, data))
+      : firstTeam,
+  );
+  const [follow, setFollow] = useKept("follow", first.follow);
   // A retry in the same form must never start a step twice.
   const [ids] = useKept(
     "ids",
@@ -80,84 +79,17 @@ export function useNextSteps(
     if (!reviewIds.has(bot)) reviewIds.set(bot, crypto.randomUUID());
     return reviewIds.get(bot)!;
   };
-  const workflow = project && followedBy(project, data.workflows?.saved);
-  // Without a code service, the work ends on this Mac, and the bots review it there.
-  const stays = !!project && !hasCode(project);
-  const reviewers = workflow ? botsAt("review", workflow, bots) : [];
-  // The reviewers that the owner put in or left out for this task, by ID.
-  const [chosen, choose] = useKept<Record<string, boolean>>("chosen", () =>
-    Object.fromEntries(
-      planned?.workflow
-        ? reviewers.map(({ id }) => [
-            id,
-            !!planned.workflow!.review?.some((r) => r.bot?.id === id),
-          ])
-        : [],
-    ),
-  );
-  // What the reviewers do that the owner did not leave out.
-  const uses = reviewers
-    .filter(({ id }) => chosen[id] !== false)
-    .map((bot) => useAt("review", bot.kind));
-  const wanted = reviewers.filter(
-    ({ id, kind }) => chosen[id] ?? (designed || !onlyWithDesign(kind, uses)),
-  );
-  // Those that review only when the change needs them, with their rule.
-  const first = alwaysReviews(wanted.map((b) => useAt("review", b.kind)));
-  // Or when the Chief of Staff says so, except those that the owner turned on by hand. A plan
-  // that is changed shows its whole list as chosen, so only a click counts.
-  const [byHand, setByHand] = useKept("byHand", plan?.byHand ?? []);
-  const sourceId = project?.sourceId ?? "";
-  const saved = reviewPlaceOf(data.workflows?.places, sourceId);
-  const choosing =
-    saved.chooses === "lead" && !!chiefOf(bots, sourceId, workflow?.final);
-  const conditional = wanted.flatMap((bot, i) => {
-    if (i === first) return [];
-    const rule = ruleOf(data.workflows?.rules, sourceId, bot.id);
-    const byLead = choosing && !byHand.includes(bot.id);
-    return rule || byLead ? { bot, rule, byLead } : [];
+  const [chosen, choose] = useKept("chosen", first.chosen);
+  const [byHand, setByHand] = useKept("byHand", first.byHand);
+  const [always, setAlways] = useKept("always", first.always);
+  const [checked, setChecked] = useKept("checked", first.checked);
+  const [byYou, setByYou] = useKept("byYou", first.byYou);
+  const [place, setPlace] = useKept("place", first.place);
+  const { after, beside, exists, posting, ...team } = teamOf(project, request, {
+    ...{ data, designed, tasks, ids: { ids, reviewId } },
+    choices: { follow, chosen, byHand, always, checked, byYou, place },
   });
-  // Those that the owner wants for this task in any case, by ID.
-  const [always, setAlways] = useKept("always", plan?.always ?? []);
-  const checker = workflow && botsAt("final", workflow, bots).at(0);
-  const [checked, setChecked] = useKept(
-    "checked",
-    !planned?.workflow || !!planned.workflow.final,
-  );
-  const [byYou, setByYou] = useKept("byYou", !!planned?.workflow?.final?.byYou);
-  // Whether Ducky can merge this task by itself.
-  const byDucky =
-    checked &&
-    !!project &&
-    !stays &&
-    !request?.lessons &&
-    mergesItself(project.sourceId, data);
-  // Who is there only because of the design.
-  const withDesign = !designed
-    ? []
-    : reviewers.filter(
-        ({ id, kind }) =>
-          onlyWithDesign(kind, uses) && chosen[id] === undefined,
-      );
-  const offered =
-    !!project && !!workflow?.on && !!request && canFollow(request);
-  const on = offered && (stays || follow);
-  // Where the bots review this task. The setting decides, until the owner does it here. A
-  // plan keeps its own choice.
-  const [here, setPlace] = useKept<ReviewPlace["in"] | undefined>(
-    "place",
-    planned?.workflow?.review?.length
-      ? planned.workflow.local
-        ? "ducky"
-        : onPull
-      : undefined,
-  );
-  const place = here ?? saved.in;
-  // A repair and the rules of the project get their review on the pull request.
-  const placeable =
-    on && !stays && wanted.length > 0 && !request.repair && !request.lessons;
-  const inDucky = on && (stays || (placeable && place === "ducky"));
-  const posting = on && !inDucky && wanted.some((bot) => bot.comments);
+  const { on } = team;
   const commenting = useCommenter(project?.id, posting);
   const { comments } = commenting;
   const start = useQuery({
@@ -174,78 +106,38 @@ export function useNextSteps(
       }),
   });
   const base = start.isFetching ? undefined : start.data?.base;
-  const after = (base: string) =>
-    offered
-      ? stepsAfter(request, {
-          ...{ workflow, bots, project, base, comments, tasks },
-          local: inDucky ? { summary: saved.summary } : undefined,
-          ids: {
-            ...ids,
-            review: Object.fromEntries(
-              wanted.map(({ id }) => [id, reviewId(id)]),
-            ),
-            withDesign: withDesign.map(({ id }) => id),
-            final: checked ? { byYou: byDucky && byYou } : undefined,
-          },
-        })
-      : undefined;
   // A reviewer that cannot post never starts in silence.
-  const steps = on && base && (!posting || comments) ? after(base) : undefined;
-  const kept = conditional.flatMap(({ bot: { id } }) =>
-    always.includes(id) ? id : [],
-  );
-  const turnedOn = wanted.flatMap(({ id }) => (byHand.includes(id) ? id : []));
+  const steps =
+    on && base && (!posting || comments) ? after(base, comments) : undefined;
   return {
+    ...team,
     // Whether the project has a workflow at all.
-    on: !!workflow?.on,
-    // Whether the team can continue this launch.
-    offered,
-    // The work stays on this Mac, and somebody has to commit it there.
-    stays,
+    on: exists,
     // Its agent opens the pull request by itself.
     alone: !!request && opensItself(request),
     work: request?.repair ? "repair" : request?.lessons ? "work" : "task",
     // Who does each step, unless the owner wants nobody. It does not depend on what
     // Ducky still reads, but the prompts do, so only `steps` can be shown and sent.
-    team: steps ?? (on ? after("") : undefined),
+    team: steps ?? (on ? after("", comments) : undefined),
     follow,
     setFollow,
-    reviewers,
-    wanted,
     want(id: string, on: boolean) {
       choose((old) => ({ ...old, [id]: on }));
       setByHand((old) => [...old.filter((x) => x !== id), ...(on ? [id] : [])]);
     },
-    conditional,
-    always: kept,
     // What a start gets beside its steps.
-    choices: steps && {
-      always: kept.length ? kept : undefined,
-      byHand: turnedOn.length ? turnedOn : undefined,
-    },
+    choices: steps && beside,
     wantAlways: (id: string, on: boolean) =>
       setAlways((old) => [...old.filter((x) => x !== id), ...(on ? [id] : [])]),
-    // Who does the final check, if the project has one, and whether this task wants it.
-    checker,
+    // Whether this task wants the final check.
     checked,
     setChecked,
-    byDucky,
     // Only the owner merges the rules of the project.
     onlyByYou: !!request?.lessons,
     // The owner merges this task, although Ducky could.
     byYou,
     setByYou,
-    withDesign,
-    // Who does not review, because there is no design.
-    withoutDesign: designed
-      ? []
-      : reviewers.filter(
-          (bot) => onlyWithDesign(bot.kind, uses) && !wanted.includes(bot),
-        ),
-    placeable,
-    place,
     setPlace,
-    inDucky,
     posting,
     commenting,
     start,
@@ -253,13 +145,6 @@ export function useNextSteps(
     missing: on && !steps,
   };
 }
-
-// What the list says about a step. `other` does one that has no bot.
-const shown = <Id extends string>(
-  id: Id,
-  { bot, profile, prompt }: Pick<ApprovedLaunch, "bot" | "profile" | "prompt">,
-  other?: typeof author,
-) => ({ id, by: bot?.id ?? other, use: profile, prompt });
 
 // The steps after the code, with the exact prompt of each one.
 export function StepList({
@@ -338,27 +223,6 @@ export function StepList({
     </>
   );
 }
-
-// Who can get the work back from the final check, and with which prompt. The author
-// also gets what the owner answers.
-export const sentBack = (final: NextSteps["final"]) =>
-  !final
-    ? []
-    : (
-        [
-          ["findings", "Fix what is missing", final.findings],
-          ["ci", "Fix CI", final.ci],
-          [
-            "author",
-            final.findings && final.ci
-              ? "Do what you answer"
-              : "Finish the work",
-            final.author,
-          ],
-        ] as const
-      ).flatMap(([id, name, step]) =>
-        step ? { ...shown(id, step, author), name } : [],
-      );
 
 function Step({
   id,

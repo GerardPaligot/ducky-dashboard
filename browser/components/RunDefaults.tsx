@@ -6,9 +6,9 @@ import {
   removeDefaults,
   saveDefaults,
   standard,
-  type Setup,
 } from "../lib/setup.ts";
 import { type AgentChoice } from "./AgentFields.tsx";
+import { type Setup } from "../../shared/start-build.ts";
 
 // What a run without a project starts with.
 export const startOfRun = (
