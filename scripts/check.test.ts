@@ -13,7 +13,7 @@ const tests = [
   "server/plans-late.test.ts",
   "server/tasks.test.ts",
   "server/deep/plans-other.test.ts",
-  "shared/lists.test.ts",
+  "server/lists.test.ts",
 ];
 
 function repository(given: Parameters<ReturnType<typeof world>["git"]>[0]) {
@@ -26,27 +26,56 @@ function repository(given: Parameters<ReturnType<typeof world>["git"]>[0]) {
 test("The short check runs the changed tests and those next to the changed code", () => {
   const f = repository({
     // A test that is gone cannot run.
-    changed: ["shared/lists.test.ts", "server/gone.test.ts", "README.md"],
+    changed: ["server/lists.test.ts", "server/gone.test.ts", "README.md"],
     untracked: ["server/plans.ts"],
   });
   const { status, stdout } = f.run("check.mjs", []);
   assert.equal(status, 0);
   const chosen = [
+    "server/lists.test.ts",
     "server/plans-late.test.ts",
     "server/plans.test.ts",
-    "shared/lists.test.ts",
   ];
   assert.deepEqual(f.ran(), [
     "build",
     "format",
     "lengths",
     "private",
+    "quick",
     "test -- " + chosen.join(" "),
     "types",
   ]);
   assert.match(stdout, /^3 of 5 test files .* since ba5e000\. CI runs the oth/);
   for (const name of chosen)
     assert.match(stdout, new RegExp(`^  ${name}$`, "m"));
+});
+
+test("The quick tests always run first, and only once", () => {
+  const f = repository({
+    changed: ["server/tasks.ts", "shared/rule.ts", "server/rule.quick.test.ts"],
+  });
+  for (const name of [
+    ...["shared/rule.test.ts", "server/rule.quick.test.ts"],
+    "server/tasks.quick.test.ts",
+  ])
+    f.write(name);
+  // The other tests also start after a failure.
+  f.command(
+    "npm",
+    `[ "$3" = quick ] && sleep 0.3
+echo "$*" >> "${join(f.top, "order")}"
+[ "$3" != quick ]
+`,
+  );
+  const { status, stdout } = f.run("check.mjs", []);
+  assert.equal(status, 1);
+  assert.match(stdout, /^1 of 5 test files.*\n  server\/tasks\.test\.ts$/m);
+  assert.match(stdout, /^Failed: quick$/m);
+  const order = readFileSync(join(f.top, "order"), "utf8").split("\n");
+  const at = (line: string) => order.indexOf("run --silent " + line);
+  assert.ok(at("quick") >= 0);
+  assert.ok(at("quick") < at("test -- server/tasks.test.ts"));
+  assert.ok(at("types") < at("quick"), "it runs beside the other checks");
 });
 
 test("A part of a file runs the tests of that file", () => {
@@ -72,8 +101,10 @@ test("The fixture of a part runs every test, because nothing says who uses it", 
   );
 });
 
-test("The list of the long files needs no test", () => {
-  const f = repository({ changed: ["scripts/long-files.json"] });
+test("The lists of the long and the slow files need no test", () => {
+  const f = repository({
+    changed: ["scripts/long-files.json", "scripts/slow-files.json"],
+  });
   assert.match(f.run("check.mjs", []).stdout, /^0 of 5 test files/);
 });
 
@@ -82,23 +113,23 @@ test("A change without a test next to it runs none", () => {
   const { status, stdout } = f.run("check.mjs", []);
   assert.equal(status, 0);
   assert.deepEqual(f.ran(), [
-    ...["build", "format", "lengths", "private", "types"],
+    ...["build", "format", "lengths", "private", "quick", "types"],
   ]);
   assert.match(stdout, /^0 of 5 test files/);
 });
 
 test("The fixture of a test runs that test, and the others that import it", () => {
   const f = repository({ changed: ["server/plans.fixture.ts"] });
-  f.write("shared/lists.test.ts", 'import "../server/plans.fixture.ts";');
+  f.write("server/lists.test.ts", 'import "./plans.fixture.ts";');
   const { stdout } = f.run("check.mjs", []);
   assert.match(stdout, /^3 of 5 test files/);
-  assert.match(stdout, /^  shared\/lists\.test\.ts$/m);
+  assert.match(stdout, /^  server\/lists\.test\.ts$/m);
 });
 
 test("A fixture that imports a changed one counts as changed", () => {
   const f = repository({ changed: ["server/plans.fixture.ts"] });
   f.write("server/tasks.fixture.ts", 'import "./plans.fixture.ts";');
-  f.write("shared/lists.test.ts", 'import "../server/tasks.fixture.ts";');
+  f.write("server/lists.test.ts", 'import "./tasks.fixture.ts";');
   const { stdout } = f.run("check.mjs", []);
   assert.match(stdout, /^4 of 5 test files/);
   assert.doesNotMatch(stdout, /plans-other/);
@@ -115,10 +146,10 @@ test("A fixture runs its users, unless more than half of the tests use it", () =
   const use = (test: string, fixture: string) =>
     f.write(test, `import "../shared/${fixture}";`);
   use("server/tasks.test.ts", "few.fixture.ts");
-  use("shared/lists.test.ts", "few.fixture.ts");
+  use("server/lists.test.ts", "few.fixture.ts");
   const few = f.run("check.mjs", []).stdout;
   assert.match(few, /^2 of 5 test files/);
-  for (const name of ["server/tasks", "shared/lists"])
+  for (const name of ["server/tasks", "server/lists"])
     assert.match(few, new RegExp(`^  ${name}\\.test\\.ts$`, "m"));
   // The third one uses it through another fixture.
   f.write("server/more.fixture.ts", "import '../shared/few.fixture.ts';");
@@ -149,7 +180,7 @@ test("A changed script runs only the tests that use it", () => {
   assert.match(one, /^1 of 5 test files.*\n  server\/tasks\.test\.ts$/m);
   // Through a script, then through a fixture.
   f.write("scripts/report.mjs", 'import "./measure.ts";');
-  f.write("shared/lists.test.ts", 'run("report.mjs");');
+  f.write("server/lists.test.ts", 'run("report.mjs");');
   assert.match(f.run("check.mjs", []).stdout, /^2 of 5 test files/);
   f.write("server/measures.fixture.ts", 'run("scripts/measure.ts");');
   f.write("server/plans.test.ts", 'import "./measures.fixture.ts";');
@@ -162,7 +193,7 @@ test("A changed script runs only the tests that use it", () => {
 test("A test that names another test does not use what that one uses", () => {
   const f = repository({ changed: ["scripts/measure.ts"] });
   f.write("server/tasks.test.ts", 'run("measure.ts");');
-  f.write("shared/lists.test.ts", 'run("tasks.test.ts");');
+  f.write("server/lists.test.ts", 'run("tasks.test.ts");');
   assert.match(f.run("check.mjs", []).stdout, /^1 of 5 test files/);
 });
 
@@ -173,7 +204,7 @@ test("A file of scripts/ that is not code runs its users, or every test", () => 
     f.run("check.mjs", []).stdout,
     /^Every test runs, because scripts\/data\.json changed, and nothing says who uses it\.$/m,
   );
-  f.write("shared/lists.test.ts", 'read("scripts/data.json");');
+  f.write("server/lists.test.ts", 'read("scripts/data.json");');
   assert.match(f.run("check.mjs", []).stdout, /^1 of 5 test files/);
 });
 
@@ -311,13 +342,16 @@ test("What a full run says of itself shows before the end", async () => {
   const go = join(f.top, "go");
   f.command(
     "npm",
-    `echo "Details"; echo "Full run: waits"; until [ -e "${go}" ]; do sleep 0.05; done`,
+    `echo "Details"; echo "Full run: waits"; echo "Slow file: a.test.ts"; until [ -e "${go}" ]; do sleep 0.05; done`,
   );
   const check = f.start("check.mjs", ["test"]);
   await check.until("Full run: waits");
   writeFileSync(go, "");
   assert.equal(await check.ended, 0);
-  assert.equal(check.output(), "Full run: waits\nok   test\n");
+  assert.equal(
+    check.output(),
+    "Full run: waits\nSlow file: a.test.ts\nok   test\n",
+  );
 });
 
 test("Tests that reached their time limit are stopped, and did not fail", () => {

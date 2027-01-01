@@ -42,9 +42,16 @@ test("The history has everything that left the overview, with the reports", asyn
   }
   const gone = whole.assignments!.filter((a) => !launches.has(a.requestId));
   assert.ok(gone.length);
-  // Each one is found by itself, and by its task.
+  // Each one is found by its task. Many have the same one.
+  const answers = new Map<
+    string,
+    Awaited<ReturnType<typeof ducky.historyOf>>
+  >();
+  for (const { taskId } of gone)
+    if (!answers.has(taskId!))
+      answers.set(taskId!, await ducky.historyOf(taskId!));
   for (const launch of gone) {
-    const found = await ducky.historyOf(launch.taskId!);
+    const found = answers.get(launch.taskId!)!;
     assert.deepEqual(
       sent(found.assignments.find((a) => a.requestId === launch.requestId)),
       launch,

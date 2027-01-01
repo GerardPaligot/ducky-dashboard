@@ -2,7 +2,7 @@ import { known, record } from "./reuse.mjs";
 import { say } from "./say.mjs";
 
 // Takes an option out of the command, because `node --test` does not know it.
-function option(name) {
+export function option(name) {
   const at = process.argv.indexOf(name);
   return at > 0 && process.argv.splice(at, 1).length > 0;
 }

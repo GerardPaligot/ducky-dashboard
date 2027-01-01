@@ -22,8 +22,10 @@ import {
   type Unblocking,
 } from "../shared/schema/blocks.ts";
 import { reasonLimit, type CheckEvent } from "../shared/schema/checks.ts";
+import { type Bot } from "../shared/schema/bots.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
-import { type Run } from "../shared/schema/workflows.ts";
+import { type Roadmap } from "../shared/schema/roadmaps.ts";
+import { type Run, type Workflow } from "../shared/schema/workflows.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
 import { resumedState } from "../shared/workflows-runs.ts";
 import { mergesItself } from "../shared/workflows-deciders.ts";
@@ -68,36 +70,40 @@ type Rules = Pick<
 const projectOf = ({ projects }: Pick<Stores, "projects">, run: Run) =>
   projects.list().find((p) => p.id === run.projectId);
 
-// The step of a plan at work that this workflow does.
-export const plannedStep = (
-  { roadmaps }: Pick<Stores, "roadmaps">,
-  { id }: Pick<Run, "id">,
-) =>
+const plannedIn = (roadmaps: Roadmap[], { id }: Pick<Run, "id">) =>
   roadmaps
-    .list()
     .filter((r) => r.state.kind === "running")
     .flatMap((r) => r.steps)
     .find((s) => s.launch.requestId === id);
 
-const inPlan = (
+// The step of a plan at work that this workflow does.
+export const plannedStep = (
   { roadmaps }: Pick<Stores, "roadmaps">,
-  { id }: Pick<Run, "id">,
-) =>
-  roadmaps.list().some((r) => r.steps.some((s) => s.launch.requestId === id));
+  run: Pick<Run, "id">,
+) => plannedIn(roadmaps.list(), run);
 
-export function chiefFor(
+const inPlan = (roadmaps: Roadmap[], { id }: Pick<Run, "id">) =>
+  roadmaps.some((r) => r.steps.some((s) => s.launch.requestId === id));
+
+const chiefIn = (
+  rules: Pick<AnswerRules, "bots" | "workflows">,
+  sourceId?: string,
+) =>
+  sourceId
+    ? chiefOf(rules.bots, sourceId, workflowOf(rules.workflows, sourceId).final)
+    : undefined;
+
+export const chiefFor = (
   stores: Pick<Stores, "bots" | "projects" | "workflows">,
   run: Run,
-) {
-  const sourceId = projectOf(stores, run)?.sourceId;
-  if (!sourceId) return;
-  const { final } = workflowOf(stores.workflows.list(), sourceId);
-  return chiefOf(stores.bots.list(), sourceId, final);
-}
+) =>
+  chiefIn(
+    { bots: stores.bots.list(), workflows: stores.workflows.list() },
+    projectOf(stores, run)?.sourceId,
+  );
 
-// Who answers the blocked agents of the project of this work, as the owner chose.
-export function answererFor(stores: Rules, run: Run) {
-  const sourceId = projectOf(stores, run)?.sourceId;
+// Who answers the blocked agents of this project, as the owner chose.
+function answererFor(stores: Rules, sourceId?: string) {
   return sourceId
     ? answererOf(
         {
@@ -109,38 +115,72 @@ export function answererFor(stores: Rules, run: Run) {
     : "you";
 }
 
-// Why the owner answers this blocked agent, and not the Chief of Staff. Read again just
-// before each start and each message.
-export function whyOwner(stores: Rules, run: Run): string | undefined {
-  const by = answererFor(stores, run);
+// What says who answers the blocked agents of a project.
+export type AnswerRules = {
+  by: ReturnType<typeof answererFor>;
+  sourceId?: string;
+  bots: Bot[];
+  workflows: Workflow[];
+  roadmaps: Roadmap[];
+};
+
+// Each list is read only where a rule needs it.
+function rulesFor(stores: Rules, run: Run): AnswerRules {
+  const sourceId = projectOf(stores, run)?.sourceId;
+  return {
+    by: answererFor(stores, sourceId),
+    sourceId,
+    get bots() {
+      return stores.bots.list();
+    },
+    get workflows() {
+      return stores.workflows.list();
+    },
+    get roadmaps() {
+      return stores.roadmaps.list();
+    },
+  };
+}
+
+export function whyOwnerAnswers(
+  run: Run,
+  rules: AnswerRules,
+): string | undefined {
+  const { by } = rules;
   const isOver = by === "later" && !!openBlock(run)?.block.later?.passed;
   return by === "lead" || isOver
-    ? whyNobodyElse(stores, run)
+    ? whyNobodyElse(run, rules)
     : "You answer the blocked agents of this project.";
 }
 
-// Whether the Chief of Staff answers this work once the owner had their time. Nobody does
-// after a restore, until the owner looked at it.
+// Nobody does after a restore, until the owner looked at it.
+export const waitsForOwner = (run: Run, rules: AnswerRules) =>
+  rules.by === "later" && !run.restored && !whyNobodyElse(run, rules);
+
+// Why the owner answers this blocked agent, and not the Chief of Staff. Read again just
+// before each start and each message.
+export const whyOwner = (stores: Rules, run: Run) =>
+  whyOwnerAnswers(run, rulesFor(stores, run));
+
+// Whether the Chief of Staff answers this work once the owner had their time.
 export const waitsFirst = (stores: Rules, run: Run) =>
-  answererFor(stores, run) === "later" &&
-  !run.restored &&
-  !whyNobodyElse(stores, run);
+  waitsForOwner(run, rulesFor(stores, run));
 
 // Whether somebody answers its agent in its task, now or after the time of the owner.
 export const isRead = (stores: Rules, run: Run) =>
   !whyOwner(stores, run) || waitsFirst(stores, run);
 
 // The reasons that no choice of who answers can end.
-function whyNobodyElse(stores: Rules, run: Run): string | undefined {
-  const sourceId = projectOf(stores, run)?.sourceId ?? "";
-  if (!workflowOf(stores.workflows.list(), sourceId).on)
+function whyNobodyElse(run: Run, rules: AnswerRules): string | undefined {
+  const { sourceId = "" } = rules;
+  if (!workflowOf(rules.workflows, sourceId).on)
     return "The workflow of this project is off, so the Chief of Staff answers no agent.";
   if (!run.taskId)
     return "This work has no task, so the Chief of Staff answers no agent.";
   // A task without a plan has no such rule.
-  if (inPlan(stores, run) && !plannedStep(stores, run))
+  if (inPlan(rules.roadmaps, run) && !plannedIn(rules.roadmaps, run))
     return "The plan of this task is not at work any more, so the Chief of Staff answers no agent.";
-  if (!chiefFor(stores, run)) return noChief;
+  if (!chiefIn(rules, sourceId)) return noChief;
 }
 
 // Why Ducky does not start an agent of this workflow again by itself. The owner gave that

@@ -1,6 +1,6 @@
 // What the facts and the decision of a workflow say about its blocked agent. `unblock.ts` acts
 // on it.
-import { placeOf } from "../shared/blocked.ts";
+import { longestSaid, placeOf, tailOf } from "../shared/blocked.ts";
 import {
   type Block,
   type BlockedStep,
@@ -58,6 +58,25 @@ export function turnAt(
     ? { kind: "unsure", rested: true, note: "" }
     : (turn ?? { kind: "none" });
 }
+
+// What the agent said, as somebody can answer it. Undefined when nobody can. With `goesOn`, it
+// only has to go on, so its last words are enough.
+export function usableAnswer(
+  { text = "", whole }: { text?: string; whole: boolean },
+  goesOn: boolean,
+): string | undefined {
+  if (goesOn) return tailOf(text, longestSaid);
+  return whole && text.trim() && text.length <= longestSaid ? text : undefined;
+}
+
+// Why the owner is asked after a look that ended.
+export const noAnswerReason = (turn: Turn) =>
+  "The Chief of Staff gave no answer. " +
+  (turn.kind === "lost"
+    ? turn.reason
+    : turn.kind === "unsure"
+      ? turn.note
+      : "Its agent ended without one.");
 
 // The step of the workflow that waits meanwhile.
 export const placeIn = (

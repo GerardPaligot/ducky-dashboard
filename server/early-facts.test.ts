@@ -200,24 +200,41 @@ test("A step that changed nothing holds back nobody", async () => {
 });
 
 // A task that started from the first commit of `below`, which `merged` brings to the
-// default branch.
-function updating(merged: "squash" | "merge") {
+// default branch. With `two`, it also started from another task.
+function updating(merged: "squash" | "merge" | "rebase", two = false) {
   const h = home();
   const below = h.tree("below");
-  const start = h.files(below, { "a.ts": "one" });
+  const first = h.files(below, { "a.ts": "one" });
+  const other = h.tree("other");
+  const second = two ? h.files(other, { "c.ts": "one" }) : undefined;
+  const start = second ? memory.join(below, second) : first;
+  // Each task has only its own commit.
+  memory.reset(below, first);
   const path = h.tree("early", start);
   const head = h.files(path, { "b.ts": "two" });
   const fromOf = (commit: string): Early["from"] => [
     { id: uuid(1), taskId: "task", title: "Below", commit },
   ];
-  const early: Early = { start, depth: 1, from: fromOf(start) };
+  const from = [first, ...(second ? [second] : [])].flatMap(fromOf);
+  const early: Early = { start, depth: 1, from };
   memory.setOrigin(h.github, "git@github.com:example/app.git");
   memory.connect(h.github, h.root);
   memory.fetch(h.github);
-  const commit =
-    merged === "merge"
-      ? memory.join(h.github, "origin/below")
-      : h.files(h.github, { "a.ts": "one" });
+  // Somebody else merged something before.
+  if (merged === "rebase") h.files(h.github, { "before.ts": "before" });
+  const mergeOf = (branch: string, name: string) => {
+    if (merged === "merge") return memory.join(h.github, "origin/" + branch);
+    if (merged === "squash") return h.files(h.github, { [name]: "one" });
+    const tree = join(folder("land"), "tree");
+    memory.addWorktree(h.github, tree, {
+      ...{ create: "land-" + branch, from: "origin/" + branch },
+    });
+    const base = memory.id(h.root, h.main);
+    memory.reset(h.github, memory.replay(tree, "main", base));
+    return memory.id(h.github, "main");
+  };
+  const commit = mergeOf("below", "a.ts");
+  const commits = [commit, ...(two ? [mergeOf("other", "c.ts")] : [])];
   memory.fetch(h.root);
   const started = new Set<string>();
   const facts = {
@@ -248,7 +265,7 @@ function updating(merged: "squash" | "merge") {
   const read = async (known = early) => {
     const update = await readUpdate(
       runOf(known),
-      { kind: "merged", commits: [commit], main: h.latest() },
+      { kind: "merged", commits, main: h.latest() },
       ...([h.project, "early"] as const),
     );
     assert.ok(update !== "unread");
@@ -356,6 +373,40 @@ test("A squash needs a replay, and the branch must lose the earlier code", async
   // The owner may do the same by hand.
   const byHand = await u.read();
   assert.deepEqual([byHand.next.way, byHand.isDone], ["merge", true]);
+});
+
+for (const two of [false, true])
+  for (const merged of ["merge", "rebase"] as const)
+    test(`A ${merged} of ${two ? "two tasks" : "one task"} says how the branch gets their code`, async () => {
+      const u = updating(merged, two);
+      const way = merged === "merge" ? "merge" : "replay";
+      const found = await u.read();
+      assert.deepEqual(
+        [found.isDone, found.next],
+        [false, { onto: u.latest(), way, conflicts: [] }],
+      );
+      if (way === "merge") memory.join(u.path, u.main);
+      else memory.replay(u.path, u.main, u.start);
+      const { isDone, reached } = await u.read(u.sent(way));
+      assert.deepEqual([isDone, reached], [true, u.latest()]);
+      const own = await memory.git.statusSince(
+        ...([u.root, u.latest(), memory.id(u.path)] as const),
+      );
+      assert.deepEqual(
+        own.map((f) => f.path),
+        ["b.ts"],
+      );
+    });
+
+test("The agent can correct its work in new commits, but not replace the merged code", async () => {
+  const u = updating("squash");
+  const sent = u.sent("replay");
+  memory.replay(u.path, u.main, u.start);
+  u.files(u.path, { "b.ts": "it fits" });
+  assert.equal((await u.read(sent)).isDone, true);
+  memory.reset(u.path, u.start);
+  u.files(u.path, { "b.ts": "again" });
+  assert.equal((await u.read(sent)).isDone, false);
 });
 
 test("A branch without the work of the task is never up to date", async () => {

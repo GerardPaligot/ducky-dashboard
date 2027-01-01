@@ -42,14 +42,15 @@ deploy/             Services, releases and access from other devices
 
 ## Check and run your change
 
-| Command                | What it does                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------------- |
-| `npm run check`        | Formatting, lengths, types, build, private values and the tests close to your change  |
-| `npm run check -- all` | The same, with every test                                                             |
-| `npm run proof`        | Drives the demo in Chrome and saves screenshots, or `npm run proof -- <name>` for one |
-| `npm test`             | Every test with full output, or `npm test -- <file>` for one                          |
-| `npm run setup`        | Installs Ducky on this computer, or repairs it                                        |
-| `npm run release`      | Makes the latest checked commit of `main` the live Ducky                              |
+| Command                | What it does                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `npm run check`        | Formatting, lengths, types, build, private values, every quick test and the other tests close to your change |
+| `npm run check -- all` | The same, with every test                                                                                    |
+| `npm run quick`        | The tests that only give data to a function, in a few seconds                                                |
+| `npm run proof`        | Drives the demo in Chrome and saves screenshots, or `npm run proof -- <name>` for one                        |
+| `npm test`             | Every test with full output, or `npm test -- <file>` for one                                                 |
+| `npm run setup`        | Installs Ducky on this computer, or repairs it                                                               |
+| `npm run release`      | Makes the latest checked commit of `main` the live Ducky                                                     |
 
 To run your own changes, use `npm ci`, `npm run build` and `npm start`, with another `DUCKY_PORT` and `DUCKY_DB` than the installed Ducky.
 

@@ -58,9 +58,15 @@ esac
     );
   npm();
 
-  // What the npm of these tests gives is not for the runs that they start.
-  const { CI, NODE_TEST_CONTEXT, npm_lifecycle_event, DUCKY_CHECK, ...others } =
-    process.env;
+  // What npm and CI give to these tests is not for the runs that they start.
+  const {
+    CI,
+    DUCKY_CHECK,
+    DUCKY_FILE_SECONDS,
+    NODE_TEST_CONTEXT,
+    npm_lifecycle_event,
+    ...others
+  } = process.env;
   const env = {
     ...others,
     HOME: at("home"),
@@ -80,6 +86,7 @@ esac
           cpSync(join(root, from, name), join(app, from, name));
     write(".git");
     write("package.json", '{ "type": "module" }');
+    write("scripts/slow-files.json", "{}");
     write("node_modules/.package-lock.json", "{}");
     symlinkSync(join(root, "node_modules/tsx"), join(app, "node_modules/tsx"));
     const command = (script: string, args: string[]) => [

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { lateLine } from "../shared/schema/later.ts";
 import { type Results } from "../shared/schema/results.ts";
-import { type AskReason } from "../shared/schema/checks.ts";
 import { aloneWorld } from "./alone.fixture.ts";
 import {
   answer,
@@ -96,26 +95,6 @@ for (const by of ["later", "lead"] as const)
     assert.deepEqual([work.sentBack, work.changes], [1, 0]);
   });
 
-for (const [name, verdict] of [
-  ...(["cost", "injection"] satisfies AskReason[]).map(
-    (because) => [because, { ...question, because }] as const,
-  ),
-  ["a merge", { ...question, recommend: { do: "merge" } }],
-] as const)
-  test(`A question about ${name} waits for the owner without an end`, async (t) => {
-    const w = await asked(t, verdict);
-    await goes(w, 300);
-    assert.deepEqual(prompts(w), []);
-    assert.equal((await last(w)).later, undefined);
-  });
-
-for (const because of ["scope", "access"] as const)
-  test(`The recommendation of a question about ${because} goes out`, async (t) => {
-    const w = await asked(t, { ...question, because });
-    await goes(w, 245);
-    assert.equal(w.state.sent.length, 1);
-  });
-
 test("Ducky merges nothing after a message without the owner", async (t) => {
   const w = await asked(t);
   await goes(w, 245);
@@ -162,18 +141,6 @@ test("A question from before the update gets its 4 hours", async (t) => {
 
 for (const [name, change] of [
   ["the choice changes", (w: World) => setAnswerer(w, "you")],
-  [
-    "the workflow is off",
-    (w: World) =>
-      w.post("workflows", {
-        type: "save",
-        workflow: { ...w.workflow, on: false },
-      }),
-  ],
-  [
-    "the Chief of Staff is gone",
-    (w: World) => w.post("bots", { type: "delete", id: lead }),
-  ],
   ["somebody else wrote the task", async (w: World) => void outsideIn(w)],
 ] as const)
   test(`Nothing goes out once ${name}`, async (t) => {

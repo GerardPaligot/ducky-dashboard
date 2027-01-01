@@ -14,6 +14,7 @@ A dashboard for coding agents, tasks (Asana, GitHub Issues or a list of the owne
 
 - Never send a POST to port 4179 or write to `~/.ducky`. That is the owner's live copy, and it can start agents. Only the owner updates it, with `npm run release`, `npm run setup` or the page. Never run `npm run setup` or `npm run remote:setup` outside a test. Use `/?demo` or a scratch database.
 - Never put real task titles, names or IDs in code, tests or logs.
+- Write a quick test first, with plain data. Use the whole service only for a route, a thing that Ducky saves, the start of an agent or a restart. See [Quick tests and service tests](.agents/docs/quality.md#quick-tests-and-service-tests).
 - A test does not start Git, except in the files that `testing/git.ts` lists. See [Git in the tests](.agents/docs/quality.md#git-in-the-tests).
 - Run `npm run check` before a push, then let CI run everything and wait for its result. See [What to run, and when](.agents/docs/quality.md#what-to-run-and-when).
 - Commit, release, deploy or contact the VPS only when the owner asks.

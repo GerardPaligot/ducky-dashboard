@@ -3,11 +3,14 @@
 // imports of the other code, because most tests import most of it.
 import { globSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { isQuick } from "../testing/quick.ts";
 import { git, isWorktree, root } from "./git.mjs";
 
 const folders =
   "{browser,command,deploy,relay,scripts,server,services,shared,testing}/**/";
 export const testFiles = folders + "*.test.ts";
+export const quickFiles = () =>
+  globSync(testFiles, { cwd: root }).filter(isQuick).sort();
 
 const isTest = (file) => file.endsWith(".test.ts");
 const isScript = (file) => file.startsWith("scripts/");
@@ -16,6 +19,9 @@ const neededByAll =
   /^(package\.json|package-lock\.json|\.nvmrc|tsconfig\.json|testing\/.*)$/;
 // Every full run starts with one of these two.
 const runners = ["scripts/test.mjs", "scripts/check.mjs"];
+
+// The checks read them each time.
+const lists = ["scripts/long-files.json", "scripts/slow-files.json"];
 
 // The other side of a merge that is not committed yet.
 function merging() {
@@ -83,8 +89,8 @@ function runTests(scripts, read) {
   return found;
 }
 
-// Gives the tests to run, or why every test must run. `files` changed. `all` has the
-// tests, the fixtures and the scripts, and `read` gives the text of one of them.
+// Gives the tests to run after the quick ones, or why every test must run. `files` changed.
+// `all` has the tests, the fixtures and the scripts, and `read` gives the text of one.
 export function choose(files, all, read) {
   const tests = all.filter(isTest);
   const fixtures = all.filter(isFixture);
@@ -100,7 +106,7 @@ export function choose(files, all, read) {
       if (tests.includes(file)) chosen.add(file);
       continue;
     }
-    if (file === "scripts/long-files.json") continue;
+    if (lists.includes(file)) continue;
     if (neededByAll.test(file) || running.has(file))
       return { why: `${file} changed` };
     if (isFixture(file)) {
@@ -132,7 +138,8 @@ export function choose(files, all, read) {
       return { why: `${file} changed, and nothing says who uses it` };
     add(near);
   }
-  return { tests: [...chosen].sort() };
+  // The quick tests run each time.
+  return { tests: [...chosen].filter((test) => !isQuick(test)).sort() };
 }
 
 export function nearChanges() {
@@ -158,7 +165,7 @@ export function nearChanges() {
   };
   return {
     base: found.base,
-    all: tests,
+    all: tests.filter((test) => !isQuick(test)),
     ...choose(found.files, [...all], read),
   };
 }

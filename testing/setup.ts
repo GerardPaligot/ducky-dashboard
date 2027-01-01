@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { folder } from "./folder.ts";
 import { withGit } from "./git.ts";
 import { apart } from "./live.ts";
+import { isQuick, keepQuick } from "./quick.ts";
 
 // Every test file imports this first. Only the files of `git.ts` can start Git. Another
 // one fails when it does, also when the code hides the error.
@@ -125,3 +126,5 @@ if (file in withGit) {
   addToChildren({ GIT_TRACE2: log, GIT_TRACE2_BRIEF: "1" });
 }
 env.GIT_TRACE2_BRIEF = "1";
+
+if (isQuick(file)) keepQuick(file);

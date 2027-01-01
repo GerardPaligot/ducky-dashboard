@@ -1,11 +1,12 @@
-// The short check: the format, the lengths, the types, the build, the private words and the
-// tests near the change. `npm run check -- all` runs every test, and `npm run check -- types
-// build` only these two. Prints one line for each check, and output only for failures.
+// The short check: the format, the lengths, the types, the build, the private words, the
+// quick tests, then the other tests near the change. `npm run check -- all` runs every
+// test, and `npm run check -- types build` only these two. Prints one line for each check,
+// and output only for failures.
 import { execFile } from "node:child_process";
 import { createInterface } from "node:readline";
 import { nearChanges } from "./choose.mjs";
 import { known, record } from "./reuse.mjs";
-import { mark, say } from "./say.mjs";
+import { mark, say, slowMark } from "./say.mjs";
 import { endWithStarter } from "./starter.mjs";
 
 endWithStarter();
@@ -16,6 +17,7 @@ const names = [
   "format",
   "lengths",
   "types",
+  "quick",
   "test",
   "build",
   "private",
@@ -34,6 +36,8 @@ if (unknown.length) {
 
 let everything = named.includes("all");
 let checks = named.length && !everything ? named : names;
+// A full run has the quick tests too.
+const whole = names.filter((name) => name !== "quick");
 let tests = [];
 if (!named.length) {
   const near = nearChanges();
@@ -54,6 +58,7 @@ if (!named.length) {
 
 let remember;
 if (everything) {
+  checks = whole;
   // `npm test` keeps the result of the tests. Without one, everything runs.
   const tests = !options.includes("--again") && known("tests");
   const others = tests && known("check");
@@ -81,42 +86,44 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
     // npm passes this one on, but not SIGHUP.
     running.forEach((check) => check.kill("SIGTERM"));
   });
-await Promise.all(
-  checks.map(
-    (name) =>
-      new Promise((resolve) => {
-        const more = name === "test" ? [...options, ...tests] : [];
-        const args = ["run", "--silent", name];
-        if (more.length) args.push("--", ...more);
-        // It ends when this process was killed.
-        const env = { ...process.env, DUCKY_CHECK: process.pid };
-        const check = execFile(
-          "npm",
-          args,
-          { env },
-          (error, stdout, stderr) => {
-            if (name === "test" && error?.code === 124) {
-              late = true;
-              console.log("STOP test");
-              return resolve();
-            }
-            console.log((error ? "FAIL " : "ok   ") + name);
-            if (error) {
-              failed.push(name);
-              console.log((stdout + stderr).trim().slice(-6000));
-              for (const [, file, test] of stdout.matchAll(failure))
-                failedTests.push(`Failed test: ${file} · ${test}`);
-            }
-            resolve();
-          },
-        );
-        running.push(check);
-        createInterface({ input: check.stdout }).on("line", (line) => {
-          if (line.startsWith(mark)) console.log(line);
-        });
-      }),
-  ),
-);
+const run = (name) =>
+  new Promise((resolve) => {
+    const more = name === "test" ? [...options, ...tests] : [];
+    const args = ["run", "--silent", name];
+    if (more.length) args.push("--", ...more);
+    // It ends when this process was killed.
+    const env = { ...process.env, DUCKY_CHECK: process.pid };
+    const check = execFile("npm", args, { env }, (error, stdout, stderr) => {
+      if (name === "test" && error?.code === 124) {
+        late = true;
+        console.log("STOP test");
+        return resolve();
+      }
+      console.log((error ? "FAIL " : "ok   ") + name);
+      if (error) {
+        failed.push(name);
+        console.log((stdout + stderr).trim().slice(-6000));
+        for (const [, file, test] of stdout.matchAll(failure))
+          failedTests.push(`Failed test: ${file} · ${test}`);
+      }
+      resolve();
+    });
+    running.push(check);
+    createInterface({ input: check.stdout }).on("line", (line) => {
+      if (line.startsWith(mark) || line.startsWith(slowMark)) console.log(line);
+    });
+  });
+const quick = checks.includes("quick") && run("quick");
+await Promise.all([
+  quick,
+  ...checks
+    .filter((name) => name !== "quick")
+    .map(async (name) => {
+      // Both use all the cores. The quick tests give their answer first.
+      if (name === "test") await quick;
+      if (!stopped) await run(name);
+    }),
+]);
 const result = failed.length ? "failed" : late ? "stopped" : "passed";
 remember?.(stopped ? "stopped" : result);
 if (late) {
