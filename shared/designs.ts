@@ -2,6 +2,7 @@ import { continuesFrom } from "./early.ts";
 import { codeOf } from "../services/index.ts";
 import { type Agent } from "./schema/agents.ts";
 import { lateLine } from "./schema/later.ts";
+import { doYourself, helpersRead, startWhere } from "./project-first.ts";
 import { lookingNote } from "./schema/blocks.ts";
 import { type Bot } from "./schema/bots.ts";
 // Node removes the whole line only like this. That schema needs the one of the bots, which
@@ -25,6 +26,12 @@ const buildTitle = "Steps for the builder";
 const buildFormat = `# ${buildTitle}
 This part is for the bot that writes the code. Its model can be weaker than
 yours, so leave no choice open. Keep the heading of this part as it is.
+
+## Where to look
+What to read before the change: each function or part, with its file and a
+few words that say why. Then the tests that cover them. Then what you checked
+and the builder need not read again, with your conclusion. Point to the code,
+and never copy it. Do not repeat the list under Files.
 
 ## Files
 Each file to change, add or delete, and what changes there.
@@ -140,7 +147,7 @@ export function whyStuck(answer: string) {
 
 // The skill has its own steps for a design, for several versions and for other agents.
 export const designFirst = (none: boolean, skill: string) =>
-  `The rules of this message come before those of the skill ${skill}. The design takes the place of its steps that look for a design, compare several or give the code to another agent. Do yourself what it gives to another agent. ` +
+  `The rules of this message come before those of the skill ${skill}. The design takes the place of its steps that look for a design, compare several or give the code to another agent. ${doYourself} ` +
   (none
     ? "Its steps to check the work stay. Leave out those for a pull request, because this project has none."
     : "Its steps to check the work stay, and so do those to open the pull request, once you may open one.");
@@ -162,9 +169,8 @@ export const buildMethod = (
       : "The design step ended without a design, so work from the task.",
     ...(follow
       ? [
-          "Do not compare approaches again, and start no other agent. You can make a small choice that the design does not cover. Name each one in " +
-            where +
-            ".",
+          startWhere,
+          `${helpersRead} You can make a small choice that the design does not cover. Name each one in ${where}.`,
           ...(skill ? [designFirst(!!none, skill)] : []),
           `If the design cannot work, build nothing else instead. Leave your work in this worktree, and end your turn with a line that begins with "${cannotWork}" and says why, with what you found.`,
           "Never name or link this file in " +
