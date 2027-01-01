@@ -1,5 +1,5 @@
-import { type Known } from "../shared/schema/known.ts";
 import "../testing/setup.ts";
+import { type Known } from "../shared/schema/known.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
