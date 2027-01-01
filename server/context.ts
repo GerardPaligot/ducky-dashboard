@@ -60,6 +60,9 @@ import {
 } from "./orchestrators/index.ts";
 import { type GuardedTool, type ToolReads } from "./orchestrators/guarded.ts";
 import { createMemory } from "./orchestrators/memory.ts";
+import { createOwnEvents } from "./own-events.ts";
+import { createOwnQuestion } from "./own-question.ts";
+import { createOwnStarts } from "./own-starts.ts";
 import { createOutside } from "./outside.ts";
 import { createOverlaps } from "./overlaps.ts";
 import { createPlanner } from "./plans.ts";
@@ -84,19 +87,19 @@ import { sharedWhile } from "./shared-while.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { createKnown } from "./known.ts";
 import { createViews } from "./views.ts";
-import { createCatalogs, foldersOf } from "./context-catalogs.ts";
+import { createCatalogs, reachOf } from "./context-catalogs.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
 import { setHarnesses } from "../shared/harness.ts";
 import { createToolReader } from "./tools.ts";
-import { toolsByProject } from "./tools-of.ts";
+import { toolsByProject } from "./tools-in-use.ts";
 import { recordsIn, touchNames, touchOf } from "./touched.ts";
 import { createLeaving, isGoingOn } from "./leaving.ts";
 import { createTaskCommands } from "./task-commands.ts";
 import { createTaskEnds } from "./task-ends.ts";
 import { createUnclear } from "./unclear.ts";
-import { createChecks } from "./computers/check.ts";
+import { createChecks, foldersIn } from "./computers/check.ts";
 import { createClones } from "./computers/clone.ts";
 import { workThere } from "./computers/held.ts";
 import { computerOf, type ComputerId } from "../shared/places.ts";
@@ -106,6 +109,8 @@ import { createWorkflows } from "./workflows.ts";
 import { homeOf, rootAt, rootsOf } from "./located.ts";
 import { createProjectRead } from "./project-read.ts";
 import { saveHealth } from "./lists.ts";
+import { foldersOf } from "./context-folders.ts";
+import { listedIn } from "./signals.ts";
 
 // What the routes share.
 export function createContext(
@@ -123,18 +128,7 @@ export function createContext(
     follows: stores.team.follows(),
   }));
   given.computers?.keepIn(stores.computerStates);
-  // Code is a choice for the whole folder. The agent tools are one for each project.
-  const isAlone = (root: string) => {
-    const home = homeOf(projects, root);
-    return projects.list().some((p) => p.sourceId === home && !hasCode(p));
-  };
-  const baseIn = (root: string) => {
-    const home = homeOf(projects, root);
-    return projects
-      .all()
-      .find((p) => p.sourceId === home && p.services.code.base)?.services.code
-      .base;
-  };
+  const { isAlone, baseIn } = foldersOf(stores.projects);
   // One object for each Git, because the caches of its answers belong to it.
   const gits = new WeakMap<Git, Git>();
   const latest = createLatest();
@@ -283,7 +277,9 @@ export function createContext(
     given.computers?.nameOf,
   );
   const checks =
-    given.checks ?? (given.computers && createChecks(given.computers));
+    given.checks ??
+    (given.computers &&
+      createChecks(given.computers, undefined, foldersIn(projects)));
   services.checks = checks;
   services.standIns = stores.standIns;
   // The answers of the tools are never from before, because something was just added.
@@ -304,7 +300,7 @@ export function createContext(
   const memory = createMemory();
   const toolsOf = () => toolsByProject(stores);
   const { lastSeen, settleLeaving } = createLeaving(projects, toolsOf);
-  const { rootsFor, above } = foldersOf(projects);
+  const { rootsFor, above } = reachOf(projects);
   const read = async (
     orchestrators: ToolReads[],
     saved?: (root: string) => string | undefined,
@@ -338,7 +334,9 @@ export function createContext(
     );
     settleLeaving(orchestrators, catalog, at);
     services.gate.follow(projects.list());
-    trackProblems(projects, catalog, toolsOf, services.failures);
+    // Without `saved`, what Git said about the other folders is old.
+    if (saved || !again)
+      trackProblems(projects, catalog, toolsOf, services.failures);
     // A mark takes `reusable` away, which also says if a tool can send a message.
     const agents = mark(catalog.agents, catalog).map((agent, i) => {
       const { crowded, reusable } = catalog.agents[i];
@@ -357,6 +355,9 @@ export function createContext(
   // Also the tools that no project uses. The owner chooses among them, and an agent can
   // work there.
   const everyTool = () => directory("every");
+  const listedFor = listedIn(projects, (again) =>
+    read(asked(services.orchestrators), undefined, again),
+  );
   const kept = keepInventories(
     services.orchestrators,
     services.failures,
@@ -436,6 +437,7 @@ export function createContext(
       compass: compassEngine.shown(visible),
       garden: gardenEngine.shown(visible),
       outside: outside.shown(),
+      ownBots: ownQuestions.shown(visible),
     }),
     talks,
     csrf,
@@ -521,6 +523,11 @@ export function createContext(
     projectSnapshot: (project, catalog) =>
       snapshots.projectSnapshot(project, catalog),
   });
+  const ownStarts = createOwnStarts(proposing);
+  const ownQuestions = createOwnQuestion({
+    ...{ ...proposing, costs: costEngine, ownStarts, slots },
+  });
+  const ownEvents = createOwnEvents({ services, stores });
   const changes = createChanges();
   const readProject = createProjectRead({
     ...{ projects, changes },
@@ -648,6 +655,8 @@ export function createContext(
     keyFiles,
     removeEndedKeys: createKeyCleaner(),
     directory,
+    listedFor,
+    records,
     everyTool,
     followServices,
     // One list for the parts of a check, until something changes.
@@ -673,6 +682,7 @@ export function createContext(
       plans,
       roadmaps,
       splits,
+      stores.ownBots,
       workflows,
       designs,
       designEngine.start,
@@ -699,6 +709,7 @@ export function createContext(
     splitEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
     ...{ correctionEngine, endEngine, gardenEngine, listEngine, quotaReader },
+    ...{ ownEvents, ownQuestions, ownStarts },
     slots,
     address,
     findBlock: (key: string) => findBlock(stores, key),
@@ -715,6 +726,7 @@ export function createContext(
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
     findSplit: (key: string) => findSplit(stores, key),
+    findStarter: ownQuestions.findStarter,
     findCompass: compassEngine.find,
     findGarden: gardenEngine.find,
     findTalk: (key: string) => findTalk(stores, key),

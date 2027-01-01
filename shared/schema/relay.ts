@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pairingId } from "./basics.ts";
 import { computerName } from "./computers.ts";
 
 // What a paired computer can do: use Ducky, or run its agents.
@@ -20,8 +21,6 @@ export const relayUrl = z
       (url.protocol === "https:" || (url.protocol === "http:" && isHere(url)))
     );
   });
-
-export const pairingId = z.string().regex(/^[\w-]{22}$/);
 
 export const relayRequest = z.strictObject({ url: relayUrl.nullable() });
 export const linkRequest = z.strictObject({ kind: relayKind });

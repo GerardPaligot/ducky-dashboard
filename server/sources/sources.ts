@@ -34,6 +34,7 @@ const repositoryReads = [
   "readMergedTimes",
   "readOpenPR",
   "readOutcomes",
+  "readOwner",
   "readPersonComments",
   "readPublished",
   "readStarts",

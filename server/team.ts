@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { isRename } from "../shared/bot-names.ts";
-import { editProblem, placeOfEdit } from "../shared/edits.ts";
+import { editProblem, placeOfEdit, withEdit } from "../shared/edits.ts";
 import { outcomeOf, wayOf } from "../shared/follow.ts";
 import { linkOf, type Facts } from "../shared/follow-sync.ts";
 import { lacksAccount } from "../shared/schema/accounts.ts";
@@ -15,6 +15,7 @@ import {
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { toolName } from "../shared/tool-names.ts";
 import { usesTool } from "../shared/services.ts";
+import { computerOf } from "../shared/places.ts";
 import { stable, teamNameOf, type Places } from "../shared/team.ts";
 import { keptReads, type Reads, setupThere } from "./accounts-there.ts";
 import { renameChats } from "./chats.ts";
@@ -155,6 +156,13 @@ function checkSetups(ducky: Context) {
       return {
         why: `${name} uses ${tool}, which does not have this project. Add the project to ${tool}, or choose another tool for ${name}.`,
       };
+    const there = async (): Promise<Problem> => {
+      const bot = { name, settings };
+      const found = await problemThere(ducky, sourceId, bot, reads);
+      return found && { why: found.why, ...(found.unsure && { unsure: true }) };
+    };
+    // This Mac knows nothing about the accounts of the computer where the project runs.
+    if (computer && computerOf(settings.account) === computer) return there();
     const list = await accounts(`${id} ${provider}`, () =>
       readAccounts(services.tools, orchestrator, provider),
     );
@@ -175,11 +183,6 @@ function checkSetups(ducky: Context) {
       return {
         why: `The ${what} is signed out or not in ${tool} any more. Sign in there, or choose another account for ${name}.`,
       };
-    const there = async (): Promise<Problem> => {
-      const bot = { name, settings };
-      const found = await problemThere(ducky, sourceId, bot, reads);
-      return found && { why: found.why, ...(found.unsure && { unsure: true }) };
-    };
     if (!model) return there();
     const choices = await models(stable([id, provider, account.id]), () =>
       orchestrator.models(provider, account.id).catch(() => []),
@@ -223,18 +226,24 @@ export async function changeTeam(
   request: TeamRequest,
 ): Promise<Answer> {
   const setups = checkSetups(ducky);
+  const lessons = ducky.lessonEngine.team.saving();
   const compute = () => {
     const before = placesOf(ducky);
     const facts = { ...factsOf(ducky), unusable: setups.unusable };
-    return { before, outcome: outcomeOf(request, before, facts) };
+    const outcome = outcomeOf(request, before, facts);
+    const refused =
+      "problem" in outcome ? undefined : lessons.problem(before, outcome.after);
+    return { before, outcome, refused };
   };
-  let { before, outcome } = compute();
-  while (setups.isMissing()) {
-    await setups.learn();
-    ({ before, outcome } = compute());
+  let { before, outcome, refused } = compute();
+  while (setups.isMissing() || lessons.isMissing()) {
+    if (setups.isMissing()) await setups.learn();
+    else await lessons.learn();
+    ({ before, outcome, refused } = compute());
   }
   // Nothing waits from the last computation to the save, so no other request comes between.
   if ("problem" in outcome) return refuse(outcome.status, outcome.problem);
+  if (refused) return refuse(409, refused);
   const { after, asks, projects, seen } = outcome;
   const shown = "seen" in request ? request.seen : undefined;
   if (asks && shown !== seen)
@@ -242,6 +251,7 @@ export async function changeTeam(
       confirm: { seen, changed: shown ? true : undefined, projects },
     } satisfies TeamAnswer);
   ducky.team.save(before, after);
+  ducky.lessonEngine.team.settle();
   if (request.type !== "all" || !isRename(request.edit))
     await renameChats(ducky, before.bots, after.bots ?? []);
   const { workflows, ...saved } = placesOf(ducky);
@@ -272,4 +282,9 @@ export function notPlain(
   }
   const problem = editProblem(edit, places);
   if (problem) return refuse(409, problem);
+  // Nobody follows this team, so no owner has to be read.
+  const refused =
+    isTeamId(sourceId) &&
+    ducky.lessonEngine.team.saving().problem(places, withEdit(places, edit));
+  if (refused) return refuse(409, refused);
 }

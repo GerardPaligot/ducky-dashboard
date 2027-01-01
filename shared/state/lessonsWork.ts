@@ -26,9 +26,25 @@ export function lessonNeed({ rules, state }: Lesson) {
       : { reason: "Rules to close", detail: "You refused all of them." };
 }
 
-export const lessonQueue = ({ lessons }: Snapshot): QueueItem[] =>
-  (lessons?.list ?? []).filter(needsDecision).map((lesson) => ({
+type Waiting = NonNullable<NonNullable<Snapshot["lessons"]>["team"]>[number];
+
+export type WaitingLesson = Omit<Waiting, "name"> & { title: string };
+
+// A lesson for a whole team that waits for the owner. The projects behind it share one item.
+export const teamLessonEntry = ({ name, ...value }: Waiting): Entry => ({
+  kind: "TeamLesson",
+  value: { ...value, title: `A lesson for ${name}` },
+});
+
+export const lessonQueue = ({ lessons }: Snapshot): QueueItem[] => [
+  ...(lessons?.list ?? []).filter(needsDecision).map((lesson) => ({
     entry: lessonEntry(lesson),
     tone: "waiting",
     reason: lessonNeed(lesson)!.reason,
-  }));
+  })),
+  ...(lessons?.team ?? []).map((lesson) => ({
+    entry: teamLessonEntry(lesson),
+    tone: "waiting",
+    reason: "Lesson to decide",
+  })),
+];

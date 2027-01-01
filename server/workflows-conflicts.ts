@@ -151,7 +151,8 @@ export function createConflicts(stores: Stores) {
         !a.ended && !agentOf(a, work) && hiddenIn(projects, catalog, a);
       if (hidden) return hidden;
     }
-    if (launches.some((a) => !hasRested(endOf(a, work)))) return "working";
+    if (launches.some((a) => !hasRested(endOf(a, work), a.shown)))
+      return "working";
     if (launches.some((a) => a.revision === head)) return "ended";
   }
 

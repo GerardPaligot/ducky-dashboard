@@ -210,6 +210,7 @@ export async function world(
       orchestrators: [
         {
           id: "paseo",
+          glance: async () => [],
           inventory: async () => ({
             projects: [
               { root: checkout, name: "App", handle: "app", git: true },

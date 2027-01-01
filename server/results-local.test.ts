@@ -93,7 +93,6 @@ test("The final check reads the findings of Ducky and judges them", async (t) =>
 
 test("A review and a correction that overlap count once", async (t) => {
   const l = await inReview(t, slow());
-  l.services.readAssignedPR = async () => undefined;
   l.state.listed = true;
   const minute = 60_000;
   const began = Date.now();

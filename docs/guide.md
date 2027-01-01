@@ -62,7 +62,7 @@ Beside the database, `projects-relay.json` holds the address of your [relay](#re
 ## Connect your tools
 
 - **Paseo**. Install the `paseo` CLI and start the local daemon.
-- **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky reads and drives the Orca of your Mac, and those of the pairings that you choose in [Computers](#run-agents-on-another-computer). It uses no other pairing and no SSH host of Orca.
+- **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky reads and drives the Orca of your Mac, and the Orca of each computer that you turn on in [Computers](#run-agents-on-another-computer). It uses no SSH host of Orca.
 - **Both**. Configure at least one [tool](#choose-a-tool), such as Claude or Codex, on your approved account. The bots need no plugin. To give them the skills of one that you use, see [Choose how the bots work](#choose-how-the-bots-work).
 - **Asana**, only if your tasks are there. See [Connect Asana](#connect-asana).
 - **GitHub**. Check `gh auth status`, and `git remote get-url origin` in the folder of the project. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
@@ -632,27 +632,28 @@ For work on a pull request, use the buttons in its panel or on the task. The tas
 
 ### Create the bots of a project
 
-A bot is a name, a picture, a kind, a way to start and its own instructions. The kind says what it can do. Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser/team), which has one of each kind except the Gardener, or [the one without any](http://127.0.0.1:4179/?demo#projects/notes/team).
+A bot is a name, a picture, a kind, a way to start and its own instructions. The kind says what it can do. Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser/team), which has one of each kind except the Gardener and a job of your own, or [the one without any](http://127.0.0.1:4179/?demo#projects/notes/team).
 
 1. Open a project and choose **Team**. Without a bot, Ducky suggests three: one that implements tasks, one that reviews pull requests, and an [Architect](#review-the-architecture). **Create all three** creates them. They do not turn the workflow on, and you choose there which ones review. If you have [a team](#set-up-your-team-once), **Follow My team** is above them. With several teams, it is **Choose a team**.
 2. Choose **New bot** for another one. Two bots of a project cannot share a name, but they can have the same kind.
 3. Choose its kind, orchestrator, provider, account, model and reasoning. Below the kind, the form says what it can do. Add the instructions that each of its agents must follow. They come after the prompt, whatever the bot does.
 
-| Kind               | On a task                                                                                                                                          | On a pull request                                                                                                                                                                                                                                                                                            |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Implementer**    | Write the code, or find a cause.                                                                                                                   | Fix conflicts, fix CI, or [address feedback](#start-work-from-a-project). In a workflow, it also fixes the findings.                                                                                                                                                                                         |
-| **Architect**      | [Write a short design](#start-a-task-with-a-design) before any code.                                                                               | [Review the architecture, the simplicity and the documentation](#review-the-architecture).                                                                                                                                                                                                                   |
-| **Optimizer**      | [Improve performance](#improve-and-review-performance), and keep only proven gains.                                                                | [Report the slowdowns](#improve-and-review-performance) that it adds, or improve performance.                                                                                                                                                                                                                |
-| **Simplifier**     | [Simplify existing code](#simplify-code).                                                                                                          | [Find the code to remove](#simplify-code), and try each removal.                                                                                                                                                                                                                                             |
-| **Reviewer**       | –                                                                                                                                                  | Read the change, and [post the review](#post-the-review-on-github) if you allow it.                                                                                                                                                                                                                          |
-| **Tester**         | –                                                                                                                                                  | [Use the product](#test-a-pull-request), and try each success criterion. [Check that its tests notice a bug](#check-the-tests-of-a-pull-request).                                                                                                                                                            |
-| **Designer**       | –                                                                                                                                                  | [Look at the screens](#review-the-interface) that it changes, and compare them with the rest of the app.                                                                                                                                                                                                     |
-| **Documenter**     | [Write or update the documentation](#write-and-review-the-documentation).                                                                          | [Review the documentation, or update it](#write-and-review-the-documentation).                                                                                                                                                                                                                               |
-| **Guardian**       | [Fix a security problem, or look for some](#review-and-fix-the-security).                                                                          | [Report the security problems](#review-and-fix-the-security) that it adds.                                                                                                                                                                                                                                   |
-| **Challenger**     | [Evaluate the idea](#evaluate-an-idea-before-you-build-it), challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                                                                                                                                                                                                        |
-| **Gardener**       | –                                                                                                                                                  | – It reads the whole project and [proposes cleanups](#let-a-gardener-find-what-to-clean).                                                                                                                                                                                                                    |
-| **Assistant**      | –                                                                                                                                                  | – It helps in [a conversation](#talk-about-a-project), [learns from the reviews](#learn-from-the-reviews), and [proposes and tests the principles and goals](#principles-and-goals). Its settings also start the agent that compares the findings of a [test on known bugs](#test-a-reviewer-on-known-bugs). |
-| **Chief of Staff** | –                                                                                                                                                  | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), can do the [final check](#end-with-a-final-check), and can [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent).                                                                                                           |
+| Kind                  | On a task                                                                                                                                          | On a pull request                                                                                                                                                                                                                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Implementer**       | Write the code, or find a cause.                                                                                                                   | Fix conflicts, fix CI, or [address feedback](#start-work-from-a-project). In a workflow, it also fixes the findings.                                                                                                                                                                                         |
+| **Architect**         | [Write a short design](#start-a-task-with-a-design) before any code.                                                                               | [Review the architecture, the simplicity and the documentation](#review-the-architecture).                                                                                                                                                                                                                   |
+| **Optimizer**         | [Improve performance](#improve-and-review-performance), and keep only proven gains.                                                                | [Report the slowdowns](#improve-and-review-performance) that it adds, or improve performance.                                                                                                                                                                                                                |
+| **Simplifier**        | [Simplify existing code](#simplify-code).                                                                                                          | [Find the code to remove](#simplify-code), and try each removal.                                                                                                                                                                                                                                             |
+| **Reviewer**          | –                                                                                                                                                  | Read the change, and [post the review](#post-the-review-on-github) if you allow it.                                                                                                                                                                                                                          |
+| **Tester**            | –                                                                                                                                                  | [Use the product](#test-a-pull-request), and try each success criterion. [Check that its tests notice a bug](#check-the-tests-of-a-pull-request).                                                                                                                                                            |
+| **Designer**          | –                                                                                                                                                  | [Look at the screens](#review-the-interface) that it changes, and compare them with the rest of the app.                                                                                                                                                                                                     |
+| **Documenter**        | [Write or update the documentation](#write-and-review-the-documentation).                                                                          | [Review the documentation, or update it](#write-and-review-the-documentation).                                                                                                                                                                                                                               |
+| **Guardian**          | [Fix a security problem, or look for some](#review-and-fix-the-security).                                                                          | [Report the security problems](#review-and-fix-the-security) that it adds.                                                                                                                                                                                                                                   |
+| **Challenger**        | [Evaluate the idea](#evaluate-an-idea-before-you-build-it), challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                                                                                                                                                                                                        |
+| **Gardener**          | –                                                                                                                                                  | – It reads the whole project and [proposes cleanups](#let-a-gardener-find-what-to-clean).                                                                                                                                                                                                                    |
+| **Assistant**         | –                                                                                                                                                  | – It helps in [a conversation](#talk-about-a-project), [learns from the reviews](#learn-from-the-reviews), and [proposes and tests the principles and goals](#principles-and-goals). Its settings also start the agent that compares the findings of a [test on known bugs](#test-a-reviewer-on-known-bugs). |
+| **Chief of Staff**    | –                                                                                                                                                  | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), can do the [final check](#end-with-a-final-check), and can [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent).                                                                                                           |
+| **A job of your own** | –                                                                                                                                                  | – It does [the job that you write](#give-a-bot-a-job-of-your-own), when you say.                                                                                                                                                                                                                             |
 
 What a bot does depends on where you start it. **Fix CI** shows only the bots that can fix CI. Where a bot can do several things, the form shows them below the bots, with the most useful one selected. On a pull request, an Implementer fixes the conflicts first, then a failed CI, then the open comments. An Optimizer, a Documenter or a Guardian reviews it. On a task, a Guardian fixes a security problem. Choose another one if you want.
 
@@ -672,21 +673,22 @@ Ducky stores bots on your Mac, so your paired devices have them too. Two links t
 
 A new bot gets a first name, which you can change before you save. A second bot of the same kind gets the name with a number, such as **Breaker 2**.
 
-| Kind           | First name         |
-| -------------- | ------------------ |
-| Implementer    | **Executor**       |
-| Architect      | **Formalizer**     |
-| Optimizer      | **Perf Demon**     |
-| Simplifier     | **Deleter**        |
-| Reviewer       | **Bug Hunter**     |
-| Tester         | **Breaker**        |
-| Designer       | **Pixel Peeper**   |
-| Documenter     | **Scribe**         |
-| Guardian       | **Red Teamer**     |
-| Challenger     | **Gatekeeper**     |
-| Gardener       | **Gardener**       |
-| Assistant      | **Researcher**     |
-| Chief of Staff | **Chief of Staff** |
+| Kind              | First name         |
+| ----------------- | ------------------ |
+| Implementer       | **Executor**       |
+| Architect         | **Formalizer**     |
+| Optimizer         | **Perf Demon**     |
+| Simplifier        | **Deleter**        |
+| Reviewer          | **Bug Hunter**     |
+| Tester            | **Breaker**        |
+| Designer          | **Pixel Peeper**   |
+| Documenter        | **Scribe**         |
+| Guardian          | **Red Teamer**     |
+| Challenger        | **Gatekeeper**     |
+| Gardener          | **Gardener**       |
+| Assistant         | **Researcher**     |
+| Chief of Staff    | **Chief of Staff** |
+| A job of your own | **Specialist**     |
 
 A name changes nothing in what a bot does. Where you choose a bot or read what it is, its kind is beside its name when they differ, such as **Breaker · Tester**.
 
@@ -709,6 +711,60 @@ A run of a task from **Up next** or the search uses the bots of its project. In 
 
 Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. After **Not confirmed**, **Try again** keeps the ID of the start, so it never starts twice, also if you cancel the form and open it again. A start that failed gets a new ID.
 
+### Give a bot a job of your own
+
+For a job that comes back, create a bot of the kind **A job of your own**. You write what it does and when it starts, and need no change in Ducky. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/letters/team), where **Sorter** reads the new tasks.
+
+1. In the tab **Team**, choose **New bot**, then this kind.
+2. Write **What it does**: the job, what a good result has, and what to leave out. In place of it, **Its job** can name a skill that the project has in `.claude/skills` or `.agents/skills`. The bot follows the skill as it is in the default branch.
+3. Write **When it starts**, in one sentence of 300 characters at most. If the skill has a line `schedule:` at its start, an empty field takes it. Without a sentence, the bot starts only by click.
+4. Choose if each start is about a task, a pull request or the whole project, and if the bot may **Only read** or **Change code**.
+
+| What it does                                                                                 | When it starts                            | About          | It may      |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------- | ----------- |
+| Read the task. Say which part of the app it is about, and what is missing in its text.       | When there is a new task.                 | A task         | Only read   |
+| Compare the documentation with what the pull request changed, and correct what is wrong now. | After a pull request was merged.          | A pull request | Change code |
+| Read the failed checks. Say what failed, since when, and the most likely cause.              | Each time the CI of a pull request fails. | A pull request | Only read   |
+
+A good sentence names something that happens in the project. The [Chief of Staff](#create-the-chief-of-staff) knows of tasks that are new, blocked or closed, agents that finished, failed or ask, findings of a review, a criterion that is not met or a bug that no test notices in the report of a bot, pull requests that were opened, merged or closed, their CI, the default branch, and a plan that is over. It knows no exact hour.
+
+#### What these bots see, and when
+
+Ducky reads no list of a project by itself, so these bots do not see everything at once.
+
+- While the page of a project is open, they see its new tasks, your pull requests and those that ask for your review, and its default branch.
+- In a project that is not open, they get **no event for a new task, for a broken main branch, or for a pull request without a task at work**. When you next open the project, what is new since its last read is an event then. The first read of a project says nothing.
+- A task at work says at any time when it is blocked or closed. A pull request at work says when its CI changes, and when it is merged or closed. Ducky calls it new only in a project whose pull requests it has read before.
+- Agents, findings, reports and plans are followed with the tasks at work. For a project with nothing at work, Ducky sees them when you open it.
+
+#### How a bot starts by itself
+
+When something happened, Ducky asks the Chief of Staff which sentences fit, at most once in 10 minutes for each project. It only answers. Ducky then checks the answer and starts the bot itself. Without something new, or without a bot that has a sentence, it asks nobody and uses no model. A project without a Chief of Staff starts these bots only by click, and the form says so.
+
+- **Try it** asks about the last 7 days, and starts nothing. Use it before you save a sentence.
+- **Ask me before each start** puts each start in **Needs you**, with **Start** and **Don't start**. A start that a pull request from a fork led to always asks. A [text from outside](#a-task-from-outside) waits for your confirmation as everywhere, also when the bot works on the whole project. Only you merge what either of them led to.
+- **Starts in one day at most** is 5 until you change it. The next ones wait until tomorrow. Your clicks do not count.
+- A start without a click counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), and stops with **Start planned agents**.
+- A bot starts once for each event, and never for what its own work led to. If a bot writes an issue with your account, Ducky cannot see that. Then only the limit of the day helps.
+- When nobody answers, Ducky asks once more. After that, the page of the project says it.
+
+#### What it may do
+
+Your choice between **Only read** and **Change code** gives the rights. No sentence, skill, task or comment gives more.
+
+- A bot that only reads gives its result to you in Ducky. It writes nothing in the project, on GitHub or on the task.
+- A bot that changes code never starts on a pull request from a fork.
+- A bot that changes code works on its own branch, and its work goes through the workflow of the project. About a pull request, it opens one of its own and does not push to that branch. About a task, it waits until nobody works on it.
+- Each start is a piece of work of its own. The task that it is about stays open.
+
+**This is a prompt and not a sandbox**, as for every bot.
+
+#### Look at one, pause it or start it
+
+Select the bot in **Team**. Its page has its sentence, its last starts and the times when it did not start, each with the reason. **Pause** stops the new starts, and no agent that works. **Start** begins one now. A task or a pull request that is not in the list needs its number or its link. A task can also be closed: the page says so first, and the bot does not open it again.
+
+In [a team](#set-up-your-team-once), these bots have no **Its job** and no **Try it**, because skills and events belong to a project.
+
 ### Set up your team once
 
 A team holds usual bots, their workflow and the number of reviewers. The projects that **follow** a team have the same ones. When you change a bot or the workflow of the team, these projects change too, after you confirm it. The other projects never change.
@@ -720,7 +776,7 @@ A project follows only when you choose it. Nothing starts from the page of a tea
 There are three ways to fill a team. In **Teams**, choose **New team**, write its name, and choose what it starts with:
 
 - **Nothing**. Then choose **New bot** on the page of the team. The bots and the workflow change there as [in a project](#create-the-bots-of-a-project).
-- **A copy of a team**. The new team gets its bots, its workflow and who answers a blocked agent. After that, the two teams change separately, so you can give the copy another account.
+- **A copy of a team**. The new team gets its bots without their [lessons](#give-a-lesson-to-the-whole-team), its workflow and who answers a blocked agent. After that, the two teams change separately, so you can give the copy another account.
 - **The bots of a project** that works well. In the project, **Team**, then **Use as a team** does the same, and can also replace the bots of a team that you have. Read the instructions of each bot, and take out what fits only that project. Leave out the bots that you do not want. The form says what the workflow loses without them. If you replace a team, its projects change too, and Ducky shows you the changes first. The project that gives its bots does not change. If it follows this team and you took something out, its bot is then [its own](#make-an-exception-for-one-project). If it does not follow, it does not start to.
 
 | A project that follows gets                                                  | It keeps its own                                                                           |
@@ -735,6 +791,8 @@ There are three ways to fill a team. In **Teams**, choose **New team**, write it
 A project that has no bot when it starts to follow is an exception. Who merges goes back to **You**, also if you chose **Chief of Staff** before, and who answers a blocked agent is then as its team says. The form says so. Otherwise, Ducky could merge there without a new choice from you. Who approves a design starts with its default again.
 
 **Check the lists of the reviewers.** They name the files and folders of one repository, such as `server/`. In a project with other folders, a reviewer could skip a change that it should read. The forms show each list. A project that needs another list can have its own workflow.
+
+When several projects of a team learned the same thing from their reviews, you can [give this lesson to its bots](#give-a-lesson-to-the-whole-team).
 
 #### Choose the team of a project
 
@@ -783,7 +841,7 @@ If something changed since you opened the question, for example on another devic
 
 #### Copy a bot to another team
 
-Open a bot of a team, then choose **Copy to another team**. Choose the team, and the bot of the same kind that the copy replaces, or **A new bot**. The copy gets the picture, the instructions and the rights of the bot, but not the conditions of when it reviews. It uses the account of the bot that it replaces, or the one that you choose for a new bot. To take the tool, the account and the model from the first bot too, select **Also copy the tool, the account, the model and the effort**. Ducky then names the projects that change. A later change of one of the two bots does not change the other.
+Open a bot of a team, then choose **Copy to another team**. Choose the team, and the bot of the same kind that the copy replaces, or **A new bot**. The copy gets the picture, the instructions and the rights of the bot, but not its [lessons](#give-a-lesson-to-the-whole-team) or the conditions of when it reviews. It uses the account of the bot that it replaces, or the one that you choose for a new bot. To take the tool, the account and the model from the first bot too, select **Also copy the tool, the account, the model and the effort**. Ducky then names the projects that change. A later change of one of the two bots does not change the other.
 
 #### Rename or delete a team
 
@@ -822,7 +880,7 @@ An older version of Ducky knows only the first team. If you use one again, the p
 
 ### Choose how the bots work
 
-Four uses of a bot have a method: **Write the code**, **Design**, **Challenge** and **Improve performance**. By default, this method is **Ducky's instructions**. They are in the prompt, so you install nothing, and **See the full prompts** shows them. If you have a plugin with skills for this work, the bots can start with these skills instead.
+Four uses of a bot have a method: **Write the code**, **Design**, **Challenge** and **Improve performance**. [A job of your own](#give-a-bot-a-job-of-your-own) that can change files uses the one of **Write the code**. By default, this method is **Ducky's instructions**. They are in the prompt, so you install nothing, and **See the full prompts** shows them. If you have a plugin with skills for this work, the bots can start with these skills instead.
 
 **Harness** says which one they use. It is on the page of each [team](#set-up-your-team-once), and on the tab **Team** of each project.
 
@@ -1247,7 +1305,7 @@ A planned agent is also on its task. One for a pull request is on each task of t
 - To start one more agent on that task, choose **More**, then **Start another agent**. The form says who is already planned. If you plan an agent while somebody works on the task, the form says that Ducky asks you again when it is time to start.
 - The panel of what a planned agent waits for says who starts after it. A task says it under **Linked tasks**. The confirmation of a [merge](#merge-a-pull-request) does too.
 
-Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. An agent also waits when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). Its card then says which limit it is, and links to the setting. It waits in the same way for [an account that is almost used](#wait-for-an-account-that-is-almost-used).
+Ducky checks the conditions every minute while your Mac is awake, even without an open page, and a few seconds after the agent that a plan waits for ends. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. An agent also waits when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). Its card then says which limit it is, and links to the setting. It waits in the same way for [an account that is almost used](#wait-for-an-account-that-is-almost-used).
 
 #### When somebody already works on the task
 
@@ -1310,7 +1368,7 @@ Choose **Fix conflicts** there, in the card of the task when it shows this pull 
 - If the two changes contradict each other, or a check fails, the agent pushes nothing and explains why.
 - If the pull request changed before the start, nothing starts. Refresh, then open the form again.
 
-One agent at a time can fix a pull request. **Conflicts** disappears when GitHub reports that they are solved. If the agent finished and they are still there after two minutes, the task is in **Needs you** with **Conflicts remain**. The button is not offered for the branch of a fork.
+One agent at a time can fix a pull request. **Conflicts** disappears when GitHub reports that they are solved. If the agent finished, GitHub shows its commit and the conflicts are still there, or GitHub shows no commit after two minutes, the task is in **Needs you** with **Conflicts remain**. The button is not offered for the branch of a fork.
 
 ### See which tasks conflict with each other
 
@@ -1375,6 +1433,8 @@ An agent writes the kind and the proof, and both can be wrong. Findings from bef
 ### Let the bots continue the work of each other
 
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. This section describes the review on GitHub. The bots can also [review in Ducky before the pull request](#review-in-ducky-before-the-pull-request). Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/workflow).
+
+While a bot works, Ducky looks every 5 seconds at whether it ended. The next step then starts a few seconds later, within the limits. GitHub can show a commit, a pull request or a comment late. Ducky goes on as soon as GitHub shows what the bot did, or after two minutes. If a look fails, the check that Ducky makes every minute does the same work. Ducky still merges and completes tasks only in that check.
 
 1. Open a project and choose **Workflow**. The page has one line for each step, in the order of the work. The mark of a line says if the step is on, off or needs you, and the text at its end says who does it now. Select a line to open it and to change it.
 
@@ -1444,7 +1504,7 @@ If the workflow has a bot for conflicts, the pull request is watched from the mo
 - Ducky starts the bot when GitHub says that there are conflicts. Conflicts before the first review are solved first. After that, Ducky waits for the end of every review and of the fix of their findings. The bot works with the same rules as [**Fix conflicts**](#fix-the-conflicts-of-a-pull-request).
 - If conflicts come during a review or during the fix of the findings, the task says **The pull request also has conflicts** and who fixes them after this step. If no bot can do it, for example because the workflow of the project is off, the text says that you have to. It sends no notification, and goes away when the conflicts are solved.
 - The task shows **Fixing conflicts**, the bot and how many times it started. Meanwhile, the task and the pull request do not need you, and you get no notification about the conflicts. Then the task is ready again and says that conflicts were solved after the review. There is no second review.
-- The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there two minutes after its end. The Chief of Staff can [answer the agent](#let-the-chief-of-staff-answer-a-blocked-agent) first. A workflow that stopped never starts again by itself. Choose **Resume**, or **Fix conflicts**.
+- The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there once GitHub shows its commit, at the latest two minutes after its end. The Chief of Staff can [answer the agent](#let-the-chief-of-staff-answer-a-blocked-agent) first. A workflow that stopped never starts again by itself. Choose **Resume**, or **Fix conflicts**.
 - Ducky starts it at most three times for one pull request, and never twice for the same commits of the pull request and the base branch.
 - Ducky does not start it while an agent that you asked for solves the conflicts, while another agent works on the branch, for a draft, or for a pull request that builds on another one.
 - If you turn off the workflow of the project, or **Start planned agents**, no new fix starts, also for a task that already started. The conflicts then need you as before.
@@ -2275,14 +2335,15 @@ Do not write it in a public issue. [SECURITY.md](../SECURITY.md) says how to rep
 
 ## Run agents on another computer
 
-The agents of a project can work on another computer that you reach with SSH, such as a Linux computer at home. Ducky, its page and its data stay on your Mac. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/lighthouse/workflow), which runs on another computer.
+The agents of a project can work on another computer, a Mac or one with Linux. You reach it with SSH, or it [joins Ducky with a link](#let-a-computer-join-with-a-link). Ducky, its page and its data stay on your Mac. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/lighthouse/workflow), which runs on another computer.
 
 1. **Update Ducky.** Every device then has the same version.
-2. **Prepare the computer.** Ducky installs nothing there. It needs:
-   - Orca, paired with the Orca of your Mac, or Paseo, installed and started there. It can have both.
-   - SSH without a password. Connect to it once in Terminal, so that its host key is known. Python 3 has to be there.
+2. **Prepare the computer.** With SSH, Ducky installs nothing there. It needs:
+   - Orca or Paseo, installed and started there. It can have both. Orca needs no pairing with the Orca of your Mac.
+   - SSH without a password. Connect to it once in Terminal, so that its host key is known. A computer that joins with a link needs no SSH.
+   - Python 3.
    - Git, and Claude Code or Codex, signed in there. For a project on GitHub, `gh` too, signed in there.
-3. **Turn it on.** Open [Settings](http://127.0.0.1:4179/#settings) and find **Computers**. Choose **Add a computer**, give it a name, and enter what you write after `ssh` in Terminal. Choose its agent tools. Then turn it on. Ducky checks what it needs there and says what to do about each part that is missing. **Check again** does this once more.
+3. **Turn it on.** Open [Settings](http://127.0.0.1:4179/#settings) and find **Computers**. Choose **Add a computer**, give it a name, and enter what you write after `ssh` in Terminal. A computer that joined has its card already. Choose its agent tools. Then turn it on. Ducky checks what it needs there and says what to do about each part that is missing. **Check again** does this once more.
 4. **Choose where a project runs.** Open the project, choose **Workflow**, then **Bring to another computer**. Ducky clones it into the folder `ducky` of your home folder there, or uses a clone that you name. Then choose the computer in **Runs on**.
 
 To add a project that is only on the other computer, choose the computer in **Add project**.
@@ -2291,7 +2352,7 @@ To add a project that is only on the other computer, choose the computer in **Ad
 - **Work that started stays where it is.** Its reviews, its fixes and its messages go to the same computer. A conversation stays where it started too.
 - **Each computer has its own limit** of [agents at the same time](#choose-how-many-agents-run-at-the-same-time), which is 3 at first.
 - A task and an agent say **On** and the name of the computer, but only when it is not this Mac.
-- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** [shows the conversation](#open-an-agent-of-another-computer) in the Orca of your Mac.
+- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** [shows the conversation](#open-an-agent-of-another-computer) in the Orca of your Mac, once the two are paired.
 
 You manage the computers only on your Mac. A paired device shows them, and can change **Runs on**.
 
@@ -2299,7 +2360,9 @@ You manage the computers only on your Mac. A paired device shows them, and can c
 
 **Open in Orca** shows the conversation in the Orca of your Mac, in the workspace of the other computer. It works for a chat and for an agent in a terminal, also when the conversation is at rest. It only shows it: nothing starts, and the agent gets no message. If this takes more than 2 seconds, the button says **Still trying…** until Orca answers.
 
-When Orca cannot show it, Ducky says why until you choose **Close**. It also gives the names of the conversation and of the workspace. Look for them in Orca on your Mac, below the name of the computer. You do not need to open Orca on the other computer.
+**Pair the two first.** Pair the Orca of your Mac with this computer. Then open [Settings](http://127.0.0.1:4179/#settings), find the computer under **Computers**, and choose **Used, and opened from here with** its name for Orca. Everything else works without this pairing. Without it, Ducky says to open the agent in Orca on the other computer.
+
+When Orca cannot show it, Ducky says why until you choose **Close**. It also gives the names of the conversation and of the workspace. Look for them in Orca on your Mac, below the name of the computer. You do not need to open a window of Orca on the other computer.
 
 - **Orca is closed** on your Mac, or has no open window. Open it, then try again.
 - **The computer is not paired any more** with the Orca of your Mac. Pair it again there.
@@ -2347,13 +2410,38 @@ When the computer or one of its tools does not answer:
 
 **Your Mac has to be awake** to get the answers of the agents and to start the next step. An agent that cannot reach Ducky tries again for 30 minutes. After that, Ducky treats its answer as missing.
 
-To stop using a computer, end its work and turn it off. Its projects stay in Ducky, and the clones stay there.
+### Turn a computer off
+
+- **With SSH**, end its work first, then turn it off.
+- **A computer that joined with a link** can be turned off at any time. A command that already runs there finishes, and Ducky asks it nothing more. Its work waits without a limit, and goes on once you turn it on again. Nothing in **Needs you** reminds you of it. To turn off one of its tools, end the work of this tool first.
+
+Its projects stay in Ducky, and the clones stay there.
+
+### Let a computer join with a link
+
+A computer can join through [your relay](#reach-your-computers-through-a-relay), also from another network and without SSH. It can be a Mac with macOS 13.5 or later, or a computer with Linux and systemd. It needs Node.js 24.22 or later, Git and Python 3. **If it belongs to your employer, ask them first.**
+
+1. On your Mac, run `npm run --silent ducky -- pair run` in the folder of Ducky. It prints a link that works once, for ten minutes.
+2. On the other computer, clone Ducky and run `npm ci`. Then run `npm run --silent ducky -- join`, and paste the link when it asks. It also takes the link as an argument, but other accounts of that computer can then read it while the command runs.
+3. Read what Ducky will be able to do there, and write `yes`.
+4. On your Mac, open [Settings](http://127.0.0.1:4179/#settings) and find the computer under **Computers**. Choose its agent tools and turn it on.
+
+**While it is turned on, Ducky can run each program that your account there can run, and read your files.** So can each agent that it starts. While it is off, it stays connected, and Ducky asks it nothing.
+
+- **The service.** On a Mac, it starts when you sign in. On Linux, it starts with the computer, also before you sign in. For this, `ducky join` can ask you to run `loginctl enable-linger` first. It comes back by itself after a sleep or a lost network.
+- **The log** is `~/.ducky-computer/log.txt` on that computer. It says when Ducky connects, and the name of each program that it starts, at most once in an hour with the number of the others. It never has a prompt, a file or an answer.
+- **To update it**, update the clone there and run `npm ci`, then `npm run --silent ducky -- join`. It asks for no link. The pairing stays. If the version there is too old, the card says so.
+- **To change how Ducky reaches a computer**, choose **Connection** on its card. Its projects and its work stay. While something is there, Ducky first proves that it is the same account of the same computer.
+- **A computer that runs agents and also uses Ducky** has two pairings, one of each kind. Removing one keeps the other.
+- **To leave**, run `npm run --silent ducky -- leave` there. It ends the connection and the programs that Ducky runs there at that moment, and removes the service. Agents that already work in Orca or Paseo go on, so stop them there. The log stays. You can also choose **Remove** under **Relay** in Settings.
+
+**Folders** is a check for a Mac. macOS keeps programs out of Documents, Desktop, Downloads and iCloud Drive. If a project is there, move it out, or allow `node` under **Full Disk Access** in System Settings. macOS can also ask on the screen of that Mac, and Ducky waits until somebody answers there.
 
 ### What the other computer can read
 
 - **An agent there has the rights of your account there.** [What an agent can do](#what-an-agent-can-do-on-this-mac) is true for that computer too, with its files and its accounts.
 - **The keys of these agents** are in `~/.ducky-agents`, in a folder that only your account there can open. Ducky removes each one as [on your Mac](#the-keys-of-the-agents), or once the computer is back.
-- **They answer through the SSH connection of your Mac.** It ends in a private file, and no port opens. Only the answers of agents pass, never the page.
+- **They answer through the connection of Ducky, with SSH or your relay.** It ends in a private file, and no port opens. Only the answers of agents pass, never the page.
 - **Every program that runs with your account there** can read these keys and use this file. Another account there can read the text of a prompt, but not the keys.
 
 ## Use Ducky from other devices
@@ -2515,7 +2603,7 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 
 A relay is a small program on a server that you control. Ducky calls it, and so does each of your other computers, wherever they are. So no port is open at home. The relay passes what they say and cannot read or change it. Ducky, the projects and the merges stay on your Mac.
 
-**For now, a link has no command that uses it.** The next versions add what a paired computer can do. You can already run the relay and see whether it answers. A phone does not use it, and stays with [the address for other devices](#use-ducky-from-other-devices).
+A computer that [joins with a link](#let-a-computer-join-with-a-link) runs agents through it. **For now, a link of `ducky pair use` has no command that uses it.** A phone does not use the relay, and stays with [the address for other devices](#use-ducky-from-other-devices).
 
 ### Run a relay
 
@@ -2546,7 +2634,7 @@ npm run --silent ducky -- pair run   # for a computer that will run agents
 npm run --silent ducky -- pair use   # for a computer that will use Ducky
 ```
 
-It prints a link that works once, for ten minutes. A new link or a restart of Ducky ends the one before. **Who has the link can pair in place of your computer**, so send it in a private way. Never open it in a browser.
+It prints a link that works once, for ten minutes. For `run`, give it to [`ducky join`](#let-a-computer-join-with-a-link) on the other computer. A new link or a restart of Ducky ends the one before. **Who has the link can pair in place of your computer**, so send it in a private way. Never open it in a browser.
 
 **Settings** then shows the computer with its name, what it does, and when it was last there. A new one says **New** for a day. If you do not know it, remove it. At most 32 computers are paired.
 
@@ -2566,7 +2654,7 @@ It prints a link that works once, for ten minutes. A new link or a restart of Du
 
 ### Do without a relay
 
-Choose **Turn off** in Settings. Every connection through it ends, and Ducky works as before. For agents on a computer that you reach with SSH, you need [no relay](#run-agents-on-another-computer).
+Choose **Turn off** in Settings. Every connection through it ends, and Ducky works as before. A computer that joined with a link is then away. For agents on a computer that you reach with SSH, you need [no relay](#run-agents-on-another-computer).
 
 ### What a relay does not protect
 
@@ -2793,7 +2881,7 @@ Ducky records numbers, categories, times and IDs, on your Mac only. It never rec
 - **An older comment has no known bot.** All the reviewers write with your GitHub account. Since this update, each comment of a bot has a mark that GitHub does not show, with the ID of its launch. A comment without this mark is from an **Unknown bot**.
 - **The cost of the agent that writes the code** includes the message that asks for its pull request. Its time includes that message only when Ducky sends it at once, without waiting for you.
 - **A bot of another checkout** of the same repository is an **Unknown bot** here. Its results are in its own project.
-- **A wait is measured to the minute**, because Ducky looks once a minute.
+- **A wait is measured to a few seconds** after a bot ends or answers, and else to the minute, because Ducky looks once a minute.
 - **CI that fails twice on one commit** counts once.
 
 **Export CSV**, in the tab **Team**, gives the records of the project as a file, with a line for each step, finding, pull request, task and problem.
@@ -2897,10 +2985,40 @@ Once a pull request brought a rule into the project, Ducky follows it. Each time
 
 ### What the agent can read and do
 
-- It reads the comments that your reviewers wrote with your GitHub account, and the findings of a [review in Ducky](#review-in-ducky-before-the-pull-request). Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project, and [what you wrote to correct a bot](#your-corrections-become-rules).
+- It reads the comments that your reviewers wrote with your GitHub account, and the findings of a [review in Ducky](#review-in-ducky-before-the-pull-request). Ducky leaves out each thread where a person wrote, and gives the command that reads only the comments of a bot. It also reads the code and the rules of the project, [what you wrote to correct a bot](#your-corrections-become-rules), and the [rules of the other projects of the team](#what-never-leaves-a-project) with the same owner.
 - It changes no file, and it never pushes, comments or opens a pull request. It can only send its proposals to Ducky, with a key for this one answer.
 - **This is a prompt and not a sandbox.** The agent runs on your Mac, with your rights. The text of a comment can also try to change what it proposes. So you read each rule before it goes into the project.
 - Ducky keeps the rules, the links and your answers on your Mac. For each rule that it [follows](#see-if-a-rule-worked), it also keeps the numbers and a short quote of the rule from a file of the project. It never keeps the text of a comment.
+
+## Give a lesson to the whole team
+
+Two projects of the same [team](#set-up-your-team-once) often learn the same thing, each one alone. When a project [learns from its reviews](#learn-from-the-reviews), its agent also compares its rules with those of the other projects of the team. If at least two repositories have a rule about the same mistake, Ducky proposes one general sentence for the bots of the team. Try it in the [demo](http://127.0.0.1:4179/?demo#teams).
+
+**Needs you** shows it once, as **Lesson to decide**. The section **Lessons** on the page of the team also has it. Select it to read the sentence, the rules that it comes from, and the projects that would get it. A project has a mark when it is **Public**, has **Another owner**, or has **No owner known**. Two lessons wait at a time at most.
+
+- **Accept** changes no bot yet. It opens the form of the first bot of the team that writes code. The lesson is already there, under **Lessons**. The other bots that write code are chosen too, and you can choose others. **Save bot** then asks for the [usual confirmation](#change-all-the-projects-at-once). If you cancel, the lesson still waits.
+- **Refuse** hides it. It comes back only when two more repositories learned it, and the panel says so.
+- **Discuss** asks an Assistant about this lesson before you decide, [as for a rule](#decide-about-each-rule). It is the Assistant of the first project that the lesson comes from and that still follows the team. Ducky sends only the lesson that it proposed, never your own words or the rules below it.
+
+A bot has ten lessons at most. If it is full, choose which one the new lesson replaces. To take one away, open the bot, choose **Change**, then **Remove** beside the lesson. When no bot has it any more, it counts as refused. A bot with a job of your own can have lessons too, but not when its job is a skill, because it then has no text. A lesson is a line at the end of the instructions of the bot, so it counts in their length, and an [exception of a project](#make-an-exception-for-one-project) stays as it is.
+
+**No test proves that a lesson helps a bot that writes code.** Read it as you read any instruction.
+
+### What never leaves a project
+
+| What                                  | Where it can go                                                                                                                                              | What Ducky stops                                                                                                                                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The text of a rule that works         | To the agent that learns in another project of the same team and of the same owner                                                                           | A rule that is not merged, that somebody removed or that comes back, and one with a secret or a private title. The file, the comments and the name of the project never go                                                          |
+| The words of that rule                | Into a lesson, which can have some of them. Into no rule of another project                                                                                  | A proposed rule that copies these words, or that has the name or the repository of another project of the team                                                                                                                      |
+| A lesson that waits                   | To your page, and to the agent that learns in another project of the same team and of the same owner. It also reads the lessons that you accepted or refused | A secret, a private title, a link, a path (also of a folder, such as `docs/`), an email address, code, or the name of a file, a project or an owner, except a name with fewer than four characters. Ducky checks your own words too |
+| A lesson in the instructions of a bot | To the projects that follow this team                                                                                                                        | A copy to another team. A lesson from the repositories of an organization stays with the projects of this organization                                                                                                              |
+
+- **Your own repositories.** Their lessons can go to every project of the team, also to a public one, one of another owner, or one without a code service. The marks show you which ones.
+- **The repositories of an organization.** Ducky proposes such a lesson only when each project of the team belongs to the same organization. Afterwards, no project of another owner can follow the team while one of its bots has the lesson.
+- **A project without a code service** has no owner, so it gives no lesson.
+- If GitHub does not say who owns a repository of the team, Ducky proposes nothing, and the page of the team says why.
+
+Ducky cannot find everything, such as the name of a person or of a tool that only one project has. So read the sentence beside its rules before you accept it.
 
 ## Let a Gardener find what to clean
 
@@ -3312,11 +3430,11 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - When another computer takes too long, `~/.ducky/server.log` has a line, and a second one if the answer still comes:
 
   ```
-  Another computer (1) · slow · agent tool · no answer after 2.5 s · SSH connected, answers in 0.1 s · Ducky 0.0 s behind · load 20.3
+  Another computer (1) · slow · agent tool · no answer after 2.5 s · connected, answers in 0.1 s · Ducky 0.0 s behind · load 20.3
   Another computer (1) · slow · agent tool · answered after 8.4 s
   ```
 
-  The number is the place of the computer in **Settings**, **Computers**. After **slow** comes the part that was slow: the connection, Git, files, the agent tool or another command. The time of SSH is that of a very small question, so a short one means that the connection is good. **Behind** is how long Ducky itself was busy, and **load** is the load of this Mac. If one of these two is high, this Mac is the probable cause.
+  The number is the place of the computer in **Settings**, **Computers**. After **slow** comes the part that was slow: the connection, Git, files, the agent tool or another command. The time of the connection is that of a very small question, so a short one means that the connection is good. **Behind** is how long Ducky itself was busy, and **load** is the load of this Mac. If one of these two is high, this Mac is the probable cause.
 
 ## Know what an agent still needs
 

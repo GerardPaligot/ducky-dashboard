@@ -285,6 +285,8 @@ test("A reviewer that its rule skipped can be asked", async (t) => {
 
 test("A restart after the ask was stored and before the start repeats nothing", async (t) => {
   const w = await reviewed(t);
+  // Between the answer and the check of each minute, which this is about.
+  w.byMinute();
   await w.limit({ type: "mac", running: 1 });
   await w.plan("earlier", {
     ...w.approved({ taskId: "example/app#2" }),
@@ -320,6 +322,8 @@ test("After Stop, or while a switch is off, nobody is asked", async (t) => {
   };
   for (const [name, brake] of Object.entries(brakes)) {
     const w = await reviewed(t);
+    // Between the answer and the check of each minute, which this is about.
+    w.byMinute();
     await answer(w, { ...proof, reviewer: w.reviewer });
     await brake(w);
     await w.observe();

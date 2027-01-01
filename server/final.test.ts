@@ -32,7 +32,6 @@ import { author } from "../shared/schema/workflows.ts";
 import {
   automatic,
   byHand,
-  guarded,
   lead,
   noteOf,
   review,
@@ -42,6 +41,7 @@ import {
   world,
   type World,
 } from "./workflows.fixture.ts";
+import { guarded } from "./guarded.fixture.ts";
 
 const news = async (w: World) =>
   (await w.read()).activity!.map((a) => a.kind).reverse();
@@ -520,7 +520,7 @@ test("A check that needs a place waits for it", async (t) => {
 });
 
 test("Work that is sent back keeps its place in front of a later start", async (t) => {
-  const w = await checking(t, { heal: true });
+  const w = await checking(t, { heal: true, byMinute: true });
   await answer(w, { ...back, to: "ci" });
   await occupy(w);
   await planned(w);

@@ -3,6 +3,7 @@ import { needsLook } from "../shared/workflows-runs.ts";
 import { runItem } from "../shared/workflows-words.ts";
 import { compare } from "./activity.ts";
 import { type Context } from "./context.ts";
+import { type Catalog } from "./orchestrators/index.ts";
 import { messageFor, type WentBack } from "./push.ts";
 import { forgetTexts } from "./reviews.ts";
 import { why } from "./refreshes.ts";
@@ -32,6 +33,10 @@ async function check(ducky: Context) {
     over,
     overIn,
     reviewedOnly,
+    ownBots,
+    ownEvents,
+    ownQuestions,
+    ownStarts,
     planner,
     plans,
     projects,
@@ -64,6 +69,8 @@ async function check(ducky: Context) {
         designs.latest(),
         garden.looks.list(),
         lessons.list(),
+        ownBots.questions.open(),
+        ownBots.starts.open(),
         plans.list(),
         projects.unattended(),
         roadmaps.list(),
@@ -78,7 +85,10 @@ async function check(ducky: Context) {
     );
   // The engines go over their records, and `readProject` names the project of each read.
   ducky.readProject.newCheck();
-  const listed = ducky.listedOnce();
+  const shared = ducky.listedOnce();
+  // The list of this check, which the small look then learns from.
+  let catalog: Catalog | undefined;
+  const listed = async () => (catalog = await shared());
   const known = started();
   await (async () => {
     // Before any start, which can depend on it.
@@ -96,6 +106,13 @@ async function check(ducky: Context) {
     );
     await patiently(() => splitEngine.tick(listed)).catch(() =>
       process.stderr.write("Ducky could not check the split tasks.\n"),
+    );
+    // Just before the planned agents, which start what these two decide.
+    await patiently(() => ownQuestions.tick()).catch(() =>
+      process.stderr.write("Ducky could not check which bots start.\n"),
+    );
+    await patiently(() => ownStarts.tick(listed)).catch(() =>
+      process.stderr.write("Ducky could not check the starts of the bots.\n"),
     );
     // Before the snapshot, so that what it starts or stops is in this refresh. A source
     // that fails below must not hold it back either.
@@ -156,18 +173,34 @@ async function check(ducky: Context) {
   let data = await work.recent();
   // This refresh may have found lists that expired. The news is in the new ones.
   if (await services.arrived("work")) data = await work.next();
+  // Two of them ask about the same pull requests, and one answer is enough.
+  const states = new Map<string, ReturnType<typeof services.readPRState>>();
+  const readPRState = (url: string) => {
+    const known = states.get(url.toLowerCase()) ?? services.readPRState(url);
+    states.set(url.toLowerCase(), known);
+    return known;
+  };
   const before = activity.seen();
+  const open = ducky.openNews();
   const { seen, found } = await compare(
     before,
     data,
-    services.readPRState,
+    readPRState,
     projects.inDoubt(),
     {
-      open: ducky.openNews(),
+      open,
       merged: decidedLately(ducky),
       reviewed: reviewedOnly(data),
     },
   );
+  // After the news, which asks how some pull requests at work ended.
+  await ownEvents
+    .noteEvents(data, {
+      open,
+      readState: readPRState,
+      heard: (url) => states.get(url.toLowerCase()),
+    })
+    .catch(() => process.stderr.write("Ducky could not note what happened.\n"));
   try {
     // Before the news is saved, because it comes once.
     costEngine.follow(found, data);
@@ -180,12 +213,12 @@ async function check(ducky: Context) {
   if (services.limits.level() !== "reserve") void resultEngine.follow(data);
   const update = services.updates?.lastRun();
   // This version may not stay. What is new now still is when the update ended.
-  if (update?.active && update.step === "restart") return;
+  if (update?.active && update.step === "restart") return catalog;
   const failedAt = update?.wentBack ? update.at : before?.update;
   activity.save({ ...seen, update: failedAt }, found);
   // Only now, so that the check that sees the end of an agent has it.
   over.add(overIn(data));
-  if (!ducky.publicOrigin) return;
+  if (!ducky.publicOrigin) return catalog;
   const back: WentBack | undefined =
     failedAt === before?.update
       ? undefined
@@ -209,4 +242,5 @@ async function check(ducky: Context) {
       }
     }),
   );
+  return catalog;
 }

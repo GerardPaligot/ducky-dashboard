@@ -12,10 +12,19 @@
   align-items: center;
   gap: 10px;
 }
+.computer > .line b {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.computer > .line :is(.status, .switch) {
+  flex: none;
+}
 .computer > .line .switch {
   margin-left: auto;
 }
-.computer > label {
+.computer > label,
+.computer > form > label {
   margin-top: 12px;
   white-space: nowrap;
 }
@@ -27,7 +36,8 @@
   border-radius: 5px;
   background: var(--bg);
 }
-.computer > small {
+.computer > small,
+.computer > form > small {
   display: block;
 }
 .computer-checks {

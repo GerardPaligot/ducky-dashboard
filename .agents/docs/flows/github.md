@@ -33,6 +33,8 @@ Every query asks for `rateLimit { cost }` and has a name. A query without a name
 - A project where a step waits has its `pulls` and `step` reads as often as ever, on each level, also below 500 points. The steps read the rest themselves, without `late`.
 - At the normal level, a quiet project has its `pulls` reads every minute too, and the others after 5 minutes. Below 1,500 points, all of them wait 15 minutes.
 
+`server/shown-work.ts` looks for the work of an agent that just ended, so that a workflow need not wait two minutes. It reads one pull request and its findings every 15 seconds, every 30 below 1,500 points, and not at all in reserve or during a limit.
+
 `server/updates.ts` prepares an [update](updates.md) only at the normal level.
 
 In reserve, the weekly lessons, the merges of the accepted [rules](lessons.md#if-a-rule-worked), the looks of the Gardener after merges, the results and what became of the merges are not read either, and the page shows the last updates of Ducky that it knows.

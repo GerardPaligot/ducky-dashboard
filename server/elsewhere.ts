@@ -28,7 +28,8 @@ export function notSetUp(
   computer: ComputerId | undefined,
 ) {
   if (!computer) return;
-  const saved = services.computers?.on().find((c) => c.id === computer);
+  // One that is off has it too, and its work waits.
+  const saved = services.computers?.saved().find((c) => c.id === computer);
   return saved && toolsOn(saved).includes(tool)
     ? undefined
     : `${orchestratorNames[tool]} is not set up on ${nameIn(services, computer)}.`;

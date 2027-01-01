@@ -86,13 +86,16 @@ export function launchesOn(
 }
 
 // Whether the agent of a launch stopped long enough ago for the code service to show its
-// work.
-export const hasRested = (end?: number) =>
-  end !== undefined && since(end) > settledAfter;
+// work, or its work was seen there. `shown` is the end of the turn whose work was seen.
+export const hasRested = (end?: number, shown?: string) =>
+  end !== undefined &&
+  (since(end) > settledAfter || (!!shown && Date.parse(shown) === end));
 
 // The launch once its agent rested, so that later work of the agent does not look
 // like it. An agent that is not listed can come back and still be at work.
 export const endedLaunch = (launch: Assignment, work: Work) =>
-  !launch.ended && hasRested(endOf(launch, work)) && agentOf(launch, work)
+  !launch.ended &&
+  hasRested(endOf(launch, work), launch.shown) &&
+  agentOf(launch, work)
     ? { ...launch, ended: true }
     : undefined;

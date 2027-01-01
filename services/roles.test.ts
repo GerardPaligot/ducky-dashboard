@@ -320,6 +320,12 @@ for (const words of codeServices()) {
       head,
     );
     assert.ok((await code.readCommenter(repository)).account);
+    const { account, owner } = await code.readOwner(repository);
+    assert.ok(account);
+    assert.equal(
+      owner.toLowerCase(),
+      codeOf(repository).ownerOf(repository).toLowerCase(),
+    );
     assert.ok(await code.readHealth(repository));
   });
 
@@ -372,6 +378,7 @@ for (const words of codeServices()) {
         }),
       me: () => code.me(),
       readCommenter: () => code.readCommenter(repository),
+      readOwner: () => code.readOwner(repository),
       wrotePull: () => code.wrotePull(repository, number),
       readFindings: () => code.readFindings(repository, number, "", "fresh"),
       readHealth: () => code.readHealth(repository, "fresh"),
@@ -442,6 +449,27 @@ for (const { folder, given, id, name } of agentCases) {
     const [agent] = agents;
     assert.deepEqual([agent.id, agent.path], [agentId, root]);
     assert.ok(["done", "idle"].includes(agent.status));
+  });
+
+  test(`${name} gives its short list with one command, as its inventory does`, async () => {
+    const { create, run } = required(cases.get(folder)!.agents, name);
+    const state = { down: false, asked: 0 };
+    const tool = create(async (args) => {
+      state.asked++;
+      if (state.down) throw silent();
+      return run(args);
+    });
+    const { agents } = (await tool.inventory())!;
+    state.asked = 0;
+    const short = await tool.glance();
+    assert.equal(state.asked, 1);
+    assert.deepEqual(
+      short.map(({ id, updatedAt }) => ({ id, updatedAt })),
+      agents.map(({ id, updatedAt }) => ({ id, updatedAt })),
+    );
+    assert.equal(short[0].state, "rests");
+    state.down = true;
+    await assert.rejects(tool.glance());
   });
 
   test(`${name} lists a tool that Ducky never heard of, or fails`, async () => {

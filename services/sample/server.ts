@@ -303,6 +303,10 @@ function create({ gate, read, watched }: Tools) {
     },
     me,
     readCommenter: async () => ({ account: await me(), audience: "public" }),
+    readOwner: async (repository) => ({
+      ...{ account: await me(), owner: code!.ownerOf(repository) },
+      audience: "public",
+    }),
     wrotePull: async (repository, number) =>
       (await requireChange(repository, number)).author === (await me()),
     async readFindings(repository, number): Promise<Findings> {

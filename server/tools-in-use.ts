@@ -11,12 +11,13 @@ import { type Stores } from "./storage/index.ts";
 // launches, because a planned start waits until Ducky knows that nobody works there.
 // It reads all projects once, and gives the tools of each one.
 export function toolsByProject(stores: Stores) {
-  const { plans, projects, roadmaps, splits, workflows } = stores;
+  const { ownBots, plans, projects, roadmaps, splits, workflows } = stores;
   const live = workflows
     .open()
     .filter((run) => !run.dismissed && run.state.kind !== "stopped");
   const pulls = new Set(live.flatMap((run) => run.pull?.number ?? []));
-  const planned = !!createStarts({ plans, roadmaps, splits }).list().length;
+  const planned = !!createStarts({ ownBots, plans, roadmaps, splits }).list()
+    .length;
   const found = new Map<string, Set<OrchestratorId>>();
   const add = (projectId: string, step?: { orchestrator: OrchestratorId }) => {
     const tools = found.get(projectId) ?? new Set();
@@ -40,6 +41,7 @@ export function toolsByProject(stores: Stores) {
   const working = [
     ...stores.lessons.list(),
     ...stores.garden.looks.list(),
+    ...ownBots.questions.open(),
   ].filter((one) => one.state.kind === "working");
   for (const { id } of working) launch(id);
   for (const { id, state } of [

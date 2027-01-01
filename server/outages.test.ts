@@ -21,14 +21,7 @@ import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { withServices } from "../shared/services.ts";
-
-function checkout(name: string) {
-  const root = folder(name);
-  memory.init(root, `git@github.com:example/${name}.git`);
-  memory.setRef(root, "refs/remotes/origin/main", memory.commit(root, "base"));
-  memory.setDefault(root, "main");
-  return root;
-}
+import { checkout } from "./checkout.fixture.ts";
 
 const phone = "https://ducky.example.com";
 const minute = 60_000;
@@ -71,6 +64,7 @@ async function world(
   };
   const tool = (id: "orca" | "paseo"): Orchestrator => ({
     id,
+    glance: async () => [],
     async inventory() {
       if (state[id] === "fails") throw Error("private");
       if (state[id] === "absent") return null;

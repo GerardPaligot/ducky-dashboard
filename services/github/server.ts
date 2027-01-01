@@ -23,7 +23,7 @@ import {
 } from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
 import { readAftermath } from "./aftermath.ts";
-import { readCommenter, repositoryIn } from "./api.ts";
+import { readCommenter, readOwner, repositoryIn } from "./api.ts";
 import { isRepository, issueReferences, partsOf } from "./index.ts";
 import { createBranches } from "./branches.ts";
 import { createClosings, issueDigest } from "./closings.ts";
@@ -379,6 +379,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
     // Ducky merged it, so an older answer that calls it open is wrong.
     isMerged,
     readCommenter: (repository: string) => readCommenter(readCode, repository),
+    readOwner: (repository: string) => readOwner(readCode, repository),
     // A pull request of an agent that no list holds, if it is open. One that ended is
     // asked for again after some minutes, because it can open again.
     async readAssignedPR(repository: string, number: number, late: Late) {

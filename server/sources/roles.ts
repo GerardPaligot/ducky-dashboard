@@ -354,6 +354,10 @@ export interface CodeReads {
   me(late?: Late): Promise<string>;
   // The same, and who can read a comment. Never cached.
   readCommenter(repository: string): Promise<Commenter>;
+  // Whose repository this is now, also after it moved. Never cached. `ownerKey` compares them.
+  readOwner(
+    repository: string,
+  ): Promise<{ account: string; owner: string } & Pick<Commenter, "audience">>;
   // Whether the owner wrote everything that an agent reads there. Never cached.
   wrotePull(repository: string, number: number): Promise<boolean>;
   // The review threads. `stamp` holds what changes with them, so that nothing else costs
@@ -484,9 +488,6 @@ export interface Elsewhere {
   };
   // Copies a repository into a folder that is not there yet.
   clone?(repository: string, folder: string): [string, ...string[]];
-  // The address of the repository in this folder, as the service sees it there. Only for one
-  // that Ducky does not ask over SSH, because it could be on another computer.
-  originOf?(saved: SavedComputer, folder: string): Promise<string | undefined>;
 }
 
 // What the server half of a service exports. `services/index.ts` has the other half.

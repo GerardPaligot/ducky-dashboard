@@ -14,7 +14,7 @@ import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 import { type Touch } from "./touched.ts";
 
-export function foldersOf(projects: Stores["projects"]) {
+export function reachOf(projects: Stores["projects"]) {
   // The folders of these projects, or what the agents of the tools say is at work.
   const rootsFor = (ids: Iterable<string>) => {
     const wanted = new Set(ids);
@@ -39,7 +39,7 @@ export function createCatalogs<Catalogued extends Catalog>({
   rootsFor,
   above,
   lastKnown,
-}: ReturnType<typeof foldersOf> & {
+}: ReturnType<typeof reachOf> & {
   services: Services;
   stores: Stores;
   changes: NonNullable<Parameters<typeof share>[1]>;

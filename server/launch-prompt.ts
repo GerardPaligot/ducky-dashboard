@@ -74,6 +74,7 @@ export async function checkPrompt(
   } else if (
     expected !== prompt &&
     !planning.split &&
+    !planning.own &&
     !planning.asApproved &&
     // Approved before a builder with a design had its skill.
     !(planning.approvedSteps && withoutSkill(expected) === prompt)

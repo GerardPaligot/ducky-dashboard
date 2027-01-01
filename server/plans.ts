@@ -46,7 +46,7 @@ import {
   type Directory,
 } from "./orchestrators/index.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
-import { heldOf, queue, ranked, unconfirmed, withHold } from "./plans-hold.ts";
+import { heldOf, newState, queue, unconfirmed } from "./plans-hold.ts";
 import {
   createStepCheck,
   createWholeCheck,
@@ -54,9 +54,11 @@ import {
   type Verdict,
   wait,
 } from "./plans-steps.ts";
+import { createTurns } from "./plans-turns.ts";
 import { errorIn } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
-import { heldUntil, silent, type Held, type Slots } from "./slots.ts";
+import { silent, type Held, type Slots } from "./slots.ts";
+import { heldUntil } from "./slots-rules.ts";
 import { comparedIn } from "./slots-launchers.ts";
 import { NotThere, Withheld } from "./sources/roles.ts";
 import { atMost } from "./sources/cache.ts";
@@ -66,9 +68,11 @@ import { type Completions } from "./storage/completions.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Plans } from "./storage/plans.ts";
 import { type Roadmaps } from "./storage/roadmaps.ts";
+import { type OwnBots } from "./storage/own-bots.ts";
 import { type Splits } from "./storage/splits.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { createWalks } from "./walks.ts";
+import { type ListedFor } from "./workflows-check.ts";
 import { alone } from "./worktrees.ts";
 import { type Located } from "./linked.ts";
 
@@ -97,6 +101,7 @@ export function createPlanner(
   plans: Plans,
   roadmaps: Roadmaps,
   splits: Splits,
+  ownBots: OwnBots,
   workflows: Workflows,
   designs: Designs,
   // Starts an agent, and first the design of its task if it has a designer.
@@ -110,7 +115,7 @@ export function createPlanner(
   completions: Completions,
 ) {
   const { git } = services;
-  const starts = createStarts({ plans, roadmaps, splits });
+  const starts = createStarts({ ownBots, plans, roadmaps, splits });
   const walks = createWalks({ roadmaps, splits });
   const unchecked = (name: string) => wait(`Ducky cannot check ${name}.`);
   const unreadCode = ({ repository }: DuckyProject) =>
@@ -371,7 +376,7 @@ export function createPlanner(
   );
   const checkWhole = createWholeCheck({ splits }, readTask);
   const { joinStart } = createJoining(services, {
-    ...{ designs, plans, projects, roadmaps, splits, workflows },
+    ...{ designs, ownBots, plans, projects, roadmaps, splits, workflows },
   });
 
   // The worktree starts from this Mac's copy of the default branch.
@@ -411,11 +416,10 @@ export function createPlanner(
     else if (unclear === "wait") {
       const known = starts.get(id);
       const note = "The start was not confirmed, so Ducky looks for its agent.";
-      if (known?.state.kind === "waiting")
-        starts.setState(
-          id,
-          withHold(known, ranked(known, { kind: "waiting", note })),
-        );
+      const next =
+        known?.state.kind === "waiting" &&
+        newState(known, { kind: "waiting", note });
+      if (next) starts.setState(id, next);
     } else starts.setState(id, unconfirmed(record, request.orchestrator));
     return true;
   }
@@ -560,7 +564,7 @@ export function createPlanner(
     if (verdict.kind !== "ready" || !project) return { verdict };
     // It was met before the owner chose to wait for the others, and what happened since
     // does not count. Only a merge is read again, for its commit.
-    if (afterOthers && condition.type !== "pr")
+    if (condition.type === "own" || (afterOthers && condition.type !== "pr"))
       return { verdict: sure({ kind: "ready" }), project };
     const found = await checkCondition(
       condition,
@@ -636,6 +640,7 @@ export function createPlanner(
           readyAt:
             plan.state.kind === "waiting" ? plan.state.queue?.since : undefined,
           ...{ approvedBot: true, approvedSteps: true, split: plan.split },
+          own: plan.own,
           gate: () => {
             full = slots.held(catalog, place);
             const now = starts.get(plan.id);
@@ -682,8 +687,7 @@ export function createPlanner(
   const hasStarted = (request: ApprovedLaunch) =>
     !!projects.assignment(firstOf(request).requestId);
 
-  const turn = <T>(id: string, work: () => Promise<T>) =>
-    alone("plan " + id, work);
+  const { turn, checkOne } = createTurns(starts, settle, advance);
 
   async function create({
     request,
@@ -871,20 +875,19 @@ export function createPlanner(
       const catalog = await listed();
       slots.settle(catalog);
       await Promise.all(
-        list.map(({ id }) =>
-          turn(id, async () => {
-            const plan = starts.get(id);
-            if (!plan || settle(plan) || plan.state.kind !== "waiting") return;
-            const verdict = await advance(plan, catalog);
-            if (!verdict || verdict.kind === "ready") return;
-            const next = withHold(plan, ranked(plan, verdict));
-            // Each write of a step writes its whole plan again.
-            if (JSON.stringify(next) !== JSON.stringify(plan.state))
-              starts.setState(id, next);
-          }),
-        ),
+        list.map(({ id }) => turn(id, () => checkOne(id, catalog))),
       );
     },
+    // Only this plan, for a signal.
+    check: (id: string, listedFor: ListedFor) =>
+      turn(id, async () => {
+        const plan = starts.get(id);
+        if (!plan) return;
+        const catalog = await listedFor(plan.request.projectId);
+        slots.settle(catalog);
+        await checkOne(id, catalog);
+        return catalog;
+      }),
     async handle(value: PlanRequest) {
       const askedAt = new Date().toISOString();
       switch (value.type) {

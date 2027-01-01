@@ -38,7 +38,7 @@ phase() {
 }
 
 # Everything here is invented, so the log can show it.
-trap 'tail -n 50 "$home"/.ducky/*.log || true' ERR
+trap 'tail -n 50 "$home"/.ducky/*.log "$home"/.ducky-computer/*.{txt,log} || true' ERR
 phase install
 # As a restart of the computer.
 systemctl restart "user@$uid.service"

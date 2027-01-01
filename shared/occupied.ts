@@ -159,7 +159,7 @@ export function factsFor(
     request: { prNumber, projectId },
   }: Pick<Plan, "id" | "afterOthers"> & {
     // Absent until the owner chose it.
-    condition?: Condition;
+    condition?: Condition | { type: "own" };
     request: Pick<Plan["request"], "prNumber" | "projectId">;
   },
   work: Work,

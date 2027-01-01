@@ -50,6 +50,7 @@ import {
 } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Agent } from "../shared/schema/agents.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { pausedReason, resumedAt } from "../shared/services.ts";
 import { hasCode, taskName } from "../shared/tasks.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
@@ -114,6 +115,9 @@ const uncorrected = "Its agent did not get your correction of its goal.";
 
 // The step of a workflow that has the same switch and the same words.
 const step = "final";
+
+// What the check of one work read of its project.
+type Reading = () => Promise<Snapshot>;
 
 // How often Ducky asks if somebody completed a task that waits for the owner.
 const askedEvery = 5 * 60_000;
@@ -678,17 +682,21 @@ export function createCompletions(
 
   // Whether somebody completed the task on its own page.
   const lastAsked = new Map<string, number>();
-  async function wasCompleted(value: Completion) {
+  async function wasCompleted(value: Completion, read?: Reading) {
     if (Date.now() - (lastAsked.get(value.id) ?? 0) < askedEvery) return false;
     lastAsked.set(value.id, Date.now());
     // A list that was just read has most of the tasks, so many results cost no request
     // each. One from before the last event of the result can be older than what Ducky did.
-    const list = lastLists(stores).get(value.projectId);
-    const listed =
-      list &&
-      Date.now() - list.at < recentList &&
-      list.at > Date.parse(value.events.at(-1)?.at ?? value.createdAt) &&
-      list.value.find((t) => t.id === value.taskId);
+    // The check of one work has read its project already.
+    const list = read ? undefined : lastLists(stores).get(value.projectId);
+    const listed = read
+      ? (await read().catch(() => undefined))?.tasks.find(
+          (t) => t.id === value.taskId,
+        )
+      : list &&
+        Date.now() - list.at < recentList &&
+        list.at > Date.parse(value.events.at(-1)?.at ?? value.createdAt) &&
+        list.value.find((t) => t.id === value.taskId);
     if (listed) return !!listed.completed;
     const found = await services
       .readTaskState(value.taskId)
@@ -957,7 +965,7 @@ export function createCompletions(
   }
 
   // Somebody can complete the task on its own page, or begin it again.
-  async function look(id: string) {
+  async function look(id: string, read?: Reading) {
     const value = completions.get(id);
     const project = projects.list().find((p) => p.id === value?.projectId);
     if (!value || !project || !rests(value) || value.restored) return;
@@ -965,10 +973,16 @@ export function createCompletions(
     if (await wasAnswered(value))
       return void note(value, { kind: "answered", at: now() });
     if (pausedReason(project, "tasks")) return;
-    if (await wasCompleted(value)) complete(value, outside(value));
+    if (await wasCompleted(value, read)) complete(value, outside(value));
   }
 
-  async function goOn(id: string, catalog: Catalog, checkedAt: number) {
+  async function goOn(
+    id: string,
+    catalog: Catalog,
+    checkedAt: number,
+    // What the check of one work reads in place of what the pages share.
+    read?: Reading,
+  ) {
     const value = completions.get(id);
     const record = projects.assignment(id);
     const project = projects.list().find((p) => p.id === value?.projectId);
@@ -999,13 +1013,13 @@ export function createCompletions(
         : send(value, state, record, catalog, checkedAt);
     }
     if (clicked(value) && ["approved", "closing"].includes(state.kind)) {
-      const busy = await whyBusy(value, project, catalog);
+      const busy = await whyBusy(value, project, catalog, read);
       return busy
         ? hold(value, busy.hold, busy.yours)
         : close(value, project, checkedAt);
     }
     // The issue can be closed by a request whose answer was lost, which `close` finds.
-    if (state.kind !== "closing" && (await wasCompleted(value)))
+    if (state.kind !== "closing" && (await wasCompleted(value, read)))
       return void complete(value, outside(value));
     if (state.kind === "back") {
       // Its agent only proposed the sub tasks, so the owner decides what comes next.
@@ -1042,7 +1056,7 @@ export function createCompletions(
     }
     if (!["finished", "complete", "closing"].includes(state.kind)) return;
     if (!(await leftNothing(value, catalog))) return;
-    const busy = await whyBusy(value, project, catalog);
+    const busy = await whyBusy(value, project, catalog, read);
     if (busy) return hold(value, busy.hold, busy.yours);
     if (state.kind === "finished") {
       const bot = checkerOf(project);

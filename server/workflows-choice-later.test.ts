@@ -37,13 +37,13 @@ import {
 import { found, local, setPlace } from "./local.fixture.ts";
 import {
   byHand,
-  guarded,
   lead,
   review,
   thread,
   uuid,
   type World,
 } from "./workflows.fixture.ts";
+import { guarded } from "./guarded.fixture.ts";
 
 const reviewer = (place: number, w: World, { workflow, requestId }: Sent) =>
   w.post("workflows", {

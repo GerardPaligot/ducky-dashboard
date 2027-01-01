@@ -9,6 +9,9 @@ export const resourceId = text
 
 export const id = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,120}$/);
 
+// The ID of a pairing through the relay.
+export const pairingId = text.regex(/^[\w-]{22}$/);
+
 export const commitId = text.regex(/^[a-f0-9]{40}$/);
 
 // No control and no invisible character, such as one that turns the direction of the text.

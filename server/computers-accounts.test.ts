@@ -11,6 +11,9 @@ import { waitingForTool } from "../shared/waiting.ts";
 import { withWorkbench } from "./harness.fixture.ts";
 import { heardBy } from "./slots-launchers.ts";
 import { usualTools } from "./services.fixture.ts";
+import { teamId } from "../shared/schema/team.ts";
+import { all, bot, clicked, followed, saving, send } from "./team.fixture.ts";
+import { ComputerSlow } from "./computers/away.ts";
 import { farWorld } from "./computers/world.fixture.ts";
 import { uuid } from "./workflows.fixture.ts";
 
@@ -402,4 +405,81 @@ test("A skill that one account has there says nothing about another account", as
   // And the other way round.
   await f.start(alone(f, { taskId: f.w.addTask() }));
   assert.deepEqual(f.state.used, ["far-id", "far-id"]);
+});
+
+test("An account of another computer reaches the bots of the projects there, and no others", async (t) => {
+  const { w, other } = await followed(t);
+  const f = await farWorld(t, {}, "paseo", { w });
+  f.state.accounts = right;
+  const before = await bot(w, teamId, "Bot 1");
+  const account = accountOn(f.computer, "usual");
+  const next = { ...before, settings: { ...before.settings, account } };
+  const request = all(saving(next));
+  // The page cannot know that a project cannot use it, so the owner looks once more.
+  const first = await send(w, clicked(await w.read(), request));
+  const { seen } = first.body.confirm;
+  assert.ok((await send(w, { ...request, seen })).body.saved);
+  const accountAt = async (sourceId: string) =>
+    (await bot(w, sourceId, "Bot 1")).settings.account;
+  assert.equal(await accountAt(w.root), account);
+  assert.equal(await accountAt(other), before.settings.account);
+});
+
+test("The checks of Ducky know the folders of the projects there, and each start needs its own", async (t) => {
+  const f = await farWorld(...([t, {}, "paseo"] as const), {
+    hasOwnChecks: false,
+  });
+  f.state.accounts = right;
+  f.there.there.platform = "darwin";
+  Object.assign(f.there.programs, {
+    gh: () => "",
+    paseo: () => ({ serverId: "one", home: "~/.paseo" }),
+  });
+  const check = async () => {
+    const { body } = await f.w.post("computers/check", { id: f.computer });
+    assert.ok(body.items, JSON.stringify(body));
+    return body.items.find((i: { what: string }) => i.what === "Folders");
+  };
+  assert.deepEqual(await check(), { what: "Folders", ok: true });
+  // Git still answers there, and macOS asks on its screen before the folder can be read.
+  const { disk } = f.there.link;
+  const list = disk.list.bind(disk);
+  disk.list = (path) =>
+    path === f.root ? Promise.reject(new ComputerSlow(f.computer)) : list(path);
+  assert.equal((await check()).ok, false);
+  const { project } = f.w;
+  const bot = {
+    ...{ ...f.w.bots[0], id: uuid(80), name: "Teammate" },
+    kind: kindFor(chatJob),
+  };
+  await f.w.post("bots", { type: "save", bots: [bot] });
+  const talk = {
+    ...{ type: "start" as const, id: uuid(90), projectId: project.id },
+    ...{ orchestrator: "paseo" as const, provider: "codex" },
+    ...{ account: "codex", instructions: "What is next?" },
+    bot: { id: bot.id, instructions: bot.instructions },
+  };
+  const run = {
+    ...{ requestId: uuid(91), orchestrator: "paseo" as const },
+    ...{ provider: "codex", account: "codex", profile: "custom" as const },
+    ...{ taskId: "example/app#1", instructions: "Look at it." },
+  };
+  const where = { ...project, computer: f.computer };
+  for (const [path, body] of [
+    ["launch", alone(f)],
+    ["chats", { ...talk, prompt: chatPrompt(where, talk, false) }],
+    [
+      "action",
+      { ...run, type: "start", prompt: globalPrompt(run, f.computer) },
+    ],
+  ] as const) {
+    const answer = await f.w.post(path, body);
+    assert.equal(answer.status, 409, path);
+    assert.match(
+      answer.body.error,
+      /^macOS can be waiting for an answer/,
+      path,
+    );
+  }
+  assert.deepEqual(f.state.started, []);
 });

@@ -10,7 +10,10 @@ import { type PR } from "../schema/pulls.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { type ShownRun } from "../schema/workflows.ts";
 import { pullMerged } from "../workflows-words.ts";
+import { detailOf } from "./details.ts";
 import { lessonProblem, unwritten, withLesson, writerOf } from "./lessons.ts";
+import { projectView } from "./held.ts";
+import { needs } from "./needs.ts";
 import { withServices } from "../services.ts";
 
 const at = "2026-07-01T10:00:00Z";
@@ -166,4 +169,41 @@ test("the proposals can come back only when nobody writes the rules any more", (
   assert.equal(hides(after("#9 was closed without a merge.")), undefined);
   // Nobody knows it while GitHub does not answer.
   assert.equal(kind(after("Sample", { errors: { github: "No" } })), "written");
+});
+
+test("Needs you shows a lesson of two projects once, in one group", () => {
+  const other = { ...project, id: "5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a12" };
+  const songs = { ...other, name: "Songs", sourceId: "p2", workspaceId: "s" };
+  const waiting = {
+    ...({ id: launch, team: "my-team", name: "My team", at } as const),
+    projectIds: [project.id, songs.id],
+  };
+  const whole = data(lesson({ kind: "closed", at }, []), {
+    projects: [project, songs],
+    sources: [project, songs].map(({ name, repository, sourceId }) => ({
+      ...{ id: sourceId, name, repository, workspaceCount: 1 },
+      ...{ orchestrators: ["paseo"], workspaces: [] },
+    })),
+    lessons: { list: [], weekly: [], team: [waiting] },
+  });
+  const { count, groups } = needs(whole);
+  assert.equal(count, 1);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(
+    groups[0].projects.map((p) => p.id),
+    // By name.
+    [songs.id, project.id],
+  );
+  const [item] = groups[0].items;
+  assert.equal(item.entry.kind, "TeamLesson");
+  assert.equal(item.entry.value.title, "A lesson for My team");
+  assert.equal(item.reason, "Lesson to decide");
+  assert.equal(
+    detailOf(item.entry),
+    "Several projects learned it from their reviews.",
+  );
+  // The page of a project has only those that it is behind.
+  const shownIn = (id: string) => projectView(id, whole).lessons?.team;
+  assert.deepEqual(shownIn(songs.id), [waiting]);
+  assert.deepEqual(shownIn("5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a13"), []);
 });

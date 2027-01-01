@@ -75,7 +75,12 @@ async function portProblem() {
     : `Another program uses the port ${port}. Stop it, or set DUCKY_PORT in .env.`;
 }
 
+const hasAgents = () => find("claude") || find("codex");
+const hasTool = () => find("paseo") || orcaHere();
+
 async function problems() {
+  // Without both, the agents work on other computers.
+  const isAlone = !hasAgents() && !hasTool();
   const node = readFileSync(join(root, ".nvmrc"), "utf8").trim();
   return [
     ...(await manager.problems()),
@@ -83,11 +88,11 @@ async function problems() {
       `Node.js ${node} or later is needed, and this is ${process.versions.node}. Get it from https://nodejs.org`,
     gitProblem(),
     githubProblem(),
-    !find("paseo") &&
-      !orcaHere() &&
+    !isAlone &&
+      !hasTool() &&
       `Paseo or Orca is needed, with its command paseo or ${isLinux ? "orca-ide" : "orca"}. Get Paseo from https://paseo.sh or Orca from https://onorca.dev`,
-    !find("claude") &&
-      !find("codex") &&
+    !isAlone &&
+      !hasAgents() &&
       "Claude Code or Codex is needed, with its command claude or codex. Get Claude Code from https://claude.com/claude-code or Codex from https://developers.openai.com/codex",
     await portProblem(),
   ].filter((problem) => problem);
@@ -120,6 +125,10 @@ async function main() {
   if (word !== "remove") {
     const found = await problems();
     if (found.length) stop(...found, "Nothing changed.");
+    if (!hasAgents() && !hasTool())
+      console.log(
+        "No agent tool is on this computer, so agents can only work on other computers.",
+      );
   }
   if (!existsSync(join(root, "node_modules"))) {
     const { status } = spawnSync("npm", ["ci"], {

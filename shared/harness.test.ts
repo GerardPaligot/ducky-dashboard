@@ -76,12 +76,13 @@ test("A change of a team names the projects without a harness of their own", () 
   assert.deepEqual(change("own", null), ["own"]);
 });
 
-test("Only the four uses start with a skill, and only with a tool that has a plugin", () => {
+test("Only the uses that build, design or challenge start with a skill, and only with a tool that has a plugin", () => {
   const using = profiles
     .filter(({ id }) => chosenIn(workbench, id, "claude"))
     .map(({ id }) => id);
   assert.deepEqual(using.toSorted(), [
-    ...["architect", "auto", "challenger", "perf-improver"],
+    ...["architect", "auto", "challenger"],
+    ...["own-writer", "perf-improver"],
   ]);
   assert.deepEqual(chosenIn(workbench, "architect", "codex"), {
     ...{ plugin: "workbench", skill: "plan" },

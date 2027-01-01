@@ -39,6 +39,7 @@
 @import "./outside.css";
 @import "./overlaps.css";
 @import "./overview.css";
+@import "./own-bots.css";
 @import "./pairing.css";
 @import "./plans.css";
 @import "./progress.css";
@@ -58,6 +59,7 @@
 @import "./step-times.css";
 @import "./tasks.css";
 @import "./team.css";
+@import "./team-lessons.css";
 @import "./updates.css";
 @import "./workflows.css";
 @import "./worktrees.css";

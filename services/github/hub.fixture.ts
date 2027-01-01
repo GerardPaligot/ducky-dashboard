@@ -66,6 +66,8 @@ export function hub() {
       ...{ number, url, state, title: "Change " + number },
       isCrossRepository: false,
     });
+    const variable = (name: string) =>
+      args.find((arg) => arg.startsWith(name + "="))?.slice(name.length + 1);
     switch (questionOf(args)) {
       case "Health": {
         const checks = [{ context: "CI", state: "SUCCESS" }];
@@ -146,6 +148,15 @@ export function hub() {
           data: {
             viewer: { login: "owner" },
             repository: { visibility: "PUBLIC" },
+          },
+        };
+      case "Owner":
+        return {
+          data: {
+            viewer: { login: "owner" },
+            repository: {
+              ...{ visibility: "PUBLIC", owner: { login: variable("owner") } },
+            },
           },
         };
       case "Findings": {

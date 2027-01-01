@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { lessonPath } from "../../shared/lessons.ts";
 import { lessonAnswer, lessonRequest } from "../../shared/schema/lessons.ts";
+import { teamLessonRequest } from "../../shared/schema/team-lessons.ts";
+import { teamRef } from "../../shared/schema/team.ts";
+import { teamLessonsPath } from "../../shared/team-lessons.ts";
 import { type Access } from "../access.ts";
 import { howToTeach } from "../lessons.ts";
 import { ok, refuse, type Routes } from "../route.ts";
@@ -44,6 +47,31 @@ export const lessons: Routes = ({ correctionEngine, lessonEngine }) => [
       return data
         ? ok(lessonEngine.rulesOf(data))
         : refuse(400, "Choose a project.");
+    },
+  },
+  // The lessons of a team. Only for the page, and never a change of a bot.
+  {
+    method: "GET",
+    path: teamLessonsPath,
+    answer({ query }) {
+      const { data } = teamRef.safeParse(query.get("team"));
+      return data
+        ? lessonEngine.team.show(data)
+        : refuse(400, "Choose a team.");
+    },
+  },
+  {
+    method: "POST",
+    path: teamLessonsPath,
+    touches: "ducky",
+    answer({ value }) {
+      const { data } = teamLessonRequest.safeParse(value);
+      return data
+        ? lessonEngine.team.handle(data)
+        : refuse(
+            400,
+            "Write the lesson in one line of 300 characters at most, then try again.",
+          );
     },
   },
   // All that the agent that learns can do in Ducky. A new right is a new line here, and

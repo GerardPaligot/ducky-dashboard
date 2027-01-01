@@ -108,7 +108,7 @@ test("An agent that writes on a pull request, a step of a design and a chat do n
     kinds.filter(writesNoCode).map((k) => k.profile),
     [
       ...["architect", "challenger", "idea-evaluator"],
-      ...["security-finder", "investigator"],
+      ...["security-finder", "investigator", "own-reader"],
     ],
   );
   const auto = { profile: "auto", taskId } as const;

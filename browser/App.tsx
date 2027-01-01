@@ -244,10 +244,21 @@ export function App() {
       place({ kind: "garden", projectId: home });
       return;
     }
+    if (asked.kind === "Own") {
+      const { botId, projectId: home } = asked.value;
+      const own = data.projects?.find((p) => p.id === home);
+      if (home !== projectId) go("Projects", home);
+      if (own) place({ kind: "bot", project: own, id: botId });
+      return;
+    }
     if (asked.kind === "Roadmap") {
       go("Projects", asked.value.projectId, "tasks");
       setSpot(asked.value.id);
       return;
+    }
+    if (asked.kind === "TeamLesson") {
+      const { id, team } = asked.value;
+      return place({ kind: "teamLesson", id, team });
     }
     if (asked.kind === "Tool")
       return place({ kind: "missingTool", asked: asked.value });
@@ -286,7 +297,8 @@ export function App() {
   // item, it shows everything that needs the owner there.
   function visit(id?: string, asked?: Entry) {
     // Its dialog has the work of every project.
-    const isShared = asked?.kind === "Tool" || asked?.kind === "Computer";
+    const isShared =
+      asked && ["Tool", "Computer", "TeamLesson"].includes(asked.kind);
     if (!id || id === projectId || isShared) {
       if (asked) return open(asked);
       setOver(false);
@@ -300,7 +312,11 @@ export function App() {
         : undefined;
     // What follows goes to this address too, so it adds no other entry.
     history.pushState(null, "", projectHash(id, { tab }));
-    if (["Roadmap", "Lesson", "Compass", "Garden"].includes(asked?.kind ?? ""))
+    if (
+      ["Roadmap", "Lesson", "Compass", "Garden", "Own"].includes(
+        asked?.kind ?? "",
+      )
+    )
       return open(asked!);
     go("Projects", id, tab);
     if (!asked) return;

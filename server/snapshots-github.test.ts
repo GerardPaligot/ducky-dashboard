@@ -351,12 +351,14 @@ test("Paused code with nothing at work is no doubt, and neither is a long list o
   assert.equal(tasks.length, 250);
   // It can also fail, and that is a problem.
   down = true;
-  for (let i = 0; i < 3; i++) {
+  // Only a second failure shows. On a slow computer, a round can end before its read begins.
+  let [[failed], late] = await shown();
+  for (let i = 0; i < 6 && !late; i++) {
     w.pass(10);
     await shown();
     await w.services.arrived();
+    [[failed], late] = await shown();
   }
-  const [[failed], late] = await shown();
   assert.doesNotMatch(failed, /^Only/);
   assert.equal(late, 1);
 });

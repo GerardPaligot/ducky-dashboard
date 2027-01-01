@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { findingId } from "./local.ts";
+import { text } from "./basics.ts";
 import { proposalState } from "./proposals.ts";
 import {
   cleanupText,
@@ -13,6 +14,8 @@ import {
   subject,
   whyProblem,
 } from "./rule-parts.ts";
+import { teamRef } from "./team.ts";
+import { teamAnswer } from "./team-lessons.ts";
 
 // What an agent learned from the comments of the reviewers and the corrections of the owner,
 // and what the owner decided.
@@ -142,6 +145,8 @@ export const lessonAnswer = z.strictObject({
     .optional(),
   // One for each rule that Ducky follows.
   followed: z.array(followedRule).max(200).optional(),
+  // The rules of this project that other projects of its team learned too.
+  team: z.array(teamAnswer).max(5).optional(),
 });
 
 export type LessonAnswer = z.infer<typeof lessonAnswer>;
@@ -237,6 +242,19 @@ export const shownLessons = z.object({
       z.object({
         projectId: z.uuid(),
         states: z.record(ruleState, z.int().min(0)),
+      }),
+    )
+    .optional(),
+  // The lessons of the teams that wait for the owner, without their text.
+  team: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        team: teamRef,
+        // The one of the team.
+        name: text,
+        projectIds: z.array(z.uuid()),
+        at,
       }),
     )
     .optional(),

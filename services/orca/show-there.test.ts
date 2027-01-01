@@ -18,6 +18,7 @@ import { fakeServices } from "../../server/services.fixture.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { chat, desktop, reply, terminal } from "./desktop.fixture.ts";
 import { createOrca, orcaOn } from "./server.ts";
+import { orcaThere } from "./there.fixture.ts";
 
 const where =
   "Look for “Fix the total” in the workspace “App” in Orca on this Mac, below Garage.";
@@ -246,8 +247,9 @@ async function serve(t: TestContext) {
     updatedAt: 1_700_000_000_000,
   };
   const state = { lists: true, rows: [row], stopped: [] as string[] };
-  const ask = async (args: string[], environment?: string) => {
-    if (args[1] !== "ps") return orca.ask(args, environment);
+  // The list comes from the Orca there, and only Open asks the one of this Mac.
+  orcaThere(there, undefined, async ([, command]) => {
+    if (command !== "ps") return { truncated: false, agents: [] };
     if (!state.lists) throw Error("private");
     return {
       truncated: false,
@@ -263,7 +265,7 @@ async function serve(t: TestContext) {
         },
       ],
     };
-  };
+  });
   // Orca cannot stop an agent, and another tool can.
   const stop = async (agent: Agent) => void state.stopped.push(agent.id);
   const here = {
@@ -276,7 +278,7 @@ async function serve(t: TestContext) {
     stop,
   };
   const tool = together(here, computers, ({ name, orca: pairing }, link) => ({
-    ...orcaOn(link, pairing!, name, orca.place, ask),
+    ...orcaOn(link, pairing, name, orca.place, orca.ask),
     stop,
   }));
   const dbPath = join(folder("open"), "ducky.sqlite");

@@ -6,6 +6,7 @@ import { isOver as isStepOver } from "../shared/roadmaps.ts";
 import { type Completion } from "../shared/schema/completions.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { pausedReason } from "../shared/services.ts";
 import { waitingDesigns } from "./decisions.ts";
 import { hiddenIn } from "./linked.ts";
@@ -58,6 +59,7 @@ export function createBusy({
     value: Work,
     project: DuckyProject,
     catalog: Catalog,
+    read?: () => Promise<Snapshot>,
   ): Promise<Busy | undefined> {
     const { id, taskId } = value;
     const paused = pausedReason(project, "code");
@@ -123,7 +125,10 @@ export function createBusy({
     )
       return busy("Ducky cannot check another agent of this task.", false);
     if (paused) return { hold: { note: paused }, yours: true };
-    const data = (await readProject(project.id).catch(() => undefined))?.data;
+    // The check of one work has read its project already.
+    const data = await (
+      read ? read() : readProject(project.id).then((r) => r.data)
+    ).catch(() => undefined);
     if (!data || pullsProblem(data.errors, project.repository))
       return { hold: { note: noCode }, yours: false };
     // The pages leave out the ones of other people.

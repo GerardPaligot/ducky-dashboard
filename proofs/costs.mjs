@@ -494,7 +494,7 @@ await prove(async (demo) => {
   assert.match(await average.innerText(), /task\s+\$3\.00\s+Not complete$/);
 
   // The setting: a refusal keeps the old limit and says why.
-  answers["/api/computers"] = { computers: [], pairings: [] };
+  answers["/api/computers"] = { computers: [], joined: [], pairings: [] };
   await goTo("settings");
   await map.getByRole("button", { name: "Retry" }).waitFor();
   const unread = { accounts: [], errors: { paseo: "Paseo did not answer." } };

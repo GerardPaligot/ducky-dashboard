@@ -23,13 +23,13 @@ import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type OrchestratorId, type ToolRef } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { talkJob } from "../shared/talks.ts";
-import { isSuspended } from "../shared/waiting.ts";
 import { workflowOf } from "../shared/workflows-bots.ts";
 import { decisionOn } from "./decisions.ts";
 import { awayFrom, hiddenIn } from "./linked.ts";
 import { runsOn } from "./located.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
+import { type Work } from "./signals.ts";
 import { createStarts } from "./starts.ts";
 import {
   asLauncher,
@@ -50,9 +50,9 @@ const isWorking = ({ status }: Catalog["agents"][number]) =>
 
 // A message of Open PR, in the shape of the other messages to an agent.
 export const askedIn = (code: Assignment, sent: Publication): Assignment => {
-  const { requestId, agentId, previousUpdate, createdAt, status } = sent;
+  const { requestId, agentId, previousUpdate, createdAt, status, shown } = sent;
   return {
-    ...{ ...code, requestId, previousUpdate, createdAt, status },
+    ...{ ...code, requestId, previousUpdate, createdAt, status, shown },
     ...{ agentId: undefined, existingAgentId: agentId, planned: undefined },
   };
 };
@@ -98,16 +98,6 @@ export function committingOf(
 // Why a start waits now: for its computer, for its tool, for its account, or for a place.
 export type Held = Omit<Queue, "since"> & { note: string };
 
-// Until when an account that was almost used, a missing tool or a silent computer held it
-// back.
-export const heldUntil = (
-  {
-    heldUntil,
-    state,
-  }: { heldUntil?: string; state: Parameters<typeof isSuspended>[0] },
-  now: number,
-) => (isSuspended(state) ? now : Date.parse(heldUntil ?? "") || 0);
-
 // The places of the agents that Ducky starts without a click. The plans and the
 // workflows share them.
 export function createSlots(
@@ -120,6 +110,7 @@ export function createSlots(
     garden,
     lessons,
     limits,
+    ownBots,
     plans,
     projects,
     quotas,
@@ -136,6 +127,7 @@ export function createSlots(
     | "garden"
     | "lessons"
     | "limits"
+    | "ownBots"
     | "plans"
     | "projects"
     | "quotas"
@@ -148,7 +140,7 @@ export function createSlots(
   // What the owner calls another computer.
   nameOf: (computer: ComputerId) => string = () => "another computer",
 ) {
-  const starts = createStarts({ plans, roadmaps, splits });
+  const starts = createStarts({ ownBots, plans, roadmaps, splits });
   const works = () => worksOf({ designs, projects, workflows });
   const isUndecided = (work: string) => {
     const design = designs.ofWork(work);
@@ -173,6 +165,7 @@ export function createSlots(
       (!!workflow && isEnding(workflow)) ||
       lessons.get(requestId)?.state.kind === "working" ||
       garden.looks.get(requestId)?.state.kind === "working" ||
+      ownBots.questions.get(requestId)?.state.kind === "working" ||
       compass.proposals.get(requestId)?.state.kind === "working" ||
       compass.tests
         .list()
@@ -371,14 +364,16 @@ export function createSlots(
       ref && overQuota(quotaOf(known, ref), account, undefined, ref.model);
   }
 
+  const chiefIn = (known: ReturnType<typeof bots.list>, sourceId: string) =>
+    chiefOf(known, sourceId, workflowOf(workflows.list(), sourceId).final);
+
   // What a design still has to start: its builder once it is approved, else a message about
   // it.
   function toStartIn({ build, checks = [], projectId, returns }: Design) {
     const last = checks.at(-1);
     if (last?.answer?.kind === "approve" && !returns?.length) return build;
     const sourceId = checkoutsOf().get(projectId);
-    const { final } = workflowOf(workflows.list(), sourceId ?? "");
-    return asLauncher(chiefOf(bots.list(), sourceId ?? "", final)) ?? build;
+    return asLauncher(chiefIn(bots.list(), sourceId ?? "")) ?? build;
   }
 
   // Everything that waited for a place, the longest first. `count` leaves out the starts that
@@ -416,18 +411,19 @@ export function createSlots(
     };
     const planned = starts
       .list()
-      .flatMap(({ asApproved, createdAt, id, request, split, state }) =>
+      .flatMap(({ asApproved, createdAt, id, own, request, split, state }) =>
         state.kind === "waiting" &&
         state.queue &&
         !projects.assignment(firstOf(request).requestId)
           ? [
               {
                 ...{ ...state.queue, id, createdAt, of: request.projectId },
+                work: { kind: "plan", id } as const,
                 at: request.computer,
                 count: countOf(
                   id,
                   request.projectId,
-                  [comparedIn({ asApproved, request, split })],
+                  [comparedIn({ asApproved, own, request, split })],
                   request.computer,
                 ),
               },
@@ -441,7 +437,8 @@ export function createSlots(
       const id = build.requestId;
       const at = build.computer;
       const count = countOf(id, projectId, [toStartIn(design)], at);
-      return [{ ...hold.queue, id, createdAt, count, of: projectId, at }];
+      const work: Work = { kind: "design", id: design.id };
+      return [{ ...hold.queue, id, createdAt, count, of: projectId, at, work }];
     });
     const running = runs.flatMap((run) => {
       const { createdAt, dismissed, id, projectId, state } = run;
@@ -452,11 +449,15 @@ export function createSlots(
         toStart(run, { bots, projects, workflows }),
         at,
       );
-      return [{ ...state.queue, id, createdAt, count, of: projectId, at }];
+      const work: Work = { kind: "workflow", id };
+      return [
+        { ...state.queue, id, createdAt, count, of: projectId, at, work },
+      ];
     });
     const learning = [
       ...lessons.list().map((l) => ({ ...l, botOf: learnerOf })),
       ...garden.looks.list().map((l) => ({ ...l, botOf: gardenerOf })),
+      ...ownBots.questions.open().map((q) => ({ ...q, botOf: chiefIn })),
     ].flatMap(({ botOf, createdAt, id, projectId, state }) => {
       if (state.kind !== "waiting" || !state.queue || projects.assignment(id))
         return [];
@@ -478,7 +479,10 @@ export function createSlots(
         if (!sent || !hold?.queue || restored || projects.assignment(sent))
           return [];
         const at = projects.assignment(id)?.computer;
-        return [{ ...hold.queue, id, createdAt, count: 1, of: projectId, at }];
+        const work: Work = { kind: "workflow", id };
+        return [
+          { ...hold.queue, id, createdAt, count: 1, of: projectId, at, work },
+        ];
       });
     // Each test starts one agent at a time, so that no work waits behind all of them.
     const testing = bugTests
@@ -519,6 +523,32 @@ export function createSlots(
 
   return {
     away,
+    // Everything that waited for a place, in the order of the queue. `work` is undefined for
+    // a lesson, a look of the Gardener and a test on known bugs.
+    queued(catalog: Catalog) {
+      const known = waiting(
+        ...([works(), catalog, checkoutsOf()] as const),
+        ...([createOver(), createLists()] as const),
+      );
+      return known.flatMap((row) =>
+        row.by
+          ? {
+              work: ("work" in row ? row.work : undefined) as Work | undefined,
+              computer: row.at,
+              projectId: row.of,
+            }
+          : [],
+      );
+    },
+    // Whether this computer can take one more agent.
+    hasPlace(catalog: Catalog, computer: ComputerId | undefined) {
+      const most = runningOn(limits.get(), computer);
+      const taken = [...placesOf(catalog, works()).values()];
+      return (
+        most === "none" ||
+        taken.filter((place) => place.computer === computer).length < most
+      );
+    },
     // How many agents of a checkout can still start without a click.
     free(catalog: Catalog, sourceId: string): number | "no limit" {
       const known = limits.get();

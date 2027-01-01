@@ -286,8 +286,7 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     const f = await newcomer(t, pretendLinux);
     f.publish("one");
     f.script("loginctl", "echo no");
-    for (const name of ["git", "gh", "paseo", "claude"])
-      rmSync(join(f.bin, name));
+    for (const name of ["git", "gh", "paseo"]) rmSync(join(f.bin, name));
     const all = await f.setup();
     assert.equal(all.ok, false);
     const lines = all.text.trim().split("\n");
@@ -296,11 +295,13 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
       /^Git 2\.41 or later is needed\. Install it with: sudo apt install git$/,
       /gh is needed/,
       /^Paseo or Orca is needed, with its command paseo or orca-ide\./,
-      /^Claude Code or Codex/,
       /^Nothing changed\.$/,
     ].entries())
       assert.match(lines[i], expected);
-    assert.equal(lines.length, 6);
+    assert.equal(lines.length, 5);
+    f.script("paseo", "exit 0");
+    rmSync(join(f.bin, "claude"));
+    assert.match((await f.setup()).text, /^Claude Code or Codex is needed/m);
     // Without the services of the account, nobody can say what runs.
     f.tool("systemctl", "#!/bin/sh\nexit 1\n");
     assert.match(
@@ -310,6 +311,19 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     assert.equal(existsSync(f.live), false);
     assert.equal(existsSync(join(f.home, ".config")), false);
     assert.deepEqual(f.calls(), []);
+  });
+
+  test("Without an agent tool, the setup goes on and says where agents can work", async (t) => {
+    const f = await newcomer(t, pretendLinux);
+    f.publish("one");
+    for (const name of ["paseo", "claude"]) rmSync(join(f.bin, name));
+    const done = await f.setup();
+    assert.ok(done.ok, done.text);
+    assert.match(
+      done.text,
+      /^No agent tool is on this computer, so agents can only work on other computers\.\n/,
+    );
+    assert.equal(await f.page(), "one");
   });
 
   test("Another Linux is refused and nothing changes, but what is there can go", async (t) => {

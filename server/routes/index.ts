@@ -33,6 +33,7 @@ export { limits } from "./limits.ts";
 export { merge } from "./merge.ts";
 export { notifications } from "./notifications.ts";
 export { outside } from "./outside.ts";
+export { ownBots } from "./own-bots.ts";
 export { places } from "./places.ts";
 export { plans } from "./plans.ts";
 export { projectPulls } from "./project-pulls.ts";

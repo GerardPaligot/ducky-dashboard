@@ -203,6 +203,7 @@ test("Only a paired device can save the default account of a project", async (t)
     orchestrators: [
       {
         id: "paseo",
+        glance: async () => [],
         inventory: async () => ({
           projects: [{ root, name: "App", handle: "app", git: false }],
           workspaces: [],

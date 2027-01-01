@@ -168,16 +168,11 @@ test("the owner can choose a clone that is there", async (t) => {
   assert.deepEqual([f.clone.asked, f.state.projects.paseo], [0, ["/srv/app"]]);
 });
 
-test("a tool that refuses the folder, or is on another computer, gives no row", async (t) => {
+test("a tool that refuses the folder gives no row", async (t) => {
   const f = await bareWorld(t);
   f.state.adds = false;
   assert.match(await f.refused(f.bring()), /did not add this folder/);
   f.state.adds = true;
-  for (const seen of [undefined, "git@github.com:example/other.git"]) {
-    f.state.origin = seen;
-    assert.match(await f.refused(f.bring()), /two different computers/);
-  }
-  f.state.origin = origin;
   assert.equal((await f.bring()).status, 200);
   assert.equal(f.clone.asked, 1);
 });

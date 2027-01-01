@@ -15,7 +15,7 @@ import {
   workOf,
   type WaitsFor,
 } from "./overdue.ts";
-import { heldUntil } from "./slots.ts";
+import { heldUntil } from "./slots-rules.ts";
 import { stop } from "./turns.ts";
 import { type Facts, type Next, type Waiting } from "./workflows-types.ts";
 

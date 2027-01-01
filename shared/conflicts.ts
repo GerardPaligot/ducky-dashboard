@@ -32,7 +32,7 @@ export const fixesOf = (prs: PR[], work: Work): Fix[] =>
     const { launch, end } = fix;
     const agentId = agentIdOf(launch);
     if (end === undefined) return [{ url: pr.url, state: "fixing", agentId }];
-    return !pr.conflictsUnsure && hasRested(end)
+    return !pr.conflictsUnsure && hasRested(end, launch.shown)
       ? [{ url: pr.url, state: "remain", agentId }]
       : [];
   });
@@ -50,7 +50,7 @@ export function settledFix(pr: PR, work: Work): Assignment | undefined {
     !!pr.headRefOid &&
     pr.headRefOid !== launch.revision &&
     since(Date.parse(launch.createdAt)) > settledAfter;
-  if (pr.conflicts === false && (pushed || hasRested(end)))
+  if (pr.conflicts === false && (pushed || hasRested(end, launch.shown)))
     return { ...launch, done: true };
   return endedLaunch(launch, work);
 }

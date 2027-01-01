@@ -46,6 +46,10 @@ export const fakeServices: Services = {
     account: "sample-owner",
     audience: "public",
   }),
+  readOwner: async (repository) => ({
+    ...{ account: "sample-owner", owner: repository.split("/")[0] },
+    audience: "private",
+  }),
   sendPush: async () => true,
   openFolder: async () => {},
   disk: diskHere,
