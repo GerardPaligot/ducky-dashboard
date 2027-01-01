@@ -41,36 +41,25 @@ test("A new commit below gives one push, only of the branch above", async (t) =>
   assert.equal(l.pushed(), 1);
 });
 
-for (const [name, dismisses, pushed] of [
-  ["removes approvals", true, 0],
-  ["keeps approvals", false, 1],
-  ["cannot be read", undefined, 0],
-] as const)
-  test(`An approved pull request below new commits, when the rule ${name}`, async (t) => {
-    const s = await stacked(t);
-    const { l, two } = s;
-    l.hub.dismisses = dismisses;
-    l.hub.approved.add(72);
-    await grows(s);
-    await l.look();
-    assert.equal(l.pushed(), pushed);
-    const { stack } = await two.shown();
-    assert.equal(stack!.behind, pushed ? undefined : true);
-    if (pushed) return;
-    assert.equal(
-      await two.where(),
-      "waiting update It is behind #71. An update now would remove its approval, so Ducky waits for the merge of #71. A new approval will probably be needed after it.",
-    );
-    // Without the approval, nothing holds it back.
-    l.hub.approved.clear();
-    await l.look();
-    assert.equal(l.pushed(), 1);
-    const after = (await two.shown()).stack!;
-    assert.deepEqual(
-      [after.behind, after.approvalLost],
-      [undefined, undefined],
-    );
-  });
+test("An approved pull request below new commits, when the rule removes approvals", async (t) => {
+  const s = await stacked(t);
+  const { l, two } = s;
+  l.hub.approved.add(72);
+  await grows(s);
+  await l.look();
+  assert.equal(l.pushed(), 0);
+  assert.equal((await two.shown()).stack!.behind, true);
+  assert.equal(
+    await two.where(),
+    "waiting update It is behind #71. An update now would remove its approval, so Ducky waits for the merge of #71. A new approval will probably be needed after it.",
+  );
+  // Without the approval, nothing holds it back.
+  l.hub.approved.clear();
+  await l.look();
+  assert.equal(l.pushed(), 1);
+  const after = (await two.shown()).stack!;
+  assert.deepEqual([after.behind, after.approvalLost], [undefined, undefined]);
+});
 
 test("The rules are read once while an approval holds back the update", async (t) => {
   const s = await stacked(t);
@@ -219,8 +208,13 @@ async function solving(t: TestContext) {
   return { ...o, commit, there, ends: () => l.w.end(l.w.agent(bot.requestId)) };
 }
 
-for (const [name, act, undo, why] of blocked.filter(
-  ([name]) => name !== "commits that nobody pushed",
+// early-stacks.quick.test.ts has the others.
+const real = [
+  "changes that nobody committed",
+  "commits below that nobody pushed",
+];
+for (const [name, act, undo, why] of blocked.filter(([name]) =>
+  real.includes(name),
 ))
   test(`The solution of a conflict waits with ${name}`, async (t) => {
     const s = await solving(t);

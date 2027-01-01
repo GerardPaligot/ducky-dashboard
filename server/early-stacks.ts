@@ -109,6 +109,39 @@ export function isOpening({ local, pull, turns }: Facts) {
   );
 }
 
+// What is in the way of an update, in one of the two, in sentences.
+export const blocksIn = (
+  name: string,
+  side: {
+    pull?: Pick<Pull, "mine">;
+    // An agent works on it.
+    works: boolean;
+    branch?: string;
+    // Its worktree, and how many of its files nobody committed.
+    tree?: { branch?: string; changes: number };
+    // This Mac has commits that the code service misses.
+    isAhead: boolean;
+  },
+) => {
+  const { branch, isAhead, pull, tree, works } = side;
+  return [
+    pull && !pull.mine && `${name} is not your pull request.`,
+    works && `An agent works on ${name}.`,
+    tree &&
+      tree.changes > 0 &&
+      `The worktree of ${name} has uncommitted changes.`,
+    tree &&
+      branch &&
+      tree.branch !== branch &&
+      `The worktree of ${name} is on another branch.`,
+    isAhead && `${name} has commits that are only on this Mac.`,
+  ].filter((sentence) => typeof sentence === "string");
+};
+
+// Whether an update removes an approval. Without an answer, it can.
+export const removesApproval = (rules: { dismisses?: boolean } | undefined) =>
+  rules?.dismisses !== false;
+
 // The first line that fits. Undefined when nothing holds back its pull request.
 export function followStack(
   run: Run,
@@ -275,7 +308,7 @@ export function createStacks(
     const rules = await services
       .stacksOf(repository)
       ?.rules(repository, branch);
-    if (rules?.dismisses === false) return false;
+    if (!removesApproval(rules)) return false;
     held.set(key, Date.now() + rulesTime * 1000);
     return true;
   }
@@ -301,19 +334,14 @@ export function createStacks(
       path && (await exists(disk, path))
         ? (await git.worktrees(root)).get(path)
         : undefined;
-    return [
-      pull && !pull.mine && `${name} is not your pull request.`,
-      (works || (pull && isMended(pull, catalog))) &&
-        `An agent works on ${name}.`,
-      tree &&
-        (await git.uncommittedFiles(path!)).length > 0 &&
-        `The worktree of ${name} has uncommitted changes.`,
-      tree &&
-        branch &&
-        tree.branch !== branch &&
-        `The worktree of ${name} is on another branch.`,
-      isAhead && `${name} has commits that are only on this Mac.`,
-    ].filter((sentence) => typeof sentence === "string");
+    return blocksIn(name, {
+      ...{ pull, branch, isAhead },
+      works: works || (!!pull && isMended(pull, catalog)),
+      tree: tree && {
+        branch: tree.branch,
+        changes: (await git.uncommittedFiles(path!)).length,
+      },
+    });
   }
 
   // Only once no agent of the task works.
