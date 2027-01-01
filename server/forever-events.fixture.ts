@@ -40,7 +40,7 @@ import {
 import { isTold, jobOf, type Job } from "./forever-jobs.fixture.ts";
 import { outagesFor, type Event } from "./forever-explore.fixture.ts";
 import { nobodyAnswers } from "./forever-late.fixture.ts";
-import { grow } from "./forever-git.fixture.ts";
+import { grow, within } from "./forever-git.fixture.ts";
 import { wordsOf } from "./verdicts.ts";
 
 const over = (row: Row, more: Partial<Row> = {}) =>
@@ -428,7 +428,7 @@ function ofAgent(row: Row): Event[] {
 }
 
 function ofService(): Event[] {
-  const { kind, main, pull } = now();
+  const { commits, head, kind, main, pull, run } = now();
   const event = (
     name: string,
     run: () => void,
@@ -445,6 +445,22 @@ function ofService(): Event[] {
       set(other.ended());
     },
   }));
+  const canLand =
+    !pull &&
+    kind.local === "opens" &&
+    !kind.early &&
+    !!run.local?.commit &&
+    !within(commits, main).has(head);
+  // Then nothing is left to send.
+  const land = () => {
+    const { commits, id } = grow(now(), [main, head]);
+    set({ commits, main: id, ids: now().ids + 1 });
+  };
+  if (canLand)
+    return [
+      ...breaks,
+      event("the default branch gets the work", land, "surprise"),
+    ];
   if (!pull || pull.state === "MERGED") return breaks;
   if (pull.state === "CLOSED")
     return [

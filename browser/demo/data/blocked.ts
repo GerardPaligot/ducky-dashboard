@@ -1,3 +1,4 @@
+import { backText } from "../../../shared/blocked.ts";
 import { type Activity } from "../../../shared/schema/activity.ts";
 import { type Answering, type Block } from "../../../shared/schema/blocks.ts";
 import { type ShownStep } from "../../../shared/schema/roadmaps.ts";
@@ -99,7 +100,9 @@ export const runs = [
           },
         ],
       },
-      events: [],
+      // The owner chose Resume, and its agent still did nothing.
+      back: { times: 2, at: ago(4) },
+      events: [{ kind: "asked", at: ago(4), reason: backText(2) }],
     },
   ),
 ];

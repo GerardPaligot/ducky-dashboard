@@ -171,6 +171,21 @@ test("Each agent that opens a pull request can ask for the name of its branch", 
     assert.doesNotMatch(text, /<key of the branch>/);
 });
 
+test("Only the message for a new pull request speaks of work that is already on origin", () => {
+  const said = /already be on origin\. Then keep the branch that it has there/;
+  const sends = /send its name to Ducky .* also when the project has no rule/;
+  assert.match(publishPrompt(work, false), said);
+  assert.doesNotMatch(publishPrompt(work, false), sends);
+  const asks = { ...work, asks: true as const };
+  for (const part of [said, sends])
+    assert.match(publishPrompt(asks, false), part);
+  for (const given of [work, asks])
+    assert.doesNotMatch(
+      publishPrompt({ ...given, prNumber: 13 }, false),
+      /already be on origin|no rule for names/,
+    );
+});
+
 test("The longest message for a new pull request still fits", () => {
   const text = publishPrompt(
     {

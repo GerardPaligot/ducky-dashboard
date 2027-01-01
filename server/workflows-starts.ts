@@ -227,6 +227,7 @@ export function createStarts(
             true,
           ),
           blocked: "code",
+          ...(step === "open" && { place: step }),
         };
       // It is missing once an origin was added again.
       if ([noDefaultBranch(), noDefaultBranch(false)].some((e) => e === error))
@@ -334,6 +335,7 @@ export function createStarts(
         {
           ...{ projectId: run.projectId, tool: orchestrator },
           ...{ branch, gate, stays, commits: step === "commit" },
+          start: run.early?.start,
         },
         (prompt) =>
           reporting(

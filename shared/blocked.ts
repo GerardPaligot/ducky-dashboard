@@ -332,18 +332,20 @@ export const placeOf = (
     asked,
     design,
     failed,
+    place,
     step,
-  }: Pick<Block, "asked" | "design" | "failed" | "step">,
+  }: Pick<Block, "asked" | "design" | "failed" | "place" | "step">,
   inDucky = false,
 ): StepId =>
-  step === "design"
+  place ??
+  (step === "design"
     ? // Its workflow starts with the code.
       "code"
     : step === "code" && !failed && !asked && !design
       ? inDucky
         ? "commit"
         : "open"
-      : step;
+      : step);
 
 // Whether a new final check can follow instead of an answer: the last one sent the work back,
 // and its agent has nothing left to do. Work without a pull request always needs a commit.
@@ -428,6 +430,37 @@ export function restarting(run: Blocks) {
     ? open.block
     : undefined;
 }
+
+// The last block, when the same one comes back and its agent did nothing since. `told` has the
+// time of each message that this agent got. Once the owner asked to start it again, or when
+// only they can answer, it is another block.
+export function cameBack(
+  { again, blocks }: Pick<Run, "again" | "blocks">,
+  now: Pick<Block, "agentId" | "launch" | "said" | "step" | "updatedAt"> &
+    Pick<Block, "commit" | "design"> & { asked?: { id: string } },
+  told: string[],
+): Block | undefined {
+  if (again || now.design) return;
+  const last = blocks?.at(-1);
+  const state = last && blockState(last);
+  if (state?.kind !== "over" || state.how === "changed" || state.check) return;
+  const since = Date.parse(last!.back?.at ?? last!.at);
+  const isSame =
+    (["agentId", "commit", "launch", "step"] as const).every(
+      (key) => last![key] === now[key],
+    ) &&
+    last!.asked?.id === now.asked?.id &&
+    (!!now.asked ||
+      last!.updatedAt === now.updatedAt ||
+      (!!now.said && last!.said === now.said));
+  return isSame && !told.some((at) => Date.parse(at) >= since)
+    ? last
+    : undefined;
+}
+
+// Why the owner is asked about a block that came back.
+export const backText = (times: number) =>
+  `This block came back ${times === 1 ? "once" : `${times} times`}, and its agent did nothing since. So the Chief of Staff does not look again.`;
 
 // The launches of the looks and of the messages.
 export const blockLaunches = ({ blocks = [] }: Blocks) =>

@@ -42,7 +42,7 @@ const before: Record<string, string> = {
   "perf-reviewer": "5a2b7ad456819e0f",
   "project-chat": "3b1af1a0b0320314",
   "project-lead": "6b6cecd2ca889586",
-  publish: "e41e88cca9c250b5",
+  publish: "1f774f089564a47d",
   "review-fixer": "cde0e49989968871",
   reviewer: "55ef547a4155d4db",
   simplifier: "db16f562ad964943",
@@ -142,9 +142,9 @@ const digest = (value: unknown) =>
 // service had its own folder, with the uses that came since, without `choosing`,
 // `splitting` and `owning`.
 const everything = {
-  "GitHub Issues": "39ae72fac4de7d66",
-  "Asana project": "78b21dd969dc6deb",
-  "Asana parent task": "d1426406fe636461",
+  "GitHub Issues": "904875b65f10cea7",
+  "Asana project": "ee3f4f1e1caf36c4",
+  "Asana parent task": "91245b9c44d9a593",
 };
 
 test("Every message stays the same for each kind of task list", () => {
@@ -172,8 +172,8 @@ test("Every message stays the same for Claude and for Codex", () => {
   const forCodex = [...messages(lists[0], "codex")].filter(
     ([name]) => !(name.split(",")[0] in owning),
   );
-  assert.equal(digest(known), "40c0262e044fdbc7");
-  assert.equal(digest(forCodex), "c183e4168e78772c");
+  assert.equal(digest(known), "6d513605ec2bacad");
+  assert.equal(digest(forCodex), "07729c775ffda484");
 });
 
 // The same for each use that starts with a skill, for both tools that have skills, with and

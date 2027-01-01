@@ -399,7 +399,7 @@ The bot can then choose another name once. If Ducky refuses that one too, the br
 
 Do not rename the branch of an open pull request on GitHub, because GitHub then closes the pull request.
 
-A branch that a bot already pushed before this update keeps its name. A workflow or a planned agent from before the update also opens its pull request with the usual name, because its message has no rule about names.
+A branch that a bot already pushed keeps its name there, also without a rule or with another name than the usual one. Its pull request opens from that branch, and Ducky makes no second one. This does not count for a long-lived branch, for the branch of another task or for one with commits of somebody else. A workflow or a planned agent from before the update also opens its pull request with the usual name, because its message has no rule about names.
 
 ### After the update that brought the services
 
@@ -2268,7 +2268,7 @@ A new project starts with **You**. If it follows a team, it does as this team fr
 
 **With this setting, nobody else reads an answer before the agent gets it.** The Chief of Staff can be wrong. It cannot give a permission: the agent keeps those of the step that you approved, so it still pushes or merges nothing that this step forbids.
 
-Ducky starts a look when an agent [failed again](#when-an-agent-fails), or when it ended its turn, its step cannot go on and Ducky can read its last answer: it left no work to send, it opened no pull request when Ducky asked, it left the conflicts unsolved, or it pushed nothing after the final check sent the work back, when a new commit was needed. With a [review in Ducky](#review-in-ducky-before-the-pull-request), it can also look at an agent that did not commit its work, that sent no review or that left findings without an answer. It also looks at a bot that ended its turn without a design, also when you started that design by hand. The builder never starts from an answer: it still needs a design that you approved. The task shows **The Chief of Staff is looking**, and you get no notification.
+Ducky starts a look when an agent [failed again](#when-an-agent-fails), or when it ended its turn, its step cannot go on and Ducky can read its last answer: it left no work that the default branch misses, it opened no pull request when Ducky asked, it left the conflicts unsolved, or it pushed nothing after the final check sent the work back, when a new commit was needed. With a [review in Ducky](#review-in-ducky-before-the-pull-request), it can also look at an agent that did not commit its work, that sent no review or that left findings without an answer. It also looks at a bot that ended its turn without a design, also when you started that design by hand. The builder never starts from an answer: it still needs a design that you approved. The task shows **The Chief of Staff is looking**, and you get no notification.
 
 - Each look is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task). If several teammates fit, it is the one of the final check. While it looks, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), and uses a part of your subscription.
 - It reads the task, the step of its plan with its direction if there is one, why the step is blocked, the last answer of the agent, the earlier answers and the worktree of the agent. Its prompt tells it to change nothing.
@@ -2296,6 +2296,7 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 
 - After two answers at the same step, the next one asks you. Your own answer starts a new count. The design is one step. After a final check, the same agent can stop again for the same reason and on the same commit. Ducky then asks you again, and the Chief of Staff does not look.
 - If the look fails or gives no answer, Ducky asks you.
+- The same block can come back while its agent did nothing, for example after **Resume**. The Chief of Staff then does not look again, and Ducky asks you. The task shows this block once, and how many times it came back.
 - Where you open the pull requests yourself, an agent that left work is not blocked, also if it wrote a question. The task says **Choose Open PR**, so read its answer first.
 - While Ducky asks you, you can also do the work yourself. The task then goes on without an answer.
 - Ducky sends nothing if the agent works again, wrote something else, or got a message from you.

@@ -15,7 +15,7 @@ import {
 import { eventsOf } from "./forever-events.fixture.ts";
 import { isOpen } from "./forever-jobs.fixture.ts";
 import * as graph from "./forever-explore.fixture.ts";
-import { type Search } from "./forever-search.fixture.ts";
+import { keyOf, type Search } from "./forever-search.fixture.ts";
 import { lines, type KindName } from "./forever-tables.fixture.ts";
 
 const minutes = (hours: number) => hours * 60;
@@ -242,6 +242,27 @@ export async function acted({ nodes }: Search, only?: number) {
           failure(node, `20 days pass → ${name} → ${shows(now())}`),
         );
     }
+  }
+  return failures;
+}
+
+// What Ducky did until now, one number for each kind of it.
+const countsOf = ({ launches, merges, publications, run }: World) => [
+  ...[launches.length, publications.length, merges.length],
+  ...[run.blocks?.length ?? 0, run.checks?.length ?? 0],
+  (run.blocks ?? []).reduce((sum, b) => sum + (b.back?.times ?? 0), 0),
+];
+
+// Another check of the same situation does nothing again.
+export async function repeats({ nodes }: Search, only?: number) {
+  const failures: Failure[] = [];
+  for (const node of nodes.slice(0, only)) {
+    if (isOver(node.world)) continue;
+    load(node.world);
+    const before = countsOf(now());
+    await check();
+    if (keyOf() === node.key && countsOf(now()).some((n, i) => n > before[i]))
+      failures.push(failure(node, "it repeats without any change"));
   }
   return failures;
 }

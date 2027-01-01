@@ -633,7 +633,7 @@ export const outside: Outside = {
     if (known) return known;
     const target = agentOf(agentId);
     if (!target || works(target)) return refused(502, "This agent works.");
-    if (!workflow.commits && world.head === world.main)
+    if (!workflow.commits && within(world.commits, world.main).has(world.head))
       return refused(409, nothingToSend);
     const held = workflow.gate();
     if (held) return refused(409, held);

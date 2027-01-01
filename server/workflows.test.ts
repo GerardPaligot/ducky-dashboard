@@ -1299,10 +1299,11 @@ test("A push by hand before the pull request does not stop the workflow", async 
   const { pull } = w.state;
   w.state.pull = undefined;
   await w.observe();
-  assert.match(await noteOf(w), /no work to send/);
-  assert.equal(w.state.sent.length, 0);
-  // The agent may have done nothing, so the owner knows.
-  assert.deepEqual(await w.news(), ["agent-finished"]);
+  assert.equal(await w.at(), "waiting open");
+  // Its agent still opens the pull request, and the owner has nothing to do.
+  assert.equal(w.state.sent.length, 1);
+  assert.deepEqual(await w.news(), []);
+  w.end(w.agent(request.requestId));
   w.state.pull = pull;
   await w.observe();
   assert.equal(await w.at(), "waiting review");
@@ -1364,8 +1365,7 @@ test("A pause after no work to send still leaves the workflow to the owner", asy
   const w = await world(t, automatic);
   const request = await w.launch();
   w.write(request);
-  w.openPull(request);
-  w.state.pull = undefined;
+  memory.setRef(w.root, "refs/remotes/origin/main", w.branchOf(request));
   await w.observe();
   for (const paused of [true, false]) {
     await w.post("plans", { type: "pause", paused });
