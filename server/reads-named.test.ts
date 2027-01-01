@@ -10,8 +10,8 @@ import { fakeServices } from "./services.fixture.ts";
 import { createSources } from "./sources/sources.ts";
 
 // A whole server with six projects, and all that it says in its failure log.
-function start(t: TestContext) {
-  const world = historyWorld(folder("named"), memory);
+function start(t: TestContext, more = {}) {
+  const world = historyWorld(folder("named"), memory, more);
   const answer = historyReads();
   const said: string[] = [];
   const asked: string[] = [];
@@ -22,6 +22,7 @@ function start(t: TestContext) {
       return Promise.resolve(answer(command, args, heard));
     }),
     ...{ dbPath: world.dbPath, home: world.root },
+    ...more,
     orchestrators: [world.tool(async () => {})],
     failures: {
       note: (line: string) => void said.push(line),
@@ -61,4 +62,19 @@ test("The page of one project among several reads nothing about another one", as
   assert.deepEqual(about, []);
   // Git too, which a read for another project than its reason says.
   assert.deepEqual(bugs(), []);
+});
+
+test("A project with nothing at work is shown when somebody asks a review there", async (t) => {
+  const asked = {
+    ...{ number: 1, title: "Change", branch: "topic" },
+    url: "https://github.com/example/app6/pull/1",
+    ...{ review: "requested", reviewRequestedFromMe: true, mine: false },
+  };
+  const { ducky } = start(t, {
+    projects: 7,
+    readReviewRequests: async () => ({ prs: [asked], more: false }),
+  });
+  await ducky.reviewRequests.tick();
+  const answer = await ducky.work.next();
+  assert.ok(answer!.projects!.some((p) => p.repository === "example/app6"));
 });

@@ -63,5 +63,17 @@ test("The page of a project says when it read its tasks and its code, and keeps 
   assert.equal(tasks.readAt, "2026-01-02");
   assert.equal(tasks.problem, "No answer.");
   assert.equal(code.readAt, undefined);
+  // The agents are the ones of the overview, and each role has its own read.
+  const agents = { id: "paseo", role: "agents" } as never;
+  const both = { ...project, uses: [agents, use("code")] } as LinkedProject;
+  const [kept, own] = withReads(both, {
+    ...read,
+    uses: [
+      { id: "paseo", role: "agents", problem: "No." } as never,
+      ...read.uses!,
+    ],
+  })!.uses!;
+  assert.equal(kept, agents);
+  assert.equal(own.problem, undefined);
   assert.equal(withReads(project, { ...read, id: "other" }), project);
 });

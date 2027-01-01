@@ -170,6 +170,20 @@ test("A review that somebody asks is under its project, also with nothing at wor
   }
 });
 
+test("A review is said once, and one on the owner's own pull request not at all", () => {
+  const asked = { ci: "passed", reviewRequestedFromMe: true } as const;
+  const data = world({ plants: { prs: [pull("plants", 1, asked)] } });
+  const own = pull("plants", 2, { ...asked, mine: true });
+  const shown = projectView(data.projects![0].id, {
+    ...data,
+    prs: [...data.prs, own],
+  });
+  assert.deepEqual(
+    shown.prs.map((pr) => pr.number),
+    [1],
+  );
+});
+
 test("The page of a project adds what only it read to what the overview holds", () => {
   const data = world({ plants: { prs: [pull("plants", 1)] } });
   const id = data.projects![0].id;
@@ -179,6 +193,9 @@ test("The page of a project adds what only it read to what the overview holds", 
     heldAndRead(id, data, page).prs.map((pr) => pr.title),
     ["Change 1", "Change 2"],
   );
+  // Also when the page lacks what the overview holds.
+  const other = { ...data, prs: [pull("plants", 2)] };
+  assert.equal(queue(other, data).length, 2);
 });
 
 test("A project is incomplete when one of its sources does not answer, and keeps its items", () => {
