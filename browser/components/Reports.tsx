@@ -158,7 +158,7 @@ function Report({
                 ))}
               </ul>
             ) : (
-              <p>It found no instructions and no skill.</p>
+              <p className="muted">It found no instructions and no skill.</p>
             )}
           </>
         )}

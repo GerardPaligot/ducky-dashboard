@@ -196,7 +196,9 @@ function promptWithBlanks(
 }
 
 // The final check of a run as the owner approved it, with the rules of this release. The
-// rules can change between the approval and the check.
+// rules can change between the approval and the check. One that was approved before the
+// project came first keeps its words: the fixer that the owner approved with it may not publish
+// what the new check asks for.
 export function currentCheck(
   { id, next }: Pick<Run, "id" | "next">,
   linked: DuckyProject,
@@ -222,7 +224,8 @@ export function currentCheck(
 
 // What the owner asked the author to do with improvements, once the workflow ended. It goes to
 // who fixes the findings, with the rules of this release. The prompt has a blank for what is
-// asked.
+// asked. One that was approved before the project came first keeps its words, so it gives no
+// permission that the owner did not read.
 export function improvementStep(
   { id, next }: Pick<Run, "id" | "next">,
   linked: DuckyProject,

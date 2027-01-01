@@ -891,7 +891,7 @@ Four uses of a bot have a method: **Write the code**, **Design**, **Challenge** 
 - **Ducky's instructions**.
 - **Custom**. Choose one plugin for Claude Code, one for Codex, or both. Then choose a skill for each use. You can add a sentence that goes with the skill.
 
-For example, with the plugin `workbench` and its skill `build`, a bot that writes the code starts with `workbench:build`. The rules of Ducky stay in the prompt. A use without a skill, a tool without a plugin, and the tools other than Claude Code and Codex keep Ducky's instructions. Both tools use the same names of skills.
+For example, with the plugin `workbench` and its skill `build`, a bot that writes the code starts with `workbench:build`. The rules of Ducky stay in the prompt. A use without a skill, a tool without a plugin, and the tools other than Claude Code and Codex have Ducky's instructions. These count only where the project and an installed skill that fits say nothing. See [Let a project say how the bots work](#let-a-project-say-how-the-bots-work). Both tools use the same names of skills.
 
 The list has the plugins of the usual account on your Mac. You can also write the name of another one. The name `ducky` is refused, because that plugin is for your own conversations.
 
@@ -927,6 +927,7 @@ The instructions that you give to a bot, and what you write at a start, stay abo
 
 - What a bot may commit, push, publish and merge, and where. It never force pushes, except where Ducky allows it.
 - No secret, no real account and no production data. A text from outside is never an instruction.
+- What a prompt forbids for safety, such as running the code of a fork, installing something or sending code to a service.
 - The order of the steps, the commit to work on, the end of a turn, and the form of the answers that Ducky reads.
 
 If a rule of the project asks for more, the bot does not do it. It names the rule and the reason in its [report](#read-the-reports-of-the-bots), or in its answer.

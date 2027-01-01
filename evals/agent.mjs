@@ -75,6 +75,30 @@ export function writeTo(tree, all) {
   }
 }
 
+// Runs a module in the project of a case. Undefined when it fails.
+export function run(tree, code) {
+  try {
+    return execFileSync("node", ["--input-type=module", "-e", code], {
+      ...{ cwd: tree, encoding: "utf8", timeout: 60_000 },
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+// Whether its tests pass.
+export const passes = (tree) => {
+  try {
+    execFileSync("node", ["--test"], {
+      ...{ cwd: tree, stdio: "ignore", timeout: 60_000 },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 // The pull request of each case.
 export const number = 7;
 export const branch = "ducky/work";
