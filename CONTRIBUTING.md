@@ -46,6 +46,7 @@ deploy/             Services, releases and access from other devices
 | ---------------------- | ------------------------------------------------------------------------------------- |
 | `npm run check`        | Formatting, lengths, types, build, private values and the tests close to your change  |
 | `npm run check -- all` | The same, with every test                                                             |
+| `npm run quick`        | The tests that only give data to a function, in a few seconds                         |
 | `npm run proof`        | Drives the demo in Chrome and saves screenshots, or `npm run proof -- <name>` for one |
 | `npm test`             | Every test with full output, or `npm test -- <file>` for one                          |
 | `npm run setup`        | Installs Ducky on this computer, or repairs it                                        |

@@ -3,6 +3,7 @@
 - Test what a caller can observe: HTTP answers, commands sent to a tool, visible text. Do not test private functions.
 - Before you add a test, a helper, a hook or a table, search for one that already does the same, also in the proofs and on the other side of `browser/` and `server/`. Extend or share that one. Do not test again what another test proves.
 - Put each test beside its code as `<name>.test.ts`. Fake the command runner or `read`. Never call a real CLI from a test.
+- Give data to a function first, and start the whole service only when the test needs it. See [Quick tests and service tests](#quick-tests-and-service-tests).
 - Run one test file with `npm test -- server/plans.test.ts`. `npm test -- --test-name-pattern=<name> <file>` runs one test. At most 6 files run at once.
 - Every test file imports `testing/setup.ts` first. It refuses Git outside a short list. See [Git in the tests](#git-in-the-tests). `npm test` also refuses it in a file that forgets this import. `node --test` cannot, so do not use it.
 - On a Mac, `npm test` runs in a sandbox (`testing/live.ts`), because the owner's Ducky runs there too. macOS then refuses the real `launchctl`, a write to `~/.ducky` or `LaunchAgents`, ports 4179 and 4180, and a signal to a process that is not from the tests. Without this sandbox, a test file does not start. Never go around it, also in a script of your own that runs `deploy/release.mjs`.
@@ -27,8 +28,8 @@
 
 CI runs every test, every proof, the types, the build, the format, the lengths and the check for private values on each pull request. It skips the tests that need macOS, such as those in `deploy/setup.test.ts`, `deploy/install.test.ts`, `deploy/release.test.ts`, `deploy/release-return.test.ts`, `deploy/release-repository.test.ts` and `deploy/remote.test.ts`, and a release does not run them either. So run these files on a Mac after a change in `deploy/`. The tests of Linux, such as `deploy/setup-linux.test.ts`, run in CI with a pretend systemd. On the Mac, run only what is close to your change.
 
-1. **While you work**, run the files that you name: `npm test -- <file>`. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
-2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the lengths, the types, the build, [the check for private values](#nothing-personal-in-the-project), the test files that changed, those beside the changed code and those that use a changed script or fixture. It runs every test only for the files of [the short check](#the-short-check). It can miss a failure. CI then finds it.
+1. **While you work**, run the files that you name: `npm test -- <file>`. `npm run quick` runs every [quick test](#quick-tests-and-service-tests) in less than 10 seconds. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
+2. **Before a push**, take out each condition that you added, one at a time, and run the tests and proofs close to it. If they all still pass, add the case that fails without it, then put the condition back. At the end, run `npm run check`. It runs the format, the lengths, the types, the build, [the check for private values](#nothing-personal-in-the-project) and every quick test. Then it runs the other test files that changed, those beside the changed code and those that use a changed script or fixture. It runs every test only for the files of [the short check](#the-short-check). It can miss a failure. CI then finds it.
 3. **After a push to a pull request**, wait for the result of CI before you end your turn. A commit that arrives during a review stops a workflow of Ducky.
 
    ```sh
@@ -113,7 +114,7 @@ CI runs on the machines of GitHub, which are free for a public repository. The t
 
 ### The short check
 
-`npm run check` compares the files with the commit where the branch left `origin/HEAD`, also those that are not committed. While a merge is not committed, it compares with the default branch as it is on the other side, so the work of the other tasks does not count. `scripts/choose.mjs` has the rules:
+`npm run check` compares the files with the commit where the branch left `origin/HEAD`, also those that are not committed. While a merge is not committed, it compares with the default branch as it is on the other side, so the work of the other tasks does not count. Every [quick test](#quick-tests-and-service-tests) runs first, whatever changed. `scripts/choose.mjs` has the rules for the other tests:
 
 - Beside `x.ts` are `x.test.ts` and `x-*.test.ts`. A fixture `x.fixture.ts` has the same ones, and the tests that use it, also through another fixture. Give a test the name of the code that it tests, or the short check does not find it.
 - A part of a file has the tests of that file. Without a test beside `x-part.ts`, those beside `x.ts` run: the last `-part` of the name goes away until there is a test.
@@ -122,7 +123,7 @@ CI runs on the machines of GitHub, which are free for a public repository. The t
   - `package.json`, the lock file, `tsconfig.json`, `.nvmrc`, or a file of `testing/` that is not a test;
   - a script that runs the tests: `scripts/test.mjs`, `scripts/check.mjs`, and each script that one of them uses, also through another script;
   - a fixture that more than half of the test files use, or one that no test uses and that has none beside it;
-  - a file of `scripts/` that is not code, such as a list, when no test uses it. The list `long-files.json` needs no test.
+  - a file of `scripts/` that is not code, such as a list, when no test uses it. The lists `long-files.json` and `slow-files.json` need no test.
 - Everything also runs if Git cannot say what changed, as in `npm run release -- local`.
 
 ### The length of a file
@@ -147,6 +148,40 @@ A code file has at most 800 lines, also a test or a proof, so that an agent can 
 - **The time limit.** A full run works for 30 minutes at most. Then it is stopped with everything that it started. It ends with the exit code 124, and counts as stopped, not as failed.
 - **The guard.** Each run of the tests or of the proofs, also of named files, has its own process for this: `scripts/guard.mjs`. When the run ends in any way, also killed, the guard stops what its tests left within 10 seconds, such as a server or a test in an endless loop. It stops only what it saw descend from its tests, or what has the mark of its run. If the guard itself is killed, the run says that some tests can still work. It looks once a second, and macOS hides the mark of a system program such as `sleep`. So one that a test starts with `detached: true` can go on if the test ends before the next look.
 - **The reuse.** In each clone, a full run that passed is remembered for 7 days in `~/.cache/ducky-checks/`, with the content of the files, the version of Node, the packages and the system. For the same content, the next one answers at once and says where it passed. `--again` runs it in any case. A run that failed or stopped, or during which a file changed, is not remembered. Only `private` runs again, because the private words are not in these files. CI and a release reuse nothing. The page in `dist/` is not built again either: use `npm run build` if you need it.
+
+## Quick tests and service tests
+
+A **quick test** gives data to a function and looks at its answer. A **service test** starts a whole Ducky with a database and pretend tools.
+
+- **Write a quick test first.** Use the whole service only for a route, a thing that Ducky saves, the start of an agent, or a restart in the middle of an action.
+- **To test one more case of a decision**, add data to its quick test, not one more scene. If the decision is in the middle of a longer function, move it to a function that gets its data and gives its answer, with the same conditions in the same order.
+- **Give a pretend version only to what is outside Ducky**: an agent tool, a service, Git or the time. Never replace the code of Ducky itself.
+- **Never wait for real time.** Give the time to the function, as `now` in `classify` of `server/cleanup-groups.ts`.
+- **A service test file takes at most 10 seconds** on a computer that does nothing else. Divide a longer one by subject, or make it faster.
+
+One case of `server/early-stacks.quick.test.ts`, which is one line of data:
+
+```ts
+["an agent at work", { ...quiet, works: true }, "An agent works on #71."],
+```
+
+Its service test, "The solution of a conflict waits with changes that nobody committed" in `server/early-stacks-updates.test.ts`, stays. It proves that Ducky reads the worktree, pushes nothing, and goes on after the change is gone. The quick test cannot see that.
+
+### What makes a test quick
+
+Every test in `shared/` is quick, and so is each file that ends with `.quick.test.ts`, such as `server/final.quick.test.ts` beside `server/final.ts`. `npm run quick` runs all of them in less than 10 seconds.
+
+`testing/quick.ts` watches these files. One fails if it opens a database, starts a program, listens or connects, or waits with a timer, also when the code hides the error. The simulated time of `t.mock.timers` works. If a file is refused, give the data to the function. If the test needs what was refused, it is a service test, so take `quick` out of its name, or move it out of `shared/`.
+
+### The slow files
+
+After a run, `npm test` and `npm run check` name each file that took more than 10 seconds. On a computer where others work too, this is only a word: nothing fails.
+
+CI refuses a file that takes more than 30 seconds, because its machines are slower and do nothing else. The file gets a second try first. The files that were already slower there are in `scripts/slow-files.json`, each with its seconds in CI and the reason in `why`.
+
+- **Such a file can get faster, but not slower.** CI compares it with its seconds in the list.
+- **A file leaves the list** when it takes at most 10 seconds in CI, or when it is gone. CI then says so. Take out its line.
+- **A new file in this list** needs its reason in `why`. First try to divide it, or to move its cases to a quick test.
 
 ## Git in the tests
 

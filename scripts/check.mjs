@@ -1,6 +1,7 @@
 // The short check: the format, the lengths, the types, the build, the private words, the
-// quick tests, then the other tests near the change. `npm run check -- all` runs every test, and `npm run check -- types
-// build` only these two. Prints one line for each check, and output only for failures.
+// quick tests, then the other tests near the change. `npm run check -- all` runs every
+// test, and `npm run check -- types build` only these two. Prints one line for each check,
+// and output only for failures.
 import { execFile } from "node:child_process";
 import { createInterface } from "node:readline";
 import { nearChanges } from "./choose.mjs";

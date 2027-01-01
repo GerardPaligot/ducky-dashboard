@@ -89,8 +89,8 @@ function runTests(scripts, read) {
   return found;
 }
 
-// Gives the tests to run after the quick ones, or why every test must run. `files` changed. `all` has the
-// tests, the fixtures and the scripts, and `read` gives the text of one of them.
+// Gives the tests to run after the quick ones, or why every test must run. `files` changed.
+// `all` has the tests, the fixtures and the scripts, and `read` gives the text of one.
 export function choose(files, all, read) {
   const tests = all.filter(isTest);
   const fixtures = all.filter(isFixture);
