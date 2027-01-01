@@ -7,9 +7,9 @@ import { designTools } from "./lib/designs.mjs";
 // Who writes the design, and in which format.
 await proveDemo(async (demo) => {
   const { page, dialog, button, pickBot, mate, map, nav, tabs, adjust } = demo;
-  const { readPrompt, field } = demo;
+  const { readPrompt, field, visit } = demo;
   const { direction, focused, form, known, line, people } = designTools(demo);
-  const { toggle, visit } = designTools(demo);
+  const { toggle } = designTools(demo);
   const views = viewsOf(demo);
 
   // A project without a designer creates one, and the form keeps the rest.

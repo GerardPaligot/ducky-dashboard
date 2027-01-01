@@ -7,10 +7,10 @@ import { workflowTools } from "./lib/workflow-start.mjs";
 // The tasks that follow a workflow, until each one ends.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, tabs, shot, board, narrow, wide } = demo;
-  const { fits, now, openLine, openMore } = demo;
+  const { fits, now, openLine, openMore, visit } = demo;
   const views = viewsOf(demo);
   const { toggle } = workflowIn(page);
-  const { list, visit } = workflowTools(demo);
+  const { list } = workflowTools(demo);
 
   // One is in review, one is ready and one stopped.
   const taskOf = async (number, ...lines) => {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { known, record } from "./reuse.mjs";
 import { say } from "./say.mjs";
 
@@ -9,8 +10,8 @@ export function option(name) {
 
 const again = option("--again");
 
-function reused(kind) {
-  const passed = !again && known(kind);
+function reused(kind, part) {
+  const passed = !again && (known(kind) || (part && known(part)));
   if (!passed) return false;
   say(
     `nothing ran again. The ${kind} passed with the same files ${passed}. \`--again\` runs them.`,
@@ -18,9 +19,13 @@ function reused(kind) {
   return true;
 }
 
-// A full run, if these files did not pass already.
-export async function unlessPassed(kind, run) {
-  if (reused(kind)) return;
-  const remember = record(kind);
+// A full run, or one of only these names, if the same files did not pass it already. What
+// passed in full also passed for each name.
+export async function unlessPassed(kind, run, names) {
+  const part =
+    names &&
+    `${kind}-${createHash("sha256").update(names.toSorted().join()).digest("hex").slice(0, 12)}`;
+  if (reused(kind, part)) return;
+  const remember = record(part ?? kind);
   remember(await run());
 }

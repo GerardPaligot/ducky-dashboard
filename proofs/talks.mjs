@@ -48,16 +48,11 @@ function talkTools(tools) {
 
 // The demo plays the server, so nothing here starts an agent.
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, tabs, rows } = demo;
-  const { narrow, wide, fits, shot, openLine, openMore } = demo;
+  const { page, map, dialog, button, tabs, rows } = demo;
+  const { narrow, wide, fits, shot, openLine, openMore, visit } = demo;
   const { talk, row, offers, says, press, views } = talkTools(demo);
   const said = (text) =>
     page.locator(".toast").filter({ hasText: text }).waitFor();
-  // With a scene, the demo begins in a later state.
-  const visit = async (project, scene = "") => {
-    await page.goto("about:blank");
-    await page.goto(`${base}/?demo=${scene}#projects/${project}/tasks`);
-  };
   const open = async (title) => {
     await rows.getByText(title).click();
     await dialog.getByRole("heading", { name: title }).waitFor();
@@ -70,7 +65,7 @@ await proveDemo(async (demo) => {
   };
 
   // The button opens the conversation, and Decisions has what the owner asked for.
-  await visit("plants");
+  await visit("projects/plants/tasks");
   await open(talked);
   const agents = await openLine("Agents");
   await says("Waits for a message");
@@ -163,7 +158,7 @@ await proveDemo(async (demo) => {
   assert.equal(await offers.count(), 0);
   // Its agent read the task.
   await wide();
-  await visit("plants", "talk-waits");
+  await visit("projects/plants/tasks", "talk-waits");
   await open(quiet);
   await openLine("Agents");
   await useTheme(page, "light");
@@ -192,7 +187,7 @@ await proveDemo(async (demo) => {
     await close();
   }
   // A project without a Chief of Staff has none either.
-  await visit("notes");
+  await visit("projects/notes/tasks");
   await open("Sync notes between devices");
   await openLine("Agents");
   assert.equal(await talk.count(), 0);

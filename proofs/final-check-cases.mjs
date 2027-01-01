@@ -10,16 +10,14 @@ const fresh = "Share a plant with a friend";
 
 // The form of a start says who merges, before the start.
 await proveDemo(async (demo) => {
-  const { page, base, dialog, button, rows, tabs, pickBot } = demo;
-  const { newAgent, openMore } = demo;
+  const { page, dialog, button, rows, tabs, pickBot } = demo;
+  const { another, visit } = demo;
   const views = viewsOf(demo);
   const { keyboard } = page;
-  await page.goto("about:blank");
-  await page.goto(base + "/?demo#projects/plants");
+  await visit("projects/plants");
   await tabs.getByText("Tasks").click();
   await rows.getByText(fresh).click();
-  await openMore();
-  await newAgent.click();
+  await another();
   await pickBot("Gardener");
   const steps = dialog.getByRole("list", { name: "Next steps" });
   const end = async () =>

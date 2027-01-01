@@ -4,14 +4,10 @@ import { addressOf, computer, stageTools } from "./lib/stages.mjs";
 
 // The keyboard, the dialogs, the links and the other ways to a task.
 await proveDemo(async (demo) => {
-  const { page, base, dialog, now, button, rows, openTask, map } = demo;
+  const { page, dialog, now, button, rows, openTask, map, visit } = demo;
   const { focused, isInView, opened, reach, screen } = stageTools(demo);
   const { summary } = stageTools(demo);
   const { keyboard } = page;
-  const visit = async (address) => {
-    await page.goto("about:blank");
-    await page.goto(base + "/?demo#" + address);
-  };
   const press = async (target) => {
     await reach(target);
     await keyboard.press("Enter");

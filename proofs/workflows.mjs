@@ -7,10 +7,10 @@ import { workflowTools } from "./lib/workflow-start.mjs";
 // The project of the demo with a workflow, and one without.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, field, tabs, shot, adjust, narrow } = demo;
-  const { wide, now, openLine } = demo;
+  const { another, wide, now, openLine } = demo;
   const views = viewsOf(demo);
   const { choice, line, onOff, toggle } = workflowIn(page);
-  const { another, follow, pick, planCook, planned } = workflowTools(demo);
+  const { follow, pick, planCook, planned } = workflowTools(demo);
   const { review, reviewers, saved, start, steps } = workflowTools(demo);
   const { stopwatch, tab, taster, team, wanted, writes } = workflowTools(demo);
   const [design, pull] = ["Design", "Pull request"].map(line);

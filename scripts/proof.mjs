@@ -7,7 +7,7 @@ import { normalize } from "node:path/posix";
 import "../testing/folder.ts";
 import { chooseProofs, prepare } from "./choose-proofs.mjs";
 import { changes } from "./choose.mjs";
-import { git, isWorktree, root } from "./git.mjs";
+import { filesNow, isWorktree, root } from "./git.mjs";
 import { guarded, limit, resultOf } from "./guarded.mjs";
 import { longestFirst, readTimes } from "./proof-times.mjs";
 import { endWithStarter } from "./starter.mjs";
@@ -35,15 +35,6 @@ if (problem) {
   process.exit(1);
 }
 
-const filesOf = () =>
-  git(
-    ...["ls-files", "-z", "--cached", "--others"],
-    "--exclude-per-directory=.gitignore",
-  )
-    .split("\0")
-    .filter(Boolean)
-    .map(normalize);
-
 // The proofs of the change, or nothing when the files cannot say which.
 function choose() {
   const every = (why) => console.log(`Every proof runs, because ${why}.`);
@@ -54,7 +45,9 @@ function choose() {
   } catch {
     return every("Git cannot say what changed");
   }
-  const files = filesOf().filter((file) => existsSync(`${root}/${file}`));
+  const files = filesNow()
+    .map(normalize)
+    .filter((file) => existsSync(`${root}/${file}`));
   const read = (file) => readFileSync(`${root}/${file}`, "utf8");
   const { all: file, chosen } = chooseProofs(changed, prepare(files, read));
   if (file) return every(`${file} changed, and it can concern each of them`);
@@ -89,6 +82,7 @@ const run = async () =>
   );
 
 // With this variable, `live` reads more than these files.
-if (named.length || chosen || process.env.DUCKY_LIVE_READ) {
+if (named.length || process.env.DUCKY_LIVE_READ) {
   if (names.length) await run();
-} else await unlessPassed("proofs", run);
+} else if (!chosen) await unlessPassed("proofs", run);
+else if (names.length) await unlessPassed("proofs", run, names);

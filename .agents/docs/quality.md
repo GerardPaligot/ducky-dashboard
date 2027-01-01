@@ -194,7 +194,7 @@ A **proof** drives the page in Chrome.
 - **Wait for something on the page**, never for a number of seconds.
 - **A proof takes at most 30 seconds** on a computer that does nothing else. Divide a longer one by subject.
 
-`npm run proof` runs the proofs that the change concerns, and says why for each one. It finds them by the texts, the classes and the names that a proof and a file share, so a new proof needs no list. If it cannot tell, it runs every proof. It can miss one. CI then finds it. `npm run proof -- all` runs every proof, the longest first.
+`npm run proof` runs the proofs that the change concerns, and says why for each one. It finds them by the texts, the classes and the names that a proof and a file share, so a new proof needs no list. If it cannot tell, it runs every proof: for an image, for `index.css` and the styles that every page has, and for a file that more than 20 others use. A file that is gone starts none by itself, and what no page shows starts none. It can miss a proof. CI then finds it. Files that passed do not run again, unless you add `--again`. `npm run proof -- all` runs every proof, the longest first.
 
 Each run ends with the names of the proofs over the limit. Only CI fails, when one takes more than 90 seconds. There is no list of exceptions and no second try.
 

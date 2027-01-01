@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { world } from "./app.fixture.ts";
@@ -124,4 +125,48 @@ test("A slow proof is named with the rules, and only CI refuses it", () => {
   assert.match(ci.stderr, /^proofs\/tasks\.mjs took .* in CI, .*#proofs\.$/m);
   // No second try.
   assert.deepEqual(ci.ran, ["tasks"]);
+});
+
+test("The proofs of a change that passed do not run again on the same files", () => {
+  const f = app();
+  f.git({ changed: [card] });
+  assert.deepEqual(f.prove().ran, ["plans"]);
+  const second = f.prove();
+  assert.equal(second.status, 0);
+  assert.deepEqual(second.ran, []);
+  assert.match(second.stdout, /nothing ran again\. The proofs passed/);
+  assert.deepEqual(f.prove(["--again"]).ran, ["plans"]);
+  // The same files can give other proofs, when the default branch moved.
+  f.git({ changed: [card, "proofs/tasks.mjs"] });
+  assert.deepEqual(f.prove().ran, ["plans", "tasks"]);
+  // One that failed runs again.
+  f.write("proofs/plans.mjs", `"Open the plan"; process.exit(1);`);
+  for (let i = 0; i < 2; i++) assert.equal(f.prove().status, 1);
+});
+
+test("After every proof passed, those of a change do not run on the same files", () => {
+  const f = app();
+  f.git({ changed: [card] });
+  assert.deepEqual(f.prove(["all"]).ran, names);
+  assert.deepEqual(f.prove().ran, []);
+});
+
+test("The proof that took longest in the last run starts among the first", () => {
+  const f = world();
+  // More than run together. The slow one is the smallest, so without a time it is last.
+  const others = Array.from({ length: 13 }, (_, i) => `quick-${i}`);
+  const log = `import { appendFileSync } from "node:fs";
+appendFileSync("${f.top}/started", process.argv[1].match(/[\\w-]+(?=\\.mjs$)/)[0] + "\\n");
+`;
+  for (const name of others)
+    f.write(`proofs/${name}.mjs`, log + "// It is larger than the slow one.\n");
+  f.write("proofs/slow.mjs", log + "setTimeout(() => {}, 1500);");
+  const place = () => {
+    writeFileSync(f.top + "/started", "");
+    assert.equal(f.run("proof.mjs", ["all", "--again"]).status, 0);
+    const started = readFileSync(f.top + "/started", "utf8").split("\n");
+    return started.indexOf("slow");
+  };
+  assert(place() > 7);
+  assert(place() < 7);
 });

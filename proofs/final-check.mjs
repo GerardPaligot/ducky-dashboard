@@ -16,17 +16,16 @@ const chief = "Chief of Staff";
 const focused = (at) => at.evaluate((el) => el === document.activeElement);
 
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, tabs, nav, card, attention } = demo;
-  const { rows, now, openLine, openMore } = demo;
+  const { page, map, dialog, button, tabs, nav, card, attention } = demo;
+  const { rows, now, openLine, openMore, visit } = demo;
   const area = areaViewsOf(demo);
   const views = viewsOf(demo);
   const { keyboard } = page;
-  // With a scene, the demo begins in a later state. Its checks have new IDs after each
-  // load, so the page would call what was sent before "Text that was not sent".
-  const visit = async (hash, scene = "") => {
-    if (scene) await page.evaluate(() => sessionStorage.clear());
-    await page.goto("about:blank");
-    await page.goto(`${base}/?demo=${scene}#${hash}`);
+  // The checks of the demo have new IDs after each load, so the page would call what was
+  // sent before "Text that was not sent".
+  const visitLater = async (scene) => {
+    await page.evaluate(() => sessionStorage.clear());
+    await visit("projects/plants", scene);
   };
   const workflowOf = async (project) => {
     await visit("projects/" + project);
@@ -301,7 +300,7 @@ await proveDemo(async (demo) => {
   assert(await focused(now));
   await checks.first().getByText("“Yes, remove them there too.”").waitFor();
   // The author pushed, and the new commit has its own check.
-  await visit("projects/plants", "checking");
+  await visitLater("checking");
   await openRun(asking);
   await decisions.getByText("Checking", { exact: true }).waitFor();
   assert.equal(await checks.count(), 3);
@@ -358,13 +357,13 @@ await proveDemo(async (demo) => {
   assert.equal(await checks.count(), 2);
   await isRead();
   assert.equal(await notSent.count(), 0);
-  await visit("projects/plants", "checking-again");
+  await visitLater("checking-again");
   await openRun(mine);
   await decisions.getByText("Checking", { exact: true }).waitFor();
   assert.equal(await checks.count(), 3);
   await isRead();
   await views("own-text-works");
-  await visit("projects/plants", "checked-again");
+  await visitLater("checked-again");
   await openRun(mine);
   await now.getByRole("button", { name: /^Merge/ }).waitFor();
   assert.equal(await checks.count(), 3);

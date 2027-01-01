@@ -5,6 +5,8 @@ import { basename, dirname, join } from "node:path/posix";
 
 // A text that more files have says nothing about one of them.
 const mostFiles = 8;
+// A file that more files use is on most screens, also if a proof has a text of it.
+const mostUsers = 20;
 const isTest = (file) => /(\.test|[./]fixture)\.tsx?$/.test(file);
 const isProof = (file) => /^proofs\/[^/]+\.mjs$/.test(file);
 const isProofCode = (file) => /^proofs\/.*\.mjs$/.test(file);
@@ -13,14 +15,15 @@ const isPage = (file) =>
   !isTest(file) &&
   !file.endsWith(".md") &&
   file !== "browser/index.html";
-// They start each proof.
+// They start each proof, or join the styles of each page.
 const starters =
-  /^(scripts\/(proof|prove|guard|guarded|processes)\.mjs|testing\/folder\.ts)$/;
+  /^(scripts\/(proof|prove|guard|guarded|processes)\.mjs|testing\/folder\.ts|browser\/styles\/index\.css)$/;
 // No page shows them.
 const unseen =
   /\.md$|^(docs|evals|\.agents|\.claude|\.github|deploy|command|relay|scripts|testing)\/|^(LICENSE|NOTICE|\.gitignore|\.prettier\w*)$/;
 const styles = "browser/styles/index.css";
 const page = "browser/main.tsx";
+const isCode = (file) => /\.(m?tsx?|mjs|css)$/.test(file);
 // The only proof that starts the real service.
 const served = "proofs/away.mjs";
 
@@ -77,10 +80,7 @@ export function prepare(files, read) {
   const proofs = files.filter(isProof);
   const code = [...pages, ...files.filter(isProofCode)];
   const texts = new Map(
-    code.map((file) => [
-      file,
-      /\.(tsx?|mjs|css)$/.test(file) ? read(file) : "",
-    ]),
+    code.map((file) => [file, isCode(file) ? read(file) : ""]),
   );
   const users = new Map(code.map((file) => [file, []]));
   for (const [file, text] of texts)
@@ -88,7 +88,7 @@ export function prepare(files, read) {
 
   // For each file of the page, its proofs, each with what joins them.
   const seenBy = new Map(pages.map((file) => [file, new Map()]));
-  const join = (file, proof, why) => {
+  const tie = (file, proof, why) => {
     if (!seenBy.get(file).has(proof)) seenBy.get(file).set(proof, why);
   };
   const flatTexts = pages.map((file) => [file, flat(texts.get(file))]);
@@ -102,18 +102,27 @@ export function prepare(files, read) {
         );
       const found = having.get(word);
       if (found.length <= mostFiles)
-        for (const [file] of found) join(file, proof, `“${word}”`);
+        for (const [file] of found) tie(file, proof, `“${word}”`);
     }
   for (const file of pages) {
     const words = wordsOf(file);
-    if (words.includes("index")) continue;
     for (const proof of proofs) {
       const own = wordsOf(proof);
       if (within(own, words) || within(words, own))
-        join(file, proof, "its name");
+        tie(file, proof, "its name");
     }
   }
-  return { proofs, pages, texts, users, seenBy };
+  // The styles of every page are the first ones that `index.css` names, before the topics.
+  const [first = ""] =
+    texts.get(styles)?.match(/(?:@import "\.\/[^"]+";\n)+/) ?? [];
+  const shared = new Set(
+    [...first.matchAll(/"\.\/([^"]+)"/g)].map(([, name]) =>
+      join(dirname(styles), name),
+    ),
+  );
+  for (const [file, { length }] of users)
+    if (isPage(file) && length > mostUsers) shared.add(file);
+  return { proofs, pages, texts, users, seenBy, shared };
 }
 
 // Goes from the files to those that use them, level by level, and gives the first level
@@ -152,7 +161,7 @@ function styledBy(file, { pages, texts }) {
 // Gives `chosen`, each name of a proof with its reason, or `all`, the file that says
 // nothing about the proofs.
 export function chooseProofs(changed, prepared) {
-  const { proofs, users, seenBy } = prepared;
+  const { proofs, users, seenBy, shared } = prepared;
   const chosen = new Map();
   const add = (proof, why) => {
     const name = nameOf(proof);
@@ -165,7 +174,7 @@ export function chooseProofs(changed, prepared) {
       continue;
     }
     if (starters.test(file)) return { all: file };
-    if (unseen.test(file) || isTest(file) || file === styles) continue;
+    if (unseen.test(file) || isTest(file)) continue;
     if (file.startsWith("server/")) {
       if (proofs.includes(served)) add(served, file);
       continue;
@@ -175,6 +184,8 @@ export function chooseProofs(changed, prepared) {
       if (isPage(file)) continue;
       return { all: file };
     }
+    // No import names an image or the worker of the page, so nothing says who shows it.
+    if (isPage(file) && !isCode(file)) return { all: file };
     const using = proofsWith(file, users);
     for (const proof of using) add(proof, `it uses ${file}`);
     if (isProofCode(file)) {
@@ -190,7 +201,8 @@ export function chooseProofs(changed, prepared) {
     const from =
       isStyle && !seenBy.get(file).size ? styledBy(file, prepared) : [file];
     const near = firstUsers(from, users, (one) => seenBy.get(one)?.size > 0);
-    if (!near.length) return { all: file };
+    if (!near.length || [file, ...near].some((one) => shared.has(one)))
+      return { all: file };
     for (const one of near)
       for (const [proof, why] of seenBy.get(one))
         add(proof, `${why} in ${one}${one === file ? "" : `, with ${file}`}`);

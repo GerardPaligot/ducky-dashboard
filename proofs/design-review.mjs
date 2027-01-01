@@ -6,8 +6,8 @@ import { designTools } from "./lib/designs.mjs";
 
 // The design of a task until its builder works.
 await proveDemo(async (demo) => {
-  const { page, dialog, button, map, shot, now, openLine } = demo;
-  const { approves, panel, recipe, sessions, visit } = designTools(demo);
+  const { page, dialog, button, map, shot, now, openLine, visit } = demo;
+  const { approves, panel, recipe, sessions } = designTools(demo);
   const views = viewsOf(demo);
 
   // The Chief of Staff reads a design, and the owner need not wait.

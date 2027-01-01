@@ -6,8 +6,8 @@ import { lessonTools, sizesOf } from "./lib/lessons.mjs";
 const texts = "p, h2, h3, small, code, .status, button:enabled";
 
 await proveDemo(async (demo) => {
-  const { page, base, map, nav, dialog, button, tabs, narrow, wide } = demo;
-  const { fits, shot } = demo;
+  const { page, map, nav, dialog, button, tabs, narrow, wide } = demo;
+  const { fits, shot, visit } = demo;
   const { brought, learning, learn, card, rule, text } = lessonTools(demo);
   const { choose, inCard, tab, enter, focused, line } = lessonTools(demo);
   const workflow = async () => {
@@ -22,8 +22,7 @@ await proveDemo(async (demo) => {
     }, address);
 
   const begin = async (scene) => {
-    await page.goto("about:blank");
-    await page.goto(`${base}/?demo=${scene}#projects/plants`);
+    await visit("projects/plants", scene);
     await workflow();
   };
 
@@ -307,14 +306,13 @@ await proveDemo(async (demo) => {
 
 // The whole way with the keyboard, on a computer and on a phone.
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, fits, shot } = demo;
+  const { page, map, dialog, button, fits, shot, visit } = demo;
   const { card, rule, text, choose, inCard, enter } = lessonTools(demo);
   const { focused, asked, openCard, leaveCard, dropped } = lessonTools(demo);
   const { board, needs } = lessonTools(demo);
   const count = () => board.locator("code").innerText();
   for (const [size, resize] of sizesOf(demo)) {
-    await page.goto("about:blank");
-    await page.goto(base + "/?demo#projects/plants");
+    await visit("projects/plants");
     await resize();
     await asked.getByText("3 rules to decide", { exact: true }).waitFor();
     assert(await fits(map));

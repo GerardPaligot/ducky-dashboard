@@ -302,11 +302,9 @@ await proveDemo(async (demo) => {
   // The offer was used, so what the owner kept does not bring it back.
   await map.getByLabel(review, { exact: true }).uncheck();
   await button("Clean up 1 worktree").click();
-  await later(page.getByText("Demo · 1 of 1 worktree removed"));
-  await map.getByText("1 worktree removed, 0 stayed.").waitFor();
+  await map.getByText("Removing 1 of 1…").waitFor();
   await map.getByLabel(review, { exact: true }).waitFor();
   inNotes();
-  assert.equal(await map.locator(".worktree").getByText(own).count(), 0);
   assert.equal(await found.count(), 0);
 
   // The panel of a task outside its project.

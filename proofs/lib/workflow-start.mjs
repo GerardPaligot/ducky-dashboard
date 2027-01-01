@@ -7,14 +7,10 @@ export const followed = "Then the team continues";
 // What the proofs of the workflows share: the project, its reviewers, and the form of a
 // start with the next steps.
 export function workflowTools(demo) {
-  const { page, base, map, dialog, button, tabs, nav, pickBot } = demo;
-  const { withoutDesign, newAgent, openMore } = demo;
+  const { page, map, dialog, button, tabs, nav, pickBot } = demo;
+  const { another, visit, withoutDesign } = demo;
   const { line } = workflowIn(page);
   const review = line("Review");
-  const visit = async (hash) => {
-    await page.goto("about:blank");
-    await page.goto(base + "/?demo#" + hash);
-  };
   const tab = async (project) => {
     await visit("projects/" + project);
     await tabs.getByText("Workflow").click();
@@ -37,10 +33,6 @@ export function workflowTools(demo) {
     await saved();
   };
 
-  const another = async () => {
-    await openMore();
-    await newAgent.click();
-  };
   // Without the switch, the form has no workflow.
   const start = async () => {
     await tabs.getByText("Tasks").click();
@@ -75,8 +67,8 @@ export function workflowTools(demo) {
     await nav.getByRole("button", { name: "Overview" }).click();
   };
   return {
-    ...{ another, follow, list, pick, planCook, planned, review, reviewers },
-    ...{ saved, start, steps, stopwatch, tab, taster, team, visit, wanted },
+    ...{ follow, list, pick, planCook, planned, review, reviewers },
+    ...{ saved, start, steps, stopwatch, tab, taster, team, wanted },
     writes,
   };
 }

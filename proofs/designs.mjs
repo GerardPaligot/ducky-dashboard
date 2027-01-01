@@ -7,8 +7,8 @@ import { designTools } from "./lib/designs.mjs";
 // The form of a start with a design, until its designer works.
 await proveDemo(async (demo) => {
   const { page, dialog, button, pickBot, mate, adjust, readPrompt } = demo;
-  const { field, openLine } = demo;
-  const { another, direction, focused, known, line, marks } = designTools(demo);
+  const { another, field, openLine } = demo;
+  const { direction, focused, known, line, marks } = designTools(demo);
   const { panel, people, scale, sessions, toggle } = designTools(demo);
   const views = viewsOf(demo);
 
