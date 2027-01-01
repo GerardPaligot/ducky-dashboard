@@ -41,7 +41,7 @@ export function useTeamLessons(team: string) {
   return useQuery({
     queryKey: ["team-lessons", team, stamp],
     retry: false,
-    // Each read asks GitHub who owns the repositories.
+    // Each read asks the code service who owns the repositories.
     refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
