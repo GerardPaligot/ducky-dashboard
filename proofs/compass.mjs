@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { partsOf } from "./lib/project.mjs";
-import { contrast, useTheme } from "./lib/views.mjs";
+import { readable, useTheme } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
 
 // The principles and the goals of a project, from the first click to the pull request, then
@@ -20,21 +20,13 @@ await proveDemo(async (demo) => {
       exact: true,
     });
 
-  const readable = async (what) => {
-    for (const target of await what
-      .locator("p, h2, h3, h4, small, dt, dd, code, .status, button:enabled")
-      .all())
-      if (
-        (await target.isVisible()) &&
-        (await target.getAttribute("aria-disabled")) !== "true"
-      )
-        assert((await contrast(target)) >= 4.5, await target.innerText());
-  };
+  const texts =
+    "p, h2, h3, h4, small, dt, dd, code, .status, button:enabled:not([aria-disabled=true])";
   // Saves the dialog on a computer and a phone, where what a finger uses is large enough.
   const views = async (name) => {
     for (const theme of ["dark", "light"]) {
       await useTheme(page, theme);
-      await readable(card);
+      await readable(card, texts);
       await shot(`${name}-${theme}`);
       await narrow();
       assert(await fits(card), name);

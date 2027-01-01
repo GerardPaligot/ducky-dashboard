@@ -3,7 +3,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
-import { areaViewsOf, contrast, viewsOf } from "./lib/views.mjs";
+import { areaViewsOf, readable, viewsOf } from "./lib/views.mjs";
 
 const closed = (dialog) => dialog.waitFor({ state: "hidden" });
 
@@ -49,8 +49,7 @@ await proveDemo(async (demo) => {
   assert.match(await linkOf(main, "GitHub"), /\/commit\/ab58/);
   await main.getByText("47m ago").waitFor();
   await area("broken", main);
-  for (const target of await main.locator("p, h2, li a").all())
-    assert((await contrast(target)) >= 4.5);
+  await readable(main, "p, h2, li a");
   await map.getByRole("button", { name: /^Board/ }).click();
   const onBoard = card("recipes · main is broken");
   await onBoard.getByText("Broken", { exact: true }).waitFor();
