@@ -671,7 +671,8 @@ test("The three answers read and start nothing, and one from before a restart sa
       assert.equal(status, 200, JSON.stringify(body));
       const text = JSON.stringify(body);
       assert.ok(!text.includes(world.root), "a folder is in an answer");
-      assert.ok(!text.includes("acc-1"), "an account is in an answer");
+      // An ID can have this text inside.
+      assert.doesNotMatch(text, /\bacc-1/, "an account is in an answer");
     }
     return answers.map(({ body }) => body);
   };

@@ -99,7 +99,7 @@ await proveDemo(async (demo) => {
   assert(await toggle.isChecked());
   await design.stateIs("Sage");
   await design.open();
-  await approver.is("Chief of Staff");
+  await approver.is("You, then the Chief of Staff");
   await approver.value("You").click();
   await approver.is("You");
   await views("design-by-you", map, design.at);

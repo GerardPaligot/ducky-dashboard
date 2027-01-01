@@ -39,6 +39,7 @@ import {
 } from "./forever.fixture.ts";
 import { isTold, jobOf, type Job } from "./forever-jobs.fixture.ts";
 import { outagesFor, type Event } from "./forever-explore.fixture.ts";
+import { nobodyAnswers } from "./forever-late.fixture.ts";
 import { grow } from "./forever-git.fixture.ts";
 import { wordsOf } from "./verdicts.ts";
 
@@ -261,7 +262,11 @@ const results: Record<Job, (row: Row) => Record<string, () => void>> = {
       "asks the owner": () =>
         verdict(row, {
           ...{ answer: "ask", commit: head, because: "scope", ...words },
-          ...{ question: "Which one?", recommend: { do: "merge" } },
+          question: "Which one?",
+          recommend:
+            now().kind.answers === "later"
+              ? { do: "send", message: "Change it." }
+              : { do: "merge" },
         }),
       // Else Ducky refuses this answer.
       ...(timesAsked(run) < reviewAsks &&
@@ -670,6 +675,18 @@ export function ofOwner(): Event[] {
   ];
 }
 
+function ofSilence() {
+  const { run } = now();
+  return nobodyAnswers(
+    [openBlock(run)?.block.later, run.checks?.at(-1)?.later],
+    pass,
+    () => {
+      const engine = createEngine();
+      return () => check(engine);
+    },
+  );
+}
+
 // Always in the same order, whichever agent started first.
 export const eventsOf = (): Event[] =>
   (now().run.dismissed
@@ -678,6 +695,7 @@ export const eventsOf = (): Event[] =>
         ...now().agents.flatMap(ofAgent),
         ...ofEarlier(),
         ...ofOwner(),
+        ...ofSilence(),
         ...ofService(),
       ]
   ).sort((a, b) => (a.name < b.name ? -1 : 1));

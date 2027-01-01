@@ -7,11 +7,13 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request, type Server } from "node:http";
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Message } from "../push.ts";
 import { createDucky } from "../server.ts";
 import { type Services } from "../services.ts";
+import { openDevices } from "./devices.ts";
 
 const publicOrigin = "https://ducky.example.com";
 const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)";
@@ -397,7 +399,7 @@ test("A paired device is told what changed until it is turned off or removed", a
   assert.equal(first?.path, "/#devices");
   assert.deepEqual((await device.get(path, headers)).json(), {
     key: before.key,
-    choices,
+    choices: { ...choices, remind: true },
   });
   await turnOn();
   assert.equal(sent.length, 0);
@@ -550,4 +552,42 @@ test("A paired device can see, keep and remove worktrees, until its access is re
   assert.equal(await remove(paired), 401);
   // No other removal began.
   assert.equal((await lastRun()).id, run.id);
+});
+
+test("A device is reminded until it turns that off, and its stored choices never say it", () => {
+  const path = join(folder("devices"), "db");
+  const open = <T>(use: (devices: ReturnType<typeof openDevices>) => T) => {
+    const devices = openDevices(path);
+    try {
+      return use(devices);
+    } finally {
+      devices.close();
+    }
+  };
+  const subscribe = (remind?: boolean) =>
+    open((d) =>
+      d.subscribe("phone", browser, {
+        ...choices,
+        ...(remind !== undefined && { remind }),
+      }),
+    );
+  const reminds = () => open((d) => d.subscriptions()[0].choices.remind);
+  // As a release from before this choice saved it, and as an older page still sends it.
+  subscribe();
+  assert.equal(reminds(), true);
+  subscribe(false);
+  assert.equal(reminds(), false);
+  subscribe();
+  assert.equal(reminds(), false);
+  const stored = new DatabaseSync(path);
+  const row = stored.prepare("SELECT choices FROM subscriptions").get()!;
+  stored.close();
+  assert.deepEqual(JSON.parse(row.choices as string), choices);
+  subscribe(true);
+  assert.equal(reminds(), true);
+  // A device that comes back after its removal is a new one.
+  subscribe(false);
+  open((d) => d.remove("phone"));
+  subscribe();
+  assert.equal(reminds(), true);
 });

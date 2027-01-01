@@ -312,7 +312,12 @@ export const describeEarlier = ({ head, answer, events }: Check) => ({
   then: events.map((event) => ({
     what: event.kind,
     to: event.kind === "sent" ? event.to : undefined,
-    fromTheOwner: "text" in event && !event.talk ? event.text : undefined,
+    fromTheOwner:
+      "text" in event && !event.talk && !("late" in event && event.late)
+        ? event.text
+        : undefined,
+    // The owner did not answer, so the author got what the Chief of Staff recommended.
+    recommended: event.kind === "sent" && event.late ? event.text : undefined,
     // The owner asked for it in the conversation of the task, in other words.
     askedInTheConversation:
       "talk" in event && event.talk ? (event.text ?? true) : undefined,

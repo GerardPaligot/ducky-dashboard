@@ -9,6 +9,7 @@ import {
   opinionMessage,
 } from "../../../shared/designs.ts";
 import { openBlock } from "../../../shared/blocked.ts";
+import { ownerHours } from "../../../shared/schema/later.ts";
 import { sameBot } from "../../../shared/bots.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { finishHere } from "./written.ts";
@@ -119,11 +120,28 @@ function opinionOf(record: Record, data: Snapshot): ShownDesign["opinion"] {
   };
 }
 
-// Who decides about it now. Undefined once somebody did.
-function deciderOf({ design }: Record, state: DesignState, data: Snapshot) {
-  if (!isOpen({ state })) return;
+const approverIn = ({ design }: Record, data: Snapshot) => {
   const { sourceId } = data.projects!.find((p) => p.id === design.projectId)!;
-  const lead = approverOf(sourceId, data).by === "lead";
+  return approverOf(sourceId, data).by;
+};
+
+// The owner has 4 hours since the designer ended, and the Chief of Staff did not read it.
+function waitsFirst(
+  record: Record,
+  state: DesignState,
+  data: Snapshot,
+): Pick<ShownDesign, "checks" | "later"> | undefined {
+  if (state.kind !== "review" || approverIn(record, data) !== "later") return;
+  const since = Date.parse(designerOf(record, data)!.updatedAt);
+  const until = new Date(since + ownerHours * 3_600_000).toISOString();
+  return { checks: [], later: { version: state.version, until } };
+}
+
+// Who decides about it now. Undefined once somebody did.
+function deciderOf(record: Record, state: DesignState, data: Snapshot) {
+  if (!isOpen({ state })) return;
+  const { design } = record;
+  const lead = approverIn(record, data) === "lead";
   if (!lead || state.kind === "missing") return "you";
   if (state.kind !== "review") return "lead";
   const next = nextOf(design, state.version, { lead, started: () => true });
@@ -136,7 +154,7 @@ function shown(record: Record, data: Snapshot): ShownDesign {
   const state = stateOf(record, data);
   const { end } = record.design;
   return {
-    ...design,
+    ...{ ...design, ...waitsFirst(record, state, data) },
     state,
     decides: deciderOf(record, state, data),
     byLead: (end?.kind === "approved" && end.by === "lead") || undefined,

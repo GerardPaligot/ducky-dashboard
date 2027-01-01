@@ -45,6 +45,7 @@ import {
   workflowOf,
   type Kind,
 } from "./forever-team.fixture.ts";
+import { chosen } from "./forever-late.fixture.ts";
 import { catalogOf } from "./forever-catalog.fixture.ts";
 import { otherComputer } from "./forever-away.fixture.ts";
 import { type Asking } from "./orchestrators/index.ts";
@@ -269,7 +270,7 @@ export const stores = strict<Stores>("stores", {
       world.kind.final === "lead"
         ? { by: "lead", since: new Date(start).toISOString(), guarded: [] }
         : { by: "you", guarded: [] },
-    answering: () => lead(world.kind.answers),
+    answering: () => chosen(world.kind.answers),
     approving: nothing,
     saveKey: () => {},
   }),

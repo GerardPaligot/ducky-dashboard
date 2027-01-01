@@ -1,12 +1,14 @@
-import { askingBlock } from "../blocked.ts";
+import { askedAt, askingBlock } from "../blocked.ts";
 import { activityLabels, prNeeds, quietDays } from "../attention.ts";
 import { healthOf, redOf } from "../health.ts";
+import { questionAt } from "../designs.ts";
 import { pullsProblem, taskPRs } from "../links.ts";
 import { hasCode } from "../tasks.ts";
 import { type LinkedProject } from "../schema/projects.ts";
 import { type PR } from "../schema/pulls.ts";
 import { type ServiceStatus } from "../schema/services.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
+import { finalAnswer } from "../workflows-runs.ts";
 import { askedByDesigner } from "./blocked.ts";
 import { projectView } from "./held.ts";
 import { fullName, projectCards } from "./projects.ts";
@@ -197,14 +199,18 @@ export function waitsSince({ entry, reason }: QueueItem, data: Snapshot) {
       return entry.value.at;
     case "Design": {
       const asking = askedByDesigner(entry.value);
-      if (asking) return asking.block.at;
+      if (asking) return askedAt(asking.block);
+      const asked = questionAt(entry.value);
+      if (asked) return asked;
       break;
     }
     case "Workflow":
     case "Lesson": {
       const { id, state } = entry.value;
       const asking = askingBlock(entry.value);
-      if (asking) return asking.block.at;
+      if (asking) return askedAt(asking.block);
+      const answer = entry.kind === "Workflow" && finalAnswer(entry.value);
+      if (answer && answer.kind === "asks") return answer.at;
       // Its CI can run again after it was ready, and it does not wait for the owner then.
       const held = times?.waits.find((w) => w.runId === id);
       if (held?.for === "you") return held.since;

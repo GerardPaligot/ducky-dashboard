@@ -92,6 +92,25 @@ test("what happened after a check names who did it, once", () => {
   assert.deepEqual(kinds(sent, merging, merged), ["sent", "merged"]);
 });
 
+test("a message without the answer of the owner says why, and if it went out", () => {
+  const late: CheckEvent = {
+    ...{ kind: "sent", at, to: "author", text: "Keep the old name." },
+    ...{ late: true, requestId: id },
+  };
+  assert.equal(
+    eventText(late, "Mender"),
+    "Ducky sent this to Mender, because you did not answer for 4 hours: “Keep the old name.”",
+  );
+  assert.match(
+    eventText(late, "Mender", false),
+    /^Ducky sends this to .* soon/,
+  );
+  assert.equal(
+    eventText({ kind: "outdated", at, unsent: true }),
+    "A new commit came first, so Ducky sent nothing.",
+  );
+});
+
 test("a merged workflow says who merged it, and not that it stopped", () => {
   const status = (...events: CheckEvent[]) => {
     const { tone, label, detail } = runLabel({

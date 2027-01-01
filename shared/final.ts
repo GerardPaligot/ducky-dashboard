@@ -5,6 +5,7 @@ import { askRules } from "./asking.ts";
 import { onlyCurl, readCall, sameCall } from "./call.ts";
 import { leadBlanks } from "./chat.ts";
 import { cleanupGoal } from "./garden.ts";
+import { lateLine } from "./schema/later.ts";
 import { lessonsGoal } from "./lessons.ts";
 import { hereIn } from "./places.ts";
 import {
@@ -46,7 +47,7 @@ export const quotedLines = (text: string) =>
     .map((line) => "> " + line.replace(/\p{Cc}/gu, " "));
 
 type Missing = {
-  by: "check" | "owner" | "talk";
+  by: "check" | "late" | "owner" | "talk";
   text: string;
   // Whether a new commit is expected. Undefined when nobody said it.
   newCommit?: boolean;
@@ -60,9 +61,10 @@ const commitWords = (expected: boolean) =>
 // What the agent gets that a check, or the owner after it, sent the work back to.
 export function missingOf(
   run: Pick<Run, "checks" | "next">,
-  { talk, text }: { talk?: true; text?: string },
+  { late, talk, text }: { late?: true; talk?: true; text?: string },
 ): Missing {
-  if (text !== undefined) return { by: talk ? "talk" : "owner", text };
+  if (text !== undefined)
+    return { by: late ? "late" : talk ? "talk" : "owner", text };
   const { newCommit, reason } = lastCheck(run)!.answer!;
   return {
     ...{ by: "check", text: reason },
@@ -77,6 +79,7 @@ export const fillMissing = (prompt: string, { by, newCommit, text }: Missing) =>
       ...(newCommit === undefined ? [] : [commitWords(newCommit)]),
       {
         check: "The final check says:",
+        late: lateLine,
         owner: "The owner says:",
         talk: "The Chief of Staff says, because the owner asked for it:",
       }[by],
@@ -342,7 +345,7 @@ export function checksInRow({ checks = [] }: Pick<Run, "checks">) {
     c.events.some(
       (e) =>
         (e.kind === "again" && e.failed === undefined) ||
-        (e.kind === "sent" && e.text !== undefined),
+        (e.kind === "sent" && e.text !== undefined && !e.late),
     ),
   );
   return checks.length - 1 - last;
@@ -366,6 +369,9 @@ export function toTryOf(run: Pick<Run, "checks">) {
     ? last.answer?.toTry
     : undefined;
 }
+
+// Why the owner sees such a task. Nothing waits for it.
+export const toTryReason = "To try yourself";
 
 // The launches of the final checks, and of what they sent back.
 export const checkLaunches = ({ checks = [] }: Pick<Run, "checks">) =>

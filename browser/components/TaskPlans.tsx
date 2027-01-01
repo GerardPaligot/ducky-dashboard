@@ -2,6 +2,7 @@ import { ListChecks, User } from "lucide-react";
 import { type ReactNode } from "react";
 import { linksTask, taskIds } from "../../shared/links.ts";
 import { whoIsOn } from "../../shared/occupied.ts";
+import { approvers } from "../../shared/later.ts";
 import { nobodyThere, pausedNote } from "../../shared/plans.ts";
 import { type NextSteps } from "../../shared/schema/launch.ts";
 import { type Condition, type Plan } from "../../shared/schema/plans.ts";
@@ -273,9 +274,7 @@ function PlanCard({
         {request.designer && !unconfirmed && (
           <p>
             {designerName} writes a design first.{" "}
-            {approver === "lead"
-              ? "The Chief of Staff approves it."
-              : "You approve it."}
+            {approver && approvers[approver]}
           </p>
         )}
         {request.workflow && !unconfirmed && (

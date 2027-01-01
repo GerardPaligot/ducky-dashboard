@@ -84,7 +84,7 @@ export async function planned(
     prepare,
     settings,
   }: {
-    by?: "you" | "lead";
+    by?: AnswererChoice;
     // Runs before the plan.
     prepare?: (w: World) => unknown;
     settings?: Partial<Workflow>;
@@ -94,7 +94,7 @@ export async function planned(
     ...{ openPR: true, review: undefined },
     ...settings,
   });
-  if (by === "lead") await setAnswerer(l.w, by);
+  if (by !== "you") await setAnswerer(l.w, by);
   await prepare?.(l.w);
   await l.run([step(1, { direction: "Keep the change small." })]);
   const { launchId } = await l.step(1);

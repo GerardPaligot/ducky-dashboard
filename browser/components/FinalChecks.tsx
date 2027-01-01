@@ -192,6 +192,10 @@ export function FinalCheck({
           {eventText(
             event,
             botOf(event.kind === "sent" ? event.requestId : check.requestId),
+            // A message of Ducky that waits for a place is not there yet.
+            event.kind !== "sent" ||
+              event !== check.events.at(-1) ||
+              !!data.assignments?.some((a) => a.requestId === event.requestId),
           )}
           {ownText(event) && <small>{ago(event.at)}</small>}
         </p>

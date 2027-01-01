@@ -26,7 +26,14 @@ const rules = [
 const parts = [
   ...["needsOwner", "needsReview", "needsLook", "asksOwner", "needsDecision"],
   ...["prReasons", "prNeeds", "waitingForTool", "waitingForComputer"],
-  ...["askingBlock", "toTryOf", "finalAnswer", "redOf", "repairOf"],
+  ...[
+    "answerable",
+    "askingBlock",
+    "toTryOf",
+    "finalAnswer",
+    "redOf",
+    "repairOf",
+  ],
   ...["handlesConflicts", "mergeRefusal", "describeCompletion"],
   ...["progressOf", "runLabel", "designLabel"],
 ];
@@ -71,7 +78,7 @@ const allowed: Record<string, { why: string; uses: string[] }> = {
   },
   "browser/components/RunCard.tsx": {
     why: "Which card a workflow has, and its buttons.",
-    uses: ["askingBlock", "finalAnswer", "mergeRefusal", "progressOf"],
+    uses: ["answerable", "finalAnswer", "mergeRefusal", "progressOf"],
   },
   "browser/components/SplitCard.tsx": {
     why: "How many parts of a split are done, in words.",
@@ -87,7 +94,7 @@ const allowed: Record<string, { why: string; uses: string[] }> = {
   },
   "browser/lib/drafts.ts": {
     why: "Which question a text of the owner answers.",
-    uses: ["askingBlock", "finalAnswer"],
+    uses: ["answerable", "finalAnswer"],
   },
   "browser/lib/health.ts": {
     why: "The words about a broken branch in a form.",

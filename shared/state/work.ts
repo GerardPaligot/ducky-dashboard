@@ -9,7 +9,7 @@ import {
   describeCompletion,
   isOver as hasEnded,
 } from "../completions.ts";
-import { mergingOf, toTryOf } from "../final.ts";
+import { mergingOf, toTryOf, toTryReason } from "../final.ts";
 import { healthItem, healthLabel, redOf, repairOf } from "../health.ts";
 import { eligibleAgents, isLaunchBranch } from "../launch.ts";
 import { lessonItem } from "../lessons.ts";
@@ -967,7 +967,7 @@ export function splitQueue(page: Snapshot, overview = page) {
     if (toTryOf(run))
       items.push({
         ...{ entry: runEntry(run), tone: "waiting" },
-        reason: "To try yourself",
+        reason: toTryReason,
       });
   // The pull requests that have a task in the list.
   const owned = new Set<PR>();

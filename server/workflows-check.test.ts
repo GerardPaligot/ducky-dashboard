@@ -5,6 +5,8 @@ import { createCheck } from "./workflows-check.ts";
 
 test("A check of each minute whose list is older than the one of a signal skips that work", async () => {
   const advanced: number[] = [];
+  // Only the check of each minute sends work back without the owner.
+  let followed = 0;
   const run = { id: "run", projectId: "app", state: { kind: "waiting" } };
   const none = { list: () => [], latest: () => [], open: () => [] };
   // The list of the check of each minute, which was asked for first.
@@ -28,9 +30,10 @@ test("A check of each minute whose list is older than the one of a signal skips 
       },
       catalogAndAgents: async () => ({ catalog: { at: listed } }),
       linkedAgents: async () => {},
-      lookingHere: () => {},
+      lookingHere: () => () => {},
       woken: async () => new Set(),
       retire: async () => {},
+      follow: async () => void followed++,
       offAt: () => {},
       goingOn: () => [],
       mayAsk: () => true,
@@ -43,9 +46,11 @@ test("A check of each minute whose list is older than the one of a signal skips 
   );
 
   await check("run", async () => ({ at: 100 }) as never);
+  assert.equal(followed, 0);
   await tick({} as never);
   assert.deepEqual(advanced, [100]);
   listed = 200;
   await tick({} as never);
   assert.deepEqual(advanced, [100, 200]);
+  assert.equal(followed, 1);
 });

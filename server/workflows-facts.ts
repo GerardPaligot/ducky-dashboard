@@ -5,7 +5,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { foundIn, lastAsked } from "./improvements.ts";
 import { reviewersOfRun } from "../shared/workflows-runs.ts";
-import { whyNotAgain, whyOwner } from "./blocks.ts";
+import { isRead, whyNotAgain } from "./blocks.ts";
 import { type EarlyReader } from "./early-updates.ts";
 import { accessTo } from "./linked.ts";
 import { rootOfWork, whereOf } from "./located.ts";
@@ -210,7 +210,7 @@ export function createFacts(
       turns.code.kind === "done" &&
       (run.again ||
         openBlock(run) ||
-        !whyOwner(stores, run) ||
+        isRead(stores, run) ||
         !whyNotAgain(stores, run))
     )
       facts.work = await workOf(run, project.root, catalog);

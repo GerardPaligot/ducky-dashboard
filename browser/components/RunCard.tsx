@@ -1,7 +1,7 @@
 import { Reason, ActButton } from "./ui.tsx";
 import { DoneButton, FinishedWork, TakeWork } from "./FinishedWork.tsx";
 import { ArrowUpRight, RotateCcw, Send } from "lucide-react";
-import { askingBlock, canCheckAgain } from "../../shared/blocked.ts";
+import { answerable, canCheckAgain } from "../../shared/blocked.ts";
 import { lastCheck } from "../../shared/final.ts";
 import { mergeRefusal } from "../../shared/merge.ts";
 import { progressOf } from "../../shared/progress.ts";
@@ -20,7 +20,12 @@ import { type LineId } from "../../shared/state/stage-line.ts";
 import { isOver } from "../../shared/state/stage-path.ts";
 import { isLanded, type Subject } from "../../shared/state/stage-subject.ts";
 import { type Stage } from "../../shared/state/stage.ts";
-import { prEntry, type Entry, offIn } from "../../shared/state/work.ts";
+import {
+  prEntry,
+  runEntry,
+  type Entry,
+  offIn,
+} from "../../shared/state/work.ts";
 import { type useWorkflowChange } from "../lib/workflows.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { AgentAnswer } from "./BlockedAgents.tsx";
@@ -32,6 +37,7 @@ import { canPublish, Publish } from "./Publish.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
 import { TaskCleanup } from "./TaskCleanup.tsx";
 import { StepBot } from "./Steps.tsx";
+import { WithoutYou } from "./WithoutYou.tsx";
 import { byHandOn, ResumeButton, RunNotes } from "./TaskWorkflow.tsx";
 
 // What every part of the screen of a task gets.
@@ -73,12 +79,13 @@ export const RunCard = (props: Props) =>
 
 function Asked(props: Props) {
   const { change, changed, run, see, source, write, written } = props;
-  const asking = askingBlock(run);
+  const asking = answerable(run);
   const { local, state } = run;
   const last = lastCheck(run);
   if (asking)
     return (
       <>
+        <WithoutYou entry={runEntry(run)} taken={asking.block} />
         <AgentAnswer
           {...{ id: run.id, asking, change, written, write }}
           checks={
@@ -91,6 +98,7 @@ function Asked(props: Props) {
   if (finalAnswer(run) && !run.dismissed)
     return (
       <>
+        <WithoutYou entry={runEntry(run)} />
         <FinalAnswer
           // Another question starts with its own parts closed.
           key={`${last?.requestId} ${last?.events.length}`}

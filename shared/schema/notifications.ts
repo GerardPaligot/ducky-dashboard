@@ -5,6 +5,9 @@ export const notificationChoices = z.strictObject({
   prs: z.boolean(),
   // Titles pass through Apple's or Google's servers, encrypted.
   titles: z.boolean(),
+  // Tell this device again about what still waits. Absent means on, and in a request that
+  // nothing changes.
+  remind: z.boolean().optional(),
 });
 
 export type NotificationChoices = z.infer<typeof notificationChoices>;

@@ -23,6 +23,7 @@ import {
   stores,
   type DesignWorld,
 } from "./forever-designs.fixture.ts";
+import { nobodyAnswers } from "./forever-late.fixture.ts";
 import { outagesFor, type Event } from "./forever-explore.fixture.ts";
 
 const { pass, setAgent } = base;
@@ -93,7 +94,10 @@ function jobOf(row: base.Row): [who: string, does: Deeds] {
         "asks the owner": () =>
           answers(row, {
             ...{ answer: "ask", because: "scope", question: "Which one?" },
-            recommend: { do: "approve" },
+            recommend:
+              now().kind.lead === "later"
+                ? { do: "send", message: "Change it." }
+                : { do: "approve" },
           } as Partial<DesignVerdict>),
       },
     ];
@@ -267,12 +271,25 @@ function ofOwner(): Event[] {
   ];
 }
 
+function ofSilence() {
+  const { blocks, checks, later } = design();
+  return nobodyAnswers(
+    [later, openBlock({ blocks })?.block.later, checks?.at(-1)?.later],
+    pass,
+    () => {
+      const engines = createEngines();
+      return () => check(engines);
+    },
+  );
+}
+
 export const eventsOf = (): Event[] =>
   isOver(now())
     ? []
     : [
         ...now().agents.flatMap(ofAgent),
         ...ofOwner(),
+        ...ofSilence(),
         ...(now().file
           ? [
               {

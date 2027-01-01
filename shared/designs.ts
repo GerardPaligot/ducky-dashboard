@@ -1,6 +1,7 @@
 import { continuesFrom } from "./early.ts";
 import { codeOf } from "../services/index.ts";
 import { type Agent } from "./schema/agents.ts";
+import { lateLine } from "./schema/later.ts";
 import { lookingNote } from "./schema/blocks.ts";
 import { type Bot } from "./schema/bots.ts";
 // Node removes the whole line only like this. That schema needs the one of the bots, which
@@ -209,13 +210,15 @@ const quote = (text: string) => text.split("\n").map((line) => "> " + line);
 // The message that asks the designer for changes.
 export const changeMessage = (
   design: string,
-  by: "lead" | "you",
+  by: "late" | "lead" | "you",
   text: string,
 ) =>
   [
-    by === "lead"
-      ? "The Chief of Staff of this project read your design, and asks for changes before its approval:"
-      : "The owner read your design, and asks for changes before its approval:",
+    {
+      late: lateLine,
+      lead: "The Chief of Staff of this project read your design, and asks for changes before its approval:",
+      you: "The owner read your design, and asks for changes before its approval:",
+    }[by],
     ...quote(text),
     "Check each point against the task and the code. If one is wrong, say so in the design.",
     inYourFile(design),
@@ -291,6 +294,18 @@ export function whyYou({
   if (!last || state.kind !== "review" || last.version !== state.version)
     return;
   return last.asked ?? last.answer?.question;
+}
+
+// When the Chief of Staff left this text to the owner, if Ducky knows.
+export function questionAt({
+  checks,
+  state,
+}: Pick<ShownDesign, "checks" | "state">) {
+  const last = checks?.at(-1);
+  if (!last || state.kind !== "review" || last.version !== state.version)
+    return;
+  if (last.asked) return last.askedAt;
+  return last.answer?.kind === "ask" ? last.answer.at : undefined;
 }
 
 export function designLabel({

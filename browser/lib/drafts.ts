@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { askingBlock } from "../../shared/blocked.ts";
+import { answerable } from "../../shared/blocked.ts";
 import { lastCheck } from "../../shared/final.ts";
 import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
+import { type Block } from "../../shared/schema/blocks.ts";
 import { finalAnswer } from "../../shared/workflows-runs.ts";
-import { askedByDesigner } from "../../shared/state/blocked.ts";
+import { answerableDesigner } from "../../shared/state/blocked.ts";
 import { stored } from "./connection.ts";
 import { type Asker, type Now } from "../../shared/state/stage-now.ts";
 import { type Subject } from "../../shared/state/stage-subject.ts";
@@ -35,12 +36,18 @@ export const resultFields = { comment: 0, send: 1 };
 
 export type ResultField = keyof typeof resultFields;
 
+// The first one goes once the Chief of Staff looks because the owner did not answer. What the
+// owner writes is still for the same question.
+const eventsIn = ({ at, events, later }: Block): Block["events"] =>
+  later?.passed ? [{ kind: "asked", at, reason: "" }, ...events] : events;
+
 // What the card of a workflow, of a design or of a result has fields for.
 export function questionOf(asker: Asker): Question | undefined {
   if (isResult(asker)) return { check: "result", events: asker.events.length };
-  const block = (isDesign(asker) ? askedByDesigner(asker) : askingBlock(asker))
-    ?.block;
-  if (block) return { check: block.id, events: block.events.length };
+  const block = (
+    isDesign(asker) ? answerableDesigner(asker) : answerable(asker)
+  )?.block;
+  if (block) return { check: block.id, events: eventsIn(block).length };
   if (isDesign(asker)) return;
   const last =
     finalAnswer(asker) && !asker.dismissed ? lastCheck(asker) : undefined;
@@ -69,7 +76,7 @@ function eventsOf(asker: Asker, check: string) {
   const checks = isDesign(asker) ? [] : (asker.checks ?? []);
   return (
     checks.find((c) => c.requestId === check)?.events ??
-    asker.blocks?.find((b) => b.id === check)?.events ??
+    asker.blocks?.filter((b) => b.id === check).flatMap(eventsIn) ??
     []
   );
 }

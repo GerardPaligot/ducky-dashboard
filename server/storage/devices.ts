@@ -26,6 +26,7 @@ export function openDevices(path: string) {
       deviceId TEXT PRIMARY KEY, subscription TEXT NOT NULL,
       choices TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS quietDevices (deviceId TEXT PRIMARY KEY) STRICT;
     CREATE TABLE IF NOT EXISTS pushKeys (
       id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL
     ) STRICT;
@@ -75,6 +76,7 @@ export function openDevices(path: string) {
       ),
     remove(id: string) {
       db.prepare("DELETE FROM subscriptions WHERE deviceId=?").run(id);
+      db.prepare("DELETE FROM quietDevices WHERE deviceId=?").run(id);
       db.prepare("DELETE FROM devices WHERE id=?").run(id);
     },
     // Browsers tie a subscription to these keys, so they never change.
@@ -85,7 +87,17 @@ export function openDevices(path: string) {
       const row = db.prepare("SELECT value FROM pushKeys").get()!;
       return JSON.parse(row.value as string);
     },
-    subscribe(id: string, to: Subscription, choices: NotificationChoices) {
+    subscribe(
+      id: string,
+      to: Subscription,
+      { remind, ...choices }: NotificationChoices,
+    ) {
+      // Apart from the other choices, because an older page refuses a field that it does not
+      // know.
+      if (remind === false)
+        db.prepare("INSERT OR IGNORE INTO quietDevices VALUES (?)").run(id);
+      if (remind)
+        db.prepare("DELETE FROM quietDevices WHERE deviceId=?").run(id);
       db.prepare("INSERT OR REPLACE INTO subscriptions VALUES (?,?,?)").run(
         id,
         JSON.stringify(to),
@@ -97,12 +109,18 @@ export function openDevices(path: string) {
     },
     subscriptions: () =>
       db
-        .prepare("SELECT * FROM subscriptions")
+        .prepare(
+          `SELECT s.*, q.deviceId IS NOT NULL AS quiet
+           FROM subscriptions s LEFT JOIN quietDevices q USING (deviceId)`,
+        )
         .all()
         .map((row) => ({
           deviceId: row.deviceId as string,
           to: JSON.parse(row.subscription as string) as Subscription,
-          choices: JSON.parse(row.choices as string) as NotificationChoices,
+          choices: {
+            ...(JSON.parse(row.choices as string) as NotificationChoices),
+            remind: !row.quiet,
+          },
         })),
     close: () => db.close(),
   };

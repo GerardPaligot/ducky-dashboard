@@ -253,7 +253,7 @@ test("The Architect and the bot that writes the code need the same tool", () => 
 test("The Chief of Staff approves the designs, unless the owner chose or it is not there", () => {
   const chief = bot(8, "final-checker");
   const by = (
-    chosen?: "you" | "lead",
+    chosen?: "you" | "later" | "lead",
     bots: Bot[] = [chief],
     more: Partial<Workflow> = {},
   ) =>
@@ -266,7 +266,11 @@ test("The Chief of Staff approves the designs, unless the owner chose or it is n
     });
   assert.equal(by().by, "lead");
   assert.equal(by("you").by, "you");
-  for (const chosen of [undefined, "lead"] as const) {
+  assert.deepEqual(by("later"), {
+    ...{ by: "later", chosen: "later" },
+    why: "You approve each design. After 4 hours without an answer, Bot 8 decides.",
+  });
+  for (const chosen of [undefined, "later", "lead"] as const) {
     assert.match(by(chosen, []).why, /no Chief of Staff/);
     assert.equal(by(chosen, []).by, "you");
     assert.equal(by(chosen, [{ ...chief, deleted: true }]).by, "you");

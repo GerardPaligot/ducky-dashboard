@@ -26,6 +26,7 @@ import {
   newFiles,
   openChoice,
 } from "../shared/reviewer-choice.ts";
+import { wentLate } from "../shared/later.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { within } from "./forever-git.fixture.ts";
 import {
@@ -39,6 +40,7 @@ import {
   type Row,
   type World,
 } from "./forever.fixture.ts";
+import { stateOf } from "./forever-late.fixture.ts";
 import { minute, type Kind } from "./forever-team.fixture.ts";
 import { eventsOf } from "./forever-events.fixture.ts";
 import { explore, type Limits } from "./forever-explore.fixture.ts";
@@ -219,7 +221,8 @@ export function keyOf(world = now()) {
     },
     check: checked && {
       ...{ id: idOf(last.requestId), kind: checked.kind },
-      ...{ toTry: !!last.answer?.toTry },
+      ...{ toTry: !!last.answer?.toTry, later: stateOf(last.later) },
+      unsent: checked.kind === "outdated" && checked.unsent,
       ...((checked.kind === "back" ||
         (checked.kind === "sent" && checked.text === undefined)) && {
         asks: !!askOf(last),
@@ -228,14 +231,18 @@ export function keyOf(world = now()) {
       ...(checked.kind === "sent" && {
         ...{
           to: checked.to,
-          text: checked.text,
+          ...{ text: checked.text, late: checked.late },
           sent: idOf(checked.requestId),
         },
       }),
     },
+    // Its one time is used, so only the owner merges it.
+    late: wentLate(run, { ofWork: () => undefined }, () => false),
+    byYou: next.final?.byYou,
     block: open && {
       ...{ step, kind: blockState(open.block).kind, id: idOf(open.block.id) },
       ...{ failed: open.block.failed, asked: !!open.block.asked },
+      later: stateOf(open.block.later),
       last: open.block.events.at(-1)?.kind,
       agent: idOf(open.block.agentId),
       by:

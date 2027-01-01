@@ -1,5 +1,6 @@
 // Why the owner completes the task of a result, and not Ducky.
 import { callsOut, isWritten, resultOf } from "../shared/completions.ts";
+import { wentLate } from "../shared/later.ts";
 import { leakOf } from "../shared/local.ts";
 import {
   type Completion,
@@ -52,6 +53,12 @@ export function createYours({
       );
     if (!mergesFor(sourceId, judged.at))
       return found("You complete the tasks of this project.");
+    const run = stores.workflows.run(value.id) ?? { id: value.id };
+    const started = (id: string) => !!stores.projects.assignment(id);
+    if (wentLate(run, stores.designs, started))
+      return found(
+        "You did not answer a question about this task, so you complete it.",
+      );
     const split = endedSplit(stores, value.id);
     if (split && uncovered(split).length)
       return found("You left out some criteria of this task.");

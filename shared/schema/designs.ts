@@ -3,6 +3,7 @@ import { resourceId, text } from "./basics.ts";
 import { block } from "./blocks.ts";
 import { bot } from "./bots.ts";
 import { askReason, decisions, words } from "./checks.ts";
+import { later } from "./later.ts";
 import { reviewRule } from "./rules.ts";
 import { always, approvedLaunch, instructions, version } from "./launch.ts";
 import { queue } from "./limits.ts";
@@ -95,6 +96,13 @@ const designCheck = z.object({
   sent: z.uuid().optional(),
   // Why the owner decides instead, whatever the answer was.
   asked: text.optional(),
+  // When that happened. Absent for one from before this field.
+  askedAt: at.optional(),
+  // How long its question waits for the owner. An older release drops it.
+  later: later.optional(),
+  // When the time of the owner was over, if the Chief of Staff read it because of that. It
+  // stays when the next version waits for the owner again.
+  unanswered: at.optional(),
 });
 
 export type DesignCheck = z.infer<typeof designCheck>;
@@ -181,6 +189,8 @@ export const design = z.object({
   checks: z.array(designCheck).optional(),
   // The latest last.
   returns: z.array(designReturn).optional(),
+  // How long this version waits for the approval of the owner. An older release drops it.
+  later: later.extend({ version }).optional(),
   hold: hold.optional(),
   // Absent while nobody decided.
   end: end.optional(),

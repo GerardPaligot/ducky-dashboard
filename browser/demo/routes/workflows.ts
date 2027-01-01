@@ -1,5 +1,9 @@
 import { endTask } from "./written.ts";
-import { askingBlock, canCheckAgain } from "../../../shared/blocked.ts";
+import {
+  askingBlock,
+  canCheckAgain,
+  letsChief,
+} from "../../../shared/blocked.ts";
 import { workflowProblem } from "../../../shared/edits.ts";
 import {
   lastCheck,
@@ -51,8 +55,9 @@ function check(request: WorkflowRequest) {
   if (
     request.type === "answering" &&
     isTeamId(request.sourceId) &&
-    request.by === "lead" &&
-    reachOfTeam(read(), request.sourceId).ids.some(
+    request.by !== "team" &&
+    letsChief(request.by) &&
+    reachOfTeam(read(), request.sourceId, request.by).ids.some(
       (id) => !request.named?.includes(id),
     )
   )

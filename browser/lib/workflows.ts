@@ -45,14 +45,17 @@ const noticeOf = (request: WorkflowRequest, data: Snapshot) =>
       : "You merge from now on"
     : request.type === "answering"
       ? {
+          later: "You answer first from now on, then the Chief of Staff",
           lead: "The Chief of Staff answers from now on",
           team: `Same as ${teamNameOf(data, linkOf(data, request.sourceId)?.team ?? "")} from now on`,
           you: "You answer from now on",
         }[request.by]
       : request.type === "approving"
-        ? request.by === "lead"
-          ? "The Chief of Staff approves the designs from now on"
-          : "You approve the designs from now on"
+        ? {
+            later: "You approve first from now on, then the Chief of Staff",
+            lead: "The Chief of Staff approves the designs from now on",
+            you: "You approve the designs from now on",
+          }[request.by]
         : request.type === "anyway" && request.head
           ? "The workflow goes on with this pull request"
           : notices[request.type];

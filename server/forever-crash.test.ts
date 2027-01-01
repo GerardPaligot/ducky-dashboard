@@ -182,6 +182,19 @@ ofWorkflow(
   ...["opens the pull request", "CI passes", "sends the work back"],
   "who got the work back ends with nothing",
 );
+// The time of the owner ends: the recommendation goes out, and a blocked agent is looked at.
+ofWorkflow(
+  "answers after the owner",
+  { wrong: 0, acts: 1 },
+  ...["the task, ends with nothing", "the author writes the code"],
+  ...["opens the pull request", "CI passes", "asks the owner"],
+);
+ofWorkflow(
+  "answers after the owner",
+  { wrong: 0, acts: 1 },
+  "the task, ends with nothing",
+  "the author asks inside its turn",
+);
 
 proveCrashes("a design", {
   rules: designEvents.rules,
@@ -191,6 +204,18 @@ proveCrashes("a design", {
       ...{ lead: true, answers: true, opinion: true, flow: true },
     }),
   limits: few,
+  placeOf: ({ view }) => `${view?.state.kind}`,
+  asks: (world) => designs.isOver(world) || designs.waitsForOwner(world),
+});
+
+proveCrashes("a design that the owner approves first", {
+  rules: designEvents.rules,
+  start: () =>
+    designs.begin({
+      name: "a design that the owner approves first",
+      ...{ lead: "later", answers: "later", flow: true },
+    }),
+  limits: { wrong: 0, acts: 1 },
   placeOf: ({ view }) => `${view?.state.kind}`,
   asks: (world) => designs.isOver(world) || designs.waitsForOwner(world),
 });

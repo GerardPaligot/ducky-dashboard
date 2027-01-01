@@ -12,6 +12,7 @@ import {
   merging,
   type Merging,
 } from "../../shared/schema/checks.ts";
+import { ownerFirst, raiseFormat } from "./format.ts";
 
 const list = (db: DatabaseSync): Merging[] =>
   db
@@ -38,11 +39,25 @@ export function setMerger(
   save(db, { ...known, by, since });
 }
 
-const listAnswering = (db: DatabaseSync): Answering[] =>
+// How the choice "later" is stored. An older release reads it as the owner, and drops the
+// rest where it can.
+const written = <T extends { by: string }>({ by, ...rest }: T) =>
+  JSON.stringify(
+    by === "later" ? { ...rest, by: "you", then: "lead" } : { ...rest, by },
+  );
+
+const stored = z.looseObject({ then: z.literal("lead").optional() });
+
+function asWritten(record: unknown) {
+  const { then, ...rest } = stored.parse(JSON.parse(z.string().parse(record)));
+  return then ? { ...rest, by: "later" } : rest;
+}
+
+export const listAnswering = (db: DatabaseSync): Answering[] =>
   db
     .prepare("SELECT record FROM answering ORDER BY rowid")
     .all()
-    .map((row) => answering.parse(JSON.parse(z.string().parse(row.record))));
+    .map((row) => answering.parse(asWritten(row.record)));
 
 export function setAnswerer(
   db: DatabaseSync,
@@ -55,7 +70,7 @@ export function setAnswerer(
   }
   db.prepare("INSERT OR REPLACE INTO answering VALUES (?,?)").run(
     sourceId,
-    JSON.stringify({ sourceId, by } satisfies Answering),
+    written<Answering>({ sourceId, by }),
   );
 }
 
@@ -72,7 +87,16 @@ const listApproving = (db: DatabaseSync): Approving[] =>
   db
     .prepare("SELECT record FROM approving ORDER BY rowid")
     .all()
-    .map((row) => approving.parse(JSON.parse(z.string().parse(row.record))));
+    .map((row) => approving.parse(asWritten(row.record)));
+
+function setApprover(db: DatabaseSync, value: Approving) {
+  // An older release refuses every choice when one of them has another field.
+  if (value.by === "later") raiseFormat(db, ownerFirst);
+  db.prepare("INSERT OR REPLACE INTO approving VALUES (?,?)").run(
+    value.sourceId,
+    written(value),
+  );
+}
 
 // Who merges, who answers a blocked agent and who approves a design in each checkout, and
 // which check, look or lesson each key belongs to. In tables of their own, because an older release cannot read a workflow with another field.
@@ -106,10 +130,7 @@ export function openChecks(path: string) {
       setAnswerer(db, sourceId, by),
     setFirstAnswerer: (sourceId: string) => setFirstAnswerer(db, sourceId),
     approving: () => listApproving(db),
-    setApprover: (value: Approving) =>
-      void db
-        .prepare("INSERT OR REPLACE INTO approving VALUES (?,?)")
-        .run(value.sourceId, JSON.stringify(value)),
+    setApprover: (value: Approving) => setApprover(db, value),
     // Only the hash, so the database cannot give a key away. A start that is tried again
     // has a new key.
     saveKey(requestId: string, hash: string) {

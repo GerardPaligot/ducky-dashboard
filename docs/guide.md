@@ -1033,6 +1033,10 @@ You stay in control:
 - If it fails or gives no answer, the design comes to you. Nothing is built without an approval.
 - If you delete it, you approve again, and the designs that wait come to you.
 
+Choose **You, then the Chief of Staff** if a design must not wait for a day. You then have 4 hours for each version, and the card of the task shows until when. After that, the Chief of Staff reads it, as above. You can still approve it while it reads. A task that somebody else wrote always waits for you.
+
+A question of the Chief of Staff about a design can also go on [without you](#when-you-do-not-answer-the-chief-of-staff).
+
 ### When a design cannot work
 
 The bot that writes the code can find that the design cannot work. It then stops and says why. Ducky sends this to the bot that wrote the design, which changes it. After a new approval, the same agent gets the new version and continues. If the bot that changes the design has a question, it asks [as for a new design](#start-a-task-with-a-design), and the other agent waits.
@@ -1521,7 +1525,26 @@ It gives one answer, for one commit, with a reason and with [what it decided](#w
 - **Merge**: the work is finished. The task shows **Ready to merge** and the reason, and you choose [**Merge**](#merge-a-pull-request).
 - **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **Who fixes a failed CI?** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. The answer says if a new commit is needed. If none is, such as for the description of the pull request or the answer to a comment, the bot pushes nothing, and the new check reads the same commit when its turn ends. The bot may then change the title and the description of the pull request, only as the check asks. Its prompt, which you approve with the start, has this permission. A bot whose prompt you approved before this update does not have it. No CI and no reviewer starts again for it. After two times for the same pull request, the next one asks you instead. One that you ask for [in the conversation](#talk-to-the-chief-of-staff-about-a-task) does not count.
 - **Ask a reviewer**: nobody proved a point that can change the answer. Ducky starts one reviewer of the workflow on the last commit, for these points only. It can also be one that [its rule](#skip-a-reviewer-that-the-change-does-not-need) or [the Chief of Staff](#let-the-chief-of-staff-choose-the-reviewers) left out. Without a reviewer that fits, the bot that fixes the findings gets the points, else the one that wrote the code. A new final check follows when that agent ends, also without a commit and without a report. This can happen twice for the same work, and does not count as **Send back**. After that, the check decides, or asks you, and names what nobody checked.
-- **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. The whole reason is under **Its reason, and what each button does**. Nothing happens until you choose.
+- **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. The whole reason is under **Its reason, and what each button does**. Nothing happens until you choose, except [after 4 hours](#when-you-do-not-answer-the-chief-of-staff) for some questions.
+
+#### When you do not answer the Chief of Staff
+
+A question of the Chief of Staff can go on without you, where one of these is **Chief of Staff** or **You, then the Chief of Staff**:
+
+- for a question about finished work, [**Who answers a blocked agent?**](#let-the-chief-of-staff-answer-a-blocked-agent);
+- for a question about a design, [**Who approves the design?**](#choose-who-approves-a-design).
+
+After 4 hours, Ducky sends its recommendation to the author, word for word. The card of the task shows when, and the text.
+
+- This is only for a recommendation that sends the work back, and only when the question is about what the task has to do, about data that would be lost, or about an access. A question about money or an account waits for you, and so does a text that tries to choose the answer. So does each recommendation to merge or to approve.
+- It happens once for each task. After that, you merge the work yourself, also if Ducky merges in this project. The task shows the question that had no answer.
+- A new commit before the message cancels it, and a new final check follows.
+- After a sleep or a restart of the computer, you always have at least 15 more minutes.
+- A task that somebody else wrote always waits for you.
+
+A question that was open before this update gets its 4 hours from the update on. To keep every decision, choose **You** for **Who answers a blocked agent?** and for **Who approves the design?**.
+
+#### What you can write
 
 Under each answer that waits for you, one text field has two buttons. The page names the bot that gets the text before you choose. After **Merge**, first open **Ask for a change, or for a new check**.
 
@@ -2221,12 +2244,14 @@ Below the plans, **Not in a plan** lists the other tasks of the project. A task 
 
 An agent of a workflow can fail, or stop before its step is done, often with a small question: must it run a random test again, or which of two names does it use? The bot that writes a [design](#start-a-task-with-a-design) can have a question too. The task then waits for you. The Chief of Staff can look at it at once and decide what to answer. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks): it answered one agent, and asks you one of the three questions of another one. In [another project](http://127.0.0.1:4179/?demo#projects/recipes/tasks), an Architect got an answer, and one asks you two questions.
 
-You choose this once for all the projects of [a team](#set-up-your-team-once). On the page of the team, **Who answers a blocked agent?** is **You** until you choose **Chief of Staff**. The change counts at once in each project that does as this team. Ducky asks you to confirm it, and names those projects and the ones where nothing changes.
+You choose this once for all the projects of [a team](#set-up-your-team-once). On the page of the team, **Who answers a blocked agent?** is **You** until you choose **Chief of Staff** or **You, then the Chief of Staff**. The change counts at once in each project that does as this team. Ducky asks you to confirm it, and names those projects and the ones where nothing changes.
 
 A project can do something else. Open it, choose **Workflow** and open the line **Blocked agent**. It has the same question:
 
 - **Same as My team**, or the name of its team, is there only for a project that follows one. The page says who answers then.
-- **You** or **Chief of Staff** stays when the team changes, and when the project gets another team.
+- **You**, **You, then the Chief of Staff** or **Chief of Staff** stays when the team changes, and when the project gets another team.
+
+With **You, then the Chief of Staff**, you have 4 hours to answer each blocked agent, and the card of the task shows until when. After that, the Chief of Staff looks at it as with **Chief of Staff**. You can still answer until it does. If it asks you something, the task waits for you without an end. So does a task that somebody else wrote.
 
 A new project starts with **You**. If it follows a team, it does as this team from then on. A project without a team never does as one. The projects that you had before keep what they do.
 
@@ -2592,6 +2617,14 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
 3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) or a [blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) that needs your answer, a pull request that Ducky merged, a [result](#complete-a-task-that-needs-no-pull-request) that needs you, a task that Ducky completed, a project whose workflows wait for you, and work that waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), once until its reset. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
+4. **Remind me** is on where **Agents** is on. Turn it off for a device that has to hear about each thing only once.
+
+**Remind me** tells you again about what still waits for you and holds work back: a question of the Chief of Staff or of a designer, an agent that waits for you, a design or a plan to approve, a plan, a split, a planned agent, a workflow or a result that needs you, a pull request that is ready, and a project that is not available. It does not remind you of an agent that finished, a review that somebody asks for, failed CI, **To try yourself**, the proposals of a bot, a start of a bot with a job of your own, a task to mark as done in your own list, or work that waits for a subscription.
+
+- **When.** The first reminder comes after 15 minutes, and the last one 4 hours after the item began to wait. There is never a third one.
+- **At night.** None comes between 22:00 and 8:00, in the time of your Mac. If the item still waits, one comes at 8:00. After a night or a sleep of your Mac, one reminder takes the place of those that were missed. Two reminders of the same wait are at least an hour apart.
+- **What it says.** It names what waits and since when, such as **Still waits for you** with **Design to review, 4 hours**. Select it to open the item. Several items that are due together share one notification, which says how long the oldest one waits.
+- **What ends it.** An answer on any device, or anything else that ends the wait. If the same item needs you again, that is a new wait with new reminders.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 

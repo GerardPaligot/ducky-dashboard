@@ -719,7 +719,9 @@ export function createResults(
           a.prNumber === run.pull?.number &&
           a.createdAt > run.createdAt,
       );
-      const { length: words } = sent.filter((e) => e.text !== undefined);
+      const { length: words } = sent.filter(
+        (e) => e.text !== undefined && !e.late,
+      );
       return {
         ...{ id: run.id, projectId: run.projectId, taskId: run.taskId },
         ...{ pull: run.pull?.number, startedAt: run.createdAt },

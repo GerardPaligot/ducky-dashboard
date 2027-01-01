@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { choiceOf, letsChief } from "../../shared/blocked.ts";
 import { relinked } from "../../shared/follow.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import {
@@ -12,7 +13,12 @@ import {
 import { stable, type Places } from "../../shared/team.ts";
 import { freeName } from "../../shared/bot-names.ts";
 import { saveBot } from "./bots.ts";
-import { setAnswerer, setFirstAnswerer, setMerger } from "./checks.ts";
+import {
+  listAnswering,
+  setAnswerer,
+  setFirstAnswerer,
+  setMerger,
+} from "./checks.ts";
 import { removeHarness, saveHarness } from "./harnesses.ts";
 import { saveLimit } from "./limits.ts";
 import { has } from "./starts-rows.ts";
@@ -112,11 +118,7 @@ export function openTeam(path: string) {
   function addAnswerers() {
     // Without a file, each store has a database of its own.
     if (!has(db, "selection") || !has(db, "answering")) return;
-    const lead = db
-      .prepare(
-        "SELECT 1 FROM answering WHERE sourceId=? AND record ->> '$.by' = 'lead'",
-      )
-      .get(teamId);
+    const ofFirst = choiceOf(listAnswering(db), teamId);
     for (const row of db
       .prepare(
         `SELECT id, id IN (SELECT sourceId FROM teamFollows) AS other FROM selection
@@ -125,7 +127,7 @@ export function openTeam(path: string) {
       )
       .all()) {
       const sourceId = z.string().parse(row.id);
-      if (lead && !row.other) setAnswerer(db, sourceId, "lead");
+      if (letsChief(ofFirst) && !row.other) setAnswerer(db, sourceId, ofFirst);
       else setFirstAnswerer(db, sourceId);
     }
   }

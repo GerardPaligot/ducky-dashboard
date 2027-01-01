@@ -228,7 +228,7 @@ export const teamEffect = z.object({
   // It lets Ducky merge, and gets its first final check.
   merges: z.literal(true).optional(),
   // Its Chief of Staff starts to answer the blocked agents.
-  answers: z.literal(true).optional(),
+  answers: z.literal([true, "later"]).optional(),
   // It had bots, and who merges goes from the Chief of Staff back to the owner, because the
   // workflow has no final check any more.
   mergesYou: z.literal(true).optional(),

@@ -4,6 +4,7 @@ import { DoneButton } from "./FinishedWork.tsx";
 import { Check, CirclePause, CircleX, Play, Square, X } from "lucide-react";
 import { type ComponentProps } from "react";
 import { recommendationOf } from "../../shared/asking.ts";
+import { unansweredQuestion } from "../../shared/later.ts";
 import { lastCheck, toTryOf } from "../../shared/final.ts";
 import { pausedNote } from "../../shared/plans.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
@@ -349,6 +350,7 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
   const { local } = run;
   const off = offIn(run.projectId, data);
   const design = data.designs?.find((d) => d.builder.requestId === run.id);
+  const unanswered = unansweredQuestion(run, design);
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id)?.name;
   const corrections = fixingOf(run, data);
   return (
@@ -403,7 +405,11 @@ export function RunSteps({ run, change }: { run: ShownRun; change: Change }) {
                 </ActButton>
               )}
               {id === "final" && run.byYou && (
-                <small>You merge this one yourself.</small>
+                <small>
+                  You merge this one yourself.
+                  {unanswered &&
+                    ` This question had no answer: “${unanswered}”`}
+                </small>
               )}
             </StepRow>
           );

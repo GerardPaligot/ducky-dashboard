@@ -1,5 +1,5 @@
 import { codeName } from "../../services/index.ts";
-import { chiefOf, choiceOf } from "../../shared/blocked.ts";
+import { chiefOf, choiceOf, letsChief } from "../../shared/blocked.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { mergerNames, mergingOf } from "../../shared/final.ts";
 import { taskWriters } from "../../shared/launch.ts";
@@ -212,8 +212,8 @@ export function workflowLines(
       : answererIn(data, sourceId).by;
     return {
       ...{ id: "blocked", title: "Blocked agent" },
-      mark: by === "lead" ? "on" : "you",
-      says: by === "lead" ? answererNames.lead : you,
+      mark: letsChief(by) ? "on" : "you",
+      says: letsChief(by) ? answererNames[by] : you,
     };
   }
 

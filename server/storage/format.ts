@@ -115,6 +115,9 @@ export const ownCommands = 38;
 // Until this format, the owner could not write the job of a bot.
 export const ownBots = 39;
 
+// Until this format, nobody else approved a design when the owner did not answer.
+export const ownerFirst = 40;
+
 // What older releases can read. It is a fact about them, not a list of the tools.
 const olderTools = ["claude", "codex"];
 const olderOption = /^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/;
