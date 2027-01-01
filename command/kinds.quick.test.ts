@@ -1,0 +1,23 @@
+import "../testing/setup.ts";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { commands } from "./commands.ts";
+
+// Write here who can use a new command. A bot must never get one that is for the owner.
+test("Each command says who can use it", () => {
+  assert.deepEqual(
+    Object.fromEntries(
+      commands.map(({ kind, local, name }) => [
+        name,
+        local ? `${kind}, here` : kind,
+      ]),
+    ),
+    {
+      ...{ status: "reads", needs: "reads", tasks: "reads", task: "reads" },
+      ...{ open: "reads", help: "reads", version: "reads" },
+      ask: "job",
+      ...{ event: "owner", pair: "owner" },
+      ...{ join: "owner, here", leave: "owner, here" },
+    },
+  );
+});

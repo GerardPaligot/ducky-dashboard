@@ -214,6 +214,7 @@ function taskIn({ kind, value }: Entry) {
     case "Result":
     case "Split":
     case "End":
+    case "Refused":
       return value.taskId;
     default:
       return;

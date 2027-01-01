@@ -15,5 +15,6 @@ export const orca: Service = {
     onlyChats: true,
     launchFromBranch: true,
     paired: true,
+    caller: { id: "ORCA_AGENT_SESSION_ID", sign: "ORCA_STRUCTURED_SESSION" },
   },
 };

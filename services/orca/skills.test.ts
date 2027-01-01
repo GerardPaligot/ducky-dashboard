@@ -338,6 +338,7 @@ test("Only the window of an agent there is asked of the Orca of this Mac", async
     accounts: () => tool.accounts("claude"),
     models: () => tool.models("claude"),
     skills: () => tool.skills!(skills),
+    parentOf: () => tool.parentOf?.(agent.id),
     records: () => tool.records!([agent.id]),
     quotas: () => tool.quotas?.(),
     firstRequests: () => tool.firstRequests?.([agent.id]),

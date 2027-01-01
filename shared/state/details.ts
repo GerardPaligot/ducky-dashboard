@@ -47,6 +47,7 @@ export function detailOf(entry: Entry): string | undefined {
     case "Garden":
       return entry.value.need?.detail;
     case "Own":
+    case "Refused":
       return entry.value.detail;
     case "Split":
       return splitNeed(entry.value)?.detail;

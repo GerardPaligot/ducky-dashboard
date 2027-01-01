@@ -14,5 +14,6 @@ export const paseo: Service = {
     removesSubmodules: true,
     // It opens the agent from any device.
     link: "paseo://h/",
+    caller: { id: "PASEO_AGENT_ID", sign: "PASEO_AGENT_CWD" },
   },
 };

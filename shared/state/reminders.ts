@@ -60,6 +60,8 @@ export function reminderOf({ entry, reason }: QueueItem): string | undefined {
     case "Computer":
     // Its start sends no notification either.
     case "Own":
+    // Nothing waits for the owner.
+    case "Refused":
     // The work of its task is already over.
     case "End":
       return;

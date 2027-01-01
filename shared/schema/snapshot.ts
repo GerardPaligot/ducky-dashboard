@@ -43,6 +43,7 @@ import { following, team } from "./team.ts";
 import { shownSplit } from "./splits.ts";
 import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
+import { refusal } from "./refusals.ts";
 import { stepTimes } from "./step-times.ts";
 import { shownTalk } from "./talks.ts";
 import { orchestratorId, type OrchestratorId } from "./tools.ts";
@@ -156,6 +157,8 @@ export const snapshot = z.object({
   pullsReadAt: text.optional(),
   // The latest request of each agent that is not done.
   publications: z.array(publication).optional(),
+  // Those that the owner did not see. Only the overview has them, and only when there is one.
+  refusals: z.array(refusal).optional(),
   // The plans of the leads. Only the overview has them.
   roadmaps: z.array(shownRoadmap).optional(),
   // One at most for each pull request. Only the overview has them.

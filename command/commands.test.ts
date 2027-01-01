@@ -16,7 +16,9 @@ type Around = Pick<
 function terminal(w: Pick<Around, "page" | "root">, more: Partial<Tools> = {}) {
   const opened: string[] = [];
   const tools: Tools = {
-    service: (key) => openService({ DUCKY_ADDRESS: w.page().origin }, key),
+    service: (asking) =>
+      openService({ DUCKY_ADDRESS: w.page().origin }, asking),
+    signs: async () => ({ agents: [], unclear: false }),
     ...{ folder: w.root, git: async () => undefined },
     openLink: (url) => opened.push(url),
     input: async () => Buffer.from(""),
@@ -103,8 +105,8 @@ test("The project is the one of the folder, of its worktree or of its repository
   const w = await world(t);
   const folder = "/trees/one";
   const asked: string[] = [];
-  const service: Tools["service"] = () => {
-    const real = openService({ DUCKY_ADDRESS: w.page().origin });
+  const service: Tools["service"] = (asking) => {
+    const real = openService({ DUCKY_ADDRESS: w.page().origin }, asking);
     return {
       ...real,
       read: (path, schema) => (asked.push(path), real.read(path, schema)),

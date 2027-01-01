@@ -46,6 +46,7 @@ import { clickOn } from "./clicked.ts";
 import { compassQueue } from "./compass.ts";
 import { gardenQueue, type GardenHead } from "./garden.ts";
 import { ownQueue, type OwnHead } from "./own-bots.ts";
+import { refusalQueue, type RefusedHead } from "./refusals.ts";
 import { lessonQueue, type WaitingLesson } from "./lessonsWork.ts";
 import {
   toolQueue,
@@ -536,6 +537,7 @@ export type Entry =
   | { kind: "Compass"; value: CompassHead & { id: string; title: string } }
   | { kind: "Garden"; value: GardenHead }
   | { kind: "Own"; value: OwnHead }
+  | { kind: "Refused"; value: RefusedHead }
   | { kind: "Branch"; value: Health & { id: string; title: string } }
   | { kind: "Tool"; value: MissingTool }
   | { kind: "Computer"; value: SilentComputer };
@@ -792,7 +794,8 @@ export function projectFor(e: Entry, data: Snapshot) {
     e.kind === "Lesson" ||
     e.kind === "Compass" ||
     e.kind === "Garden" ||
-    e.kind === "Own"
+    e.kind === "Own" ||
+    e.kind === "Refused"
   )
     return projects.find((p) => p.id === e.value.projectId);
   // Several projects can wait for the same one.
@@ -902,7 +905,7 @@ export function splitQueue(page: Snapshot, overview = page) {
   }
   items.push(...queueOfSplits(data), ...queueOfEnds(data));
   items.push(...lessonQueue(data), ...compassQueue(data), ...gardenQueue(data));
-  items.push(...ownQueue(data, overview));
+  items.push(...ownQueue(data, overview), ...refusalQueue(data, overview));
   items.push(...outsideNeeds(data));
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);

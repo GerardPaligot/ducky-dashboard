@@ -52,6 +52,8 @@ export async function answerOverview(page) {
       });
     if (req.url().includes("/api/events?"))
       return route.fulfill({ json: { events: [] } });
+    if (req.url().includes("/api/refusals?"))
+      return route.fulfill({ json: { refusals: [] } });
     if (req.url().includes("/api/tools?"))
       return route.fulfill({ json: toolList });
     if (req.url().includes("/api/models?"))

@@ -8,6 +8,10 @@
   padding: 9px 16px 9px 38px;
   font-size: 12px;
 }
+/* These have no arrow before them. */
+.refusals .event {
+  padding-left: 16px;
+}
 summary.event {
   grid-template-columns: 14px minmax(0, 1fr);
   column-gap: 8px;

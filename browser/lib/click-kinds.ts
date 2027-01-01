@@ -19,6 +19,8 @@ import {
 } from "../../shared/state/own-bots.ts";
 import { type GardenRequest } from "../../shared/schema/garden.ts";
 import { type GoalRequest } from "../../shared/schema/goals.ts";
+import { type SeenRequest } from "../../shared/schema/refusals.ts";
+import { withSeen } from "../../shared/state/refusals.ts";
 import { type RerunRequest } from "../../shared/schema/health.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type LessonRequest } from "../../shared/schema/lessons.ts";
@@ -92,6 +94,7 @@ export type Requests = {
   lesson: LessonRequest;
   garden: GardenRequest;
   ownBot: OwnChange;
+  refusal: SeenRequest;
   chat: ChatRequest;
   talk: TalkStart;
   removal: Removal;
@@ -345,6 +348,10 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     isChoice: ({ type }) => type === "pause",
     apply: withOwnBots,
     happened: isAnswered,
+  },
+  refusal: {
+    path: "/api/refusals/seen",
+    apply: (data, { agentId }) => withSeen(data, agentId),
   },
   chat: {
     path: "/api/chats",

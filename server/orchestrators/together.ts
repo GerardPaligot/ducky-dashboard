@@ -104,7 +104,7 @@ export function onComputer(
         : error;
     });
   const { addProject, asker, asking, firstRequests, open, openCheckout } = tool;
-  const { openFile, records, skills, stop } = tool;
+  const { openFile, parentOf, records, skills, stop } = tool;
   return {
     id: tool.id,
     async inventory() {
@@ -166,6 +166,12 @@ export function onComputer(
     }),
     ...(asker && { asker: (agentId) => asker(id(agentId)) }),
     ...(asking && { asking: (agentId) => asking(id(agentId)) }),
+    ...(parentOf && {
+      async parentOf(agentId) {
+        const parent = await parentOf(id(agentId));
+        return parent && agentOn(computer, parent);
+      },
+    }),
     ...(tool.reply && {
       reply: (agentId, ...more) => tool.reply!(id(agentId), ...more),
     }),
@@ -430,7 +436,8 @@ export function together(
     return found as NonNullable<Orchestrator[K]>;
   };
 
-  const { asker, asking, open, openCheckout, openFile, records, stop } = here;
+  const { asker, asking, open, openCheckout, openFile } = here;
+  const { parentOf, records, stop } = here;
   return {
     id: tool,
     inventory: (_late, only) => inventory(only),
@@ -486,6 +493,9 @@ export function together(
     }),
     ...(asking && {
       asking: async (agentId) => part(of(agentId), "asking")(agentId),
+    }),
+    ...(parentOf && {
+      parentOf: async (agentId) => part(of(agentId), "parentOf")(agentId),
     }),
     ...(here.reply && {
       reply: async (agentId, ...more) =>

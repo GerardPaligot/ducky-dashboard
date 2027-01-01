@@ -79,6 +79,9 @@ export interface AgentsWords {
   removesSubmodules?: true;
   // How the address of an agent begins, for a tool that opens it from any device.
   link?: string;
+  // The variables that only an agent of this tool has: the one with its ID, and another one. A
+  // terminal of the owner in the tool must have neither.
+  caller: { id: string; sign: string };
 }
 
 // The repository, its pull requests, their checks and comments, and the merge.

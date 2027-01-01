@@ -1,3 +1,4 @@
+import { cannotTell, type Signs } from "../shared/caller.ts";
 import { commandVersion } from "../shared/command-version.ts";
 import { projectHash } from "../shared/page-address.ts";
 import { eventSaved } from "../shared/schema/events.ts";
@@ -5,17 +6,25 @@ import { linkAnswer, relayKind } from "../shared/schema/relay.ts";
 import { needsAnswer, taskAnswer, workAnswer } from "./answers.ts";
 import { readArguments, type Given, type Option } from "./arguments.ts";
 import { findProject, type Place } from "./project.ts";
-import { Failed, type Service } from "./service.ts";
+import { Failed, Refused, type Asking, type Service } from "./service.ts";
 import { needsText, statusText, tasksText, taskText } from "./text.ts";
 
 // What a command uses of the computer, so that a test can replace it.
 export type Tools = Place & {
-  // Only opened when it is used. A key file takes the place of the one of the variables.
-  service(keyFile?: string): Service;
+  // Only opened when it is used.
+  service(asking: Asking): Service;
+  // Which agent runs the command.
+  signs(): Promise<Signs>;
   // Does nothing where no browser can open.
   openLink(url: string): void;
   // The whole standard input, or more than the limit of it.
   input(most: number): Promise<Buffer>;
+};
+
+// The same for one command, whose name and agent go with each request. A key file takes the
+// place of the one of the variables.
+type Own = Omit<Tools, "service" | "signs"> & {
+  service(keyFile?: string): Service;
 };
 
 // An answer to print as it came.
@@ -31,10 +40,13 @@ type Command = {
   options: Option[];
   // Options end at the first value, because a text follows it.
   text?: true;
-  // Whether it changes something in Ducky.
-  changes: boolean;
+  // Who can use it: everybody, a bot with its key, or the owner. The service decides it again
+  // for each request, so nothing else is needed there.
+  kind: "reads" | "job" | "owner";
+  // It changes this computer without a request to Ducky, so the command asks first.
+  local?: true;
   // Gives what to print.
-  run(given: Given, tools: Tools): Promise<string | Output>;
+  run(given: Given, tools: Own): Promise<string | Output>;
 };
 
 const clock = (time: string) =>
@@ -51,7 +63,7 @@ function noValues({ values }: Given) {
 }
 
 // The end of an address: the project of the folder, the one that is named, or every one.
-async function scopeOf(given: Given, tools: Tools) {
+async function scopeOf(given: Given, tools: Own) {
   noValues(given);
   if (!given.all) {
     const { id } = await findProject(tools.service(), given, tools);
@@ -65,7 +77,7 @@ async function scopeOf(given: Given, tools: Tools) {
 const isNumber = (value: string) => /^#?\d+$/.test(value);
 
 // The address of a task, by its number in the project or by its whole ID.
-async function taskPath(given: Given, tools: Tools) {
+async function taskPath(given: Given, tools: Own) {
   const [wanted, ...more] = given.values;
   if (!wanted || more.length)
     throw wrong("Give the number of one task, such as 42.");
@@ -100,7 +112,7 @@ async function taskPath(given: Given, tools: Tools) {
 
 const longestInput = 1_048_576;
 
-async function readInput(tools: Tools) {
+async function readInput(tools: Own) {
   const bytes = await tools.input(longestInput);
   if (bytes.length > longestInput)
     throw wrong("The standard input is too long for Ducky.");
@@ -133,7 +145,7 @@ export const commands: Command[] = [
     example: "ducky status --all",
     answers: "With --json, the answers of needs and of tasks.",
     options: ["all", "json", "project"],
-    changes: false,
+    kind: "reads",
     async run(given, tools) {
       const scope = await scopeOf(given, tools);
       const service = tools.service();
@@ -153,7 +165,7 @@ export const commands: Command[] = [
     example: "ducky needs",
     answers: "With --json, the answer of /api/needs.",
     options: ["all", "json", "project"],
-    changes: false,
+    kind: "reads",
     async run(given, tools) {
       const scope = await scopeOf(given, tools);
       const { raw, value } = await tools
@@ -169,7 +181,7 @@ export const commands: Command[] = [
     example: "ducky tasks --project App",
     answers: "With --json, the answer of /api/work.",
     options: ["all", "json", "project"],
-    changes: false,
+    kind: "reads",
     async run(given, tools) {
       const scope = await scopeOf(given, tools);
       const { raw, value } = await tools
@@ -185,7 +197,7 @@ export const commands: Command[] = [
     example: "ducky task 42",
     answers: "With --json, the answer of /api/work/<task>.",
     options: ["json", "project"],
-    changes: false,
+    kind: "reads",
     async run(given, tools) {
       const path = await taskPath(given, tools);
       const { raw, value } = await tools.service().read(path, taskAnswer);
@@ -199,7 +211,7 @@ export const commands: Command[] = [
     example: "ducky open 42",
     answers: "The link of the task.",
     options: ["project"],
-    changes: false,
+    kind: "reads",
     async run(given, tools) {
       const path = await taskPath(given, tools);
       const service = tools.service();
@@ -221,7 +233,7 @@ export const commands: Command[] = [
     answers: "One sentence: saved, or only counted.",
     options: ["project", "stdin"],
     text: true,
-    changes: true,
+    kind: "owner",
     async run(given, tools) {
       const [type, text, ...more] = given.values;
       if (!type) throw wrong("Give the type of the event: deploy.failed.");
@@ -247,7 +259,7 @@ export const commands: Command[] = [
     example: "ducky pair run",
     answers: "The link, and until when it works.",
     options: [],
-    changes: true,
+    kind: "owner",
     async run({ values }, tools) {
       const kind = relayKind.safeParse(values[0]);
       if (!kind.success || values.length !== 1)
@@ -268,8 +280,7 @@ export const commands: Command[] = [
     example: "ducky ask /api/check --key <file>",
     answers: "The answer as it came, also a refusal, which ends with 1.",
     options: ["key", "send"],
-    // It depends on the key.
-    changes: true,
+    kind: "job",
     async run(given, tools) {
       const [path, ...more] = given.values;
       if (!path || more.length) throw wrong("Give one path, such as /api/end.");
@@ -300,7 +311,7 @@ export const commands: Command[] = [
     example: "ducky help",
     answers: "Every command, with an example.",
     options: [],
-    changes: false,
+    kind: "reads",
     run: async () => help(),
   },
   {
@@ -310,7 +321,7 @@ export const commands: Command[] = [
     example: "ducky version",
     answers: "One number.",
     options: [],
-    changes: false,
+    kind: "reads",
     run: async () => String(commandVersion),
   },
   {
@@ -321,7 +332,8 @@ export const commands: Command[] = [
     example: "ducky join",
     answers: "One sentence, once its service runs.",
     options: [],
-    changes: true,
+    kind: "owner",
+    local: true,
     async run({ values }) {
       const { join, partsHere } = await loadJoin("join");
       return join(values, partsHere());
@@ -334,7 +346,8 @@ export const commands: Command[] = [
     example: "ducky leave",
     answers: "One sentence, with what goes on there.",
     options: [],
-    changes: true,
+    kind: "owner",
+    local: true,
     async run({ values }) {
       const { leave, partsHere } = await loadJoin("leave");
       return leave(values, partsHere());
@@ -346,8 +359,8 @@ const help = () =>
   [
     "Commands of Ducky:",
     ...commands.map(
-      ({ about, answers, changes, example, usage }) =>
-        `\n  ${usage}\n    ${about}${changes ? " It changes Ducky." : ""}\n    Answer: ${answers}\n    Example: ${example}`,
+      ({ about, answers, example, kind, usage }) =>
+        `\n  ${usage}\n    ${about}${kind === "reads" ? "" : " It changes Ducky."}\n    Answer: ${answers}\n    Example: ${example}`,
     ),
     "\nWithout --project, it uses the project of this folder.",
     "It ends with 0 when it worked, 1 when Ducky refused or did not answer, and 2 when the command is wrong.",
@@ -361,13 +374,31 @@ const actions = new Set([
   ...["set", "settings", "update", "send", "message", "plan", "assign"],
 ]);
 
+// Ducky says if the agent around the command is one of its bots. Without an agent, nothing asks
+// it, because `join` and `leave` also work on a computer without Ducky.
+async function mayChangeHere(signs: Signs, service: () => Service) {
+  if (!signs.agents.length && !signs.unclear) return;
+  try {
+    await service().mayAct();
+  } catch (error) {
+    throw error instanceof Refused ? error : new Failed(1, cannotTell);
+  }
+}
+
 export async function run([name = "help", ...rest]: string[], tools: Tools) {
   const known = ["--help", "-h"].includes(name) ? "help" : name;
   const command = commands.find((c) => c.name === known);
-  if (command) return command.run(readArguments(rest, command), tools);
-  throw wrong(
-    actions.has(name)
-      ? "The command cannot do this yet, so use the page of Ducky."
-      : "There is no such command. ducky help lists them.",
-  );
+  if (!command)
+    throw wrong(
+      actions.has(name)
+        ? "The command cannot do this yet, so use the page of Ducky."
+        : "There is no such command. ducky help lists them.",
+    );
+  const given = readArguments(rest, command);
+  let read: Promise<Signs> | undefined;
+  const signs = () => (read ??= tools.signs());
+  const service = (keyFile?: string) =>
+    tools.service({ keyFile, signs, action: command.name });
+  if (command.local) await mayChangeHere(await signs(), service);
+  return command.run(given, { ...tools, service });
 }

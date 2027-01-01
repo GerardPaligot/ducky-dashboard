@@ -161,6 +161,9 @@ export function overview(): Snapshot {
     findings: findingsIn(data),
     garden: shownGarden(projects),
     ownBots: shownOwnBots(projects),
+    refusals: data.refusals?.filter(
+      (r) => r.count > r.seen && projects.some((p) => p.id === r.projectId),
+    ),
     fixes: fixesOf(data.prs, data),
     health: data.health?.filter((h) =>
       projects.some((p) => p.repository === h.repository),

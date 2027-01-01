@@ -319,6 +319,7 @@ test("Only these routes have rules of their own", async (t) => {
       "GET /api/blocked": "block",
       "POST /api/blocked": "block",
       "POST /api/branch": "name",
+      "GET /api/command": "mac",
       "GET /api/check": "check",
       "POST /api/check": "check",
       "GET /api/check/screenshots/:id": "check",
@@ -408,6 +409,8 @@ test("A route that says nothing about access gets the strict rules", async (t) =
         findTalk: () => undefined,
         findReview: () => undefined,
         findFix: () => undefined,
+        // Anybody can reach the address of the devices.
+        judge: async () => (asDevice ? assert.fail() : undefined),
         routes,
       });
       res.writeHead("status" in admitted ? admitted.status : 200).end();
@@ -449,6 +452,7 @@ test("No kind of key opens what the command shows, or sends an event", async (t)
   const given = {
     ...{ csrf: "token", routes },
     findDevice: () => undefined,
+    judge: async () => undefined,
     ...Object.fromEntries(
       finders.map((kind) => [
         kind,

@@ -90,11 +90,16 @@ export type CompareKey = { testId: string; requestId: string };
 export type SplitKey = { splitId: string; requestId: string };
 
 // The accesses that a key opens.
-const byKey = [
+export const byKey = [
   ...["lead", "check", "lesson", "block", "design", "talk", "review", "fix"],
   ...["end", "judge", "compass", "compare", "garden", "name", "choice"],
   ...["split", "starter"],
 ];
+
+// What no key opens and what a page on this Mac alone may read or change.
+export const isForOwner = ({ access, method }: Route) =>
+  !byKey.includes(access?.only ?? "") &&
+  (method === "POST" || access?.only === "mac");
 
 // The __Host- prefix stops other sites on the same domain from setting it.
 const deviceCookie = "__Host-ducky";
@@ -154,6 +159,8 @@ export interface Gate {
   findSplit(key: string): SplitKey | undefined;
   // The question about the bots of the owner that this key can answer.
   findStarter(key: string): string | undefined;
+  // Why who runs the command may not use what is for the owner.
+  judge(req: IncomingMessage): Promise<Answer | undefined>;
   routes: Route[];
 }
 
@@ -216,6 +223,7 @@ export async function admit(
     findComparison,
     findSplit,
     findStarter,
+    judge: refusalOf,
     routes,
   }: Gate,
 ): Promise<Admitted | Answer> {
@@ -236,6 +244,12 @@ export async function admit(
     return params ? [{ route, params }] : [];
   });
   const match = found.find(({ route }) => route.method === req.method);
+  // Before the other checks, so that a bot reads the same sentence with any key. The command
+  // never reaches the address of the paired devices, where anybody could ask.
+  if (match && !publicOrigin && isForOwner(match.route)) {
+    const refusal = await refusalOf(req);
+    if (refusal) return refusal;
+  }
   if (
     agentsOnly &&
     (!byKey.includes(match?.route.access?.only ?? "") || req.headers.origin)

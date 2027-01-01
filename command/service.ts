@@ -3,6 +3,12 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { request, type OutgoingHttpHeaders } from "node:http";
 import { z } from "zod";
+import {
+  actionHeader,
+  callerHeader,
+  writeCaller,
+  type Signs,
+} from "../shared/caller.ts";
 import { commandVersion, versionHeader } from "../shared/command-version.ts";
 import { clean } from "./text.ts";
 
@@ -14,6 +20,9 @@ export class Failed extends Error {
     this.code = code;
   }
 }
+
+// Ducky answered, and said no.
+export class Refused extends Failed {}
 
 export type Env = Record<string, string | undefined>;
 
@@ -73,10 +82,19 @@ export function where(env: Env, keyFile?: string) {
 
 type Reply = { status: number; bytes: Buffer; version?: string };
 
+// Who asks, and with what.
+export type Asking = {
+  keyFile?: string;
+  // Only read when something is sent.
+  signs: () => Promise<Signs>;
+  // The name of the command.
+  action: string;
+};
+
 const seconds = 1000;
 const refusal = z.object({ error: z.string() });
 
-export function openService(env: Env, keyFile?: string) {
+export function openService(env: Env, { action, keyFile, signs }: Asking) {
   const { address, hasKey, key, socket } = where(env, keyFile);
   const silent = () =>
     new Failed(
@@ -88,7 +106,7 @@ export function openService(env: Env, keyFile?: string) {
 
   // A key goes with every request, so that Ducky decides what it opens. No redirect is
   // followed, because the key would go with it.
-  function send(
+  async function send(
     path: string,
     {
       body,
@@ -101,6 +119,7 @@ export function openService(env: Env, keyFile?: string) {
     } = {},
   ) {
     const authorization = key();
+    const caller = writeCaller(await signs());
     return new Promise<Reply>((resolve, reject) => {
       const sent = request(
         address + path,
@@ -111,6 +130,8 @@ export function openService(env: Env, keyFile?: string) {
             // Ducky compares it with its own address, also behind a socket.
             host: new URL(address).host,
             [versionHeader]: commandVersion,
+            [callerHeader]: caller,
+            [actionHeader]: action,
             ...(authorization && { authorization }),
             ...(body !== undefined && { "content-type": "application/json" }),
             ...headers,
@@ -170,16 +191,22 @@ export function openService(env: Env, keyFile?: string) {
       // Ducky says this about an address that it does not have.
       if (["Not found.", "Method not allowed."].includes(data.error))
         throw another(reply.version);
-      throw new Failed(1, clean(data.error));
+      throw new Refused(1, clean(data.error));
     }
     const { data, success } = schema.safeParse(answer);
     if (!success) throw another(reply.version);
     return { value: data, raw };
   }
 
+  // Rejects when an agent runs this that Ducky started. Gives the token for a change.
+  const mayAct = async () =>
+    (await parsed(await send("/api/command"), z.object({ csrf: z.string() })))
+      .value.csrf;
+
   return {
     address,
     hasKey,
+    mayAct,
     // What Ducky knows, and the same as it came.
     read: async <Schema extends z.ZodType>(path: string, schema: Schema) =>
       parsed(await send(path), schema),
@@ -203,12 +230,8 @@ export function openService(env: Env, keyFile?: string) {
     ): Promise<z.infer<Schema>> {
       const headers: OutgoingHttpHeaders = {};
       if (!hasKey) {
-        const { value } = await parsed(
-          await send("/api/relay"),
-          z.object({ csrf: z.string() }).catch({ csrf: "" }),
-        );
+        headers["x-ducky-token"] = await mayAct();
         headers.origin = address;
-        headers["x-ducky-token"] = value.csrf;
       }
       const reply = await send(path, { body: JSON.stringify(body), headers });
       return (await parsed(reply, schema)).value;

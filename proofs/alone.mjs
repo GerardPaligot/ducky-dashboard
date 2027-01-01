@@ -116,7 +116,6 @@ const finished = proveDemo(async (demo) => {
   await views("done", dialog, now);
   await button("Close").click();
   await inNeeds.waitFor({ state: "detached" });
-  await map.getByText("Nothing needs you.").waitFor();
   assert.equal(await work.getByRole("button", { name: title }).count(), 0);
   await work.getByText("This project has no task list").waitFor();
 });

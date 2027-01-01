@@ -11,7 +11,12 @@ export async function inTerminal(
   answer = "yes",
   link = "",
 ) {
-  const words = [process.execPath, "--import", "tsx", "command/index.ts"];
+  const words = [
+    process.execPath,
+    "--import",
+    "tsx",
+    "command/alone.fixture.ts",
+  ];
   const command = [...words, ...args].map(quoted).join(" ");
   const terminal = spawn("script", ["-qec", command, "/dev/null"], { env });
   let said = "";
