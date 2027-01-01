@@ -7,6 +7,7 @@ import { type Bot } from "../shared/schema/bots.ts";
 import { type Compass } from "../shared/schema/compass.ts";
 import { type GardenCleanup } from "../shared/schema/garden.ts";
 import { type Lesson } from "../shared/schema/lessons.ts";
+import { type TeamLesson } from "../shared/schema/team-lessons.ts";
 import { talks, world, type World } from "./chats.fixture.ts";
 import { openCompass } from "./storage/compass.ts";
 import { openGarden } from "./storage/garden.ts";
@@ -47,6 +48,14 @@ function proposed({ f, linked }: World) {
       },
     ],
   } as unknown as Compass;
+  const source = () => ({
+    ...{ projectId, repository: "example/app", rule: crypto.randomUUID() },
+  });
+  const teamLesson: TeamLesson = {
+    ...{ id: crypto.randomUUID(), team: "my-team", at, state: "proposed" },
+    ...{ text: "Say what you did not check.", owner: "github:example" },
+    ...{ personal: true, sources: [source(), source()] },
+  };
   const path = f.state.dbPath;
   const stores = {
     garden: openGarden(path),
@@ -56,6 +65,7 @@ function proposed({ f, linked }: World) {
   stores.garden.looks.add({ ...look, state: { kind: "proposed", at } });
   stores.garden.cleanups.add(cleanup);
   stores.lessons.add(lesson);
+  stores.lessons.saveTeamLessons([teamLesson]);
   stores.compass.proposals.add(compass);
   const proposals: Record<string, Proposal> = {
     cleanup: { kind: "cleanup", value: cleanup },
@@ -64,6 +74,7 @@ function proposed({ f, linked }: World) {
       ...{ kind: "line", of: "principles" },
       value: compass.principles[0],
     },
+    "lesson of a team": { kind: "teamLesson", value: teamLesson },
   };
   return {
     proposals,
@@ -71,6 +82,7 @@ function proposed({ f, linked }: World) {
       stores.garden.cleanups.get(cleanup.id),
       stores.lessons.get(lesson.id),
       stores.compass.proposals.get(compass.id),
+      stores.lessons.teamLesson(teamLesson.id),
     ],
   };
 }
@@ -99,7 +111,7 @@ async function open(t: TestContext) {
   return { ...{ agent, f, w }, chat: linked.id, ...proposed(w) };
 }
 
-for (const name of ["cleanup", "rule", "principle"]) {
+for (const name of ["cleanup", "rule", "principle", "lesson of a team"]) {
   test(`A ${name} reaches the open conversation, and still waits for the owner`, async (t) => {
     const { chat, f, proposals, records, w } = await open(t);
     const before = records();

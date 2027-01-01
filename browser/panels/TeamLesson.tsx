@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import {
   lessonLimit,
@@ -15,15 +15,22 @@ import {
   notProven,
   teamLessonsPath,
 } from "../../shared/team-lessons.ts";
+import { Discuss, DiscussNote } from "../components/Discuss.tsx";
 import { keepLesson, useTeamLessons } from "../components/TeamLessons.tsx";
 import { holding } from "../lib/client.ts";
 import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { dropForm, useForm, useKept } from "../lib/forms.ts";
 import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
 import { teamProject } from "../lib/team.ts";
 
-type Props = { id: string; team: NamedTeam["id"] };
+type Props = {
+  id: string;
+  team: NamedTeam["id"];
+  // The lesson, when the form of Discuss closes.
+  at?: string;
+};
 
 const marks: Record<LessonMark["why"], string> = {
   public: "Public",
@@ -39,9 +46,13 @@ function TeamLessonPanel({ id, team: teamId }: Props) {
   const lesson = data?.lessons.find(
     (l) => l.id === id && l.state === "proposed",
   );
+  // The first project behind it that still follows the team.
+  const projectId = snapshot.lessons?.team?.find((l) => l.id === id)
+    ?.projectIds[0];
   return (
     <>
       <Dialog.Title>A lesson for {team?.name ?? "a team"}</Dialog.Title>
+      {projectId && <DiscussNote projectId={projectId} />}
       {error ? (
         <p role="alert" className="failed">
           {error.message}{" "}
@@ -52,7 +63,7 @@ function TeamLessonPanel({ id, team: teamId }: Props) {
       ) : !data ? (
         <p role="status">Ducky is reading the lesson…</p>
       ) : team && lesson ? (
-        <Decision {...{ lesson, projects: data.projects, team }} />
+        <Decision {...{ lesson, projectId, projects: data.projects, team }} />
       ) : (
         <p>Nothing to decide any more.</p>
       )}
@@ -62,16 +73,20 @@ function TeamLessonPanel({ id, team: teamId }: Props) {
 
 function Decision({
   lesson: { again, from, id, marks: marked, text: known, why },
+  projectId,
   projects,
   team,
 }: {
   lesson: ShownTeamLessons["lessons"][number];
+  projectId?: string;
   projects: ShownTeamLessons["projects"];
   team: NamedTeam;
 }) {
   const { data, finish, refresh, report } = useDucky();
   const gone = useGone();
-  const [text, setText] = useState(known);
+  const form = useForm();
+  // It stays while the form of Discuss is open.
+  const [text, setText] = useKept("text", known);
   const bots = botsOf(data.bots, team.id).filter(canLearn);
   const bot = bots.find((b) => b.kind === "implementer") ?? bots[0];
   const change = useMutation({
@@ -80,6 +95,7 @@ function Decision({
       send(teamLessonsPath, request, "Nothing was changed. Try again."),
     onSuccess(_, request) {
       if (request.type === "accept") keepLesson(team.id, id, request.text);
+      if (form) dropForm(form);
       if (gone.current) return;
       if (request.type === "accept")
         return finish({
@@ -148,7 +164,7 @@ function Decision({
           {change.error.message}
         </p>
       )}
-      <div className="flex justify-end gap-2">
+      <div className="lesson-actions justify-end">
         <button
           className="primary"
           disabled={!bot || !said}
@@ -164,12 +180,21 @@ function Decision({
           <X />
           Refuse
         </button>
+        {projectId && (
+          <Discuss
+            name="this lesson"
+            // The saved words, and nothing of the rules behind it.
+            about={{ kind: "teamLesson", value: { id, text: known } }}
+            projectId={projectId}
+          />
+        )}
       </div>
     </fieldset>
   );
 }
 
 export const teamLesson: Popup<Props> = {
+  form: ({ id }) => "teamLesson:" + id,
   className: "launch-form",
   Content: TeamLessonPanel,
 };

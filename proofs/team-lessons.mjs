@@ -3,9 +3,10 @@ import { withServices } from "../shared/services.ts";
 import { withLessons } from "../shared/team-lessons.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { noteIn } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
-import { press, teamOf, touchable } from "./lib/team.mjs";
+import { isFocused, press, teamOf, touchable } from "./lib/team.mjs";
 import { contrast, viewsOf } from "./lib/views.mjs";
 
 const title = "A lesson for My team";
@@ -27,6 +28,8 @@ const parts = (demo) => {
       .filter({ hasText: "Lesson to decide" }),
     line: (text) => section.getByRole("listitem").filter({ hasText: text }),
     text: inDialog("textbox", "Lesson"),
+    discuss: inDialog("button", "Discuss this lesson"),
+    prompt: () => dialog.locator("pre").textContent(),
     removal: (text) => inDialog("button", "Remove the lesson: " + text),
     // Each project that follows gets it.
     confirm: (projects) => press(answer(`Update ${projects}`)),
@@ -41,7 +44,9 @@ const parts = (demo) => {
 
 const readable = async (area) => {
   for (const target of await area
-    .locator("p, h2, h3, legend, li, small, label, button:enabled")
+    .locator(
+      "p, h2, h3, legend, li, small, label, button:enabled:not([aria-disabled=true])",
+    )
     .all())
     if (await target.isVisible())
       assert((await contrast(target)) >= 4.5, await target.innerText());
@@ -109,6 +114,56 @@ const accepting = proveDemo(async (demo) => {
   assert.equal(await need.count(), 0);
   await section.scrollIntoViewIfNeeded();
   await demo.shot("accepted");
+});
+
+// The owner asks the Assistant of the first project behind it, and decides afterwards.
+const discussing = proveDemo(async (demo) => {
+  const { page, dialog, narrow, fits } = demo;
+  const { closed, discuss, inDialog, need, prompt } = parts(demo);
+  const { text, toast } = parts(demo);
+  const comesBack = async () => {
+    await inDialog("heading", title).waitFor();
+    await discuss.waitFor();
+    await later(page.locator(":focus").and(discuss));
+    assert(await isFocused(discuss));
+  };
+  await press(need, { go: "Shift+Tab" });
+  await press(text, { use: "Control+a" });
+  await page.keyboard.type("My own words");
+  await press(discuss);
+  await inDialog("heading", "Discuss a proposal").waitFor();
+  await dialog.getByText("Your question (optional)").waitFor();
+  const asked = await prompt();
+  // The words that Ducky saved, and nothing of the rules of the projects.
+  assert(asked.includes(`\nLesson:\n   > ${known}`), asked);
+  assert.match(asked, /poems/);
+  assert.doesNotMatch(asked, /My own words|without a title|songs/i);
+  await viewsOf(demo)("discuss");
+  // Escape goes back to the button, and the words of the owner are still there.
+  await page.keyboard.press("Escape");
+  await comesBack();
+  assert.equal(await text.inputValue(), "My own words");
+
+  await press(discuss);
+  await press(inDialog("button", "Start conversation"));
+  await later(toast.getByText("Conversation started"));
+  await comesBack();
+  assert.equal(await text.inputValue(), "My own words");
+  // It decided nothing. The Assistant works, so the button is off and says why.
+  await dialog.getByText("This teammate works now.").waitFor();
+  assert.equal(await discuss.getAttribute("aria-disabled"), "true");
+  assert(await inDialog("button", "Accept").isEnabled());
+  await readable(dialog);
+  await viewsOf(demo)("discussed");
+  // Closing the panel forgets the words, as before.
+  await page.keyboard.press("Escape");
+  await closed();
+  await need.click();
+  await text.waitFor();
+  assert.equal(await text.inputValue(), known);
+  await narrow();
+  await touchable(dialog.locator(".team-lesson button"));
+  assert(await fits(dialog));
 });
 
 // On a phone: from the page of the team, one is refused and one goes away.
@@ -203,7 +258,7 @@ const copying = proveDemo(async (demo) => {
 // Outside the demo, which reads everything again after each change.
 const reopening = prove(async (tools) => {
   const { base, dialog, map, page } = tools;
-  const { inDialog, need, text } = parts(tools);
+  const { discuss, inDialog, need, text, waiting } = parts(tools);
   const team = "my-team";
   const id = crypto.randomUUID();
   const at = new Date().toISOString();
@@ -258,6 +313,8 @@ const reopening = prove(async (tools) => {
   await text.waitFor();
   await dialog.getByText("This one is about the lesson.").waitFor();
   assert.equal(await dialog.getByText(other).count(), 0);
+  await dialog.getByText("This project has no Assistant.").waitFor();
+  assert.equal(await discuss.getAttribute("aria-disabled"), "true");
   // Without words, the panel says what is missing.
   await text.fill(" ");
   await dialog.getByText("Write the lesson first.").waitFor();
@@ -268,7 +325,8 @@ const reopening = prove(async (tools) => {
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
   );
   const words = "Try a change once with an empty field.";
-  await text.fill(words);
+  // Once it is accepted, the panel shows what Ducky saved, without the last space.
+  await text.fill(words + " ");
   assert.equal(reads, 1);
   await inDialog("button", "Accept").click();
   await inDialog("heading", "Change Builder").waitFor();
@@ -297,6 +355,26 @@ const reopening = prove(async (tools) => {
   await does.fill(" ");
   await dialog.getByText("Write what it does, or choose a skill.").waitFor();
   assert(await inDialog("button", "Save bot").isDisabled());
+
+  // A message that nobody confirmed is also in the panel, which covers the page.
+  bots.push(bot("p1", "Guide", { kind: "assistant" }));
+  await page.route("**/api/chats", (route) => route.abort());
+  await page.goto("about:blank");
+  await page.goto(base + "/");
+  await need.click();
+  await discuss.click();
+  await inDialog("button", "Start conversation").click();
+  await inDialog("heading", title).waitFor();
+  await noteIn(dialog).getByText("Ducky gave no answer about Guide").waitFor();
+  // Without a project behind it that follows the team, there is nobody to ask.
+  overview.lessons.team[0].projectIds = [];
+  await page.goto("about:blank");
+  await page.goto(base + "/#teams/" + team);
+  await waiting.click();
+  await inDialog("button", "Refuse").waitFor();
+  assert.equal(await discuss.count(), 0);
 });
 
-await Promise.all([accepting, refusing, replacing, copying, reopening]);
+await Promise.all([
+  ...[accepting, discussing, refusing, replacing, copying, reopening],
+]);

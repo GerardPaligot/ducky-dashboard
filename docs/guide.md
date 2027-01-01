@@ -2959,6 +2959,7 @@ Two projects of the same [team](#set-up-your-team-once) often learn the same thi
 
 - **Accept** changes no bot yet. It opens the form of the first bot of the team that writes code. The lesson is already there, under **Lessons**. The other bots that write code are chosen too, and you can choose others. **Save bot** then asks for the [usual confirmation](#change-all-the-projects-at-once). If you cancel, the lesson still waits.
 - **Refuse** hides it. It comes back only when two more repositories learned it, and the panel says so.
+- **Discuss** asks an Assistant about this lesson before you decide, [as for a rule](#decide-about-each-rule). It is the Assistant of the first project that the lesson comes from and that still follows the team. Ducky sends only the lesson that it proposed, never your own words or the rules below it.
 
 A bot has ten lessons at most. If it is full, choose which one the new lesson replaces. To take one away, open the bot, choose **Change**, then **Remove** beside the lesson. When no bot has it any more, it counts as refused. A bot with a job of your own can have lessons too, but not when its job is a skill, because it then has no text. A lesson is a line at the end of the instructions of the bot, so it counts in their length, and an [exception of a project](#make-an-exception-for-one-project) stays as it is.
 
