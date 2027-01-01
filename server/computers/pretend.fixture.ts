@@ -3,7 +3,11 @@ import { dirname } from "node:path";
 import { type Duplex } from "node:stream";
 import { DatabaseSync } from "node:sqlite";
 import { folder } from "../../testing/folder.ts";
-import { type SavedComputer } from "../../shared/schema/computers.ts";
+import {
+  noSsh,
+  onlyThere,
+  type SavedComputer,
+} from "../../shared/schema/computers.ts";
 import { type Git } from "../git.ts";
 import { createRepositories } from "../repositories.fixture.ts";
 import { openSettings } from "../storage/settings.ts";
@@ -23,6 +27,12 @@ export const linux: SavedComputer = {
   on: true,
   orca: "pairing",
   paseo: true,
+};
+
+// The same one, which joined with a link and never had SSH.
+export const joinedLinux: SavedComputer = {
+  ...linux,
+  ...{ ssh: noSsh, pairing: "p".repeat(22), orca: onlyThere },
 };
 
 type Program = (command: Command) => unknown;
@@ -65,6 +75,10 @@ export function pretend(saved = linux) {
     lost: undefined as "after" | "before" | "late" | undefined,
     // The answers to these questions come too late.
     late: undefined as RegExp | undefined,
+    // What a trial finds there: whether Ducky knows this account. Undefined without an answer.
+    knows: true as boolean | undefined,
+    // The computers that a trial asked.
+    trials: [] as SavedComputer[],
     // What was asked, to see that nothing was.
     asked: [] as string[],
   };
@@ -155,7 +169,7 @@ export function pretend(saved = linux) {
   mkdirSync(real(home));
   const agents = `${home}/.ducky-agents/${computer}`;
   const there = {
-    ...{ home, platform: "linux", path: "/usr/bin" },
+    ...{ home, platform: "linux", path: "/usr/bin", knows: true },
     ...{ socket: agents + "/ducky.sock", keys: agents + "/keys" },
   };
   mkdirSync(real(there.keys), { recursive: true, mode: 0o700 });
@@ -201,7 +215,18 @@ export function pretend(saved = linux) {
       mkdirSync(dirname(real(path)), { recursive: true });
       return new DatabaseSync(real(path));
     },
-    open(events_: Events) {
+    open(events_: Events, isTrial = false, asked = saved): Link {
+      if (isTrial) {
+        state.trials.push(asked);
+        const { knows } = state;
+        const kind = knows === undefined ? ("away" as const) : "ready";
+        return {
+          ...link,
+          state: () => ({ kind, since: state.since }),
+          there: () => ({ ...there, knows: !!knows }),
+          close() {},
+        };
+      }
       events = events_;
       isClosed = false;
       return link;
@@ -226,7 +251,7 @@ export type Pretend = ReturnType<typeof pretend>;
 export const computersWith = (there: Pretend) => {
   const computers = openComputers(
     openSettings(),
-    (_, events) => there.open(events),
+    (saved, events, isTrial) => there.open(events, isTrial, saved),
     () => there.git,
   );
   computers.change(() => [there.saved]);

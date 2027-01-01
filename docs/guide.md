@@ -62,7 +62,7 @@ Beside the database, `projects-relay.json` holds the address of your [relay](#re
 ## Connect your tools
 
 - **Paseo**. Install the `paseo` CLI and start the local daemon.
-- **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky reads and drives the Orca of your Mac, and those of the pairings that you choose in [Computers](#run-agents-on-another-computer). It uses no other pairing and no SSH host of Orca.
+- **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky reads and drives the Orca of your Mac, and the Orca of each computer that you turn on in [Computers](#run-agents-on-another-computer). It uses no SSH host of Orca.
 - **Both**. Configure at least one [tool](#choose-a-tool), such as Claude or Codex, on your approved account. The bots need no plugin. To give them the skills of one that you use, see [Choose how the bots work](#choose-how-the-bots-work).
 - **Asana**, only if your tasks are there. See [Connect Asana](#connect-asana).
 - **GitHub**. Check `gh auth status`, and `git remote get-url origin` in the folder of the project. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
@@ -2324,14 +2324,15 @@ Do not write it in a public issue. [SECURITY.md](../SECURITY.md) says how to rep
 
 ## Run agents on another computer
 
-The agents of a project can work on another computer that you reach with SSH, such as a Linux computer at home. Ducky, its page and its data stay on your Mac. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/lighthouse/workflow), which runs on another computer.
+The agents of a project can work on another computer, a Mac or one with Linux. You reach it with SSH, or it [joins Ducky with a link](#let-a-computer-join-with-a-link). Ducky, its page and its data stay on your Mac. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/lighthouse/workflow), which runs on another computer.
 
 1. **Update Ducky.** Every device then has the same version.
-2. **Prepare the computer.** Ducky installs nothing there. It needs:
-   - Orca, paired with the Orca of your Mac, or Paseo, installed and started there. It can have both.
-   - SSH without a password. Connect to it once in Terminal, so that its host key is known. Python 3 has to be there.
+2. **Prepare the computer.** With SSH, Ducky installs nothing there. It needs:
+   - Orca or Paseo, installed and started there. It can have both. Orca needs no pairing with the Orca of your Mac.
+   - SSH without a password. Connect to it once in Terminal, so that its host key is known. A computer that joins with a link needs no SSH.
+   - Python 3.
    - Git, and Claude Code or Codex, signed in there. For a project on GitHub, `gh` too, signed in there.
-3. **Turn it on.** Open [Settings](http://127.0.0.1:4179/#settings) and find **Computers**. Choose **Add a computer**, give it a name, and enter what you write after `ssh` in Terminal. Choose its agent tools. Then turn it on. Ducky checks what it needs there and says what to do about each part that is missing. **Check again** does this once more.
+3. **Turn it on.** Open [Settings](http://127.0.0.1:4179/#settings) and find **Computers**. Choose **Add a computer**, give it a name, and enter what you write after `ssh` in Terminal. A computer that joined has its card already. Choose its agent tools. Then turn it on. Ducky checks what it needs there and says what to do about each part that is missing. **Check again** does this once more.
 4. **Choose where a project runs.** Open the project, choose **Workflow**, then **Bring to another computer**. Ducky clones it into the folder `ducky` of your home folder there, or uses a clone that you name. Then choose the computer in **Runs on**.
 
 To add a project that is only on the other computer, choose the computer in **Add project**.
@@ -2340,7 +2341,7 @@ To add a project that is only on the other computer, choose the computer in **Ad
 - **Work that started stays where it is.** Its reviews, its fixes and its messages go to the same computer. A conversation stays where it started too.
 - **Each computer has its own limit** of [agents at the same time](#choose-how-many-agents-run-at-the-same-time), which is 3 at first.
 - A task and an agent say **On** and the name of the computer, but only when it is not this Mac.
-- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** [shows the conversation](#open-an-agent-of-another-computer) in the Orca of your Mac.
+- **Open in Paseo** needs a Paseo app on your Mac that knows this computer. **Open in Orca** [shows the conversation](#open-an-agent-of-another-computer) in the Orca of your Mac, once the two are paired.
 
 You manage the computers only on your Mac. A paired device shows them, and can change **Runs on**.
 
@@ -2348,7 +2349,9 @@ You manage the computers only on your Mac. A paired device shows them, and can c
 
 **Open in Orca** shows the conversation in the Orca of your Mac, in the workspace of the other computer. It works for a chat and for an agent in a terminal, also when the conversation is at rest. It only shows it: nothing starts, and the agent gets no message. If this takes more than 2 seconds, the button says **Still trying…** until Orca answers.
 
-When Orca cannot show it, Ducky says why until you choose **Close**. It also gives the names of the conversation and of the workspace. Look for them in Orca on your Mac, below the name of the computer. You do not need to open Orca on the other computer.
+**Pair the two first.** Pair the Orca of your Mac with this computer. Then open [Settings](http://127.0.0.1:4179/#settings), find the computer under **Computers**, and choose **Used, and opened from here with** its name for Orca. Everything else works without this pairing. Without it, Ducky says to open the agent in Orca on the other computer.
+
+When Orca cannot show it, Ducky says why until you choose **Close**. It also gives the names of the conversation and of the workspace. Look for them in Orca on your Mac, below the name of the computer. You do not need to open a window of Orca on the other computer.
 
 - **Orca is closed** on your Mac, or has no open window. Open it, then try again.
 - **The computer is not paired any more** with the Orca of your Mac. Pair it again there.
@@ -2396,13 +2399,38 @@ When the computer or one of its tools does not answer:
 
 **Your Mac has to be awake** to get the answers of the agents and to start the next step. An agent that cannot reach Ducky tries again for 30 minutes. After that, Ducky treats its answer as missing.
 
-To stop using a computer, end its work and turn it off. Its projects stay in Ducky, and the clones stay there.
+### Turn a computer off
+
+- **With SSH**, end its work first, then turn it off.
+- **A computer that joined with a link** can be turned off at any time. A command that already runs there finishes, and Ducky asks it nothing more. Its work waits without a limit, and goes on once you turn it on again. Nothing in **Needs you** reminds you of it. To turn off one of its tools, end the work of this tool first.
+
+Its projects stay in Ducky, and the clones stay there.
+
+### Let a computer join with a link
+
+A computer can join through [your relay](#reach-your-computers-through-a-relay), also from another network and without SSH. It can be a Mac with macOS 13.5 or later, or a computer with Linux and systemd. It needs Node.js 24.22 or later, Git and Python 3. **If it belongs to your employer, ask them first.**
+
+1. On your Mac, run `npm run --silent ducky -- pair run` in the folder of Ducky. It prints a link that works once, for ten minutes.
+2. On the other computer, clone Ducky and run `npm ci`. Then run `npm run --silent ducky -- join`, and paste the link when it asks. It also takes the link as an argument, but other accounts of that computer can then read it while the command runs.
+3. Read what Ducky will be able to do there, and write `yes`.
+4. On your Mac, open [Settings](http://127.0.0.1:4179/#settings) and find the computer under **Computers**. Choose its agent tools and turn it on.
+
+**While it is turned on, Ducky can run each program that your account there can run, and read your files.** So can each agent that it starts. While it is off, it stays connected, and Ducky asks it nothing.
+
+- **The service.** On a Mac, it starts when you sign in. On Linux, it starts with the computer, also before you sign in. For this, `ducky join` can ask you to run `loginctl enable-linger` first. It comes back by itself after a sleep or a lost network.
+- **The log** is `~/.ducky-computer/log.txt` on that computer. It says when Ducky connects, and the name of each program that it starts, at most once in an hour with the number of the others. It never has a prompt, a file or an answer.
+- **To update it**, update the clone there and run `npm ci`, then `npm run --silent ducky -- join`. It asks for no link. The pairing stays. If the version there is too old, the card says so.
+- **To change how Ducky reaches a computer**, choose **Connection** on its card. Its projects and its work stay. While something is there, Ducky first proves that it is the same account of the same computer.
+- **A computer that runs agents and also uses Ducky** has two pairings, one of each kind. Removing one keeps the other.
+- **To leave**, run `npm run --silent ducky -- leave` there. It ends the connection and the programs that Ducky runs there at that moment, and removes the service. Agents that already work in Orca or Paseo go on, so stop them there. The log stays. You can also choose **Remove** under **Relay** in Settings.
+
+**Folders** is a check for a Mac. macOS keeps programs out of Documents, Desktop, Downloads and iCloud Drive. If a project is there, move it out, or allow `node` under **Full Disk Access** in System Settings. macOS can also ask on the screen of that Mac, and Ducky waits until somebody answers there.
 
 ### What the other computer can read
 
 - **An agent there has the rights of your account there.** [What an agent can do](#what-an-agent-can-do-on-this-mac) is true for that computer too, with its files and its accounts.
 - **The keys of these agents** are in `~/.ducky-agents`, in a folder that only your account there can open. Ducky removes each one as [on your Mac](#the-keys-of-the-agents), or once the computer is back.
-- **They answer through the SSH connection of your Mac.** It ends in a private file, and no port opens. Only the answers of agents pass, never the page.
+- **They answer through the connection of Ducky, with SSH or your relay.** It ends in a private file, and no port opens. Only the answers of agents pass, never the page.
 - **Every program that runs with your account there** can read these keys and use this file. Another account there can read the text of a prompt, but not the keys.
 
 ## Use Ducky from other devices
@@ -2564,7 +2592,7 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 
 A relay is a small program on a server that you control. Ducky calls it, and so does each of your other computers, wherever they are. So no port is open at home. The relay passes what they say and cannot read or change it. Ducky, the projects and the merges stay on your Mac.
 
-**For now, a link has no command that uses it.** The next versions add what a paired computer can do. You can already run the relay and see whether it answers. A phone does not use it, and stays with [the address for other devices](#use-ducky-from-other-devices).
+A computer that [joins with a link](#let-a-computer-join-with-a-link) runs agents through it. **For now, a link of `ducky pair use` has no command that uses it.** A phone does not use the relay, and stays with [the address for other devices](#use-ducky-from-other-devices).
 
 ### Run a relay
 
@@ -2595,7 +2623,7 @@ npm run --silent ducky -- pair run   # for a computer that will run agents
 npm run --silent ducky -- pair use   # for a computer that will use Ducky
 ```
 
-It prints a link that works once, for ten minutes. A new link or a restart of Ducky ends the one before. **Who has the link can pair in place of your computer**, so send it in a private way. Never open it in a browser.
+It prints a link that works once, for ten minutes. For `run`, give it to [`ducky join`](#let-a-computer-join-with-a-link) on the other computer. A new link or a restart of Ducky ends the one before. **Who has the link can pair in place of your computer**, so send it in a private way. Never open it in a browser.
 
 **Settings** then shows the computer with its name, what it does, and when it was last there. A new one says **New** for a day. If you do not know it, remove it. At most 32 computers are paired.
 
@@ -2615,7 +2643,7 @@ It prints a link that works once, for ten minutes. A new link or a restart of Du
 
 ### Do without a relay
 
-Choose **Turn off** in Settings. Every connection through it ends, and Ducky works as before. For agents on a computer that you reach with SSH, you need [no relay](#run-agents-on-another-computer).
+Choose **Turn off** in Settings. Every connection through it ends, and Ducky works as before. A computer that joined with a link is then away. For agents on a computer that you reach with SSH, you need [no relay](#run-agents-on-another-computer).
 
 ### What a relay does not protect
 
@@ -3366,11 +3394,11 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - When another computer takes too long, `~/.ducky/server.log` has a line, and a second one if the answer still comes:
 
   ```
-  Another computer (1) · slow · agent tool · no answer after 2.5 s · SSH connected, answers in 0.1 s · Ducky 0.0 s behind · load 20.3
+  Another computer (1) · slow · agent tool · no answer after 2.5 s · connected, answers in 0.1 s · Ducky 0.0 s behind · load 20.3
   Another computer (1) · slow · agent tool · answered after 8.4 s
   ```
 
-  The number is the place of the computer in **Settings**, **Computers**. After **slow** comes the part that was slow: the connection, Git, files, the agent tool or another command. The time of SSH is that of a very small question, so a short one means that the connection is good. **Behind** is how long Ducky itself was busy, and **load** is the load of this Mac. If one of these two is high, this Mac is the probable cause.
+  The number is the place of the computer in **Settings**, **Computers**. After **slow** comes the part that was slow: the connection, Git, files, the agent tool or another command. The time of the connection is that of a very small question, so a short one means that the connection is good. **Behind** is how long Ducky itself was busy, and **load** is the load of this Mac. If one of these two is high, this Mac is the probable cause.
 
 ## Know what an agent still needs
 

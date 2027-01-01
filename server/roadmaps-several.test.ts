@@ -82,18 +82,22 @@ for (const together of [true, false])
     await p.propose("Search", [step(2), step(1)]);
     const first = p.approve("Speed");
     if (!together) await first;
-    const second = p.approve("Search");
-    accepted(await first);
+    const answers = await Promise.all([first, p.approve("Search")]);
+    // Two clicks at once can arrive in either order.
+    const turned = together && answers[0].status !== 200;
+    const [won, lost] = turned ? answers.toReversed() : answers;
+    const plan = turned ? "Search" : "Speed";
+    accepted(won);
     refusedWith(
-      await second,
-      /“Issue 1”: its task is already in the plan “Speed”/,
+      lost,
+      new RegExp(`“Issue 1”: its task is already in the plan “${plan}”`),
     );
     await l.look();
-    assert.equal(l.started().length, 1);
+    assert.equal(l.started().length, turned ? 2 : 1);
     // Also a step that is done, but not one that is left out.
     refusedWith(
       await l.propose([step(1)], { name: "Third" }),
-      /its task is already in the plan “Speed”/,
+      new RegExp(`its task is already in the plan “${plan}”`),
     );
   });
 

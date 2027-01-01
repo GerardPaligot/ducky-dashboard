@@ -18,6 +18,11 @@ import { type Stores } from "./storage/index.ts";
 // start it again.
 type Found = "asks" | "nothing";
 
+// How long the computer has to be back before a missing agent counts as not started. The start
+// has a limit of 2 minutes in the helper there, whose clock stops while the computer sleeps, so
+// the old command can still make its agent just after. The rest is for the agent tool itself.
+const backFor = 5 * 60_000;
+
 // The starts that a tool did not answer yet, in this process.
 const running = new Set<string>();
 
@@ -139,6 +144,9 @@ export function createUnclear(
         if (found === undefined) continue;
         const now = projects.assignment(requestId);
         if (!now || !isUnclear(now)) continue;
+        const isBack =
+          Date.now() - (services.computers?.backAt(computer) ?? 0) >= backFor;
+        if (typeof found !== "object" && !isBack) continue;
         if (typeof found === "object")
           projects.confirm({
             ...{ ...now, agentId: found.id, workspaceId: found.workspace?.id },

@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-// How Ducky reaches another computer. The text of the helper goes in as the first line, so the
+// How Ducky reaches another computer with SSH. The text of the helper goes in as the first line, so the
 // remote command never changes and nothing is installed there.
 
 export const helper = () =>
@@ -40,7 +40,17 @@ export const startSsh = (ssh: string): Child =>
 
 // Why a computer cannot be used now. `reasonText` in `words.ts` says it to the owner.
 export type Reason =
-  "host-key" | "python" | "sign-in" | "silent" | "ssh" | "unreachable";
+  | "host-key"
+  | "python"
+  | "sign-in"
+  | "silent"
+  | "ssh"
+  | "unreachable"
+  // Only for a computer that joined.
+  | "asleep"
+  | "old"
+  | "relay"
+  | "unpaired";
 
 // SSH ends with 255 for its own failures, and else with the code of the remote command.
 export function reasonIn(code: number | null, said: string): Reason {

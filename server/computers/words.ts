@@ -10,6 +10,10 @@ export const reasonText = (name: string, reason: Reason | undefined) =>
     ssh: "The ssh command is missing on this Mac.",
     unreachable: `${name} cannot be reached. It is off, or not on the network.`,
     silent: `${name} does not answer.`,
+    asleep: `${name} is not connected. It sleeps, is closed or has no network, or somebody ran ducky leave there.`,
+    unpaired: `${name} is not paired any more. Run ducky pair run here. Then run ducky leave there, and ducky join with the new link.`,
+    relay: "The relay does not answer. Relay in Settings says what to check.",
+    old: `The command of Ducky on ${name} is too old. Update its folder there, then run ducky join there.`,
   })[reason ?? "silent"];
 
 // Why a question got no answer. A late one is not a computer that is away.

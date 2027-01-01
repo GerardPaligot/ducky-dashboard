@@ -110,6 +110,7 @@ export async function startRun(
     notSetUp(services, run.orchestrator, computer) ??
     (await services.checks?.problem(computer, {
       ...{ code: own.every(hasCode), tool: run.orchestrator },
+      folder: current.project.id,
     }));
   if (unready) return refuse(409, unready);
   if (profiles.find((p) => p.id === run.profile)?.requiresPR)

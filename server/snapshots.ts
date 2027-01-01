@@ -709,6 +709,7 @@ export function createSnapshots(
       points: services.limits.status(),
       ways: services.ways?.(),
       cannotShow: await cannotShowRead,
+      notHere: catalog.notHere,
       toolNames: stores.toolList.names(),
       ...(services.computers?.on().length && {
         computers: services.computers.shown(),

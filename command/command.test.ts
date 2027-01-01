@@ -63,7 +63,7 @@ test("Each failure has its exit code and one sentence", async (t) => {
   const [wrong, none, unknown, bot, noKey, noAddress] = await Promise.all([
     ducky(address, ["pair", "all"]),
     ducky(address, ["pair"]),
-    ducky(address, ["join"]),
+    ducky(address, ["join"], { HOME: folder("home") }),
     ducky(address, ["pair", "run"], { DUCKY_KEY_FILE: file }),
     ducky(address, ["pair", "run"], { DUCKY_KEY_FILE: file + "x" }),
     ducky("https://ducky.example.com/x", ["pair", "run"]),
@@ -89,4 +89,5 @@ test("help lists every command", async () => {
   const { code, out } = await ducky("http://127.0.0.1:1", ["help"]);
   assert.equal(code, 0);
   assert.match(out, /ducky pair <use\|run>[\s\S]*Example: ducky pair run/);
+  assert.match(out, /ducky join \[link\][\s\S]*ducky leave\n/);
 });

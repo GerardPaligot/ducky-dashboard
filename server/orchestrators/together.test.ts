@@ -182,7 +182,7 @@ test("The log says that a list is late, then that it came", async (t) => {
   };
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const start = "Another computer (1) · slow · ";
-  const ssh = "SSH connected, answers in 0.0 s · Ducky 0.0 s behind · load";
+  const ssh = "connected, answers in 0.0 s · Ducky 0.0 s behind · load";
   const ask = async (how: () => Promise<unknown>, ms: number) => {
     lines.length = 0;
     const asked = how();
@@ -212,7 +212,7 @@ test("The log says that a list is late, then that it came", async (t) => {
   come(shows("late"));
 });
 
-test("The log says that SSH was not connected, and nothing about a computer that was removed", async (t) => {
+test("The log says that nothing was connected, and nothing about a computer that was removed", async (t) => {
   const { answers, both, computers, lines, there } = world(t);
   let fail!: (error: Error) => void;
   answers.far = () => new Promise((_, reject) => (fail = reject));
@@ -226,7 +226,7 @@ test("The log says that SSH was not connected, and nothing about a computer that
     await new Promise(setImmediate);
   };
   await isLate();
-  assert.match(lines[0], /agent tool · no answer after 2\.5 s · SSH not conn/);
+  assert.match(lines[0], /agent tool · no answer after 2\.5 s · not conn/);
   const fails = async (error: Error) => {
     t.mock.timers.tick(500);
     fail(error);

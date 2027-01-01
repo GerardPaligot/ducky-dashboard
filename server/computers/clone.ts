@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { hasCode } from "../../shared/tasks.ts";
-import { codeOf, toolOf } from "../../services/index.ts";
-import { repositoryAt } from "../../shared/links.ts";
+import { codeOf } from "../../services/index.ts";
 import {
   type ComputerId,
   computerOf,
@@ -10,7 +9,6 @@ import {
 } from "../../shared/places.ts";
 import { type SavedComputer, toolsOn } from "../../shared/schema/computers.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
   chooserOn,
   examine,
@@ -182,18 +180,6 @@ export function createClones(
       missing.length || !source
         ? await register(directory, services.orchestrators, root, missing)
         : { catalog, source };
-    for (const tool of services.orchestrators) {
-      if (!on.some((t) => t.id === tool.id)) continue;
-      const { originOf } = checks.partOf(toolOf(tool.id)) ?? {};
-      if (!originOf || !repository) continue;
-      const seen = repositoryAt((await originOf(saved, pathOf(root))) ?? "");
-      // The same path on two computers would send the agents to the wrong one.
-      if (seen?.toLowerCase() !== repository.toLowerCase())
-        throw new Refusal(
-          409,
-          `${orchestratorNames[tool.id]} does not show this repository in the same folder. Its pairing and the SSH name of ${name} can be two different computers. Check both in Settings.`,
-        );
-    }
     if (!listed.catalog.workspaces.has(root))
       await openMain(
         services.orchestrators.filter((o) => on.some((t) => t.id === o.id)),

@@ -45,6 +45,7 @@ import { canLearn, lessonsIn, withLessons } from "../../shared/team-lessons.ts";
 import { teamNameOf } from "../../shared/team.ts";
 import { reviewsInterface, testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
+import { accountsOf, whereName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { setupFor } from "../lib/setup.ts";
 import { isTeam, useAsk } from "../lib/team.ts";
@@ -188,7 +189,7 @@ export function BotForm({
   const commenting = useCommenter(project.id, posts && !inTeam);
   const choice = useAgentChoice({
     tools,
-    place: placeOf(sourceId),
+    place: (tool) => placeOf(sourceId, accountsOf(data, sourceId, tool)),
     initial: () => bot?.settings ?? setup(kinds[0]),
   });
   const { ask } = useAsk();
@@ -200,7 +201,11 @@ export function BotForm({
   const { account } = choice.accounts;
   const settings = same
     ? bot.settings
-    : account && !choice.blocked && { ...choice.value, account: account.id };
+    : account &&
+      !choice.blocked && {
+        ...choice.value,
+        account: choice.value.account ?? account.id,
+      };
   const wrongName = nameProblem(bots, { id, name, sourceId });
   const drawn = format.trim();
   const job = owns ? jobOf(draft) : undefined;
@@ -334,13 +339,17 @@ export function BotForm({
           <AgentFields
             choice={choice}
             use={
-              settings &&
-              !!data.computers?.length && (
-                <SetupsThere
-                  {...{ settings, bot: bot?.id }}
-                  computers={data.computers.map((c) => c.id)}
-                />
-              )
+              <>
+                {choice.computer && !choice.missing && (
+                  <small>Accounts of {whereName(data, choice.computer)}</small>
+                )}
+                {settings && !!data.computers?.length && (
+                  <SetupsThere
+                    {...{ settings, bot: bot?.id }}
+                    computers={data.computers.map((c) => c.id)}
+                  />
+                )}
+              </>
             }
           />
           {posts && (

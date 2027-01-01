@@ -8,7 +8,8 @@ type Command = {
   example: string;
   // Whether it changes something in Ducky.
   changes: boolean;
-  // Gives what to print. The service is only opened when it is used.
+  // Gives what to print. The service is only opened when it is used, and `join.ts` only
+  // loaded then, because it needs much of the server.
   run(args: string[], service: () => Service): Promise<string>;
 };
 
@@ -39,6 +40,29 @@ export const commands: Command[] = [
         linkAnswer,
       );
       return `${link}\n\nIt works once, until ${clock(expiresAt)}. Who has it can pair in place of your computer, so send it in a private way, and never open it in a browser.`;
+    },
+  },
+  {
+    name: "join",
+    usage: "ducky join [link]",
+    about:
+      "Lets the Ducky of a link run agents on this computer. Without the link, it asks for it, or installs the service of a paired computer again.",
+    example: "ducky join",
+    changes: true,
+    async run(args) {
+      const { join, partsHere } = await import("./join.ts");
+      return join(args, partsHere());
+    },
+  },
+  {
+    name: "leave",
+    usage: "ducky leave",
+    about: "Ends what ducky join began on this computer.",
+    example: "ducky leave",
+    changes: true,
+    async run(args) {
+      const { leave, partsHere } = await import("./join.ts");
+      return leave(args, partsHere());
     },
   },
 ];

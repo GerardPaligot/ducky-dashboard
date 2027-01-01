@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { withServices } from "../services.ts";
 import {
+  accountsOf,
   agentProblem,
   folderQuery,
   formProblem,
@@ -142,4 +143,18 @@ test("An address names the computer only when it is not this Mac", () => {
     folderQuery({ path: "~", computer: ready }),
     "?path=%7E&computer=" + ready,
   );
+});
+
+test("a bot has an account of another computer only when its tool is not here", () => {
+  const team = "my-team";
+  const at = (notHere: Snapshot["notHere"], sourceId: string, tool = "paseo") =>
+    accountsOf({ ...data, notHere }, sourceId, tool as "paseo" | "orca");
+  assert.equal(at([], "/work/plants"), undefined);
+  assert.equal(at(undefined, "/work/plants"), undefined);
+  assert.equal(at(["orca"], "/work/plants"), undefined);
+  assert.equal(at(["paseo"], "/work/plants"), ready);
+  // A project that runs on this Mac has no other computer.
+  assert.equal(at(["paseo"], "/work/other"), undefined);
+  assert.equal(at(["paseo"], team), ready);
+  assert.equal(at(["orca"], team, "orca"), undefined);
 });

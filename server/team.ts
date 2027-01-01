@@ -15,6 +15,7 @@ import {
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { toolName } from "../shared/tool-names.ts";
 import { usesTool } from "../shared/services.ts";
+import { computerOf } from "../shared/places.ts";
 import { stable, teamNameOf, type Places } from "../shared/team.ts";
 import { keptReads, type Reads, setupThere } from "./accounts-there.ts";
 import { renameChats } from "./chats.ts";
@@ -155,6 +156,13 @@ function checkSetups(ducky: Context) {
       return {
         why: `${name} uses ${tool}, which does not have this project. Add the project to ${tool}, or choose another tool for ${name}.`,
       };
+    const there = async (): Promise<Problem> => {
+      const bot = { name, settings };
+      const found = await problemThere(ducky, sourceId, bot, reads);
+      return found && { why: found.why, ...(found.unsure && { unsure: true }) };
+    };
+    // This Mac knows nothing about the accounts of the computer where the project runs.
+    if (computer && computerOf(settings.account) === computer) return there();
     const list = await accounts(`${id} ${provider}`, () =>
       readAccounts(services.tools, orchestrator, provider),
     );
@@ -175,11 +183,6 @@ function checkSetups(ducky: Context) {
       return {
         why: `The ${what} is signed out or not in ${tool} any more. Sign in there, or choose another account for ${name}.`,
       };
-    const there = async (): Promise<Problem> => {
-      const bot = { name, settings };
-      const found = await problemThere(ducky, sourceId, bot, reads);
-      return found && { why: found.why, ...(found.unsure && { unsure: true }) };
-    };
     if (!model) return there();
     const choices = await models(stable([id, provider, account.id]), () =>
       orchestrator.models(provider, account.id).catch(() => []),
