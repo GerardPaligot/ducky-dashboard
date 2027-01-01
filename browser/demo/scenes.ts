@@ -22,6 +22,7 @@ import {
   push,
   startCheck,
 } from "./routes/workflows.ts";
+import { mergeCheck } from "./routes/worktrees.ts";
 import { change, read } from "./state.ts";
 
 const act = (request: WorkflowRequest) =>
@@ -94,6 +95,9 @@ function rulesApplied(stage: "Done" | "Stopped") {
 }
 
 export const scenes = {
+  // Ducky has checked the worktrees as soon as a merge is done. The page offers to remove
+  // them only after its own click, so that click stays.
+  "merge-checked": () => void (mergeCheck.ready = true),
   // A conversation about a task, whose agent read it.
   "talk-waits"() {
     const { id } = read().workflows!.runs.find((r) => r.title === shared)!;

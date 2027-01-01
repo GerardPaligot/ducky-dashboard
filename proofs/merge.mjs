@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
-import { later } from "./lib/page.mjs";
 import { closed, offerOf } from "./lib/merge.mjs";
 
 // Takes the same view on a phone and in both themes.
@@ -33,7 +32,7 @@ async function apart(...parts) {
 }
 
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, card, openTask, shot } = demo;
+  const { page, map, dialog, button, card, openTask, shot, visit } = demo;
   const { attention, wide, narrow, fits, nav, tabs, now, openLine } = demo;
   const views = viewsOf(demo);
   const pull = (text) => map.locator(".pull").filter({ hasText: text });
@@ -130,20 +129,28 @@ await proveDemo(async (demo) => {
   assert.equal(await pull("#8428").count(), 1);
 
   // With the keyboard, from the list.
-  await mergeOf("android #8428").focus();
-  await page.keyboard.press("Enter");
-  assert(await method("Create a merge commit").isChecked());
-  await method("Squash and merge").check();
-  await confirm.press("Enter");
-  await page.getByText("Demo · Merged android #8428").waitFor();
-  await closed(dialog);
+  const mergeFirst = async () => {
+    await mergeOf("android #8428").focus();
+    await page.keyboard.press("Enter");
+    assert(await method("Create a merge commit").isChecked());
+    await method("Squash and merge").check();
+    await confirm.press("Enter");
+    await page.getByText("Demo · Merged android #8428").waitFor();
+    await closed(dialog);
+  };
+  await mergeFirst();
   assert.equal(await pull("#8428").count(), 0);
 
   // The merge does not wait for the check that finds what it left.
   const offer = offerOf(page, "android #8428");
   const cleanUp = offer.getByRole("button", { name: "Remove its worktrees" });
   assert.equal(await offer.count(), 0);
-  await later(offer.getByText("1 worktree to remove"));
+  // From here on, that check is ready as soon as a merge is done.
+  const checked = "merge-checked";
+  await visit("", checked);
+  await button("Pull requests").click();
+  await mergeFirst();
+  await offer.getByText("1 worktree to remove").waitFor();
   await views("offer", pull("#8421"));
   // It follows the owner to the other pages, away from the bar of a selection.
   await button("Worktrees").click();
@@ -202,7 +209,7 @@ await proveDemo(async (demo) => {
   await closed(dialog);
 
   // In a task of a project, where the merge closes the issue.
-  await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2311");
+  await visit("projects/notes/tasks/example%2Fnotes%2311", checked);
   await dialog.getByRole("heading", { name: "Search inside a note" }).waitFor();
   await openLine("Pull requests");
   const row = dialog.locator(".task-pr");
@@ -228,9 +235,9 @@ await proveDemo(async (demo) => {
     .getByText("Nothing to show now", { exact: true })
     .waitFor();
   assert.equal(await row.count(), 0);
-  await shot("task-merged");
   // Both worktrees of the pull request. The task knows only the one of its author.
-  await later(button("Remove its worktrees"));
+  await button("Remove its worktrees").waitFor();
+  await shot("task-merged");
   await page.keyboard.press("Escape");
   await closed(dialog);
   const found = offerOf(page, "notes #17");
@@ -308,7 +315,7 @@ await proveDemo(async (demo) => {
   assert.equal(await found.count(), 0);
 
   // The panel of a task outside its project.
-  await page.goto(base + "/?demo&again");
+  await visit("", checked);
   await openTask("Migrate privacy settings to Compose");
   await openLine("Pull requests");
   await dialog
@@ -326,7 +333,7 @@ await proveDemo(async (demo) => {
   assert.equal(await dialog.getByRole("button", { name: /^Merge/ }).count(), 0);
   await page.keyboard.press("Escape");
   await closed(dialog);
-  await later(offer.getByText("1 worktree to remove"));
+  await offer.getByText("1 worktree to remove").waitFor();
   // This page has no address of its own, and Back still returns to it.
   await button("Pull requests").click();
   await cleanUp.click();
@@ -349,7 +356,7 @@ await proveDemo(async (demo) => {
   await closed(dialog);
   await narrow();
   const second = offerOf(page, "android #8426");
-  await later(second.getByText("2 worktrees to remove"));
+  await second.getByText("2 worktrees to remove").waitFor();
   await second.getByRole("button", { name: "Remove its worktrees" }).click();
   const both = map.getByText("Only the worktrees of the pull request #8426");
   await both.waitFor();
@@ -400,7 +407,7 @@ await proveDemo(async (demo) => {
 
   // On a phone, a merge from the home page opens the page Worktrees.
   await narrow();
-  await page.goto(base + "/?demo&phone");
+  await visit("", checked);
   await openTask("Migrate privacy settings to Compose");
   // The work that is not pushed comes first in the card.
   await now.getByRole("button", { name: /^Ready to merge #8428/ }).click();
@@ -409,7 +416,7 @@ await proveDemo(async (demo) => {
   await page.getByText("Demo · Merged android #8428").waitFor();
   await page.keyboard.press("Escape");
   await closed(dialog);
-  await later(offer.getByText("1 worktree to remove"));
+  await offer.getByText("1 worktree to remove").waitFor();
   await cleanUp.click();
   const onPage = async () => {
     await only.waitFor();
