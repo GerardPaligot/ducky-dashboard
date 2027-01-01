@@ -19,6 +19,8 @@ export const task = z.object({
   // Absent when Ducky could not read its subtasks.
   openSubtasks: z.number().optional(),
   parentId: text.optional(),
+  labels: z.array(text).optional(),
+  assignee: text.optional(),
   id: text,
   title: text,
   url: text,

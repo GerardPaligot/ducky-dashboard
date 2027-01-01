@@ -8,7 +8,7 @@ _Developers explain their code to a rubber duck. This one has a team._
 
 ## How it is different
 
-Without Ducky, you ask one agent for the code and another one for a review. Then you copy the findings, wait, and ask again. Ducky gives each bot one job, and starts the next one when it is time. The bots are agents of Claude Code or Codex, in Orca or Paseo. Tasks come from GitHub Issues, from Asana or from what you write.
+Without Ducky, you ask one agent for the code and another one for a review. Then you copy the findings, wait, and ask again. Ducky gives each bot one job, and starts the next one when it is time. The bots are agents of Claude Code or Codex, in Orca or Paseo. Tasks come from GitHub Issues, from Asana, from your own list with a command of yours, or from what you write.
 
 **You see each step.** For example, the task is to sort a list of plants by room:
 

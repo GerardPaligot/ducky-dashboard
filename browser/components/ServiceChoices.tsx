@@ -22,7 +22,7 @@ import {
   type Tracker,
 } from "../../shared/tasks.ts";
 import { useChoices, useClick } from "../lib/clicking.ts";
-import { read, Refused } from "../lib/connection.ts";
+import { read, Refused, remote } from "../lib/connection.ts";
 import { useSettled } from "../lib/settled.ts";
 import { Choice } from "./Choice.tsx";
 import { ClickNote } from "./ClickNotes.tsx";
@@ -77,14 +77,17 @@ export function listedWith({ tracker, lost }: Listed, code: boolean): Listed {
   return { tracker: code && lost ? lost : tracker };
 }
 
-// The tasks of a project, or undefined while the owner must still choose a list.
+// The tasks of a project, or undefined while the owner must still choose a list. Its own form
+// says it for a list that the commands of the owner read.
 export function chosenTasks(
   tracker: Tracker,
   list: FoundList | undefined,
   sourceId: string,
 ): TaskSource | undefined {
   if (tracker === own) return withoutList(sourceId);
-  if (!tasksIn({ tracker }).lists) return { tracker };
+  const { commands, lists } = tasksIn({ tracker });
+  if (commands) return;
+  if (!lists) return { tracker } as TaskSource;
   return list && { tracker, kind: list.kind, id: list.id };
 }
 
@@ -263,6 +266,10 @@ function usePlaces(tracker: Listed["tracker"], enabled: boolean) {
   };
 }
 
+// A paired device never sees or changes a command.
+const isOnlyHere = (tracker: Listed["tracker"]) =>
+  remote && tracker !== "none" && !!tasksIn({ tracker }).commands;
+
 export function TasksChoice({
   text,
   options,
@@ -271,8 +278,11 @@ export function TasksChoice({
   toggle,
   onTracker,
   onChosen,
+  children,
 }: Line & {
   text: ReactNode;
+  // The form of a list that the commands of the owner read.
+  children?: ReactNode;
   options: [Listed["tracker"], string][];
   tracker: Listed["tracker"];
   onTracker: (tracker: Listed["tracker"]) => void;
@@ -316,15 +326,24 @@ export function TasksChoice({
               type="radio"
               name="tracker"
               checked={tracker === id}
+              disabled={isOnlyHere(id)}
               onChange={() => {
                 setQuery("");
                 onTracker(id);
               }}
             />
-            {label}
+            {isOnlyHere(id) ? (
+              <span>
+                {label}
+                <small>Only on the computer of Ducky.</small>
+              </span>
+            ) : (
+              label
+            )}
           </label>
         ))}
       </div>
+      {children}
       {lists?.places && where.line(lists.places)}
       {lists && !(lists.places && where.blocked) && (
         <>

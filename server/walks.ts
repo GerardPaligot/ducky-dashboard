@@ -1,5 +1,6 @@
 import { type Roadmap, type Step } from "../shared/schema/roadmaps.ts";
 import { type Split, type WalkStep } from "../shared/schema/splits.ts";
+import { topicOf } from "../shared/roadmaps.ts";
 import { startsOf } from "../shared/splits.ts";
 import { type Stores } from "./storage/index.ts";
 import { stepsOf } from "./storage/splits.ts";
@@ -14,6 +15,8 @@ export type Walk = {
   id: string;
   projectId: string;
   runs: boolean;
+  // What the steps of other plans call it. Only for a plan.
+  topic?: string;
   // When a step was last over.
   movedAt?: string;
   // Every step, in any state. A start can end after a stop, and still finds its step.
@@ -24,10 +27,11 @@ export type Walk = {
   split?: true;
 };
 
-const ofRoadmap = ({ id, movedAt, projectId, state, steps }: Roadmap): Walk => {
+const ofRoadmap = (roadmap: Roadmap): Walk => {
+  const { id, movedAt, projectId, state, steps } = roadmap;
   const runs = state.kind === "running";
   return {
-    ...{ id, projectId, movedAt, steps, runs },
+    ...{ id, projectId, movedAt, steps, runs, topic: topicOf(roadmap) },
     due: runs ? steps.map((s) => s.key) : [],
   };
 };

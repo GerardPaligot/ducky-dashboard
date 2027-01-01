@@ -144,12 +144,17 @@ export async function leadWorld(
     });
     return { status: response.status, body: await response.json() };
   };
+  // The first kind counts more, because an earlier plan stays until the owner dismisses it.
   const of = async (
     kinds: ShownRoadmap["state"]["kind"][],
-  ): Promise<ShownRoadmap | undefined> =>
-    (await w.read()).roadmaps!.find(
-      (r) => r.projectId === w.project.id && kinds.includes(r.state.kind),
+  ): Promise<ShownRoadmap | undefined> => {
+    const mine = (await w.read()).roadmaps!.filter(
+      (r) => r.projectId === w.project.id,
     );
+    return kinds
+      .map((kind) => mine.find((r) => r.state.kind === kind))
+      .find((r) => r);
+  };
   const l = {
     ...{ w, bot, talk, conversation, given, key, ask, ok, tasks, pulls, more },
     propose: (steps: unknown[], rest: object = {}) =>
@@ -190,9 +195,14 @@ export async function leadWorld(
       await w.observe();
       await w.observe();
     },
+    // In the plan that runs, or in another one of the project.
     async step(n: number): Promise<ShownStep> {
-      const { steps } = (await l.approved())!;
-      return steps.find((s) => s.key === "step-" + n)!;
+      const plans = (await w.read()).roadmaps!.filter(
+        (r) => !["proposed", "refused"].includes(r.state.kind),
+      );
+      return [(await l.approved())!, ...plans]
+        .flatMap((r) => r.steps)
+        .find((s) => s.key === "step-" + n)!;
     },
     // "1 working, 2 waiting"
     async states() {

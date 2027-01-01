@@ -241,7 +241,10 @@ export async function receiveVerdict(
   const facts = await factsOf(
     ...([ducky, waits.run, value.commit, value.proof] as const),
   );
-  if (!facts) return uncheckedTitles();
+  if (!facts)
+    return uncheckedTitles(
+      ducky.projects.list().find((p) => p.id === waits.run.projectId),
+    );
   // Something can have happened while the tools answered.
   const meanwhile = known();
   if (meanwhile) return meanwhile;

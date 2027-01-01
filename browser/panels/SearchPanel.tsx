@@ -29,17 +29,19 @@ function SearchPanel() {
             ? label(e, shown)
             : e.kind === "Split"
               ? "Sub tasks"
-              : e.kind === "Roadmap"
-                ? "Plan"
-                : e.kind === "Lesson"
-                  ? "Rules"
-                  : e.kind === "TeamLesson"
-                    ? "Lesson"
-                    : e.kind === "Compass"
-                      ? "Principles"
-                      : e.kind === "Garden"
-                        ? "Cleanups"
-                        : e.kind,
+              : e.kind === "End"
+                ? "Mark as done"
+                : e.kind === "Roadmap"
+                  ? "Plan"
+                  : e.kind === "Lesson"
+                    ? "Rules"
+                    : e.kind === "TeamLesson"
+                      ? "Lesson"
+                      : e.kind === "Compass"
+                        ? "Principles"
+                        : e.kind === "Garden"
+                          ? "Cleanups"
+                          : e.kind,
         title: e.value.title,
         choose: () => open(e),
       })),

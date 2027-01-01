@@ -25,13 +25,14 @@ await proveDemo(async (demo) => {
       ["Update tracker blocking rules", "Overdue by 2 days · Unblocks 1 task"],
       ["Paste text without its style", "Due tomorrow"],
       ["Support headings and lists", "Unblocks 1 task"],
-      ["Share a plant with a friend", "Next in its project"],
-      ["Keep a list of seeds", "Next in its project"],
+      ["Show the wind of the next hours", "Unblocks 1 task"],
+      ["Sign in with an email address", "Next in its project"],
     ],
   );
   // It is ready, but one of its subtasks is open.
   assert.equal(await next.getByText("Sync notes between devices").count(), 0);
-  assert.equal(await next.getByText(/may be incomplete/).count(), 0);
+  // The list of one project does not say what blocks each task.
+  assert.equal(await next.getByText(/may be incomplete/).count(), 1);
   await next.scrollIntoViewIfNeeded();
   await shot("dark");
   await button("Light mode").click();

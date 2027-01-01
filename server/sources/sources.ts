@@ -1,3 +1,4 @@
+import { taskServices } from "../../services/index.ts";
 import { isWritten } from "../../shared/tasks.ts";
 import { toTask } from "../../shared/written.ts";
 import { repositoryOf } from "../../shared/links.ts";
@@ -65,12 +66,14 @@ export function createSources(
     readOpenPRs,
     readsFor,
     readsIn,
+    readsOf,
     work,
   } = reads;
   const tasks = createTaskReads(reads);
   const {
     completing,
     forgetTasks,
+    markTask,
     readOrigin,
     readTaskDetail,
     readTaskPRs,
@@ -140,12 +143,15 @@ export function createSources(
         if (readAt !== undefined && value !== undefined)
           caches.get(name)?.restore(key, value, readAt);
     },
+    followLists: reads.followLists,
     followWritten: reads.follow,
     // What a prompt needs of a task that only Ducky has.
     writtenTasks(id?: string) {
       const found = id && isWritten(id) ? work(id) : undefined;
       return found ? [toTask(found)] : [];
     },
+    // Whether a command of the owner can mark this task as done.
+    canMark: (id: string) => !!readsFor(id).marks?.ready(id),
     // A list that nobody can read is refused. The name comes from the list, if it has one.
     checkTasks: (home: Home) => readsIn(home.tasks).check(home),
     choosePlace: async (tracker: string, id: string) =>
@@ -157,6 +163,7 @@ export function createSources(
     gate,
     lastListed,
     limits,
+    markTask,
     pace,
     readOpenPRs,
     readOrigin,
@@ -179,6 +186,9 @@ export function createSources(
     // Undefined for a service without stacks.
     stacksOf: (repository: string) => codeFor(repository).stacks,
     whyRefused: (url: string, error: unknown) => codeAt(url)!.whyRefused(error),
+    // For the one service whose tasks a command of the owner lists.
+    tryList: async (command: string) =>
+      readsOf(taskServices().find((s) => s.commands)!).tryList!(command),
     // Whether the owner wrote everything that an agent reads there.
     wroteTask: (id: string) => readsFor(id).wrote(id),
   };

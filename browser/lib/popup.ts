@@ -1,7 +1,8 @@
-import { type ReactNode } from "react";
+import { createContext, type ReactNode } from "react";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Ducky } from "./ducky.ts";
+import { type Overlay } from "./navigation.ts";
 import { type Entry } from "../../shared/state/work.ts";
 
 // What a file of `panels/` adds to the list of dialogs.
@@ -10,12 +11,22 @@ export interface Popup<Props> {
   className?: string | ((props: Props, ducky: Ducky) => string);
   // The item to show again when it closes.
   origin?(props: Props): Entry | undefined;
+  // The dialog to show again when it closes, or once its action is sent.
+  back?(props: Props): {
+    kind: "lesson" | "garden" | "compass";
+    projectId: string;
+    // The proposal whose button gets the focus again.
+    at: string;
+  };
   // The name of its form, whose values stay until its action is confirmed.
   form?(props: Props): string;
   // The same with the item as it is now, before Try again shows it once more.
   renew?(props: Props, data: Snapshot): Props;
   Content(props: Props): ReactNode;
 }
+
+// The dialog on screen, for a part of it that opens another one.
+export const ShownContext = createContext<Overlay | undefined>(undefined);
 
 // `renew` for a dialog about an agent. One that is gone stays as it was.
 export const withAgent = <Props extends { agent: Agent }>(

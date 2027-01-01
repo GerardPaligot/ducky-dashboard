@@ -41,7 +41,7 @@ const before: Record<string, string> = {
   "perf-improver": "3490a1cda5cf5390",
   "perf-reviewer": "5a2b7ad456819e0f",
   "project-chat": "3b1af1a0b0320314",
-  "project-lead": "453bf288fb2223b8",
+  "project-lead": "6b6cecd2ca889586",
   publish: "e41e88cca9c250b5",
   "review-fixer": "cde0e49989968871",
   reviewer: "55ef547a4155d4db",
@@ -134,9 +134,9 @@ const digest = (value: unknown) =>
 // Everything that an agent reads, by the list of the project, as it was before each
 // service had its own folder, with the uses that came since, without `choosing` and `splitting`.
 const everything = {
-  "GitHub Issues": "8c6d4049aec4799d",
-  "Asana project": "64135e3d6fc2dd13",
-  "Asana parent task": "a4013af7d063979e",
+  "GitHub Issues": "39ae72fac4de7d66",
+  "Asana project": "78b21dd969dc6deb",
+  "Asana parent task": "d1426406fe636461",
 };
 
 test("Every message stays the same for each kind of task list", () => {
@@ -160,8 +160,8 @@ test("Every message stays the same for Claude and for Codex", () => {
   const known = [...messages(lists[0], "claude")].filter(
     ([name]) => !(name.split(",")[0] in splitting),
   );
-  assert.equal(digest(known), "3d0475582d3bac91");
-  assert.equal(digest([...messages(lists[0], "codex")]), "c0d54c199ba6fe35");
+  assert.equal(digest(known), "40c0262e044fdbc7");
+  assert.equal(digest([...messages(lists[0], "codex")]), "c183e4168e78772c");
 });
 
 // The same for each use that starts with a skill, for both tools that have skills, with and

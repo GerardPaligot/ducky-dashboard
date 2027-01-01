@@ -300,7 +300,7 @@ test("A refused plan starts nothing, and the lead can read why", async (t) => {
   nothingStarted(l);
   const { body } = await l.ask("GET");
   assert.deepEqual(
-    [body.proposal.state, body.proposal.reasonOfTheOwner],
+    [body.proposals[0].state, body.proposals[0].reasonOfTheOwner],
     ["refused", reason],
   );
   // The next one takes its place.

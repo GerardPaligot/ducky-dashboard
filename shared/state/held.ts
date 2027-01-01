@@ -38,6 +38,7 @@ export function overviewOf(
     designs: designs?.filter(isHere),
     roadmaps: roadmaps?.filter(isOwn),
     splits: splits?.filter(isHere),
+    taskEnds: data.taskEnds?.filter(isHere),
     compass: compass?.filter(isOwn),
     garden: garden && {
       looks: garden.looks.filter(isOwn),

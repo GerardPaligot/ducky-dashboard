@@ -68,6 +68,7 @@ const reasons: Record<Entry["kind"], string[]> = {
   Result: ["Do a smaller version", "Needs your answer", "Result ready"],
   Roadmap: ["Plan to approve", "Plan · Needs you"],
   Split: ["Split to approve", "Needs you"],
+  End: ["Mark as done failed", "Ducky does not know if Mark as done worked"],
   Lesson: ["Rules to decide"],
   Compass: [
     ...["Principles to decide", "Principles to finish", "Principles stopped"],
@@ -125,6 +126,7 @@ const places: {
   Design: ({ taskId }) => ({ taskId }),
   Result: ({ taskId }) => ({ taskId }),
   Split: ({ taskId }) => ({ taskId }),
+  End: ({ taskId, url }) => ({ taskId, url }),
   Roadmap: () => ({}),
   Lesson: () => ({}),
   Compass: () => ({}),
@@ -155,6 +157,7 @@ test("A need names its task and its address", () => {
   assert.deepEqual([...withTask].sort(), [
     "Agent",
     "Design",
+    "End",
     "PR",
     "Plan",
     "Result",
@@ -162,7 +165,7 @@ test("A need names its task and its address", () => {
     "Task",
     "Workflow",
   ]);
-  assert.deepEqual([...withUrl].sort(), ["PR", "Task", "Workflow"]);
+  assert.deepEqual([...withUrl].sort(), ["End", "PR", "Task", "Workflow"]);
 });
 
 test("The service says the needs of the page of a project", () => {
@@ -326,4 +329,26 @@ test("The report of a task is the last one of its workflow, without what is priv
   );
   assert.equal(answer.report?.id, list[1].id);
   assert.equal(answer.report?.content.checked?.[0].what, "Day 3");
+});
+
+test("The work of a plan says its name, which is Plan without one", () => {
+  const roadmap = whole.roadmaps!.find((r) =>
+    got(workAnswer(saved)).projects.some((p) =>
+      p.tasks.some((t) => t.plan?.id === r.id),
+    ),
+  )!;
+  const namesOf = (name?: string) => {
+    const roadmaps = whole.roadmaps!.map((r) =>
+      r.id === roadmap.id ? { ...r, name } : r,
+    );
+    const next = { ...whole, roadmaps };
+    const items = workShape
+      .parse(got(workAnswer(savedOf({ view, whole: next }, small))))
+      .projects.flatMap((p) => p.tasks);
+    return new Set(
+      items.flatMap((t) => (t.plan?.id === roadmap.id ? [t.plan.name] : [])),
+    );
+  };
+  assert.deepEqual([...namesOf("Speed")], ["Speed"]);
+  assert.deepEqual([...namesOf()], ["Plan"]);
 });

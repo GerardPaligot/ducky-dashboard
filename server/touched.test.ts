@@ -23,10 +23,12 @@ const ducky = [
     "/api/lessons/team",
   ],
   ...["/api/relay", "/api/relay/link", "/api/relay/remove"],
+  "/api/task-commands/try",
 ];
 const whole = [
   ...["/api/projects", "/api/projects/pause", "/api/projects/remove"],
   ...["/api/projects/services", "/api/task-places"],
+  "/api/task-commands",
   ...["/api/computers", "/api/computers/check", "/api/computers/clone"],
   "/api/computers/runs-on",
 ];
@@ -43,7 +45,13 @@ const named = [
   ],
   ...["/api/merge", "/api/plans", "/api/publish", "/api/roadmaps"],
   "/api/splits",
-  ...["/api/talks", "/api/team", "/api/update", "/api/update/repository"],
+  ...[
+    "/api/talks",
+    "/api/task-ends",
+    "/api/team",
+    "/api/update",
+    "/api/update/repository",
+  ],
   ...["/api/workflows", "/api/workflows/folder", "/api/worktrees/keep"],
   ...["/api/worktrees/remove", "/api/written", "/api/written/done"],
 ];

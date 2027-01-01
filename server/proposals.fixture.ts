@@ -7,6 +7,7 @@ import { type ProposalState } from "../shared/schema/proposals.ts";
 import { garden } from "./compass.fixture.ts";
 import { createContext } from "./context.ts";
 import { createProposals, now } from "./proposals.ts";
+import { createReading } from "./reading.ts";
 
 export type Refused = { id: string; projectId: string };
 
@@ -36,6 +37,9 @@ export async function wishes(
     turnOf: ducky.workflowEngine.turnOf,
     projectSnapshot: ducky.projectSnapshot,
     address: () => "http://ducky",
+    reading: createReading({
+      ...{ services: g.services, stores: ducky, directory: ducky.everyTool },
+    }),
   };
   const store = {
     get: (id: string) => all.get(id),

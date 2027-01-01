@@ -1,4 +1,5 @@
 import { tasksOf } from "../../../services/index.ts";
+import { hiddenTitle } from "../../../shared/lessons.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import {
   type ShownTeamLessons,
@@ -114,7 +115,9 @@ export const teamLessons: Route[] = [
         const { projects = [], tasks } = read();
         const leak = leakInLesson(
           value.text,
-          tasks.flatMap((t) => (tasksOf(t.id).private ? [t.title] : [])),
+          tasks.flatMap((t) =>
+            tasksOf(t.id).private ? [hiddenTitle(t.id, t.title)] : [],
+          ),
           projects
             .filter((p) => lesson.sources.some((s) => s.projectId === p.id))
             .flatMap(namesOf),

@@ -5,7 +5,11 @@ import assert from "node:assert/strict";
 import { adapters } from "../server/adapters.ts";
 import { createGate } from "../server/sources/gate.ts";
 import { createPace } from "../server/sources/pace.ts";
-import { type CodeReads, type TasksReads } from "../server/sources/roles.ts";
+import {
+  type CodeReads,
+  type TasksReads,
+  type Tools,
+} from "../server/sources/roles.ts";
 import { type Read } from "../server/sources/run.ts";
 import { fromOutside } from "../shared/outside.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -44,7 +48,7 @@ const silent = () =>
   Object.assign(Error("private"), { stderr: "error connecting to it" });
 
 // One service whose command answers, says nothing, or counts.
-function reading(folder: string, answers: Read) {
+function reading(folder: string, answers: Read, more?: Partial<Tools>) {
   const state = { down: false, asked: [] as string[][] };
   const read: Read = async (command, args, ...more) => {
     state.asked.push([command, ...args]);
@@ -59,7 +63,15 @@ function reading(folder: string, answers: Read) {
     linked: (load) => load,
     repositories: () => [],
     written: () => [],
+    lists: {
+      get: () => undefined,
+      kept: () => undefined,
+      keep: () => {},
+      closedSince: () => new Set(),
+      whyRefused: async () => undefined,
+    },
     workspace: { get: () => undefined, save: () => {} },
+    ...more,
   });
   return { state, reads };
 }
@@ -101,9 +113,15 @@ for (const words of taskServices()) {
   const { folder, name } = words;
   const given = () => required(cases.get(folder)!.tasks, folder);
   const readsOf = () => {
-    const { read } = given();
-    const { reads, state } = reading(folder, read);
+    const { read, tools } = given();
+    const { reads, state } = reading(folder, read, tools?.());
     return { state, tasks: reads.tasks as TasksReads };
+  };
+  // A service that reads its lists only so often answers from the last one until then.
+  const later = (t: TestContext) => {
+    if (!words.readEvery) return;
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    return () => seconds(t, words.readEvery! + 1);
   };
 
   test(`${name} reads the forms of its tasks and lists`, () => {
@@ -136,14 +154,14 @@ for (const words of taskServices()) {
   });
 
   test(`${name} gives its list, and what is of the owner`, async () => {
-    const { home, id, url } = given();
+    const { home, id, url, page = url } = given();
     const { tasks } = readsOf();
     assert.equal(tasks.last(home), undefined);
     assert.equal(tasks.readAt(home), undefined);
     await tasks.check(home);
     const { listed } = await tasks.list(home);
     const found = task.parse(listed.find((l) => l.task.id === id)?.task);
-    assert.equal(found.url, url);
+    assert.equal(found.url, page);
     assert.ok(!found.completed);
     // Without them, the page says that Ducky could not read them.
     assert.ok(found.relations ?? listed.find((l) => l.task.id === id)?.related);
@@ -154,7 +172,8 @@ for (const words of taskServices()) {
     assert.ok(tasks.readAt(home));
   });
 
-  test(`${name} tells a task that is not there from one it cannot read`, async () => {
+  test(`${name} tells a task that is not there from one it cannot read`, async (t) => {
+    const wait = later(t);
     const { home, id, missing } = given();
     const { state, tasks } = readsOf();
     const first = await tasks.detail(id, home);
@@ -163,6 +182,7 @@ for (const words of taskServices()) {
     assert.equal((await tasks.state(id))?.state, "open");
     assert.equal(await tasks.wrote(id), true);
     assert.equal(await tasks.state(missing), undefined);
+    wait?.();
     state.down = true;
     await assert.rejects(tasks.state(missing));
     await assert.rejects(tasks.state(id));
@@ -171,7 +191,8 @@ for (const words of taskServices()) {
     await assert.rejects(tasks.check(home));
   });
 
-  test(`${name} says who wrote a task, from an answer of now`, async () => {
+  test(`${name} says who wrote a task, from an answer of now`, async (t) => {
+    const wait = later(t);
     const { home, id, missing } = given();
     const { state, tasks } = readsOf();
     const origin = await tasks.origin(id);
@@ -180,9 +201,11 @@ for (const words of taskServices()) {
     assert.ok(!fromOutside(origin));
     assert.equal(origin.digest, (await tasks.detail(id, home)).digest);
     const before = state.asked.length;
+    wait?.();
     await tasks.origin(id);
     assert.ok(state.asked.length > before);
     await assert.rejects(tasks.origin(missing));
+    wait?.();
     state.down = true;
     await assert.rejects(tasks.origin(id));
   });

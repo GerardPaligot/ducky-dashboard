@@ -2,7 +2,7 @@ import { hasCode, hasList, repositoryList } from "./tasks.ts";
 import {
   codeOf,
   codeServices,
-  taskServices,
+  namedTasks,
   tasksIn,
 } from "../services/index.ts";
 import { ideaMethod } from "./ideas.ts";
@@ -53,7 +53,10 @@ export const chiefOfStaff = {
 4. Say which steps wait for a merge. You never merge.`,
 };
 
-type Project = Pick<DuckyProject, "name" | "repository" | "sourceId" | "tasks">;
+type Project = Pick<
+  DuckyProject,
+  "name" | "ownLists" | "repository" | "sourceId" | "tasks"
+>;
 
 // Only where an agent may create tasks. Two projects of one checkout share their bots, and
 // one of them can have its tasks in another service.
@@ -86,7 +89,11 @@ const mainFolder =
 const everywhere = (project: Project) =>
   hasCode(project)
     ? [
-        ...new Set([...codeServices(), ...taskServices()].map((s) => s.name)),
+        ...new Set(
+          [...codeServices(), ...namedTasks(project.ownLists)].map(
+            (s) => s.name,
+          ),
+        ),
       ].join(" or ")
     : "an outside service";
 
@@ -126,7 +133,7 @@ const leadRules = (project: Project) =>
     `${aboutProject(project)} It is for what to do next, by whom, and in which order.`,
     mainFolder,
     `Read the state of the project from Ducky with \`curl -sS -H "Authorization: Bearer ${leadBlanks.key}" ${leadBlanks.address}${leadPath}\`. The answer says when it was read, what Ducky could not read, and in "how" how to write a plan. Read it again before each plan. Never say that something is free, done or not blocked if Ducky could not read it.`,
-    `When the owner wants a plan, send it as JSON to the same address with a POST, the same header and \`-H "Content-Type: application/json" --data @-\`. Ducky answers with what is wrong, or that the owner can now read it. It takes the place of your earlier plan that waits for an answer.`,
+    `When the owner wants a plan, send it as JSON to the same address with a POST, the same header and \`-H "Content-Type: application/json" --data @-\`. Ducky answers with what is wrong, or that the owner can now read it. A project can have several plans at the same time, one for each topic. Send \`name\` for a new topic, or \`changes\` with the ID of a plan for more work on its topic. It takes the place of your earlier plan that waits for the same plan.`,
     "Only the owner approves a plan, with a click on the page of the project. Never say that a plan is approved or runs, unless the state says so.",
     "That key is for this conversation only. Never show it, write it in a file or give it to an agent. Never use another address of Ducky, and never try to approve, start, stop or change something yourself.",
     `Never open or merge a pull request, start, stop or answer an agent, or write a comment on ${everywhere(project)}. Never create or edit an issue or a task. Propose a plan, or tell the owner what to do.`,

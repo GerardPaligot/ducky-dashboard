@@ -13,6 +13,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const names: Record<string, RegExp> = {
   asana: /asana/gi,
   github: /github|\bgh\b/gi,
+  mylist: /\bmylist\b|mylist[A-Z]|my own list/gi,
   orca: /\borca\b|orca[A-Z]/gi,
   paseo: /paseo/gi,
 };

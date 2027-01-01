@@ -9,6 +9,7 @@ import { runsOn } from "./located.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type createProposals, type Proposing } from "./proposals.ts";
 import { type Item } from "./proposals-writing.ts";
+import { Refusal } from "./refusal.ts";
 import { type Held, type Slots } from "./slots.ts";
 
 const now = () => new Date().toISOString();
@@ -130,8 +131,13 @@ export function createQueue<
           wait(lacks?.tool ? lacks : { note: error });
         }
       }
-    } catch {
-      wait({ note: "Ducky could not check everything that it needs." });
+    } catch (error) {
+      wait({
+        note:
+          error instanceof Refusal
+            ? error.message
+            : "Ducky could not check everything that it needs.",
+      });
     } finally {
       release();
     }

@@ -3,7 +3,13 @@
 // server and the demo share this.
 import { codeOf } from "../services/index.ts";
 import { botsOf } from "./bots.ts";
-import { hasWords, leakIn, plainOf, sameWords } from "./lessons.ts";
+import {
+  hasWords,
+  leakIn,
+  plainOf,
+  sameWords,
+  type HiddenTitle,
+} from "./lessons.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
 import { isTeamId } from "./schema/team.ts";
@@ -110,7 +116,7 @@ const hasFile = (text: string) =>
 // the owners of the team.
 export function leakInLesson(
   text: string,
-  titles: string[],
+  titles: HiddenTitle[],
   names: string[],
 ): string | undefined {
   const leak = leakIn(text, titles);

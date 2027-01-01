@@ -14,6 +14,8 @@ import { type Snapshot } from "../schema/snapshot.ts";
 import { type ShownRun } from "../schema/workflows.ts";
 import { withServices } from "../services.ts";
 import { toolItem } from "../tool-names.ts";
+import { type ShownTaskEnd } from "../schema/task-ends.ts";
+import { projectView } from "./held.ts";
 import { toolEntries } from "./missingTools.ts";
 import { needs, waitsSince, type Needs } from "./needs.ts";
 import { needsOf } from "./stage-now.ts";
@@ -22,6 +24,7 @@ import {
   branchEntry,
   key,
   prEntry,
+  queue,
   roadmapEntry,
   runEntry,
   taskEntry,
@@ -539,4 +542,49 @@ test("a task of somebody else that waits for the confirmation is in its project"
     groups.flatMap((g) => g.items.map((i) => i.reason)),
     ["Confirm its text"],
   );
+});
+
+test("The end of a task that needs the owner is in the panel and on the page of its project", () => {
+  const list = crypto.randomUUID();
+  const end = (
+    n: number,
+    projectId: string,
+    state: ShownTaskEnd["state"],
+  ): ShownTaskEnd => ({
+    ...{ id: crypto.randomUUID(), projectId, title: "End " + n },
+    ...{ taskId: `mylist:${list}:${n}`, createdAt: at, tries: 1, state },
+  });
+  const reason = "The file is closed.";
+  const data = world(
+    { kites: {}, zoo: {} },
+    {
+      taskEnds: [
+        end(1, "kites", { kind: "failed", at, reason }),
+        end(2, "kites", { kind: "unknown", at, reason }),
+        end(3, "kites", { kind: "yours", at }),
+        end(4, "zoo", { kind: "yours", at }),
+        // Ducky goes on with these.
+        end(5, "zoo", { kind: "wanted" }),
+        end(6, "zoo", { kind: "running", at }),
+      ],
+    },
+  );
+  assert.deepEqual(short(data), [
+    ["kites", 3, ["End 1", "End 2", "End 3"]],
+    ["zoo", 1, ["End 4"]],
+  ]);
+  const { groups } = needs(data);
+  assert.deepEqual(
+    groups[0].items.map(({ reason, tone }) => [reason, tone]),
+    [
+      ["Mark as done failed", "failed"],
+      ["Ducky does not know if Mark as done worked", "waiting"],
+      ["Close the task in your list", "waiting"],
+    ],
+  );
+  for (const { items, projects } of groups) {
+    const page = queue(projectView(projects[0].id, data), data);
+    assert.deepEqual(titles(page), titles(items));
+    for (const item of items) assert.equal(waitsSince(item, data), at);
+  }
 });

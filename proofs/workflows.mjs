@@ -507,6 +507,8 @@ await proveDemo(async (demo) => {
     "Plan · Your choice",
     // The plan of the Chief of Staff.
     "Plan · Needs you",
+    // The plan that waits for the owner while two others run.
+    "Plan to approve",
     "Design to review",
     // The Architect that asks the owner.
     "Needs you",

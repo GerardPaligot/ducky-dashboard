@@ -1,6 +1,7 @@
 import { asana } from "./asana/index.ts";
 import type { Service } from "./contract.ts";
 import { github } from "./github/index.ts";
+import { mylist } from "./mylist/index.ts";
 import { none } from "./none/index.ts";
 import { orca } from "./orca/index.ts";
 import { paseo } from "./paseo/index.ts";
@@ -12,6 +13,7 @@ export const services: Service[] = [
   github,
   paseo,
   orca,
+  mylist,
 ];
 
 type Named = Pick<Service, "command" | "folder" | "name">;
@@ -108,6 +110,15 @@ export const closedNames = () =>
     .map((s) => `${s.name} ${s.words.noun}`)
     .join(" or ");
 
-// The services whose tasks nothing outside may show, such as "Asana".
-export const privateNames = () =>
-  joined(taskServices().filter((s) => s.private));
+// The services of tasks that a text names. The lists of the owner are only among them for who
+// can meet one, so that the texts of everybody else name nothing that they do not use.
+export const namedTasks = (ownLists = false) =>
+  taskServices().filter((s) => ownLists || !s.commands);
+
+// Those whose tasks nothing outside may show.
+export const privateServices = (ownLists?: boolean) =>
+  namedTasks(ownLists).filter((s) => s.private);
+
+// The same in a sentence, such as "Asana".
+export const privateNames = (ownLists?: boolean) =>
+  joined(privateServices(ownLists));

@@ -3,7 +3,12 @@
 // projects itself, and the owner decides. Nothing here writes a bot.
 import { basename } from "node:path";
 import { codeName, codeOf } from "../services/index.ts";
-import { copiedWords, hasWords, leakIn } from "../shared/lessons.ts";
+import {
+  copiedWords,
+  hasWords,
+  leakIn,
+  type HiddenTitle,
+} from "../shared/lessons.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type LessonAnswer } from "../shared/schema/lessons.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -61,7 +66,7 @@ export function createTeamLessons(
     stores: Pick<Stores, "bots" | "lessons" | "projects" | "team">;
   },
   learned: Pick<LearnedRules, "all" | "rulesInProject">,
-  titlesOf: (project: DuckyProject) => Promise<string[]>,
+  titlesOf: (project: DuckyProject) => Promise<HiddenTitle[]>,
 ) {
   const { bots, lessons, projects, team: teams } = stores;
 

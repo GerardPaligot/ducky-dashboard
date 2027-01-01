@@ -90,6 +90,9 @@ test("A lesson has nothing that only one project has", () => {
   ];
   for (const [text, expected] of cases)
     assert.equal(leakInLesson(text, titles, names), expected, text);
+  // Also the title of a task in a list of the owner.
+  const own = [{ ownList: titles[0] }];
+  assert.match(leakInLesson(titles[0], own, []) ?? "", /^the title of a task/);
 });
 
 test("The same login in other letters is one owner, and on two services it is not", () => {
