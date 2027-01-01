@@ -5,6 +5,7 @@ import { textLimit } from "../shared/outside.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Origin } from "../shared/schema/outside.ts";
+import { type Written } from "../shared/schema/written.ts";
 import { createOutside } from "./outside.ts";
 import { written } from "./outside.fixture.ts";
 import { NotConfirmed } from "./orchestrators/guarded.ts";
@@ -30,6 +31,7 @@ function setup(ready = true) {
     waiting: () => {},
     assignments: [] as Partial<Assignment>[],
     runs: {} as Record<string, { taskId: string }>,
+    works: {} as Record<string, Partial<Written>>,
   };
   const call =
     (name: string) => async (prompt?: string, check?: () => Promise<void>) => {
@@ -58,7 +60,7 @@ function setup(ready = true) {
       outside: openOutside(":memory:"),
       projects: { allAssignments: () => state.assignments },
       workflows: { run: (id: string) => state.runs[id] },
-      written: { get: () => undefined },
+      written: { get: (id: string) => state.works[id] },
     } as unknown as Stores,
   });
   const confirm = async () =>
@@ -164,6 +166,23 @@ test("An agent gets the text of a task that it cannot read itself, once", async 
   s.state.origin = given();
   s.state.waiting = () => (s.state.origin = given({ standing: "unknown" }));
   await assert.rejects(start(), unconfirmed(/changed while the start waited/));
+});
+
+test("The work of a bot gets the text of the task that it is about, and not of one that only led to it", async () => {
+  const s = setup();
+  s.state.origin = written({ standing: "team", given: true });
+  const start = async (work: Partial<Written>) => {
+    s.state.works["work:1"] = work;
+    await s.tool.launchIn("w", input, none, { taskIds: ["work:1"] });
+    return s.state.calls.at(-1)!.prompt!;
+  };
+  const both = { about: taskId, sources: [taskId] };
+  assert.match(await start(both), /The text of task example\/app#4, from/);
+  assert.equal(await start({ sources: [taskId] }), "Do it");
+  // One from outside needs its confirmation in both cases.
+  s.state.origin = written({ standing: "unknown", given: true });
+  for (const work of [both, { sources: [taskId] }])
+    await assert.rejects(start(work), unconfirmed(/Read and confirm its text/));
 });
 
 test("A task that is not from outside starts as before", async () => {

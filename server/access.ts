@@ -24,6 +24,8 @@ export type Access =
   | { only: "block" }
   // Only the agent that chooses the reviewers of a task, on this Mac, in the same way.
   | { only: "choice" }
+  // Only the agent that says which bots of the owner start, on this Mac, in the same way.
+  | { only: "starter" }
   // Only the agent that reads a design for its approval, on this Mac, in the same way.
   | { only: "design" }
   // Only the conversation of a task with the Chief of Staff, on this Mac, in the same way.
@@ -91,7 +93,7 @@ export type SplitKey = { splitId: string; requestId: string };
 const byKey = [
   ...["lead", "check", "lesson", "block", "design", "talk", "review", "fix"],
   ...["end", "judge", "compass", "compare", "garden", "name", "choice"],
-  "split",
+  ...["split", "starter"],
 ];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
@@ -150,6 +152,8 @@ export interface Gate {
   findComparison(key: string): CompareKey | undefined;
   // The split whose agent has this key.
   findSplit(key: string): SplitKey | undefined;
+  // The question about the bots of the owner that this key can answer.
+  findStarter(key: string): string | undefined;
   routes: Route[];
 }
 
@@ -175,6 +179,7 @@ export interface Admitted {
   judge?: JudgeKey;
   compare?: CompareKey;
   split?: SplitKey;
+  starter?: string;
   value: unknown;
 }
 
@@ -210,6 +215,7 @@ export async function admit(
     findJudge,
     findComparison,
     findSplit,
+    findStarter,
     routes,
   }: Gate,
 ): Promise<Admitted | Answer> {
@@ -269,6 +275,7 @@ export async function admit(
   const judges = access?.only === "judge";
   const compares = access?.only === "compare";
   const splits = access?.only === "split";
+  const starts = access?.only === "starter";
   // Whatever else the request has, such as the page token.
   if (key && !byKey.includes(access?.only ?? ""))
     return refuse(
@@ -303,7 +310,9 @@ export async function admit(
                                   ? "This key can only say once which reviewers a task needs. Only the owner can do the rest, on the page."
                                   : findSplit(key)
                                     ? "This key can only read its task and answer once. Only the owner can do the rest, on the page."
-                                    : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+                                    : findStarter(key)
+                                      ? "This key can only say once which bots start. Only the owner can do the rest, on the page."
+                                      : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -401,10 +410,16 @@ export async function admit(
       401,
       "This key is not valid any more. This work is over, so stop here.",
     );
+  const starter = starts && key ? findStarter(key) : undefined;
+  if (starts && !starter)
+    return refuse(
+      401,
+      "This key is not valid any more. This question is over, so stop here.",
+    );
   const allowed = {
     ...{ lead, check, lesson, block, design, talk, review, fix },
     ...{ end, judge, compass, compare, garden, name, choice },
-    split,
+    ...{ split, starter },
   };
   const exists =
     publicOrigin || !access || ["mac", ...byKey].includes(access.only);

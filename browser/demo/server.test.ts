@@ -11,6 +11,7 @@ import { compassAgentPath } from "../../shared/compass.ts";
 import { endPath, judgePath } from "../../shared/completions.ts";
 import { checkPath } from "../../shared/final.ts";
 import { leadPath } from "../../shared/chat.ts";
+import { ownPath } from "../../shared/own-bots.ts";
 import { gardenPath } from "../../shared/garden.ts";
 import { fixesPath, reviewPath } from "../../shared/local.ts";
 import { lessonPath } from "../../shared/lessons.ts";
@@ -49,7 +50,14 @@ test("the demo answers the same requests as the server", () => {
           fixesPath,
           judgePath,
         ],
-        ...[compassAgentPath, gardenPath, leadPath, lessonPath, reviewPath],
+        ...[
+          compassAgentPath,
+          gardenPath,
+          leadPath,
+          lessonPath,
+          ownPath,
+          reviewPath,
+        ],
         splitPath,
       ].includes(r.path) &&
       !r.path.startsWith(checkPath) &&

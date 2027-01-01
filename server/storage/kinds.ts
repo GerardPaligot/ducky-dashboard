@@ -44,6 +44,10 @@ const oldBot = z.looseObject({
 
 type OldBot = z.infer<typeof oldBot>;
 
+// The job of a bot of the owner has the same name, and is an object.
+const isOld = (record: object) =>
+  "job" in record && typeof record.job === "string";
+
 const kindedBot = ({ job, ...bot }: OldBot) => ({ ...bot, kind: kindFor(job) });
 
 // An older record has only one reviewer.
@@ -70,7 +74,7 @@ export function giveKinds(db: DatabaseSync, path: string) {
           }))
       : [];
   const old = rowsOf("bots", "id")
-    .filter(({ record }) => "job" in record)
+    .filter(({ record }) => isOld(record))
     .map(({ record }) => oldBot.parse(record));
   if (!old.length) return;
   const copy = path + ".before-kinds";
@@ -120,10 +124,10 @@ export function giveKinds(db: DatabaseSync, path: string) {
     // A design keeps a copy of its bots, to say if one changed since.
     for (const { id, record } of rowsOf("designs", "id")) {
       const bots = z.array(z.looseObject({})).parse(record.bots ?? []);
-      if (bots.some((b) => "job" in b))
+      if (bots.some(isOld))
         save("designs", "id", id, {
           ...record,
-          bots: bots.map((b) => ("job" in b ? kindedBot(oldBot.parse(b)) : b)),
+          bots: bots.map((b) => (isOld(b) ? kindedBot(oldBot.parse(b)) : b)),
         });
     }
     const workflows = rowsOf("workflows", "sourceId");

@@ -14,7 +14,7 @@ export const bots: Routes = (ducky) => [
     touches: "ducky",
     // The form checked the account and the model, and each launch checks again.
     async answer({ value }) {
-      const { bots, projects, workflows } = ducky;
+      const { bots, ownStarts, projects, workflows } = ducky;
       const parsed = botRequest.safeParse(value);
       if (!parsed.success)
         return refuse(
@@ -36,6 +36,7 @@ export const bots: Routes = (ducky) => [
       if (request.type === "delete") {
         bots.remove(request.id);
         workflows.removeBot(request.id);
+        ownStarts.endFor(request.id);
         return ok();
       }
       // An open conversation keeps its title. The page offers the new one there.

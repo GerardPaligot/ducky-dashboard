@@ -12,6 +12,7 @@ import {
 } from "../shared/completions.ts";
 import { checkMethod, fillCheck } from "../shared/final.ts";
 import { finderMethod } from "../shared/garden.ts";
+import { chooserPrompt } from "../shared/own-prompts.ts";
 import { lessonMethod } from "../shared/lessons.ts";
 import { fillLocal, fixRules, reviewRules } from "../shared/local.ts";
 import { reportRules } from "../shared/reports.ts";
@@ -92,6 +93,13 @@ export const prompts: Record<KeyKind, ((key: string) => string)[]> = {
     (key) => compass.finderMethod(address, key),
     (key) => compass.writerMethod(address, key),
     (key) => compass.testerMethod(address, key),
+  ],
+  starter: [
+    (key) =>
+      chooserPrompt({
+        ...{ address, key, bots: [], events: [] },
+        now: "2026-01-01T10:00:00Z",
+      }),
   ],
   split: splitUses.map(
     (use) => (key: string) => fillSplit(splitMethodOf(use) || "", address, key),

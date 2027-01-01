@@ -46,8 +46,10 @@ test("Only a bot that writes the code of a task without a design says its goal",
   assert.match(prompt(), asksGoal);
   assert.match(prompt({ design: { kind: "without" } as never }), asksGoal);
   assert.doesNotMatch(prompt({ design: follow }), asksGoal);
+  // A bot with a job of the owner can write code too.
+  assert.equal(saysGoal(request({ profile: "own-writer" })), true);
   for (const { id: profile } of profiles)
-    if (profile !== "auto") {
+    if (!["auto", "own-writer"].includes(profile)) {
       const start = request({ profile, instructions: "Mine." });
       assert.equal(saysGoal(start), false, profile);
       assert.doesNotMatch(endMethod(start), asksGoal, profile);

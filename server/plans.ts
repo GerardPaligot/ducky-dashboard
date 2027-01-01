@@ -66,6 +66,7 @@ import { type Completions } from "./storage/completions.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Plans } from "./storage/plans.ts";
 import { type Roadmaps } from "./storage/roadmaps.ts";
+import { type OwnBots } from "./storage/own-bots.ts";
 import { type Splits } from "./storage/splits.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { createWalks } from "./walks.ts";
@@ -97,6 +98,7 @@ export function createPlanner(
   plans: Plans,
   roadmaps: Roadmaps,
   splits: Splits,
+  ownBots: OwnBots,
   workflows: Workflows,
   designs: Designs,
   // Starts an agent, and first the design of its task if it has a designer.
@@ -110,7 +112,7 @@ export function createPlanner(
   completions: Completions,
 ) {
   const { git } = services;
-  const starts = createStarts({ plans, roadmaps, splits });
+  const starts = createStarts({ ownBots, plans, roadmaps, splits });
   const walks = createWalks({ roadmaps, splits });
   const unchecked = (name: string) => wait(`Ducky cannot check ${name}.`);
   const unreadCode = ({ repository }: DuckyProject) =>
@@ -371,7 +373,7 @@ export function createPlanner(
   );
   const checkWhole = createWholeCheck({ splits }, readTask);
   const { joinStart } = createJoining(services, {
-    ...{ designs, plans, projects, roadmaps, splits, workflows },
+    ...{ designs, ownBots, plans, projects, roadmaps, splits, workflows },
   });
 
   // The worktree starts from this Mac's copy of the default branch.
@@ -560,7 +562,7 @@ export function createPlanner(
     if (verdict.kind !== "ready" || !project) return { verdict };
     // It was met before the owner chose to wait for the others, and what happened since
     // does not count. Only a merge is read again, for its commit.
-    if (afterOthers && condition.type !== "pr")
+    if (condition.type === "own" || (afterOthers && condition.type !== "pr"))
       return { verdict: sure({ kind: "ready" }), project };
     const found = await checkCondition(
       condition,
@@ -636,6 +638,7 @@ export function createPlanner(
           readyAt:
             plan.state.kind === "waiting" ? plan.state.queue?.since : undefined,
           ...{ approvedBot: true, approvedSteps: true, split: plan.split },
+          own: plan.own,
           gate: () => {
             full = slots.held(catalog, place);
             const now = starts.get(plan.id);

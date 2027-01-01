@@ -4,6 +4,7 @@ import {
   cleanupsName,
   lessonsName,
   oldCommits,
+  ownBotsName,
   repairName,
 } from "../shared/names.ts";
 import { type Health } from "../shared/schema/health.ts";
@@ -78,7 +79,9 @@ export async function readSubject(launching: Launching) {
     title =
       request.cleanup || profile === "cleanup-finder"
         ? cleanupsName
-        : lessonsName;
+        : profile === "start-chooser"
+          ? ownBotsName
+          : lessonsName;
   } else if (tests) {
     data = { tasks: [], prs: [], errors: {} };
     title = oldCommits;

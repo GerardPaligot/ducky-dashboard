@@ -26,8 +26,10 @@ import {
   check,
   checkFormat,
   followersOf,
+  followsSkill,
   joined,
   linkOf,
+  longestOf,
   settled,
   Stop,
   sync,
@@ -38,7 +40,6 @@ import {
 } from "./follow-sync.ts";
 import { harnessName, harnessOf, sameHarness, withHarness } from "./harness.ts";
 import { fitsKind, type Bot } from "./schema/bots.ts";
-import { instructionLimit } from "./schema/launch.ts";
 import {
   isTeamId,
   type CopyRequest,
@@ -124,12 +125,13 @@ function toTeam(edit: TeamEdit, link: Following, places: Places): TeamEdit {
       const { instructions } = next;
       for (const key of [
         ...["name", "picture", "kind", "settings"],
-        ...["comments", "createsIssues", "format"],
+        ...["comments", "createsIssues", "format", "job"],
       ] as (keyof typeof next)[])
         if (stable(next[key]) !== stable(now[key]))
           Object.assign(result, { [key]: next[key] });
-      if (!fitsKind(result)) throw new Stop(changedMeanwhile);
-      return { ...result, instructions };
+      const saved = { ...result, instructions };
+      if (!fitsKind(saved)) throw new Stop(changedMeanwhile);
+      return saved;
     });
     return { on: "bots", request: { type: "save", bots } };
   }
@@ -473,7 +475,9 @@ function change(request: TeamRequest, before: Places, facts: Facts): Places {
       if (!known || known.as || !theirs || !own)
         throw new Stop(changedMeanwhile);
       const instructions = joined(theirs.instructions, more);
-      const excess = instructions.length - instructionLimit.project;
+      if (theirs.job?.skill && more.trim())
+        throw new Stop(followsSkill(theirs));
+      const excess = instructions.length - longestOf(theirs);
       if (excess > 0)
         throw new Stop(
           `The instructions are ${excess} characters too long together with those of ${teamNameOf(before, link.team)}. Shorten them.`,

@@ -79,6 +79,8 @@ export interface Call {
   compare?: CompareKey;
   // The split that the caller prepares. Only for its own route.
   split?: SplitKey;
+  // The question about the bots of the owner that the caller answers. Only for its own route.
+  starter?: string;
   userAgent?: string;
   // Keeps the caller signed in with this token.
   remember(token: string): void;

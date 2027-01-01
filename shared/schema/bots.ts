@@ -9,6 +9,7 @@ import {
   launchSettings,
 } from "./launch.ts";
 import { canReview, kinds, usesOf } from "./kinds.ts";
+import { ownJob } from "./own-job.ts";
 import { pictures } from "./pictures.ts";
 import { profiles } from "./profiles.ts";
 import { orchestratorId } from "./tools.ts";
@@ -50,17 +51,33 @@ const fields = z.strictObject({
   createsIssues: z.boolean().optional(),
   // How it writes a design. Only for an Architect. Absent means the default one.
   format: format.optional(),
+  // Only for a job of the owner, and always there.
+  job: ownJob.optional(),
 });
+
+// The longest job, with what a project adds. Its text goes in a piece of work with more lines.
+export const jobLimit = 3000;
+
+const hasJob = ({
+  instructions,
+  job,
+}: Pick<z.infer<typeof fields>, "instructions" | "job">) =>
+  !!job &&
+  (job.skill ? !instructions : !!instructions.trim()) &&
+  instructions.length <= jobLimit;
 
 export const fitsKind = ({
   kind,
   comments,
   createsIssues,
   format,
+  instructions,
+  job,
 }: Pick<
   z.infer<typeof fields>,
-  "kind" | "comments" | "createsIssues" | "format"
+  "kind" | "comments" | "createsIssues" | "format" | "instructions" | "job"
 >) =>
+  (kind === "own-job" ? hasJob({ instructions, job }) : !job) &&
   (!comments || canReview(kind)) &&
   (!createsIssues || kind === "assistant") &&
   (!format || usesOf(kind).some(designs));

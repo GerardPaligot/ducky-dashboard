@@ -24,7 +24,7 @@ const settings: Bot["settings"] = {
 };
 
 // A bot as it was saved before the kinds.
-type Old = Omit<Bot, "kind" | "was"> & { job: string };
+type Old = Omit<Bot, "job" | "kind" | "was"> & { job: string };
 
 const old = (n: number, job: string, more: Partial<Old> = {}): Old => ({
   ...{ id: uuid(n), sourceId, name: "Bot " + n, picture: "cat", job, settings },
