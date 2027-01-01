@@ -58,9 +58,15 @@ esac
     );
   npm();
 
-  // What the npm of these tests gives is not for the runs that they start.
-  const { CI, NODE_TEST_CONTEXT, npm_lifecycle_event, DUCKY_CHECK, ...others } =
-    process.env;
+  // What npm and CI give to these tests is not for the runs that they start.
+  const {
+    CI,
+    DUCKY_CHECK,
+    DUCKY_FILE_SECONDS,
+    NODE_TEST_CONTEXT,
+    npm_lifecycle_event,
+    ...others
+  } = process.env;
   const env = {
     ...others,
     HOME: at("home"),
