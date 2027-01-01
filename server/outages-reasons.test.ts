@@ -412,10 +412,13 @@ test("An answer says why something is missing when a source, a tool or a store f
         };
         return {
           ...{ dbPath, routes: ducky.routes, close: () => local.close() },
-          async read() {
+          // The requests at these places, in their order.
+          async read(places = [...scene.asked.keys()]) {
             const answers = [];
-            for (const [, path, headers] of scene.asked)
-              answers.push(await get(path, headers));
+            for (const i of places) {
+              const [, path, headers] = scene.asked[i];
+              answers.push({ i, ...(await get(path, headers)) });
+            }
             return answers;
           },
         };
@@ -431,18 +434,26 @@ test("An answer says why something is missing when a source, a tool or a store f
         assert.equal(status, 200, `${route} ${JSON.stringify(body)}`);
       }
       const silent: string[] = [];
-      const compare = (name: string, after: typeof before) => {
-        for (const [i, { body, status }] of after.entries()) {
-          const known = new Set(reasonsIn(before[i].body));
+      const look = ({ i, body }: (typeof before)[number]) => {
+        const known = new Set(reasonsIn(before[i].body));
+        return {
           // The pages of the projects compare the pull requests and say why they cannot.
           // The tasks at work only show what was last found.
-          const gone = lost(before[i].body, body).filter(
+          gone: lost(before[i].body, body).filter(
             (part) =>
               scene.asked[i][1] !== "/api/snapshot" || part !== ".overlaps",
-          );
-          if (status === 200 && !gone.length) continue;
-          if (!reasonsIn(body).some((reason) => !known.has(reason)))
-            silent.push(`${name} · ${scene.asked[i][1]} · ${gone.join(" ")}`);
+          ),
+          isExplained: reasonsIn(body).some((reason) => !known.has(reason)),
+        };
+      };
+      const compare = (name: string, after: typeof before) => {
+        for (const answer of after) {
+          const { gone, isExplained } = look(answer);
+          if (answer.status === 200 && !gone.length) continue;
+          if (!isExplained)
+            silent.push(
+              `${name} · ${scene.asked[answer.i][1]} · ${gone.join(" ")}`,
+            );
         }
       };
 
@@ -462,12 +473,32 @@ test("An answer says why something is missing when a source, a tool or a store f
           .prepare(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
           )
-          .all();
-        for (const { name } of tables) {
-          db.exec(`ALTER TABLE ${name} RENAME TO away`);
-          compare("table " + name, await works.read());
-          db.exec(`ALTER TABLE away RENAME TO ${name}`);
-        }
+          .all()
+          .map(({ name }) => String(name));
+        // A request that misses nothing without several tables misses nothing without one
+        // of them. The others are asked again with half of these tables, down to one.
+        const hide = async (names: string[], places?: number[]) => {
+          for (const name of names)
+            db.exec(`ALTER TABLE ${name} RENAME TO away_${name}`);
+          const after = await works.read(places);
+          for (const name of names)
+            db.exec(`ALTER TABLE away_${name} RENAME TO ${name}`);
+          if (names.length === 1) return compare("table " + names[0], after);
+          const again = after
+            .filter((answer) => {
+              const { gone, isExplained } = look(answer);
+              return answer.status !== 200 || gone.length || isExplained;
+            })
+            .map(({ i }) => i);
+          if (!again.length) return;
+          const half = Math.ceil(names.length / 2);
+          await hide(names.slice(0, half), again);
+          await hide(names.slice(half), again);
+        };
+        // The other scenes have few requests, and gain nothing.
+        const size = name === "inFinalCheck" ? 16 : 1;
+        for (let from = 0; from < tables.length; from += size)
+          await hide(tables.slice(from, from + size));
         db.close();
       }
       assert.deepEqual(silent, []);
