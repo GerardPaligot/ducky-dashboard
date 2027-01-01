@@ -107,7 +107,7 @@ A failure gives the shortest story that leads to the problem, from the start of 
 
 CI runs on the machines of GitHub, which are free for a public repository. The tests and the proofs are divided in six parts each, and every part has its own machine. A new test file or proof goes to one of them by itself.
 
-- **A machine of GitHub is slower than the Mac.** So a file can take 360 seconds there. Then it is stopped and named.
+- **A machine of GitHub is slower than the Mac.** CI stops and names a test file or a proof that did not end after 360 seconds. A test file that ends has a much lower limit: see [The slow files](#the-slow-files).
 - **The job `linux-service` is the only place with a real systemd.** `deploy/linux-real.sh` makes an account, and `deploy/linux-real.ts` installs, updates, returns and removes an invented Ducky there. It also restarts the services of the account, as a restart of the computer does. Both refuse to run anywhere but on a machine of GitHub. Never go around this.
 - **Never add a runner on a computer of the owner.** Anybody can open a pull request, and change what its CI runs. `deploy/ci-runner.sh` is only for a private repository.
 - **CI of somebody outside** waits until the owner approves it on the pull request. Read its changes first, also those of `.github/`.
@@ -171,7 +171,7 @@ Its service test, "The solution of a conflict waits with changes that nobody com
 
 Every test in `shared/` is quick, and so is each file that ends with `.quick.test.ts`, such as `server/final.quick.test.ts` beside `server/final.ts`. `npm run quick` runs all of them in less than 10 seconds.
 
-`testing/quick.ts` watches these files. One fails if it opens a database, starts a program, listens or connects, or waits with a timer, also when the code hides the error. The simulated time of `t.mock.timers` works. If a file is refused, give the data to the function. If the test needs what was refused, it is a service test, so take `quick` out of its name, or move it out of `shared/`.
+`testing/quick.ts` watches these files. One fails if it opens a database, starts a program, listens or connects, or waits for time to pass, also when the code hides the error. It cannot see a database that the code makes with `new DatabaseSync(path)` and never uses, so do not do that either. The simulated time of `t.mock.timers` works. If a file is refused, give the data to the function. If the test needs what was refused, it is a service test, so take `quick` out of its name, or move it out of `shared/`.
 
 ### The slow files
 

@@ -26,8 +26,11 @@ export function keepQuick(file: string) {
     );
   });
 
-  function refuse(what: string, where: object, names: string[]) {
-    const all = where as Record<string, (...args: unknown[]) => unknown>;
+  function refuse(what: string, where: object, names: (string | symbol)[]) {
+    const all = where as Record<
+      string | symbol,
+      (...args: unknown[]) => unknown
+    >;
     for (const name of names) {
       const start = all[name];
       const instead = function (this: unknown, ...args: unknown[]) {
@@ -47,10 +50,15 @@ export function keepQuick(file: string) {
     }
   }
 
-  // Another class would not reach the imports that exist.
-  refuse("opens a database", DatabaseSync.prototype, [
-    ...["open", "exec", "prepare"],
-  ]);
+  // Another class would not reach the imports that exist. So a database that is made and
+  // never used is not seen.
+  refuse(
+    "opens a database",
+    DatabaseSync.prototype,
+    Reflect.ownKeys(DatabaseSync.prototype).filter(
+      (name) => name !== "constructor",
+    ),
+  );
   refuse("starts a program", childProcess, [
     ...["spawn", "spawnSync", "exec", "execSync"],
     ...["execFile", "execFileSync", "fork"],
@@ -60,7 +68,8 @@ export function keepQuick(file: string) {
   refuse("starts a service", dgram.Socket.prototype, ["bind"]);
   for (const where of [globalThis, timers, waits])
     refuse("waits", where, ["setTimeout", "setInterval"]);
-  refuse("waits", Atomics, ["wait"]);
+  refuse("waits", Object.getPrototypeOf(waits.scheduler), ["wait"]);
+  refuse("waits", Atomics, ["wait", "waitAsync"]);
   refuse("waits", AbortSignal, ["timeout"]);
   syncBuiltinESMExports();
 }

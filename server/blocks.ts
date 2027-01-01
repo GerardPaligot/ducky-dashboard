@@ -85,19 +85,25 @@ export const plannedStep = (
 const inPlan = (roadmaps: Roadmap[], { id }: Pick<Run, "id">) =>
   roadmaps.some((r) => r.steps.some((s) => s.launch.requestId === id));
 
-export function chiefFor(
+const chiefIn = (
+  rules: Pick<AnswerRules, "bots" | "workflows">,
+  sourceId?: string,
+) =>
+  sourceId
+    ? chiefOf(rules.bots, sourceId, workflowOf(rules.workflows, sourceId).final)
+    : undefined;
+
+export const chiefFor = (
   stores: Pick<Stores, "bots" | "projects" | "workflows">,
   run: Run,
-) {
-  const sourceId = projectOf(stores, run)?.sourceId;
-  if (!sourceId) return;
-  const { final } = workflowOf(stores.workflows.list(), sourceId);
-  return chiefOf(stores.bots.list(), sourceId, final);
-}
+) =>
+  chiefIn(
+    { bots: stores.bots.list(), workflows: stores.workflows.list() },
+    projectOf(stores, run)?.sourceId,
+  );
 
-// Who answers the blocked agents of the project of this work, as the owner chose.
-export function answererFor(stores: Rules, run: Run) {
-  const sourceId = projectOf(stores, run)?.sourceId;
+// Who answers the blocked agents of this project, as the owner chose.
+function answererFor(stores: Rules, sourceId?: string) {
   return sourceId
     ? answererOf(
         {
@@ -119,19 +125,22 @@ export type AnswerRules = {
 };
 
 // Each list is read only where a rule needs it.
-const rulesFor = (stores: Rules, run: Run): AnswerRules => ({
-  by: answererFor(stores, run),
-  sourceId: projectOf(stores, run)?.sourceId,
-  get bots() {
-    return stores.bots.list();
-  },
-  get workflows() {
-    return stores.workflows.list();
-  },
-  get roadmaps() {
-    return stores.roadmaps.list();
-  },
-});
+function rulesFor(stores: Rules, run: Run): AnswerRules {
+  const sourceId = projectOf(stores, run)?.sourceId;
+  return {
+    by: answererFor(stores, sourceId),
+    sourceId,
+    get bots() {
+      return stores.bots.list();
+    },
+    get workflows() {
+      return stores.workflows.list();
+    },
+    get roadmaps() {
+      return stores.roadmaps.list();
+    },
+  };
+}
 
 export function whyOwnerAnswers(
   run: Run,
@@ -171,8 +180,7 @@ function whyNobodyElse(run: Run, rules: AnswerRules): string | undefined {
   // A task without a plan has no such rule.
   if (inPlan(rules.roadmaps, run) && !plannedIn(rules.roadmaps, run))
     return "The plan of this task is not at work any more, so the Chief of Staff answers no agent.";
-  const { final } = workflowOf(rules.workflows, sourceId);
-  if (!sourceId || !chiefOf(rules.bots, sourceId, final)) return noChief;
+  if (!chiefIn(rules, sourceId)) return noChief;
 }
 
 // Why Ducky does not start an agent of this workflow again by itself. The owner gave that

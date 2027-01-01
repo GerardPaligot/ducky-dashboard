@@ -1,7 +1,6 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { occupied } from "../shared/launch.ts";
 import { type WorktreeRemoval } from "../shared/schema/worktrees.ts";
 import { type Facts } from "./cleanup-git.ts";
 import { type Checked, classify, openPR, titleOf } from "./cleanup-groups.ts";
@@ -259,22 +258,4 @@ test("A worktree has the title of its work, or else its branch", () => {
     ...["Reading folder", "Task", "Open pull", "Merged pull"],
     ...["Last", "topic", "No branch · aaaaaaa"],
   ]);
-});
-
-test("An agent that runs or waits for an answer occupies its worktree", () => {
-  const updatedAt = "2026-03-10T10:00:00.000Z";
-  for (const [status, talk, expected] of [
-    ["running", undefined, true],
-    ["waiting", undefined, true],
-    ["idle", undefined, false],
-    // It only reads there.
-    ["running", "1", false],
-  ] as const) {
-    const workspace = {
-      id: "/app/topic",
-    } as Facts["agents"][number]["workspace"];
-    const agents = [{ id: "one", status, talk, updatedAt, workspace }];
-    assert.equal(occupied({ agents }, "/app/topic"), expected, status);
-    assert.equal(occupied({ agents }, "/app/other"), false);
-  }
 });
