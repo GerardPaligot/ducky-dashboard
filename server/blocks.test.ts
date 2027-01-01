@@ -59,7 +59,7 @@ test("The one that looks reads the facts of its task", async (t) => {
   assert.deepEqual(body.stepOfThePlan, {
     ...{ reason: "It comes now.", direction: "Keep the change small." },
   });
-  assert.equal(body.blockedStep.name, "Write the code");
+  assert.equal(body.blockedStep.name, "Open the pull request");
   assert.match(body.blockedStep.why, /no work to send/);
   assert.equal(body.agentSaid, question);
   assert.ok(body.worktreeOfTheAgent.endsWith(l.id));

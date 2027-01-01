@@ -270,6 +270,11 @@ export function keyOf(world = now()) {
       head: commitOf(world.head),
       main: commitOf(main),
       joined: run.early && head.has(main),
+      // Then it has nothing to send.
+      landed:
+        !pull &&
+        !!run.local?.commit &&
+        within(world.commits, main).has(world.head),
       reviewed:
         run.result && !world.kind.improves
           ? undefined

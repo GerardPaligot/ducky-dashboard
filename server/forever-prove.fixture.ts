@@ -51,6 +51,7 @@ export function proveKinds(kinds: Record<string, Omit<Kind, "name">>) {
         resume: shortest(await resume(found)),
         "resume after 14 days": shortest(await rules.resumeLate(found)),
         limits: shortest(rules.limits(found)),
+        repeats: shortest(await rules.repeats(found)),
         once: shortest(rules.once(found)),
         visited: rules.visited(found),
       };

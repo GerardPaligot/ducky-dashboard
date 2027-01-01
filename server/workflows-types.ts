@@ -175,8 +175,14 @@ export type Facts = {
 // `blocked` when only the end of its agent keeps the step from going on, so that the agent
 // can start again or get an answer, and `launch` for one of several reviewers. No run keeps
 // them.
-// With `onlyYou`, nobody but the owner answers the agent, and it says why.
-type Blockable = { blocked?: BlockedStep; launch?: string; onlyYou?: string };
+// With `onlyYou`, nobody but the owner answers the agent, and it says why. `place` is where the
+// task waits, when `blocked` does not say it.
+type Blockable = {
+  blocked?: BlockedStep;
+  launch?: string;
+  onlyYou?: string;
+  place?: "open";
+};
 
 export type Waiting = Extract<RunState, { kind: "waiting" }> & Blockable;
 

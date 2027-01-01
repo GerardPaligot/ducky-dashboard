@@ -143,6 +143,9 @@ await proveDemo(async (demo) => {
   assert.equal(await now.locator("textarea:visible").count(), 1);
   await openLine("Decisions");
   await blocked.getByText("Two ways can save space").waitFor();
+  // It came back twice, and is still one line.
+  await blocked.getByText("This block came back 2 times").waitFor();
+  assert.equal(await blocked.locator("details.final-check").count(), 1);
   assert(await fits(dialog));
   await shot("asks-phone");
   await text.scrollIntoViewIfNeeded();

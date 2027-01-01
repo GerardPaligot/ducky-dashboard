@@ -81,6 +81,8 @@ export function publishPrompt(
     !prNumber &&
       `If your work is not finished, or if you have a question, open nothing and say so in your answer. ${answeredBefore}`,
     "Run the checks of the project first. If one fails or cannot run, stop without pushing and report it.",
+    !prNumber &&
+      `Your work can already be on origin. Then keep the branch that it has there, push only what is missing, which can be nothing, and open the pull request from it.${chooses ? " If that branch has another name than this one, send its name to Ducky as the rules below say, also when the project has no rule for names." : ""}`,
     "Commit only your own work. Leave other changes uncommitted and name them in your report. " +
       (reviewed
         ? "The commits that fix the findings of the review belong to this work too, also when another agent made them."

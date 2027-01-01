@@ -8,9 +8,11 @@ import {
   askingBlock,
   blockLaunches,
   blockState,
+  cameBack,
   canCheckAgain,
   choiceOf,
   openBlock,
+  placeOf,
   tailOf,
   timesAnswered,
   isLooked,
@@ -346,4 +348,80 @@ test("Nothing left to do counts only at the final check of a pull request", () =
   assert.equal(canCheckAgain({ step: "open" }), false);
   const settled = block(1, { nothingLeft: { at, reason: "It is done." } });
   assert.equal(isLooked({ blocks: [settled] }), true);
+});
+
+const later = "2026-03-10T11:00:00.000Z";
+
+test("A block comes back only for the same agent, which did nothing since", () => {
+  const known = {
+    ...{ launch: uuid(9), commit: "a".repeat(40) },
+    events: [over("on")],
+  };
+  const last = block(1, known);
+  const now = { ...last, updatedAt: last.updatedAt };
+  const back = (
+    now: Parameters<typeof cameBack>[1],
+    more: Partial<Block> = {},
+    told: string[] = [],
+  ) => cameBack({ blocks: [block(1, { ...known, ...more })] }, now, told)?.id;
+  assert.equal(back(now), uuid(1));
+  assert.equal(cameBack({}, now, []), undefined);
+  // The owner asked to start it again, or only they can answer.
+  const blocks = [last];
+  assert.equal(cameBack({ again: true, blocks }, now, []), undefined);
+  assert.equal(back({ ...now, design: true }), undefined);
+  // It is open, its agent worked, or a final check follows.
+  assert.equal(back(now, { events: [] }), undefined);
+  assert.equal(back(now, { events: [over("changed")] }), undefined);
+  const checked: BlockEvent = { kind: "over", at, how: "on", check: "lead" };
+  assert.equal(back(now, { events: [checked] }), undefined);
+  for (const other of [
+    { step: "code" as const },
+    { agentId: "two" },
+    { launch: uuid(8) },
+    { launch: undefined },
+    { commit: "b".repeat(40) },
+  ])
+    assert.equal(back({ ...now, ...other }), undefined, JSON.stringify(other));
+  // Somebody only opened its conversation, or it said something else.
+  assert.equal(back({ ...now, updatedAt: later }), uuid(1));
+  assert.equal(back({ ...now, said: "Done." }), uuid(1));
+  assert.equal(back({ ...now, updatedAt: later, said: "Done." }), undefined);
+  // No text is no proof.
+  assert.equal(
+    back({ ...now, updatedAt: later, said: "" }, { said: "" }),
+    undefined,
+  );
+});
+
+test("A block does not come back once its agent got a message", () => {
+  const last = block(1, { events: [over("on")] });
+  const back = (told: string[], more: Partial<Block> = {}) =>
+    !!cameBack({ blocks: [{ ...last, ...more }] }, last, told);
+  const before = "2026-03-10T09:00:00.000Z";
+  assert.equal(back([before]), true);
+  assert.equal(back([before, at]), false);
+  assert.equal(back([later]), false);
+  // Only since its last return.
+  const since = "2026-03-10T12:00:00.000Z";
+  assert.equal(back([later], { back: { times: 1, at: since } }), true);
+  assert.equal(back([since], { back: { times: 1, at: since } }), false);
+});
+
+test("A question inside a turn comes back only as the same question", () => {
+  const asked = { id: "1", questions: ["Which?"] };
+  const last = block(1, { asked, events: [over("on")] });
+  const back = (now: Parameters<typeof cameBack>[1]) =>
+    !!cameBack({ blocks: [last] }, now, []);
+  assert.equal(back({ ...last, updatedAt: later, said: "Other" }), true);
+  assert.equal(back({ ...last, asked: { id: "2" } }), false);
+  assert.equal(back({ ...last, asked: undefined }), false);
+});
+
+test("The place of a block says more than its step", () => {
+  const code = { step: "code" } as const;
+  assert.equal(placeOf(code, true), "commit");
+  assert.equal(placeOf(code), "open");
+  assert.equal(placeOf({ ...code, place: "open" }, true), "open");
+  assert.equal(placeOf({ ...code, failed: true }, true), "code");
 });

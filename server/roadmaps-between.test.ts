@@ -136,11 +136,13 @@ test("A step that waits until the other one is finished does not wait for its me
 test("A wait that is met stays met when the other plan is stopped", async (t) => {
   const l = await leadWorld(t);
   const p = several(l);
-  await l.ok("limits", { type: "mac", running: 1 });
   await p.run("Speed", [step(1), step(2)]);
+  // Both work before there is only one place. Otherwise either of them can take it first.
+  assert.equal(await p.states("Speed"), "1 working, 2 working");
+  await l.ok("limits", { type: "mac", running: 1 });
   await p.run("Search", [step(3, await p.waits("Speed", 1))]);
   await l.finish(1);
-  // Step 2 took the only place.
+  // Step 2 keeps the only place.
   assert.equal(await p.states("Speed"), "1 done, 2 working");
   await p.act("Speed", "stop");
   assert.equal(await p.states("Search"), "3 waiting");
