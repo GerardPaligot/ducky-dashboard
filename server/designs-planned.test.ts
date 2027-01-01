@@ -26,7 +26,7 @@ import { test, type TestContext } from "node:test";
 import { approvePath } from "../shared/approval.ts";
 import { cannotWork, fileBlank } from "../shared/designs.ts";
 import { withoutSkill } from "../shared/launch-methods.ts";
-import { asBefore } from "../shared/project-first.ts";
+import { asBefore, beforeHelpers } from "../shared/project-first.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 
 // A start of the form with a design, that waits for another agent.
@@ -73,11 +73,12 @@ test("A planned start with a design starts its designer, then its builder once",
   assert.match(s.builds()[0].prompt, /^\$workbench:build Build the approved/);
 });
 
-test("A planned start from before the update keeps its prompt without the skill, and starts", async (t) => {
+// Starts what the owner planned with this older prompt, and gives what its builder got.
+async function startedAs(t: TestContext, olderOf: (prompt: string) => string) {
   const s = await studio(t);
   const { build } = await planned(s);
-  const older = withoutSkill(asBefore(build.prompt));
-  assert.match(older, /^Build the approved design/);
+  const older = olderOf(build.prompt);
+  assert.notEqual(older, build.prompt);
   s.sql("UPDATE plans SET record=json_set(record,'$.request.prompt',?)", older);
   s.end("earlier");
   await s.observe();
@@ -91,26 +92,23 @@ test("A planned start from before the update keeps its prompt without the skill,
     unfilled(s.builds()[0].prompt),
     older.replaceAll(fileBlank, file),
   );
+  return older;
+}
+
+test("A planned start from before the update keeps its prompt without the skill, and starts", async (t) => {
+  const older = await startedAs(t, (now) => withoutSkill(asBefore(now)));
+  assert.match(older, /^Build the approved design/);
 });
 
 test("A planned start from before the project came first keeps its exact prompt", async (t) => {
-  const s = await studio(t);
-  const { build } = await planned(s);
-  const older = asBefore(build.prompt);
-  assert.notEqual(older, build.prompt);
+  const older = await startedAs(t, asBefore);
   assert.match(older, /^\$workbench:build Build the approved design/);
-  s.sql("UPDATE plans SET record=json_set(record,'$.request.prompt',?)", older);
-  s.end("earlier");
-  await s.observe();
-  await s.observe();
-  s.write(text());
-  s.rest();
-  await s.observe();
-  assert.equal((await s.approve()).status, 200);
-  assert.equal(
-    unfilled(s.builds()[0].prompt),
-    older.replaceAll(fileBlank, file),
-  );
+});
+
+test("A planned start from before a builder had helpers keeps its exact prompt", async (t) => {
+  const older = await startedAs(t, beforeHelpers);
+  assert.match(older, /and start no other agent\./);
+  assert.match(older, /How you work comes from/);
 });
 
 test("A planned start without a design keeps its exact prompt from before too", async (t) => {

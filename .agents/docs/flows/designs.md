@@ -19,11 +19,13 @@ A task can start with a design. A bot writes it, the owner or the Chief of Staff
 
 `defaultFormat` asks for a part for who approves, then for one under the heading `Steps for the builder`. `partsOf` cuts a text there. `countWords` counts the first part only. A format of the owner is never changed: `hasSteps` lets its form say that it has no second part, and `withSteps` adds it after a click. The builder gets the whole file.
 
+The second part begins with `Where to look`: what to read before the change, the tests that cover it, and what the Architect checked already. It points to the code and never copies it. So the builder reads less, and its context fills up later. A format of the owner can be without this section, so the prompt of the builder says "if the design has" it.
+
 ## The method of the builder
 
-A builder whose use is `auto` or `perf-improver` starts with the [harness](launch.md#the-harness) of its project, with or without a design. A skill can have its own steps for a design, for several versions and for other agents, so `designFirst` in `shared/designs.ts` takes the name of the skill and says that the rules of the design come first. A new version of the design is a message to the same agent, without the skill.
+A builder whose use is `auto` or `perf-improver` starts with the [harness](launch.md#the-harness) of its project, with or without a design. A skill can have its own steps for a design, for several versions and for other agents, so `designFirst` in `shared/designs.ts` takes the name of the skill and says that the rules of the design come first. The builder can start helper agents, but only to search and read. They change no file, commit nothing and post nothing. It writes all the code and checks the result itself, also when the skill gives that to another agent. `helpersRead` and `doYourself` in `shared/project-first.ts` say it. A new version of the design is a message to the same agent, without the skill.
 
-A planned start or a step that was approved before this rule has a prompt without the skill. `olderForms` in `server/launch-prompt.ts` makes the older prompts again, and accepts two: the one from before [the project came first](project-first.md), with `asBefore`, and the same without the skill, with `withoutSkill` of `shared/launch-methods.ts`. It still sees every other change. A design that was open then keeps this prompt too, so its builder starts without the skill. A start without a design gets today's prompt.
+A planned start or a step that was approved before one of these rules has an older prompt. `olderForms` in `server/launch-prompt.ts` makes the older prompts again, and accepts three: the one from before the builder had helpers, with `beforeHelpers`, the one from before [the project came first](project-first.md), with `asBefore`, and the same without the skill, with `withoutSkill` of `shared/launch-methods.ts`. It still sees every other change. A design that was open then keeps this prompt too, so its builder can start without the skill or without helpers. A start without a design gets today's prompt.
 
 ## Without a click
 

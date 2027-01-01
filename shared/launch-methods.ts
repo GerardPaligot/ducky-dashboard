@@ -1,4 +1,5 @@
 import { designFirst } from "./designs.ts";
+import { asBefore } from "./project-first.ts";
 import { performanceMethod } from "./performance.ts";
 import { commentRule } from "./outside.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
@@ -70,12 +71,13 @@ export function methodOf(
 }
 
 // The prompt of a builder as it was when a design took the place of the skill, and before the
-// rule about comments. A start that was approved then still has it.
+// rule about comments. A start that was approved then still has it. It takes what `asBefore`
+// gives, so the line about the skill has its older words too.
 export function withoutSkill(prompt: string) {
   const skill = skillIn(prompt);
   if (!skill) return prompt;
   return [true, false].reduce(
-    (text, none) => text.replace(designFirst(none, skill) + "\n", ""),
+    (text, none) => text.replace(asBefore(designFirst(none, skill)) + "\n", ""),
     // After its mark and before its space.
     prompt.slice(skill.length + 2).replace("\n" + commentRule, ""),
   );

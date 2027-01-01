@@ -64,8 +64,29 @@ export const checkDetails =
 export const checkRules =
   "   Judge with the instructions and the skills of the default branch, also when this change has others. Name each change of one of these files in `decisions`.";
 
-// The sentences that changed with the rules above, each with its words from before.
-const reworded: [now: string, before: string][] = [
+// What a builder with a design reads, and what it may leave to others. `designs.ts` puts it in
+// its method.
+export const startWhere =
+  'If the design has a section "Where to look", start from it, and read more only when a step needs it. Always read the code that you change, its callers and its tests.';
+
+export const helpersRead =
+  "Do not compare approaches again, and give no code to another agent. You can start helper agents, but only to search and read. Ask each one for a short answer with files and lines, not the content of the files. A helper changes no file, commits nothing and posts nothing. Write all the code yourself, and check the result yourself.";
+
+export const doYourself =
+  "Do yourself what it gives to another agent, except a search that a helper may do, as said above.";
+
+type Reworded = [now: string, before: string][];
+
+// What changed when a builder got its helpers. The last release had the rules above already.
+const withHelpers: Reworded = [
+  ["\n" + startWhere, ""],
+  [helpersRead, "Do not compare approaches again, and start no other agent."],
+  [doYourself, "Do yourself what it gives to another agent."],
+];
+
+// The sentences that changed since the rules above, each with its words from before.
+const reworded: Reworded = [
+  ...withHelpers,
   [
     ", then to update this pull request as said below, and nothing else. It replaces an earlier instruction",
     ", and nothing else. It replaces an earlier instruction",
@@ -109,14 +130,23 @@ const added = [
   ...[detailsToUpdate, checkDetails, checkRules],
 ];
 
+const revert = (prompt: string, sentences: Reworded) =>
+  sentences.reduce(
+    (text, [now, before]) => text.replaceAll(now, before),
+    prompt,
+  );
+
 // The same prompt as it was before the project came first. What was approved then still has it.
 export const asBefore = (prompt: string) =>
-  reworded.reduce(
-    (text, [now, before]) => text.replaceAll(now, before),
+  revert(
     added
       .reduce((text, line) => text.replaceAll("\n" + line, ""), prompt)
       .replaceAll(forkRule, ""),
+    reworded,
   );
+
+// The same prompt as it was when the project came first, and a builder had no helpers yet.
+export const beforeHelpers = (prompt: string) => revert(prompt, withHelpers);
 
 // The prompt of a step of today, for work whose approved prompts can be from before.
 export const likeApproved = (approved: string, now: string) =>

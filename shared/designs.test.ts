@@ -23,7 +23,7 @@ import {
 } from "./designs.ts";
 import { launchPrompt } from "./launch.ts";
 import { withoutSkill } from "./launch-methods.ts";
-import { asBefore } from "./project-first.ts";
+import { asBefore, beforeHelpers } from "./project-first.ts";
 import { messages } from "./prompts.fixture.ts";
 import { type DesignState, type ShownDesign } from "./schema/designs.ts";
 import {
@@ -115,7 +115,7 @@ test("A builder follows the design in the same worktree, and never names the fil
   for (const rule of [
     /git fetch origin.*git merge --ff-only --no-overwrite-ignore origin\/HEAD/,
     /Then read the tech design in `<file of the design>`\. It is approved, so follow it, with its steps in their order/,
-    /Do not compare approaches again, and start no other agent/,
+    /Do not compare approaches again, and give no code to another agent/,
     /Name each one in the pull request/,
     /If the design cannot work, .* begins with "The design cannot work:"/,
     /Never name or link this file in the pull request/,
@@ -150,12 +150,43 @@ test("A builder starts with its skill, and its design comes first", () => {
   );
 });
 
+test("A builder starts from what its Architect found, and its helpers only read", () => {
+  const rules = [
+    /If the design has a section "Where to look", start from it, and read more only when a step needs it\./,
+    /Always read the code that you change, its callers and its tests\./,
+    /helper agents, but only to search and read\. .* short answer with files and lines, not the content/,
+    /A helper changes no file, commits nothing and posts nothing\. Write all the code yourself, and check the result yourself\./,
+  ];
+  const ofSkill =
+    /Do yourself what it gives to another agent, except a search that a helper may do, as said above\. Its steps to check/;
+  for (const skill of [true, false]) {
+    if (!skill) setHarnesses(() => ({}));
+    const text = prompt({ design: { kind: "follow" } });
+    for (const rule of rules) assert.match(text, rule);
+    assert.equal(ofSkill.test(text), skill);
+    const without = prompt({ design: { kind: "without" } });
+    assert.doesNotMatch(without, /Where to look|helper/);
+  }
+  useWorkbench();
+});
+
+const digest = (text: string) =>
+  createHash("sha256").update(text).digest("hex").slice(0, 16);
+
+test("Without its helpers, the prompt of a builder is the one from before them", () => {
+  const now = messages();
+  // From the last release where a builder started no other agent.
+  for (const [name, known] of [
+    ["auto, follow", "6a900a78a9d5f5b1"],
+    ["perf-improver, follow", "b386866db71591d0"],
+  ])
+    assert.equal(digest(beforeHelpers(now.get(name)!)), known, name);
+});
+
 test("Without the skill, the prompt of a builder is the one from before it", () => {
   const harnesses = [{ place: teamId, harness: earlier }];
   setHarnesses(() => ({ harnesses }));
   const now = messages();
-  const digest = (text: string) =>
-    createHash("sha256").update(text).digest("hex").slice(0, 16);
   // From the last release where a design took the place of the skill.
   for (const [name, known] of [
     ["auto, follow", "a2d30c8a118d4203"],
@@ -205,6 +236,13 @@ test("A design has a part for who approves it, and one for who builds it", () =>
   const one = "Read the steps for the builder.\n# Steps for the builders\n";
   assert.deepEqual(partsOf(one), { first: one });
   assert.equal(countWords(text), 5);
+});
+
+test("The steps for the builder begin with where to look", () => {
+  const { first, build } = partsOf(defaultFormat);
+  assert.doesNotMatch(first, /Where to look/);
+  assert.match(build!, /^# Steps for the builder\n[^#]*\n## Where to look\n/);
+  assert.match(build!, /^## Where to look\n[^#]+\n## Files\n/m);
 });
 
 test("A format of the owner stays as it is, and can get the steps for the builder", () => {
