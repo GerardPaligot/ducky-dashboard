@@ -73,6 +73,17 @@ const measured = z
     path: ["why"],
   });
 
+// The instructions and the skills that its bot followed, each from the project or from its
+// computer.
+const kind = z.enum(["instructions", "skill"]);
+const from = z.enum(["project", "computer"]);
+
+// A file of the repository, or the name of a skill.
+const followed = z.strictObject({ kind, from, name: line });
+
+// A rule of the project that its bot did not follow.
+const notFollowed = z.strictObject({ rule: line, why: line });
+
 // What a reviewer posts on the code service, by the number in its mark. The proof is only
 // here.
 const said = z.strictObject({
@@ -84,6 +95,8 @@ const said = z.strictObject({
   proof: proof.optional(),
   secret: z.boolean().optional(),
 });
+
+export type Followed = z.infer<typeof followed>;
 
 export type Said = z.infer<typeof said>;
 
@@ -116,6 +129,9 @@ export const sentReport = z
     // Only for a project with these files.
     principles: z.array(principle).max(12).optional(),
     goals: z.array(measured).max(6).optional(),
+    // Absent from a bot that started before Ducky asked for them.
+    followed: z.array(followed).max(12).optional(),
+    notFollowed: z.array(notFollowed).max(6).optional(),
   })
   .refine((r) => r.checked.length + r.notChecked.length > 0, {
     message: "Say at least what you checked, or what you did not check.",
@@ -172,6 +188,8 @@ export const localReport = z.object({
     .array(z.object({ what: text, how: text, result: text }))
     .optional(),
   notChecked: z.array(z.object({ what: text, why: text })).optional(),
+  followed: z.array(z.object({ kind, from, name: text })).optional(),
+  notFollowed: z.array(z.object({ rule: text, why: text })).optional(),
   // What it posts on the code service.
   said: z.array(z.object(said.shape)).optional(),
   parts: z.array(z.object(partRow.shape)).optional(),
@@ -199,6 +217,7 @@ export type LocalReport = z.infer<typeof localReport>;
 export const reportHead = localReport.omit({
   ...{ checked: true, notChecked: true, criteria: true, said: true },
   ...{ bugs: true, parts: true, principles: true, goals: true },
+  ...{ followed: true, notFollowed: true },
 });
 
 export type ReportHead = z.infer<typeof reportHead>;

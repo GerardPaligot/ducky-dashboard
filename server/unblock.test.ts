@@ -289,20 +289,48 @@ test("An agent that somebody only opened still gets its answer", async (t) => {
   assert.equal(sent(l).length, 1);
 });
 
-test("Nothing is sent once the setting is You, also when it is written", async (t) => {
-  const l = await looking(t);
-  // Between the answer and the check of each minute, which this is about.
-  l.w.byMinute();
-  await answer(l.w);
-  await setAnswerer(l.w, "you");
-  await l.look();
-  assert.deepEqual(sent(l), []);
-  const [state, , note] = await l.at();
-  assert.equal(state, "asks");
-  assert.match(note!, /^You answer the blocked agents/);
-  // The owner can still use what it wrote.
-  assert.equal((await l.block())!.answer!.answers[0].message, go.message);
-});
+// Ducky reads each of these choices again before a message. Their other cases are in
+// `unblock.quick.test.ts`.
+for (const [name, change, said] of [
+  [
+    "the setting is You",
+    (l: Planned) => setAnswerer(l.w, "you"),
+    /^You answer the blocked agents/,
+  ],
+  [
+    "the plan is stopped",
+    async (l: Planned) => {
+      const { id } = (await l.approved())!;
+      await l.ok("roadmaps", { type: "stop", id });
+    },
+    /plan of this task is not at work/,
+  ],
+  [
+    "the workflow of the project is off",
+    async ({ w, ok }: Planned) =>
+      ok("workflows", { type: "save", workflow: { ...w.workflow, on: false } }),
+    /workflow of this project is off/,
+  ],
+  [
+    "the project has no Chief of Staff",
+    ({ ok }: Planned) => ok("bots", { type: "delete", id: leadBot }),
+    /no Chief of Staff/,
+  ],
+] as const)
+  test(`Nothing is sent once ${name}, also when it is written`, async (t) => {
+    const l = await looking(t);
+    // Between the answer and the check of each minute, which this is about.
+    l.w.byMinute();
+    await answer(l.w);
+    await change(l);
+    await l.look();
+    assert.deepEqual(sent(l), []);
+    const [state, , note] = await l.at();
+    assert.equal(state, "asks");
+    assert.match(note!, said);
+    // The owner can still use what it wrote.
+    assert.equal((await l.block())!.answer!.answers[0].message, go.message);
+  });
 
 test("The switch of the planned agents and the limits hold a look and a message", async (t) => {
   const l = await planned(t);

@@ -9,6 +9,7 @@ import {
 import { botsOf } from "./bots.ts";
 import { nameRule } from "./branches.ts";
 import { readCall, sendCall } from "./call.ts";
+import { detailsToOpen } from "./project-first.ts";
 import { afterPush } from "./publish.ts";
 import { type Bot } from "./schema/bots.ts";
 import { hasUse } from "./schema/kinds.ts";
@@ -303,7 +304,8 @@ export const publishing = (
   nameRule(repository),
   `The description of the pull request ${lists}, without a secret, a path of this computer, or anything from a task in ${privateNames(ownLists)}.`,
   afterPush(repository),
-  `Do not comment, request a reviewer or change another service. Report ${reports}, the pushed commit and the link of the pull request, or what stopped you.`,
+  detailsToOpen,
+  `Do not comment, request a reviewer or change another service, except the place of the evidence. Report ${reports}, the pushed commit and the link of the pull request, or what stopped you.`,
 ];
 
 // Whether a rule says more than those that the principles use.

@@ -44,7 +44,7 @@ deploy/             Services, releases and access from other devices
 
 | Command                | What it does                                                                                                                                               |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run check`        | Formatting, lengths, types, build, private values and the tests close to your change                                                                       |
+| `npm run check`        | Formatting, lengths, types, build, private values, every quick test and the other tests close to your change                                               |
 | `npm run check -- all` | The same, with every test                                                                                                                                  |
 | `npm run quick`        | The tests that only give data to a function, in a few seconds                                                                                              |
 | `npm run proof`        | Drives the demo in Chrome for the proofs of your change, and saves screenshots. `npm run proof -- all` runs every proof, and `npm run proof -- <name>` one |

@@ -32,7 +32,7 @@ const fixedAs = (kind: FindingKind) =>
                 AND record ->> '$.kind' = '${kind}')`;
 
 // The heads of the lists need no text.
-const headOf = `json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.parts', '$.bugs')`;
+const headOf = `json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.parts', '$.bugs', '$.followed', '$.notFollowed')`;
 
 // What a report from before the proofs said, none of it with a proof.
 const oldTold = `(SELECT json_group_array(json_object(
@@ -296,7 +296,7 @@ export function openLocal(path: At) {
           "UPDATE localReviews SET record=json_remove(record, '$.note') WHERE runId=?",
         ).run(runId);
         db.prepare(
-          "UPDATE localReports SET record=json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.parts', '$.bugs', '$.goals[0].why', '$.goals[1].why', '$.goals[2].why', '$.goals[3].why', '$.goals[4].why', '$.goals[5].why') WHERE runId=?",
+          "UPDATE localReports SET record=json_remove(record, '$.checked', '$.notChecked', '$.criteria', '$.said', '$.parts', '$.bugs', '$.followed', '$.notFollowed', '$.goals[0].why', '$.goals[1].why', '$.goals[2].why', '$.goals[3].why', '$.goals[4].why', '$.goals[5].why') WHERE runId=?",
         ).run(runId);
         db.prepare(
           `UPDATE checkProofs SET record=json_set(record, '$.rows', json(${bareRows})) WHERE runId=?`,

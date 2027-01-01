@@ -82,6 +82,13 @@ export const reportFormat = (
   commit: "<full SHA>",
   checked: [{ what: "…", how: "<command or way>", result: "…" }],
   notChecked: [{ what: "…", why: "…" }],
+  followed: [
+    {
+      ...{ kind: "instructions or skill", from: "project or computer" },
+      name: "<file of the repository, or name of the skill>",
+    },
+  ],
+  notFollowed: [{ rule: "…", why: "…" }],
   ...(!checksTests(profile) && {
     criteria: [
       {
@@ -202,6 +209,7 @@ export const reportLimits = (
         `\`parts\` has one row for each part, also without a finding: ${parts.join(", ")}.`,
       ]
     : []),
+  "`followed` has the instructions and the skills that you followed, and is `[]` if you found none. `notFollowed` has each rule of the project that you did not follow, and why.",
   "Never write the value of a secret, a path of this computer, or a text that you copied from a task.",
 ];
 

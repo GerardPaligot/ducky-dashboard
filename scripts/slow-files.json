@@ -1,1 +1,74 @@
-{}
+{
+  "deploy/setup-linux.test.ts": {
+    "seconds": 33,
+    "why": "It installs and repairs a whole Ducky with a pretend systemd."
+  },
+  "scripts/reuse.test.ts": {
+    "seconds": 35,
+    "why": "It starts many full runs in invented repositories."
+  },
+  "server/again.test.ts": {
+    "seconds": 31,
+    "why": "Its scenes start agents again after a stop, and never twice."
+  },
+  "server/completions.test.ts": {
+    "seconds": 61,
+    "why": "Its scenes start, save and send with a whole Ducky."
+  },
+  "server/early-stacks-safe.test.ts": {
+    "seconds": 35,
+    "why": "It protects the commits of two branches from a wrong push."
+  },
+  "server/early-stacks-updates.test.ts": {
+    "seconds": 59,
+    "why": "It pushes and replays the commits of two branches with a whole Ducky."
+  },
+  "server/early-updates.test.ts": {
+    "seconds": 39,
+    "why": "It sends messages and brings merged code in with a whole Ducky."
+  },
+  "server/final.test.ts": {
+    "seconds": 34,
+    "why": "Its scenes protect from a wrong merge and from two starts."
+  },
+  "server/late.test.ts": {
+    "seconds": 32,
+    "why": "It saves the time of the owner, and restarts in the middle of it."
+  },
+  "server/later-blocks.test.ts": {
+    "seconds": 31,
+    "why": "It saves the time of the owner for a blocked agent, and restarts in the middle of it."
+  },
+  "server/outages-reasons-plans.test.ts": {
+    "seconds": 39,
+    "why": "It takes away each tool and each table, one at a time, in five scenes."
+  },
+  "server/outages-reasons.test.ts": {
+    "seconds": 43,
+    "why": "It takes away each tool and each table in one scene with most routes."
+  },
+  "server/questions.test.ts": {
+    "seconds": 34,
+    "why": "Its scenes ask the owner and send the answers with a whole Ducky."
+  },
+  "server/refresh-queries.test.ts": {
+    "seconds": 34,
+    "why": "It counts the queries of whole refreshes."
+  },
+  "server/snapshots-github.test.ts": {
+    "seconds": 31,
+    "why": "It reads whole pages of a pretend GitHub with a whole Ducky."
+  },
+  "server/talks.test.ts": {
+    "seconds": 31,
+    "why": "Its scenes start, save and send with a whole Ducky."
+  },
+  "server/unblock.test.ts": {
+    "seconds": 54,
+    "why": "Its scenes start looks, send answers and restart with a whole Ducky."
+  },
+  "server/workflows-local.test.ts": {
+    "seconds": 34,
+    "why": "Its scenes start agents and follow their commits before a pull request."
+  }
+}

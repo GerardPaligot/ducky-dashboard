@@ -1011,12 +1011,12 @@ test("A designer that was never listed keeps its worktree, and is not taken for 
 
 test("A format that is too long is not saved", async (t) => {
   const s = await studio(t);
+  const [long, format] = ["a".repeat(4096), "Write one line."];
   refused(
-    await s.save({ ...s.designer, format: "a".repeat(8000) }),
+    await s.save({ ...s.designer, instructions: long, format: long + long }),
     400,
     /format of the design is \d+ characters too long/,
   );
-  const format = "Write one line.";
   assert.equal((await s.save({ ...s.designer, format })).status, 200);
   const form = s.form({ design: { kind: "write", format } });
   await s.start(form);
