@@ -1,4 +1,7 @@
 import { healthOf } from "../health.ts";
+import { added } from "./known.ts";
+import { repositoryOf } from "../links.ts";
+import { type PR } from "../schema/pulls.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { type Task } from "../schema/tasks.ts";
 
@@ -49,10 +52,31 @@ export function overviewOf(
   };
 }
 
+// What the page of a project says needs the owner: what the overview holds of it, which is
+// the newest, and then what only its own page read.
+export function heldAndRead(
+  projectId: string,
+  overview: Snapshot,
+  page: Snapshot,
+) {
+  const view = projectView(projectId, overview);
+  return {
+    ...view,
+    agents: added(view.agents, page.agents, (a) => a.id),
+    prs: added(view.prs, page.prs, (p) => p.url),
+    tasks: added(view.tasks, page.tasks, (t) => t.id),
+  };
+}
+
+const asksReview = (pr: PR) => !!pr.reviewRequestedFromMe && !pr.mine;
+
 // A project as its own page shows it, for what needs the owner there. Without the page,
 // which has more, so that every place says the same.
 export function projectView(projectId: string, data: Snapshot): Snapshot {
   const own = data.held?.find((h) => h.projectId === projectId);
+  const repository = data.projects
+    ?.find((p) => p.id === projectId)
+    ?.repository.toLowerCase();
   const { others = { prs: [], tasks: [] } } = own ?? {};
   const find = <T extends object>(list: T[], is: (item: T) => boolean) =>
     list.find(is) ?? [];
@@ -68,12 +92,19 @@ export function projectView(projectId: string, data: Snapshot): Snapshot {
     ),
     assignments: data.assignments?.filter((a) => a.projectId === projectId),
     tasks,
-    prs: (own?.prs ?? [])
-      .flatMap((url) =>
+    prs: [
+      ...(own?.prs ?? []).flatMap((url) =>
         find([...others.prs, ...data.prs], (p) => p.url === url),
-      )
-      // Reviews says it, and not the page of a project.
-      .map((pr) => ({ ...pr, reviewRequestedFromMe: false })),
+      ),
+      // A review that somebody asks from the owner needs them, also in a project with
+      // nothing at work.
+      ...data.prs.filter(
+        (pr) =>
+          asksReview(pr) &&
+          !own?.prs.includes(pr.url) &&
+          repositoryOf(pr.url) === repository,
+      ),
+    ],
     errors: data.errors,
   };
 }

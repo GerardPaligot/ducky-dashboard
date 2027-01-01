@@ -15,7 +15,12 @@ import { read, readSnapshot, Refused, setChecking } from "./connection.ts";
 import { Unreachable } from "./connection.ts";
 import { designerOf } from "../../shared/state/designs.ts";
 import { projectView } from "../../shared/state/held.ts";
-import { pageOf, pullsIn, withHistory } from "../../shared/state/page.ts";
+import {
+  pageOf,
+  withReads,
+  pullsIn,
+  withHistory,
+} from "../../shared/state/page.ts";
 import { useHistory } from "./history.ts";
 import { isGone, useTask } from "./task.ts";
 import {
@@ -303,7 +308,7 @@ export function useSnapshots(
     shown,
     projectId,
     // The project on screen, its own tasks and the open one.
-    project,
+    project: withReads(project, detail.data?.projects?.[0]),
     tasks,
     task,
     // Why the open task cannot be shown.

@@ -1,4 +1,5 @@
 import { Unanswered } from "./components/Unanswered.tsx";
+import { ReviewsNotice } from "./components/ReviewsNotice.tsx";
 import { readHistory } from "./lib/history.ts";
 import { type History } from "../shared/schema/history.ts";
 import { Dialog } from "@base-ui/react/dialog";
@@ -465,6 +466,7 @@ export function App() {
     <NeedsYou
       failed={failed}
       isRead={!!live.data}
+      note={<ReviewsNotice data={data} />}
       needs={needs}
       visit={visit}
     />
@@ -555,6 +557,7 @@ export function App() {
               <Age readAt={snapshots.oldest} checking={snapshots.checking} />
             )}
             <Unanswered answers={[live.data, detail.data]} />
+            {!project && <ReviewsNotice data={data} />}
             {errors.length > 0 && (
               <details className="warning">
                 <summary>

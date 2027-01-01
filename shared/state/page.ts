@@ -2,6 +2,7 @@
 // both build it here.
 import { healthOf } from "../health.ts";
 import { type History } from "../schema/history.ts";
+import { type LinkedProject } from "../schema/projects.ts";
 import { type PR } from "../schema/pulls.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { type Task } from "../schema/tasks.ts";
@@ -85,6 +86,26 @@ function ownParts(listed: Snapshot, projectId: string): Partial<Snapshot> {
         value !== undefined && name !== "clicks" && name !== "health",
     ),
   );
+}
+
+// The overview reads no list of a project, so its page says when each service of the
+// tasks and of the code was read, and why not. A pause is the one of the overview.
+export function withReads(
+  project?: LinkedProject,
+  read?: LinkedProject,
+): LinkedProject | undefined {
+  if (!project?.uses || read?.id !== project.id) return project;
+  return {
+    ...project,
+    uses: project.uses.map((use) => {
+      const own = read.uses?.find(
+        (u) => u.role === use.role && u.id === use.id,
+      );
+      if (!own || use.pausedAt || use.role === "agents") return use;
+      const { readAt, problem, limited } = own;
+      return { ...use, readAt, problem, limited };
+    }),
+  };
 }
 
 // The view of a project: `listed` is what its own page reads, and `data` the overview.

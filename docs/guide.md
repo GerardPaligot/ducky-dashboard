@@ -418,7 +418,7 @@ Each project keeps its agent tools, tasks, and repository. Pull requests of a re
 
 The button with the number, at the top right, hides the panel and shows it again. Each browser remembers your choice. In a small window or on a phone, the same button opens the panel over the page.
 
-**Not in a project** is the last group. It is closed at first, and its number is not in the number of the panel. It has the agents, the pull requests and the other items that need you and belong to no project, or that Ducky cannot link to one. A pull request that waits for your review is there too, if no project has it. In a project with Asana tasks, that is one that no listed task and no agent of the project links. An agent that waits for a permission is the exception: it is always visible, and it counts.
+**Not in a project** is the last group. It is closed at first, and its number is not in the number of the panel. It has the agents, the pull requests and the other items that need you and belong to no project, or that Ducky cannot link to one. An agent that waits for a permission is the exception: it is always visible, and it counts.
 
 To see the same items on the page of a project, open **Projects** and choose the project. Its page opens on the tab **Overview**, which starts with **Needs you**. The list shows at most five items, and **Show all** opens the board. When nothing needs you there, the page says so in one line.
 
@@ -430,7 +430,7 @@ So are the [cleanups](#decide-about-each-cleanup) that a Gardener found, until y
 
 A [tool that is missing](#when-a-tool-is-missing) is there once for each project where work waits for it. If several projects wait for the same one, their shared group has it.
 
-A pull request of a project that only waits for your review is in **Reviews**, and not in **Needs you**.
+A pull request that waits for your review is in **Reviews** and in **Needs you**, under its project, also when nothing of the project is at work.
 
 You also find these in other places:
 

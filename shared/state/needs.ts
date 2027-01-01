@@ -107,12 +107,10 @@ export function needs(data: Snapshot) {
   const holds = new Set(data.held?.map((h) => h.projectId));
   const isHeld = (pr: PR) =>
     !!data.held?.some(({ prs }) => prs.includes(pr.url)) ||
-    // Reviews says what asks for a review, and a project that has nothing at work says
-    // its pull requests on its page.
+    // A project that has nothing at work says its pull requests on its page.
     !!data.projects?.some(
       (p) =>
-        p.repository.toLowerCase() === repositoryOf(pr.url) &&
-        (!holds.has(p.id) || (!!pr.reviewRequestedFromMe && !pr.mine)),
+        p.repository.toLowerCase() === repositoryOf(pr.url) && !holds.has(p.id),
     );
   const known = new Set([
     ...projects.flatMap(({ items }) => items.map((i) => key(i.entry))),

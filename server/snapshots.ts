@@ -644,11 +644,17 @@ export function createSnapshots(
         ...stores.taskEnds.shown(),
       ].map((record) => record.projectId),
     );
+    // So is one whose review somebody asks, which must not show outside every project.
+    const reviewed = new Set(
+      asked?.prs?.map((pr) => repositoryOf(pr.url)) ?? [],
+    );
     const shownProjects = [
       ...(result.projects ?? []),
       ...(atWork
         ? linked.visible.filter(
-            (p) => named.has(p.id) && !atWork!.projectIds.has(p.id),
+            (p) =>
+              (named.has(p.id) || reviewed.has(p.repository.toLowerCase())) &&
+              !atWork!.projectIds.has(p.id),
           )
         : []),
     ];

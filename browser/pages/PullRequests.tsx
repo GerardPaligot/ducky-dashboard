@@ -4,7 +4,6 @@ import { usesCode } from "../lib/services.ts";
 import { CircleCheck, GitPullRequest } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { Refused } from "../lib/connection.ts";
-import { since } from "../../shared/state/work.ts";
 import { ClickNote, ClickState } from "../components/ClickNotes.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import {
@@ -214,13 +213,6 @@ function PullRequests({ list }: { list: PR[] }) {
           )}
         </Fragment>
       ))}
-      {asked?.problem && (
-        <p className="warning">
-          Review requests · {asked.problem}{" "}
-          {asked.readAt &&
-            `Ducky shows those that it read ${since(asked.readAt)}.`}
-        </p>
-      )}
       {asked?.more && (
         <p className="muted">
           More than 100 pull requests ask for your review. Ducky shows the 100
