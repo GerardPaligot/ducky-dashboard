@@ -1,0 +1,74 @@
+import "./setup.ts";
+import { world } from "../scripts/app.fixture.ts";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+// What a quick test cannot do, as the code of a test.
+const cases = {
+  "opens a database": {
+    database: `new DatabaseSync(":memory:").exec("select 1");`,
+    hidden: `try { new DatabaseSync(":memory:").prepare("select 1"); } catch {}`,
+  },
+  "starts a program": {
+    program: `execFileSync("true");`,
+    "program-later": `await new Promise((done) => spawn("true").on("exit", done));`,
+  },
+  "starts a service": {
+    service: `const server = createServer();
+      await new Promise((done) => server.listen(0, "127.0.0.1", done));
+      server.close();`,
+  },
+  waits: {
+    wait: `await new Promise((done) => setTimeout(done, 1));`,
+    "wait-promise": `await sleep(1);`,
+    "wait-blocks": `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);`,
+  },
+};
+const text = (code: string) => `import "../testing/setup.ts";
+  import { execFileSync, spawn } from "node:child_process";
+  import { createServer } from "node:http";
+  import { DatabaseSync } from "node:sqlite";
+  import { test } from "node:test";
+  import { setTimeout as sleep } from "node:timers/promises";
+  test("does it", async (t) => { ${code} });`;
+const all = Object.entries(cases).flatMap(([what, codes]) =>
+  Object.entries(codes).map(([name, code]) => ({ what, name, code })),
+);
+
+test("A quick test that does more than call a function fails, and says what it did", () => {
+  const f = world();
+  for (const { name, code } of all)
+    f.write(`server/${name}.quick.test.ts`, text(code));
+  f.write("shared/rule.test.ts", text(cases.waits.wait));
+  const { status, stdout, stderr } = f.run("test.mjs", []);
+  assert.equal(status, 1);
+  for (const { what, name } of [
+    ...all.map(({ what, name }) => ({
+      what,
+      name: `server/${name}.quick.test.ts`,
+    })),
+    { what: "waits", name: "shared/rule.test.ts" },
+  ])
+    assert.ok(
+      (stdout + stderr).includes(`${name} is a quick test, and it ${what}.`),
+      name,
+    );
+  assert.match(stdout, /fail 9$/m);
+});
+
+test("Simulated time passes, and another test can do everything", () => {
+  const f = world();
+  f.write(
+    "server/time.quick.test.ts",
+    text(`t.mock.timers.enable({ apis: ["setTimeout"] });
+      let late = false;
+      setTimeout(() => (late = true), 60_000);
+      t.mock.timers.tick(60_000);
+      if (!late) throw Error("It did not pass.");`),
+  );
+  for (const { name, code } of all)
+    f.write(`server/${name}.test.ts`, text(code));
+  const { status, stdout } = f.run("test.mjs", []);
+  assert.equal(status, 0, stdout);
+  assert.match(stdout, /pass 9$/m);
+});
