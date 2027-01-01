@@ -45,13 +45,23 @@ await prove(async ({ page, base, map, dialog, button }) => {
       else postMessage.apply(this, args);
     };
     window.hold = () => (held = []);
-    // The timer ends, and only then React draws. False if there was no timer.
-    window.endAndDraw = () => {
-      const { end } = last ?? {};
+    // Ends the timer, and React does not draw yet. False if there was no timer.
+    window.endNotice = () => {
+      const { id, end } = last ?? {};
+      // Like a real one, it cannot end a second time.
+      clearTimeout(id);
       end?.();
+      return !!end;
+    };
+    window.draw = () => {
       for (const args of held) postMessage.apply(react, args);
       held = undefined;
-      return !!end;
+    };
+    // The timer ends, and only then React draws. False if there was no timer.
+    window.endAndDraw = () => {
+      const ended = window.endNotice();
+      window.draw();
+      return ended;
     };
   });
   await page.goto(base + "/#my-team");
@@ -76,4 +86,46 @@ await prove(async ({ page, base, map, dialog, button }) => {
   assert(await page.evaluate(() => window.endAndDraw()));
   await toast.getByText("Bot saved").waitFor();
   await later(toast, { state: "hidden" });
+
+  // The same words again, just before and just after the notice before ends. The new one
+  // stays its own time, and then leaves.
+  const fill = async (name) => {
+    await later(dialog, { state: "hidden" });
+    await map.getByRole("button", { name: /^Writer/ }).click();
+    await button("Change").click();
+    await dialog.getByLabel("Name").fill(name);
+  };
+  for (const endsFirst of [false, true]) {
+    await fill("Editor");
+    await button("Save bot").click();
+    await toast.getByText("Bot saved").waitFor();
+    await fill("Poet");
+    assert.equal(await toast.innerText(), "Bot saved");
+    // For the timer to end first, the server answers only after it did.
+    let answer;
+    const answered = new Promise((resolve) => (answer = resolve));
+    if (endsFirst)
+      await page.route(
+        "**/api/bots",
+        async (route) => {
+          await answered;
+          await route.fulfill({ json: { ok: true } });
+        },
+        { times: 1 },
+      );
+    await page.evaluate(() => window.hold());
+    const sent = page.waitForRequest("**/api/bots");
+    const again = page.waitForRequest("**/api/snapshot");
+    await button("Save bot").click();
+    await sent;
+    if (endsFirst) {
+      assert(await page.evaluate(() => window.endNotice()));
+      answer();
+    }
+    await again;
+    if (!endsFirst) assert(await page.evaluate(() => window.endNotice()));
+    await page.evaluate(() => window.draw());
+    await toast.getByText("Bot saved").waitFor();
+    await later(toast, { state: "hidden" });
+  }
 });
