@@ -3,7 +3,6 @@
   "shared/state/stage.test.ts": { "lines": 1044, "why": "Longer than the limit when it came." },
   "shared/state/work.test.ts": { "lines": 1599, "why": "Longer than the limit when it came." },
   "shared/state/work.ts": { "lines": 1028, "why": "Longer than the limit when it came." },
-  "proofs/chat.mjs": { "lines": 835, "why": "Longer than the limit when it came." },
   "proofs/results.mjs": { "lines": 969, "why": "Longer than the limit when it came." },
   "proofs/worktrees.mjs": { "lines": 1037, "why": "Longer than the limit when it came." },
   "server/activity.test.ts": { "lines": 804, "why": "Longer than the limit when it came." },

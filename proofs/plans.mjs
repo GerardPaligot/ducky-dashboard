@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
-import { later } from "./lib/page.mjs";
-import { areaViewsOf, useTheme, viewsOf } from "./lib/views.mjs";
+import { plannedTools } from "./lib/planned.mjs";
 
 // A planned agent, from its form to its start. Nothing leaves the browser.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { attention, field, mate, nav, pickBot, adjust, addBot, tabs } = demo;
-  const waiting = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Planned agents/ }) });
+  const { attention, field, mate, pickBot, adjust, tabs } = demo;
+  const { agentRow, overview, toast, waiting } = plannedTools(demo);
   // Those of this proof. The recipes have others.
   const plans = waiting.locator(".plan").filter({ hasText: /shortcut/i });
   const urgent = page
@@ -17,14 +14,9 @@ await proveDemo(async (demo) => {
     .filter({ has: page.getByRole("heading", { name: /^Needs you/ }) })
     .locator(".row")
     .filter({ hasText: "Add a shortcut for new tabs" });
-  const agentRow = (title) =>
-    map.locator(".row.agent").filter({ hasText: title });
   // What the two plans of this proof start.
   const ofPlans = /(Let people edit|Add a shortcut for new)… · Implementer/;
-  const overview = () =>
-    nav.getByRole("button", { name: "Overview", exact: true }).click();
   const summary = dialog.locator(".launch-details > summary");
-  const toast = page.locator(".toast");
   async function openPlan(title) {
     await waiting.locator(".row").filter({ hasText: title }).click();
     await dialog.getByText("Approved prompt").waitFor();
@@ -215,236 +207,4 @@ await proveDemo(async (demo) => {
   assert.equal(await dialog.getByLabel("Start later").count(), 0);
   assert.equal(await dialog.getByRole("button", { name: /^Plan / }).count(), 0);
   await button("Start Implementer").click({ trial: true });
-
-  // A plan never moves the owner. The page stays as it was, and so does its address.
-  // An open form hides that page from the roles, so this finds it by its tag.
-  const behind = page.locator("main");
-  const place = async () => ({
-    hash: new URL(page.url()).hash,
-    title: await page.locator("h1").innerText(),
-    tab: await behind
-      .locator(".project-tabs [aria-pressed=true]")
-      .allInnerTexts(),
-    scrolled: await behind.evaluate((main) => main.scrollTop),
-  });
-  const planned = (text) => toast.getByText(text).waitFor();
-  async function plan(submit = "Plan Implementer") {
-    await pickBot("Implementer");
-    await adjust();
-    await dialog.getByLabel("Start later").check();
-    await field("Start when").selectOption("pr");
-    await field("Pull request to wait for").selectOption("8431");
-    await button(submit).click();
-  }
-  // They are low, so that each page scrolls.
-  for (const [size, width] of [
-    ["wide", 1500],
-    ["narrow", 390],
-  ]) {
-    await page.setViewportSize({ width, height: 500 });
-
-    // From a tab of a project, with another task than the one of the agent.
-    await page.goto(base + "/?demo#projects/browser");
-    await page.reload();
-    await tabs.getByRole("button", { name: /^Team/ }).click();
-    const agent = agentRow("Restore focus on reopen");
-    await agent.scrollIntoViewIfNeeded();
-    await map.evaluate((main) => main.scrollBy(0, 40));
-    const tab = await place();
-    assert.match(tab.tab[0], /^Team/);
-    assert(tab.scrolled > 0);
-    await agent.click();
-    await dialog
-      .getByRole("button", { name: "New agent", exact: true })
-      .click();
-    await field("Task").selectOption("2001");
-    await plan();
-    await dialog.waitFor({ state: "detached" });
-    await planned("Agent planned. It starts when #8431 is merged.");
-    assert.deepEqual(await place(), tab);
-    await shot("stays-project-" + size);
-    // The next step expects the same words.
-    await later(toast, { state: "hidden", within: 8000 });
-
-    // From the details of a task.
-    await page.goto(base + "/?demo#projects/browser/tasks/2001");
-    // The step before already planned one for it.
-    await demo.openMore();
-    await button("Start another agent").click();
-    await plan();
-    await planned("Agent planned. It starts when #8431 is merged.");
-    await dialog.getByText("Browser · Task 2001").waitFor();
-    assert.equal(new URL(page.url()).hash, "#projects/browser/tasks/2001");
-    await shot("stays-task-" + size);
-    await page.reload();
-    await dialog.getByText("Browser · Task 2001").waitFor();
-    await button("Close").click();
-
-    // A change comes back to the overview of Ducky, and so does its cancel.
-    await overview();
-    // The line about the worktrees gets shorter once Ducky knows the last size, and the
-    // page then scrolls with it.
-    await map.getByText(/worktrees to remove · \d/).waitFor();
-    const changed = waiting
-      .locator(".row")
-      .filter({ hasText: "Add a shortcut for new tabs" });
-    await changed.scrollIntoViewIfNeeded();
-    const home = await place();
-    assert.equal(home.title, "Overview");
-    await changed.click();
-    await button("Change").click();
-    await button("Plan Implementer").click({ trial: true });
-    assert.deepEqual(await place(), home);
-    await button("Cancel").click();
-    await dialog.waitFor({ state: "detached" });
-    assert.deepEqual(await place(), home);
-    await changed.click();
-    await button("Change").click();
-    await adjust();
-    await field("Start when").selectOption("task");
-    await field("Task to wait for").selectOption("2001");
-    await button("Plan Implementer").click();
-    await dialog.waitFor({ state: "detached" });
-    await planned(
-      "Plan changed. It starts when the task “Let people edit shortcuts” is completed.",
-    );
-    assert.deepEqual(await place(), home);
-    await waiting
-      .getByText("When the task “Let people edit shortcuts” is completed")
-      .waitFor();
-    await shot("stays-overview-" + size);
-  }
-  await wide();
-
-  // Somebody works on the task when its planned agent can start, so it asks. Nothing
-  // starts before the choice.
-  const rated = "Rate a recipe with stars";
-  const there = "An agent already works on this task: “#57 · Swift”.";
-  const choices = [
-    "Wait until it is finished",
-    "Start it anyway",
-    "Cancel the plan",
-  ];
-  const shared = page.locator(".plan").filter({ hasText: rated });
-  const planCard = dialog.locator(".plan-card");
-  const cooks = dialog.locator(".session").filter({ hasText: "Cook" });
-  const offers = async (area) =>
-    assert.deepEqual(
-      (await area.locator("button:not(.row)").allInnerTexts()).map((t) =>
-        t.trim(),
-      ),
-      choices,
-    );
-  const views = viewsOf(demo);
-  // Each choice begins with the demo as it was.
-  async function openAsking() {
-    await page.goto(
-      base + "/?demo#projects/recipes/tasks/example%2Frecipes%2357",
-    );
-    await page.reload();
-    await demo.now.getByText("Cook needs your choice").waitFor();
-    await planCard.getByText(there).waitFor();
-    await demo.openLine("Agents");
-  }
-  await openAsking();
-  // The bots and the workflow of the plan are not a choice.
-  await offers(planCard);
-  await views("asks-task");
-  await useTheme(page, "dark");
-  await button("Close").click();
-
-  // The overview of Ducky has the same three, and opens the task.
-  await overview();
-  await shared.getByText("Your choice", { exact: true }).waitFor();
-  await shared.getByText(there).waitFor();
-  await offers(shared);
-  await areaViewsOf(demo)("asks-overview", shared);
-  await shared.locator(".row").click();
-  await dialog.getByRole("heading", { name: rated }).waitFor();
-  await demo.now.getByText("Cook needs your choice").waitFor();
-  await planCard.getByText(there).waitFor();
-  await offers(planCard);
-  for (const name of ["Change", "Start now", "Cancel plan"])
-    assert.equal(
-      await dialog.getByRole("button", { name, exact: true }).count(),
-      0,
-    );
-  await useTheme(page, "dark");
-  await button("Close").click();
-  await attention("recipes");
-  await page.locator(".board").getByText("Plan · Your choice").waitFor();
-
-  // A second agent works beside the first one. The task stays open.
-  await openAsking();
-  await button("Start it anyway").click();
-  await planCard.waitFor({ state: "detached" });
-  await cooks.getByText("Working").waitFor();
-
-  // Without the plan, nothing starts.
-  await openAsking();
-  await button("Cancel the plan").click();
-  await toast.getByText("Plan removed").waitFor();
-  await planCard.waitFor({ state: "detached" });
-  assert.equal(await cooks.count(), 0);
-
-  // It can also start by itself, once the other one is finished. The recipes have two
-  // agents at work, so the limits would hold it back.
-  await openAsking();
-  const running = page.getByLabel("Agents at the same time");
-  await page.goto(base + "/?demo#settings");
-  await running.selectOption("none");
-  await page.goto(base + "/?demo#projects/recipes/workflow");
-  await running.selectOption("same");
-  await toast.getByText("Limit saved").waitFor();
-  await page.goto(
-    base + "/?demo#projects/recipes/tasks/example%2Frecipes%2357",
-  );
-  await demo.openLine("Agents");
-  await button("Wait until it is finished").click();
-  await toast
-    .getByText("It starts when nobody works on this task any more.")
-    .waitFor();
-  await planCard.getByText("Cook starts by itself").waitFor();
-  await planCard.getByText("when nobody works on this task any more").waitFor();
-  await planCard.getByText(there).waitFor();
-  await planCard.getByRole("button", { name: "Change", exact: true }).waitFor();
-  await later(toast, { state: "hidden", within: 8000 });
-  await views("waits-task");
-  await useTheme(page, "dark");
-  assert.equal(await cooks.count(), 0);
-  await dialog.locator(".session").filter({ hasText: "#57 · Swift" }).click();
-  await button("Stop").click();
-  await button("Confirm stop").click();
-  await page.goto(base + "/?demo#overview");
-  await page.goto(
-    base + "/?demo#projects/recipes/tasks/example%2Frecipes%2357",
-  );
-  await demo.openLine("Agents");
-  await cooks.getByText("Working").waitFor();
-  assert.equal(await planCard.count(), 0);
-
-  // The form says who is there, unless the planned agent waits for that one.
-  await openAsking();
-  await demo.openMore();
-  await button("Start another agent").click();
-  const note = dialog.getByText(
-    there +
-      " Ducky asks you again when it is time to start, if this is still true.",
-  );
-  await pickBot("Cook");
-  await adjust();
-  assert.equal(await note.count(), 0);
-  await dialog.getByLabel("Start later").check();
-  await field("Start when").selectOption("task");
-  await field("Task to wait for").selectOption("example/recipes#51");
-  await note.waitFor();
-  await views("asks-form");
-  await useTheme(page, "dark");
-  await field("Start when").selectOption("agent");
-  await field("Agent to wait for").selectOption("demo-recipes-rate");
-  await note.waitFor({ state: "detached" });
-  await dialog.getByLabel("Start now").check();
-  assert.equal(await note.count(), 0);
-  // It still says that another one is planned.
-  await dialog.getByText("Cook needs your choice.").waitFor();
 });
