@@ -16,7 +16,10 @@ test("When Ducky cannot write the result, it stops and does not block the next r
         store.save(run);
       },
     },
-    { changed: () => {}, forget: () => {}, sizeOf: () => undefined },
+    {
+      ...{ changed: () => {}, forget: () => {}, sizeOf: () => undefined },
+      sourcesOf: () => [],
+    },
     async ({ id }) => {
       removed.push(id);
       return { state: "removed" };

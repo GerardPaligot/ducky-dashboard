@@ -212,8 +212,8 @@ export const explanations = {
   },
   ownWhen: {
     name: "when it starts",
-    text: "The Chief of Staff compares this sentence with what happens in the project, and says when it fits. Without a sentence, the bot starts only by click.",
-    chapter: "how-a-bot-starts-by-itself",
+    text: "The Chief of Staff compares this sentence with what happens. In a project that is not open, a new task, a broken main branch or a pull request without a task at work starts nothing.",
+    chapter: "what-these-bots-see-and-when",
   },
   ownLimit: {
     name: "the starts in one day",

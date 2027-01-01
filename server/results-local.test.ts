@@ -21,7 +21,6 @@ async function reviewed(t: TestContext, settings = {}) {
   const l = await inReview(t, {
     settings: { review: [uuid(2), uuid(5), uuid(6)], ...settings },
   });
-  l.services.readAssignedPR = async () => undefined;
   l.state.listed = true;
   await l.reviews([found("The list is empty."), found("The name is wrong.")]);
   await l.reviews([found("A test is missing.", { type: "test" })], 1);
@@ -94,7 +93,6 @@ test("The final check reads the findings of Ducky and judges them", async (t) =>
 
 test("A review and a correction that overlap count once", async (t) => {
   const l = await inReview(t, slow());
-  l.services.readAssignedPR = async () => undefined;
   l.state.listed = true;
   const minute = 60_000;
   const began = Date.now();

@@ -1,9 +1,9 @@
 // The titles of the tasks that nothing on another service can have.
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { tasksIn, tasksOf } from "../services/index.ts";
 import { hiddenTitle } from "../shared/lessons.ts";
 import { isWritten } from "../shared/tasks.ts";
+import { lastLists } from "./lists.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 
@@ -33,34 +33,39 @@ export const titlesHere = ({
   }),
 ];
 
-// The lists have the open ones, and the workflows those behind the merged pull requests.
-// It fails when their service does not answer for this project.
+// Its own list is read again, and the other private ones are the last known, without a
+// read. It fails when the service does not answer for this project. The workflows have
+// the tasks behind the merged pull requests.
 export async function readTitles(
   services: Pick<Services, "readProjectSources">,
-  stores: Pick<Stores, "projects" | "splits" | "workflows">,
-  recent: () => Promise<Pick<Snapshot, "tasks">>,
+  stores: Pick<Stores, "pages" | "projects" | "splits" | "workflows">,
   { id: projectId }: Pick<DuckyProject, "id">,
 ) {
-  const lists = await Promise.all(
-    stores.projects.list().flatMap(({ id, repository, tasks, ...project }) => {
-      const { errors, private: isPrivate } = tasksIn(tasks);
-      if (!isPrivate) return [];
-      // An agent at work goes on during a pause, so the last list has to do.
-      const isPaused = !!project.services.tasks.pausedAt;
-      return services
-        .readProjectSources(tasks, repository, [], undefined, isPaused)
-        .then((found) => ({
-          ...{ id, tasks: found.tasks },
-          unread: !!found.errors[errors] || (isPaused && !found.tasks.length),
-        }));
-    }),
-  );
-  if (lists.some((l) => l.id === projectId && l.unread))
-    throw Error("The tasks were not read");
+  const projects = stores.projects.list();
+  const own = projects.find((p) => p.id === projectId);
+  let read: Titled[] = [];
+  if (own && tasksIn(own.tasks).private) {
+    const { repository, tasks } = own;
+    // An agent at work goes on during a pause, so the last list has to do.
+    const isPaused = !!own.services.tasks.pausedAt;
+    const found = await services.readProjectSources(
+      tasks,
+      repository,
+      [],
+      undefined,
+      isPaused,
+    );
+    if (
+      found.errors[tasksIn(tasks).errors] ||
+      (isPaused && !found.tasks.length)
+    )
+      throw Error("The tasks were not read");
+    read = found.tasks;
+  }
+  const lists = lastLists(stores);
   return [
-    ...hidden(lists.flatMap((l) => l.tasks)),
-    // An older list is better than nothing for another project that was not read.
-    ...hidden((await recent()).tasks),
+    ...hidden(read),
+    ...hidden(projects.flatMap(({ id }) => lists.get(id)?.value ?? [])),
     ...titlesHere(stores),
   ];
 }

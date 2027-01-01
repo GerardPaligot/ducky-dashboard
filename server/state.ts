@@ -9,6 +9,7 @@ import {
   type Saved,
 } from "../shared/state/answers.ts";
 import { type Kept } from "../shared/state/missing.ts";
+import { withKnown } from "../shared/state/known.ts";
 import { newestIn } from "../shared/state/page.ts";
 import { type Context } from "./context.ts";
 import { nameIn } from "./elsewhere.ts";
@@ -16,7 +17,14 @@ import { type Last } from "./refresh.ts";
 import { showRuns } from "./shown-runs.ts";
 
 export function readState(ducky: Context) {
-  const { latest, local, overview, projects, projectView, services } = ducky;
+  const {
+    latest,
+    local,
+    work: overview,
+    projects,
+    projectView,
+    services,
+  } = ducky;
   const kept = ({ text, ...last }: Last): Kept => ({
     data: newestIn(withPaths(JSON.parse(text)), latest.pulls, latest.tasks),
     last,
@@ -45,7 +53,12 @@ export function readState(ducky: Context) {
 
   function saved(): Saved {
     const last = overview.last();
-    const read = last && kept(last);
+    const found = last && kept(last);
+    // The page adds the same to the answer about the tasks at work.
+    const read = found && {
+      ...found,
+      data: withKnown(found.data, ducky.known()),
+    };
     return {
       overview: read,
       project(id) {

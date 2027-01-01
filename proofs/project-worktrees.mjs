@@ -51,7 +51,6 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   let failure;
   let gate;
   // The same for the check of every project, and what it lacks.
-  let slow;
   let errors = [];
   // The last removal. The proof moves it forward.
   let run = null;
@@ -71,17 +70,12 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
               worktrees: rows.filter((w) =>
                 w.sourceIds.includes(asked.sourceId),
               ),
-              errors: [],
+              errors: errors.filter((e) =>
+                e.sourceIds.includes(asked.sourceId),
+              ),
             },
           });
     return gate ? gate.push(answer) : answer();
-  });
-  await page.route("**/api/worktrees", (route) => {
-    reads.push("all");
-    const json = { worktrees: rows, errors };
-    return slow
-      ? slow.push(() => route.fulfill({ json }))
-      : route.fulfill({ json });
   });
   await page.route("**/api/worktrees/sizes*", (route) =>
     route.fulfill({ json: { sizes: {}, measuring: false } }),
@@ -211,49 +205,28 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await map.getByLabel("topic/work/one/a", { exact: true }).waitFor();
   assert.equal(await checked.count(), 0);
 
-  // A check of every project that began before the one of the tab does not replace it.
-  await visit(two);
-  slow = [];
-  await button("Worktrees").click();
-  await until(() => slow.length, "The page did not ask.");
+  // The tab and the page Worktrees keep one list of each project, with what it lacks.
   const safe = rows;
   const used = rows.map((w) =>
     w.id === "/work/two/c" ? { ...w, group: "active", removable: false } : w,
   );
   rows = used;
-  await visit(two);
-  await tab.click();
-  await has("In use", 2);
-  await slow.shift()();
-  slow = undefined;
-  await page.waitForTimeout(300);
-  await has("In use", 2);
-  await has("Ready to clean", 0);
-  await map.getByText("No worktree is ready to clean.").waitFor();
-  rows = safe;
-  await button("Refresh").click();
-  await has("Ready to clean", 1);
-
-  // A later one does, before the tab checks again, with what it lacks there.
-  rows = used;
   errors = ["one", "two"].map((name) => ({
     ...{ project: "Same name", sourceIds: ["/work/" + name] },
     reason: `Proof for ${name}.`,
   }));
-  await button("Worktrees").click();
-  await has("In use", 3);
-  gate = [];
   await visit(two);
   await tab.click();
-  await until(() => gate.length, "The tab did not check again.");
   await has("In use", 2);
   await has("Ready to clean", 0);
   await map.getByText("Proof for two.").waitFor();
   assert.equal(await map.getByText("Proof for one.").count(), 0);
+  await button("Worktrees").click();
+  await has("In use", 3);
   errors = [];
   rows = safe;
-  for (const answer of gate) await answer();
-  gate = undefined;
+  await visit(two);
+  await tab.click();
   await has("Ready to clean", 1);
 
   // Its own cleanup, whose result stays in the project.
@@ -380,14 +353,20 @@ await prove(async (tools) => {
     row("old", "p1", { taskIds: ["999"] }),
   ];
   let gate;
+  // The other folder is one of a second project.
+  const second = {
+    ...synthetic.projects[0],
+    ...{ id: crypto.randomUUID(), name: "Away project" },
+    ...{ repository: "example/away", sourceId: "/work/away" },
+  };
+  synthetic.projects = scoped.projects = [synthetic.projects[0], second];
   await page.route("**/api/projects/*/worktrees", (route) => {
-    const worktrees = rows.filter((w) => w.sourceIds.includes("p1"));
+    const { pathname } = new URL(route.request().url());
+    const asked = synthetic.projects.find((p) => pathname.includes(p.id));
+    const worktrees = rows.filter((w) => w.sourceIds.includes(asked.sourceId));
     const answer = () => route.fulfill({ json: { worktrees, errors: [] } });
     return gate ? gate.push(answer) : answer();
   });
-  await page.route("**/api/worktrees", (route) =>
-    route.fulfill({ json: { worktrees: rows, errors: [] } }),
-  );
   await page.route("**/api/worktrees/check", (route) =>
     route.fulfill({
       json: {

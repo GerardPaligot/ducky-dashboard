@@ -435,7 +435,10 @@ await prove(async ({ page, base, dialog, shot }) => {
 
   // An agent that asks again is new again, also while another project is incomplete.
   const [project] = synthetic.projects;
-  const other = { ...project, id: crypto.randomUUID(), name: "Other project" };
+  const other = {
+    ...{ ...project, id: crypto.randomUUID(), name: "Other project" },
+    uses: [{ id: "github", role: "code", problem: "GitHub did not answer." }],
+  };
   synthetic.projects = [project, other];
   await later(panel.getByText("Other project may be incomplete"), {
     within: 40000,
@@ -463,6 +466,27 @@ await prove(async ({ page, base, dialog, shot }) => {
   await later(both, { state: "hidden", within: 40000 });
   await asksAgain();
 
+  // A red branch of a project that is not open was read some time ago.
+  synthetic.health = [
+    {
+      ...{ repository: project.repository, branch: "main" },
+      ...{ commit: "a".repeat(40), url: "https://github.com/example/android" },
+      readAt: new Date(Date.now() - 3 * 3_600_000 - 60_000).toISOString(),
+      state: {
+        kind: "untested",
+        since: {
+          ...{ commit: "a".repeat(40), at: new Date().toISOString() },
+          ...{ title: "Sample change" },
+          url: "https://github.com/example/android",
+        },
+      },
+    },
+  ];
+  await later(panel.getByText("Not tested. Read 3h ago").first(), {
+    within: 40000,
+  });
+  await shot("old-branch");
+  synthetic.health = [];
   // Without Ducky, the last items stay.
   await page.route("**/api/snapshot*", (route) => route.abort());
   await later(panel.getByText("Ducky does not answer. This can be old."), {

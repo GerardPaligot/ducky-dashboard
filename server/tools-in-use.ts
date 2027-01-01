@@ -1,5 +1,7 @@
 import { jobsOf } from "../shared/bug-tests.ts";
 import { completionLaunches } from "../shared/completions.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
+import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { undecided } from "./decisions.ts";
 import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
@@ -7,84 +9,57 @@ import { type Stores } from "./storage/index.ts";
 // The tools that its workflows and its open designs use, also for what the owner
 // started on their pull requests. While something is planned, also those of its other
 // launches, because a planned start waits until Ducky knows that nobody works there.
-export function createToolsOf(stores: Stores) {
+// It reads all projects once, and gives the tools of each one.
+export function toolsByProject(stores: Stores) {
   const { ownBots, plans, projects, roadmaps, splits, workflows } = stores;
-  return (projectId: string) => {
-    const live = workflows
-      .runs()
-      .filter((run) => !run.dismissed && run.state.kind !== "stopped");
-    const pulls = new Set(live.flatMap((run) => run.pull?.number ?? []));
-    const steps = live
-      .filter((run) => run.projectId === projectId)
-      .flatMap(({ id, next: { review, fix, final, conflicts } }) => [
-        ...[projects.assignment(id), ...(review ?? []), fix, conflicts],
-        ...[final?.check, final?.author, final?.findings, final?.ci],
-      ]);
-    const planned = !!createStarts({ ownBots, plans, roadmaps, splits }).list()
-      .length;
-    const launches =
-      pulls.size || planned
-        ? projects
-            .allAssignments()
-            .filter(
-              (a) =>
-                a.projectId === projectId &&
-                (pulls.has(a.prNumber!) || (planned && !a.ended)),
-            )
-        : [];
-    const learners = stores.lessons
-      .list()
-      .filter((l) => l.projectId === projectId && l.state.kind === "working")
-      .map((l) => projects.assignment(l.id));
-    const gardeners = stores.garden.looks
-      .list()
-      .filter((l) => l.projectId === projectId && l.state.kind === "working")
-      .map((l) => projects.assignment(l.id));
-    const choosers = ownBots.questions
-      .open()
-      .filter((q) => q.projectId === projectId && q.state.kind === "working")
-      .map((q) => projects.assignment(q.id));
-    const guides = [
-      ...stores.compass.proposals.list(),
-      ...stores.compass.tests.list(),
-    ]
-      .filter((c) => c.projectId === projectId)
-      .flatMap(({ id, state }) =>
-        state.kind === "working" || state.kind === "writing"
-          ? [id]
-          : state.kind === "testing"
-            ? [state.launch]
-            : [],
-      )
-      .map((id) => projects.assignment(id));
-    const testers = stores.bugTests
-      .running()
-      .filter((test) => test.projectId === projectId)
-      .flatMap((test) => jobsOf(test))
-      .filter((job) => job.state === "working")
-      .map((job) => projects.assignment(job.id));
-    const enders = stores.completions
-      .open()
-      .filter((c) => c.projectId === projectId && c.events.length > 0)
-      .flatMap((c) => [c.id, ...completionLaunches(c)])
-      .map((id) => projects.assignment(id))
-      .filter((a) => a && !a.ended);
-    const designers = undecided(stores)
-      .filter((design) => design.projectId === projectId)
-      .flatMap(({ id, opinions = [] }) => [id, ...opinions.map((o) => o.id)])
-      .map((id) => projects.assignment(id));
-    return new Set(
-      [
-        ...steps,
-        ...launches,
-        ...designers,
-        ...enders,
-        ...learners,
-        ...gardeners,
-        ...choosers,
-        ...guides,
-        ...testers,
-      ].flatMap((step) => step?.orchestrator ?? []),
-    );
+  const live = workflows
+    .open()
+    .filter((run) => !run.dismissed && run.state.kind !== "stopped");
+  const pulls = new Set(live.flatMap((run) => run.pull?.number ?? []));
+  const planned = !!createStarts({ ownBots, plans, roadmaps, splits }).list()
+    .length;
+  const found = new Map<string, Set<OrchestratorId>>();
+  const add = (projectId: string, step?: { orchestrator: OrchestratorId }) => {
+    const tools = found.get(projectId) ?? new Set();
+    found.set(projectId, step ? tools.add(step.orchestrator) : tools);
   };
+  const addLaunch = (launch?: Assignment) => {
+    if (launch) add(launch.projectId, launch);
+  };
+  const launch = (id: string) => addLaunch(projects.assignment(id));
+  for (const { id, projectId, next } of live) {
+    const { review, fix, final, conflicts } = next;
+    launch(id);
+    for (const step of [
+      ...[...(review ?? []), fix, conflicts],
+      ...[final?.check, final?.author, final?.findings, final?.ci],
+    ])
+      add(projectId, step);
+  }
+  if (pulls.size || planned)
+    projects.launchesAbout([...pulls], planned).forEach(addLaunch);
+  const working = [
+    ...stores.lessons.list(),
+    ...stores.garden.looks.list(),
+    ...ownBots.questions.open(),
+  ].filter((one) => one.state.kind === "working");
+  for (const { id } of working) launch(id);
+  for (const { id, state } of [
+    ...stores.compass.proposals.list(),
+    ...stores.compass.tests.list(),
+  ])
+    if (state.kind === "working" || state.kind === "writing") launch(id);
+    else if (state.kind === "testing") launch(state.launch);
+  for (const test of stores.bugTests.running())
+    for (const job of jobsOf(test)) if (job.state === "working") launch(job.id);
+  for (const c of stores.completions.open())
+    if (c.events.length > 0)
+      for (const id of [c.id, ...completionLaunches(c)]) {
+        const record = projects.assignment(id);
+        if (record && !record.ended) addLaunch(record);
+      }
+  for (const { id, opinions = [] } of undecided(stores))
+    for (const one of [id, ...opinions.map((o) => o.id)]) launch(one);
+  return (projectId: string): ReadonlySet<OrchestratorId> =>
+    found.get(projectId) ?? new Set();
 }

@@ -34,8 +34,27 @@ const writeEvery = 60_000;
 
 export function keepPages(
   store: ReturnType<typeof openPages>,
-  projects: () => { id: string }[],
+  projects: () => { id: string; repository: string }[],
 ) {
+  // What Ducky kept of projects that left it.
+  function forgetLeft() {
+    const linked = projects();
+    const known = new Set(linked.map((p) => p.id));
+    const repositories = new Set(linked.map((p) => p.repository.toLowerCase()));
+    store.forget(store.keys().filter((k) => !known.has(k)));
+    store.forgetLists(
+      store
+        .lists()
+        .map((l) => l.projectId)
+        .filter((id) => !known.has(id)),
+    );
+    store.forgetHealth(
+      store
+        .health()
+        .map((h) => h.repository)
+        .filter((name) => !repositories.has(name)),
+    );
+  }
   // What waits to be written.
   const waiting = new Map<string, { at: number; json(): string }>();
   const written = new Map<string, { at: number; text: string }>();
@@ -63,8 +82,7 @@ export function keepPages(
       if (lacks(text, () => saved(key)?.value)) return;
       written.set(key, { at: Date.now(), text });
       store.save(key, text, page.at);
-      const known = new Set(projects().map((p) => p.id));
-      store.forget(store.keys().filter((k) => !known.has(k)));
+      forgetLeft();
     } catch {
       process.stderr.write("Ducky could not keep a page for a restart.\n");
     }

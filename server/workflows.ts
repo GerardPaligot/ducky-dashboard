@@ -90,6 +90,7 @@ import {
 import { createWatch } from "./workflows-watch.ts";
 import { workAt } from "./works.ts";
 import { alone } from "./worktrees.ts";
+import { type ReadProject } from "./project-read.ts";
 
 export function createWorkflows(
   services: Services,
@@ -101,12 +102,11 @@ export function createWorkflows(
     project: DuckyProject,
     catalog: Catalog,
   ) => Promise<Snapshot>,
-  // What the pages share.
-  overview: () => Promise<Snapshot>,
+  readProject: ReadProject,
   // Where an agent on this Mac reaches Ducky.
   address: () => string,
   // Ducky merged a pull request by itself.
-  merged: () => void,
+  merged: (projectId: string) => void,
   talks: Talks,
   lastSeen: Parameters<typeof createCompletions>[2]["lastSeen"],
   designers: Pick<DesignEngine, "follow" | "isWritten" | "leave">,
@@ -188,7 +188,7 @@ export function createWorkflows(
 
   const ending = createCompletions(services, stores, {
     ...{ address, launchFor, mergesFor, start, talking, turnOf },
-    ...{ completed: merged, lastSeen, recent: overview },
+    ...{ completed: merged, lastSeen, readProject },
   });
   const shown = createShownWork(services, stores);
   const { readFacts } = createFacts(
@@ -204,7 +204,7 @@ export function createWorkflows(
     noteWaiting,
     settleBlocked,
   } = questions;
-  const watch = createWatch(services, stores, overview, {
+  const watch = createWatch(services, stores, {
     ...{ branchesFor, endHere, fixesOf, settleMerged },
   });
   const { retire, woken } = watch;

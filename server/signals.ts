@@ -3,6 +3,7 @@
 import { type ComputerId, computerOf } from "../shared/places.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Context } from "./context.ts";
+import { why } from "./refreshes.ts";
 import { rootsOf } from "./located.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { waits } from "./sources/cache.ts";
@@ -94,7 +95,9 @@ export function createSignals(ducky: Context) {
     const projectId = ducky.records.projectOf(work.id);
     const agents = signalled.get(keyOf(work));
     signalled.delete(keyOf(work));
-    const catalog = await waits.run({ patient: true }, () => checkOf(work));
+    const catalog = await why.run({ kind: "decision", projectId }, () =>
+      waits.run({ patient: true }, () => checkOf(work)),
+    );
     if (!catalog || closed) return catalog;
     const project = ducky.projects.list().find((p) => p.id === projectId);
     if (project) ducky.changed(touchNames(project.name, ducky.records));
@@ -219,7 +222,12 @@ export function createSignals(ducky: Context) {
           // A work that is gone gave no list.
           catalog:
             catalog ??
-            (end.projectId ? await ducky.listedFor(end.projectId) : undefined),
+            (end.projectId
+              ? await why.run(
+                  { kind: "decision", projectId: end.projectId },
+                  () => ducky.listedFor(end.projectId!),
+                )
+              : undefined),
         });
         // A walk that is about to finish does not see this end, so another one follows.
         while (ends.length && !closed) {

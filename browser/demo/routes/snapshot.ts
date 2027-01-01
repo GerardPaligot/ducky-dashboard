@@ -211,7 +211,18 @@ export const snapshot: Route[] = [
   {
     method: "GET",
     path: "/api/snapshot",
-    answer: () => forOverview(overview()),
+    answer() {
+      const shown = forOverview(overview());
+      // As the version of `/api/known`, so that the page asks again after a change.
+      const known = [
+        ...(shown.projects ?? []),
+        ...(shown.sources ?? []),
+        ...(shown.starred ?? []).map((id) => ({ id })),
+      ]
+        .map(({ id }) => id)
+        .join(" ");
+      return { ...shown, known };
+    },
   },
   {
     method: "GET",

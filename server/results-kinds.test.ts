@@ -34,7 +34,6 @@ const kinds = (all: ResultFinding[]) =>
 async function reviewing(t: TestContext, corrects?: "bugs") {
   const w = await world(t, { ...automatic, final: lead });
   w.state.listed = true;
-  w.services.readAssignedPR = async () => undefined;
   await setPlace(w, { in: "github", corrects });
   await setMerger(w, "you");
   const request = await w.reviewing({ ...mergeable, unresolved: 0 });
@@ -115,7 +114,6 @@ test("The part of a finding is kept, and a finding of before has none", async (t
 test("In Ducky, the part of a finding is kept too", async (t) => {
   const l = await inReview(t, withArchitect);
   l.state.listed = true;
-  l.services.readAssignedPR = async () => undefined;
   await l.reviews([found("Two owners.", { part: "architecture" })]);
   await l.observe();
   await l.opens({ unresolved: 0, ...mergeable });
@@ -166,7 +164,6 @@ test("In Ducky, an improvement that is held is not left open", async (t) => {
     prepare: (w) => setPlace(w, { corrects: "bugs" }),
   });
   l.state.listed = true;
-  l.services.readAssignedPR = async () => undefined;
   await l.reviews([found("The name is long.", { kind: "improvement" })]);
   await l.observe();
   await l.opens({ unresolved: 0, ...mergeable });

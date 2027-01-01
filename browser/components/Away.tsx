@@ -40,10 +40,16 @@ const tones: Record<ActivityKind, string> = {
   "workflow-stopped": "waiting",
 };
 
+// News of a pull request that is still open.
+const openPulls = new Set<ActivityKind>([
+  ...(["pr-failed", "pr-conflicts", "pr-changes"] as const),
+  ...(["pr-requested", "pr-approved"] as const),
+]);
+
 const first = 6;
 
 export function Away() {
-  const { away, card, data, open } = useDucky();
+  const { away, card, data, open, openNamed } = useDucky();
   const [all, setAll] = useState(false);
   const list = missed(data.activity ?? [], away.record);
   if (!list.length) return null;
@@ -69,10 +75,16 @@ export function Away() {
               <code>{age(a.at)}</code>
             </>
           );
-          // A merged PR has no card any more, but its page still exists.
+          // A merged PR has no card any more, but its page still exists. An open one of a
+          // project with no work there is only in the list of its project.
           const entry = card(a.item);
-          return entry ? (
-            <button key={a.id} className="row away" onClick={() => open(entry)}>
+          const unread = !entry && openPulls.has(a.kind);
+          return entry || unread ? (
+            <button
+              key={a.id}
+              className="row away"
+              onClick={() => (entry ? open(entry) : openNamed(a.item))}
+            >
               {content}
               <ChevronRight />
             </button>

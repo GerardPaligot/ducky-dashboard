@@ -92,6 +92,8 @@ import { alone } from "./worktrees.ts";
 import { noteEnd } from "./task-ends-note.ts";
 import { describeEnd, endedSplit } from "./splits-end.ts";
 import { rootAt } from "./located.ts";
+import { type ReadProject } from "./project-read.ts";
+import { lastLists } from "./lists.ts";
 import { type HiddenTitle } from "../shared/lessons.ts";
 
 type Keys = Pick<Stores, "completions" | "checks">;
@@ -114,8 +116,13 @@ const uncorrected = "Its agent did not get your correction of its goal.";
 // The step of a workflow that has the same switch and the same words.
 const step = "final";
 
+// What the check of one work read of its project.
+type Reading = () => Promise<Snapshot>;
+
 // How often Ducky asks if somebody completed a task that waits for the owner.
 const askedEvery = 5 * 60_000;
+// How old the last list of a project can be, to still say that a task is completed.
+const recentList = 5 * 60_000;
 
 // How long Ducky tries to complete an issue when the code service does not answer.
 const triesFor = 60 * 60_000;
@@ -349,14 +356,14 @@ export function createCompletions(
     lastSeen,
     launchFor,
     mergesFor,
-    recent,
+    readProject,
     start,
     talking,
     turnOf,
   }: {
     address: () => string;
     // Ducky completed a task by itself.
-    completed: () => void;
+    completed: (projectId: string) => void;
     // An agent as its tool last listed it, and when. It costs no new list.
     lastSeen: (id: string) => { agent: Agent; at: number } | undefined;
     launchFor: (
@@ -367,7 +374,7 @@ export function createCompletions(
     // Whether the Chief of Staff completes the tasks, for an answer of this time.
     mergesFor: (sourceId: string, at: string) => boolean;
     // What the pages share.
-    recent: () => Promise<Snapshot>;
+    readProject: ReadProject;
     start: (
       run: Holder,
       starting: Starting,
@@ -451,8 +458,8 @@ export function createCompletions(
       );
   }
 
-  const { others, whyBusy } = createBusy({ recent, services, stores });
-  const whyYours = createYours({ mergesFor, recent, services, stores });
+  const { others, whyBusy } = createBusy({ readProject, services, stores });
+  const whyYours = createYours({ mergesFor, services, stores });
 
   // The click that decided the end, and not the check.
   const clicked = ({ events }: Completion) => {
@@ -675,13 +682,21 @@ export function createCompletions(
 
   // Whether somebody completed the task on its own page.
   const lastAsked = new Map<string, number>();
-  async function wasCompleted(value: Completion, read = recent) {
+  async function wasCompleted(value: Completion, read?: Reading) {
     if (Date.now() - (lastAsked.get(value.id) ?? 0) < askedEvery) return false;
     lastAsked.set(value.id, Date.now());
-    // The lists have most of the tasks, so many results cost no request each.
-    const listed = (await read().catch(() => undefined))?.tasks.find(
-      (t) => t.id === value.taskId,
-    );
+    // A list that was just read has most of the tasks, so many results cost no request
+    // each. One from before the last event of the result can be older than what Ducky did.
+    // The check of one work has read its project already.
+    const list = read ? undefined : lastLists(stores).get(value.projectId);
+    const listed = read
+      ? (await read().catch(() => undefined))?.tasks.find(
+          (t) => t.id === value.taskId,
+        )
+      : list &&
+        Date.now() - list.at < recentList &&
+        list.at > Date.parse(value.events.at(-1)?.at ?? value.createdAt) &&
+        list.value.find((t) => t.id === value.taskId);
     if (listed) return !!listed.completed;
     const found = await services
       .readTaskState(value.taskId)
@@ -823,7 +838,7 @@ export function createCompletions(
       await services.closeTask(taskId);
       if (complete(completions.get(id)!, by, written)) {
         services.settleClosing(taskId, true);
-        if (by === "ducky") completed();
+        if (by === "ducky") completed(value.projectId);
       }
     } catch {
       hold(completions.get(id)!, {
@@ -950,7 +965,7 @@ export function createCompletions(
   }
 
   // Somebody can complete the task on its own page, or begin it again.
-  async function look(id: string, read = recent) {
+  async function look(id: string, read?: Reading) {
     const value = completions.get(id);
     const project = projects.list().find((p) => p.id === value?.projectId);
     if (!value || !project || !rests(value) || value.restored) return;
@@ -966,7 +981,7 @@ export function createCompletions(
     catalog: Catalog,
     checkedAt: number,
     // What the check of one work reads in place of what the pages share.
-    read = recent,
+    read?: Reading,
   ) {
     const value = completions.get(id);
     const record = projects.assignment(id);
@@ -1135,7 +1150,7 @@ export function createCompletions(
           if (!project) return changed();
           let titles: HiddenTitle[] = [];
           try {
-            titles = await readTitles(services, stores, recent, project);
+            titles = await readTitles(services, stores, project);
           } catch {
             return refuse(
               502,

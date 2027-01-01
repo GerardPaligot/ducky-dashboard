@@ -17,6 +17,7 @@ The owner writes what a bot does and when it starts. The Chief of Staff only say
 ## From an event to a start
 
 1. Each check, `noteEvents` compares the project with `eventStates`. A changed state gives one event, in the same transaction. The first look at a source gives none, and a source with an error changes nothing.
+   - It reads no list. The tasks, pull requests and default branch of a project are whole only while its page is open (`openNews`). The tasks at work and the review requests say only how what they hold changed: they mark no first look, and nothing absent from them is gone. `met` marks a subject that only they showed, so the first full list can still call it new.
 2. `ownQuestions.tick` takes the events after the cursor of the project, at most once in 10 minutes. It leaves out those that a bot led to or used already. Without a bot left, it asks nobody.
 3. The question starts as one agent without a click, with the use `start-chooser` and the bot of `chiefOf`. Its key opens only `POST /api/own-bots/agent`. After 5 minutes without an answer, Ducky asks once more.
 4. `receive` refuses a wrong answer with each problem. A right one saves the starts through `addStarts`, which also asks `whyNotStart`. A yes that Ducky refused is in `no` of the answer, with the reason of Ducky.

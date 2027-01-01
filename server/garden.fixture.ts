@@ -67,7 +67,9 @@ export async function gardener(
   const send = (request: GardenRequest) => g.post("garden", request);
   const agents = () =>
     g.state.started.filter((s) => s.prompt.includes(gardenPath));
-  const shown = async () => (await g.read()).garden as ShownGarden;
+  // What the page of the project shows, which has all of it.
+  const shown = async () =>
+    (await g.get("projects/" + projectId)).body.garden as ShownGarden;
   const c = Object.assign(g, {
     ...{ pulls, sendGarden: send, gardeners: agents, shown },
     merge(count: number) {

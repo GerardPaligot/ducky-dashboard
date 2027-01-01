@@ -11,6 +11,7 @@ import { type Context } from "./context.ts";
 import { undecided } from "./decisions.ts";
 import { type Glance } from "./orchestrators/glance.ts";
 import { type Catalog } from "./orchestrators/index.ts";
+import { why } from "./refreshes.ts";
 import { type createSignals, type Seen, type Work } from "./signals.ts";
 import { committingOf, openingOf } from "./slots.ts";
 import { createStarts } from "./starts.ts";
@@ -210,7 +211,9 @@ export function createSmallLook(
       const tool = ducky.services.orchestrators.find(
         (o) => o.id === group.tool,
       )!;
-      const list = await tool.glance(group.computer);
+      const list = await why.run({ kind: "decision" }, () =>
+        tool.glance(group.computer),
+      );
       const slow = Date.now() - asked > slowAfter;
       timing.pause = slow ? later(timing.pause) : lookEvery;
       if (closed) return;

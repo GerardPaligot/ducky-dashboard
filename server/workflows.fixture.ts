@@ -1,5 +1,6 @@
 import { folder } from "../testing/folder.ts";
-import { fakeServices, usualTools } from "./services.fixture.ts";
+import { withLists } from "./lists.fixture.ts";
+import { fakeServices, usualTools, singlyOf } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { kindFor } from "../shared/schema/kinds.ts";
@@ -20,10 +21,11 @@ import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type ChangedFile } from "../shared/schema/rules.ts";
 import { type Quota } from "../shared/schema/quotas.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type TaskSource } from "../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
-import { historyOf, pageOf, wholeRun } from "./workflows-reads.fixture.ts";
+import { historyOf, readWith, wholeRun } from "./workflows-reads.fixture.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { isOfDucky } from "../shared/talks.ts";
 import { firstWorkflow } from "../shared/workflows-bots.ts";
@@ -428,10 +430,8 @@ export async function world(
     ...{ id: home.idOf(n), title: "Issue " + n, url: "" },
   }));
   const sources = async () => ({
-    ...{
-      tasks: tasks.filter((task) => !state.closed.includes(task.id)),
-      errors: {},
-    },
+    tasks: tasks.filter((task) => !state.closed.includes(task.id)),
+    errors: {},
     prs:
       state.listed && state.pull && state.pullState === "OPEN"
         ? [structuredClone(state.pull)]
@@ -520,6 +520,7 @@ export async function world(
     readOpenPRs: async () => online(structuredClone(state.openPulls)),
     checkTasks: async () => ({}),
     readProjectSources: sources,
+    ...singlyOf(sources),
     readSources: async () => ({
       ...(await sources()),
       health:
@@ -540,6 +541,7 @@ export async function world(
     },
     ...home.reads,
   };
+  Object.assign(services, withLists(services));
 
   async function serve() {
     const { local, look, noted, observe, byMinute } = createDucky(
@@ -552,7 +554,7 @@ export async function world(
     const address = local.address();
     assert.ok(address && typeof address === "object");
     const origin = "http://127.0.0.1:" + address.port;
-    const read = (): Promise<Snapshot> => pageOf(origin);
+    const read = (): Promise<Snapshot> => readWith(origin, added);
     const { csrf } = await read();
     return {
       origin,
@@ -581,17 +583,19 @@ export async function world(
       },
     };
   }
+  const added: DuckyProject[] = [];
   let ducky = await serve();
   const post = async (path: string, body: unknown) => {
     const answer = await ducky.post(path, body);
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    return answer.body;
   };
-  await post("projects", {
+  const { project } = await post("projects", {
     ...{ sourceId: root, workspaceId: root, tasks: home.tasks(root) },
     ...home.without,
   });
-  const [project] = (await ducky.read()).projects!;
-  const projects = [project];
+  added.push(project);
+  const projects = added;
   const bot = (n: number, use: ProfileId): Bot => ({
     ...{ id: uuid(n), sourceId: root, name: "Bot " + n, picture: "cat" },
     kind: kindFor(use),
@@ -711,15 +715,12 @@ export async function world(
       state.workspaces.push({
         ...{ path: other, root: other, name: "Other", handle: other },
       });
-      await post("projects", {
+      const { project: second } = await post("projects", {
         ...{ sourceId: other, workspaceId: other },
         tasks: { tracker: "github" },
       });
-      const added = (await ducky.read()).projects!.find(
-        (p) => p.sourceId === other,
-      )!;
-      projects.push(added);
-      return added;
+      projects.push(second);
+      return second;
     },
     // Plans an agent that starts once the agent `after` ended.
     async plan(

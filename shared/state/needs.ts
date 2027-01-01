@@ -2,7 +2,7 @@ import { askedAt, askingBlock } from "../blocked.ts";
 import { activityLabels, prNeeds, quietDays } from "../attention.ts";
 import { healthOf, redOf } from "../health.ts";
 import { questionAt } from "../designs.ts";
-import { pullsProblem, taskPRs } from "../links.ts";
+import { pullsProblem, repositoryOf, taskPRs } from "../links.ts";
 import { hasCode } from "../tasks.ts";
 import { type LinkedProject } from "../schema/projects.ts";
 import { type PR } from "../schema/pulls.ts";
@@ -44,8 +44,9 @@ export function isUnsure(project: LinkedProject, data: Snapshot) {
   const held = data.held?.find((h) => h.projectId === project.id);
   const health = healthOf(repository, data);
   return (
-    !held ||
-    !!held.unread ||
+    !data.held ||
+    // Without an entry there, nothing of it is at work, which is no doubt.
+    !!held?.unread ||
     !!outage ||
     uses.some(hasProblem) ||
     (hasCode(project) &&
@@ -105,8 +106,14 @@ export function needs(data: Snapshot) {
 
   // The page of a project decides about each pull request that it has, also when it needs
   // nothing there.
+  const holds = new Set(data.held?.map((h) => h.projectId));
   const isHeld = (pr: PR) =>
-    !!data.held?.some(({ prs }) => prs.includes(pr.url));
+    !!data.held?.some(({ prs }) => prs.includes(pr.url)) ||
+    // A project that has nothing at work says its pull requests on its page.
+    !!data.projects?.some(
+      (p) =>
+        p.repository.toLowerCase() === repositoryOf(pr.url) && !holds.has(p.id),
+    );
   const known = new Set([
     ...projects.flatMap(({ items }) => items.map((i) => key(i.entry))),
     ...data.prs.filter(isHeld).map((pr) => key(prEntry(pr))),

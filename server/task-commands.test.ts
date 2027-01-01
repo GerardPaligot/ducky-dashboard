@@ -214,7 +214,7 @@ test("Nothing that a page or the log gets has a command", async (t) => {
   });
   const pages = async () =>
     JSON.stringify([
-      await w.ducky().overview.recent(),
+      await w.ducky().work.recent(),
       (await w.ducky().projectView(id).show(true)).value,
     ]);
   assert.match(await pages(), /First/);

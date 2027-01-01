@@ -6,7 +6,6 @@ import { hasCode } from "../shared/tasks.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { createAftermath } from "./aftermath.ts";
 import { createAgents } from "./agents.ts";
@@ -24,6 +23,7 @@ import { namesOf } from "./compass-files.ts";
 import { createCosts } from "./costs.ts";
 import { findDesignCheck } from "./design-checks.ts";
 import { createDesigns } from "./designs.ts";
+import { undecided } from "./decisions.ts";
 import { createChoices } from "./choices.ts";
 import { createCompass } from "./compass.ts";
 import { nameIn } from "./elsewhere.ts";
@@ -56,6 +56,7 @@ import {
   type Catalog,
   type Directory,
   type Orchestrator,
+  type Scoped,
 } from "./orchestrators/index.ts";
 import { type GuardedTool, type ToolReads } from "./orchestrators/guarded.ts";
 import { createMemory } from "./orchestrators/memory.ts";
@@ -68,35 +69,32 @@ import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
 import { createQuotas } from "./quotas.ts";
 import { createChanges, share } from "./refresh.ts";
-import { waits } from "./sources/cache.ts";
-import { keepPages, pageText } from "./pages.ts";
+import { checkRead, watchReads } from "./refreshes.ts";
 import { showRuns } from "./shown-runs.ts";
 import { createReading } from "./reading.ts";
-import { createRefreshLog, timed, timedCalls } from "./refresh-log.ts";
+import { timed, timedCalls } from "./refresh-log.ts";
 import { historyFor } from "../shared/history.ts";
 import { createRemover } from "./removals.ts";
 import { createResults } from "./results.ts";
-import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { createScreenshots } from "./screenshots.ts";
 import { createSplits } from "./splits.ts";
 import { findSplit, giveSplitKey, noteOfSplit } from "./splits-answers.ts";
 import { createSlots } from "./slots.ts";
 import { createSizes, measureWith } from "./sizes.ts";
+import { createReviewRequests } from "./review-requests.ts";
+import { sharedWhile } from "./shared-while.ts";
 import { createSnapshots } from "./snapshots.ts";
+import { createKnown } from "./known.ts";
+import { createViews } from "./views.ts";
+import { createCatalogs, reachOf } from "./context-catalogs.ts";
 import { openStores } from "./storage/index.ts";
 import { createLatest, learnEnds } from "./latest.ts";
 import { createTalks, findTalk, withoutTalks } from "./talks.ts";
 import { setHarnesses } from "../shared/harness.ts";
-import { createToolsOf } from "./tools-in-use.ts";
 import { createToolReader } from "./tools.ts";
-import {
-  recordsIn,
-  touchNames,
-  touchOf,
-  touching,
-  type Touch,
-} from "./touched.ts";
+import { toolsByProject } from "./tools-in-use.ts";
+import { recordsIn, touchNames, touchOf } from "./touched.ts";
 import { createLeaving, isGoingOn } from "./leaving.ts";
 import { createTaskCommands } from "./task-commands.ts";
 import { createTaskEnds } from "./task-ends.ts";
@@ -104,11 +102,13 @@ import { createUnclear } from "./unclear.ts";
 import { createChecks, foldersIn } from "./computers/check.ts";
 import { createClones } from "./computers/clone.ts";
 import { workThere } from "./computers/held.ts";
-import { type ComputerId } from "../shared/places.ts";
+import { computerOf, type ComputerId } from "../shared/places.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { usedTools } from "./used-tools.ts";
 import { createWorkflows } from "./workflows.ts";
 import { homeOf, rootAt, rootsOf } from "./located.ts";
+import { createProjectRead } from "./project-read.ts";
+import { saveHealth } from "./lists.ts";
 import { foldersOf } from "./context-folders.ts";
 import { listedIn } from "./signals.ts";
 
@@ -142,11 +142,25 @@ export function createContext(
   // outside that the owner did not confirm. The inner one sees the whole prompt, and hands
   // over each key as a file, so no tool gets a key. Everything here gets the guarded tool.
   const keyFiles = openKeyFiles(given.dbPath, given.computers, given.command);
-  given.computers?.listen("changed", (_, link) => {
+  given.computers?.listen("changed", (computer, link) => {
     if (link.state().kind !== "ready") return;
     removeStrays(keyFiles, link).catch(() => {});
-    // What it has can be read again.
-    worktreeCheck.changed(afterAnswer);
+    // What it has for the projects at work can be read again.
+    const atWork = new Set(
+      work
+        .peek()
+        ?.held?.filter((h) => h.agents.length + h.prs.length + h.tasks.length)
+        .map((h) => h.projectId),
+    );
+    worktreeCheck.changed(
+      projects
+        .list()
+        .filter(
+          (p) => atWork.has(p.id) && computerOf(p.sourceId) === computer.id,
+        )
+        .map((p) => p.sourceId),
+      afterAnswer,
+    );
   });
   const guardedTools = new WeakMap<object, GuardedTool>();
   const services: Services = Object.create(given, {
@@ -155,7 +169,17 @@ export function createContext(
       get: () => {
         const { git } = given;
         if (!gits.has(git))
-          gits.set(git, timedCalls(withLocalDefaults(git, isAlone, baseIn)));
+          gits.set(
+            git,
+            timedCalls(
+              withLocalDefaults(git, isAlone, baseIn),
+              (name, [root]) =>
+                checkRead(
+                  "Git " + name,
+                  typeof root === "string" ? root : undefined,
+                ),
+            ),
+          );
         return gits.get(git)!;
       },
     },
@@ -168,6 +192,19 @@ export function createContext(
           guardedTools.set(tool, known);
           return known;
         }),
+    },
+    // Whoever asks, the last answer is kept.
+    readHealth: {
+      value: async (...asked: Parameters<Services["readHealth"]>) => {
+        const read: Services["readHealth"] =
+          (ends.readHealth?.value as unknown as Services["readHealth"]) ??
+          given.readHealth;
+        const found = await read(...asked);
+        if (found) saveHealth(stores, found);
+        return found;
+      },
+      writable: true,
+      enumerable: true,
     },
     whyClick: { value: (taskIds: string[]) => outside.whyClick(taskIds) },
     // Over the ends, so that a read with two names still says that one ended.
@@ -184,6 +221,19 @@ export function createContext(
     },
   }) as Services;
   const outside = createOutside({ services, stores });
+  watchReads({
+    projectsOf(where) {
+      const found = projects
+        .all()
+        .filter(
+          (p) =>
+            p.repository.toLowerCase() === where.toLowerCase() ||
+            rootsOf(projects, p).includes(where),
+        );
+      return found.length ? found.map((p) => p.id) : undefined;
+    },
+    report: (line) => services.failures?.note(line),
+  });
   const without = () => {
     const linked = projects.list();
     const rootsWhere = (own: (project: DuckyProject) => boolean) =>
@@ -248,13 +298,15 @@ export function createContext(
     catalog: Catalog,
   ) => talks.mark(chats.mark(agents, catalog));
   const memory = createMemory();
-  const toolsOf = createToolsOf(stores);
+  const toolsOf = () => toolsByProject(stores);
   const { lastSeen, settleLeaving } = createLeaving(projects, toolsOf);
+  const { rootsFor, above } = reachOf(projects);
   const read = async (
     orchestrators: ToolReads[],
     saved?: (root: string) => string | undefined,
     again?: (root: string) => boolean,
     only?: "mac",
+    scope?: Scoped,
   ) => {
     const at = Date.now();
     const catalog = await discover(
@@ -276,7 +328,7 @@ export function createContext(
         memory,
         saved,
         again,
-        ...{ only, tools },
+        ...{ only, tools, scope },
         without: without(),
       },
     );
@@ -294,10 +346,11 @@ export function createContext(
   };
   const asked = (tools: ToolReads[]) => tools.filter((t) => isUsed(t.id));
   // Only what the tools and Git answer now. Every action uses it.
-  const directory: Directory = (tools, only) =>
+  const directory: Directory = (tools, only, about) =>
     read(
       tools ? services.orchestrators : asked(services.orchestrators),
-      ...([undefined, undefined, only] as const),
+      ...[undefined, undefined, only],
+      about && rootsFor(about),
     );
   // Also the tools that no project uses. The owner chooses among them, and an agent can
   // work there.
@@ -311,7 +364,7 @@ export function createContext(
     services.computers?.lastOf,
   );
   // For what a page shows: the last known answer replaces a missing one.
-  const view = async (again?: (root: string) => boolean) => {
+  const view = async (again?: (root: string) => boolean, scope?: Scoped) => {
     const linked = projects.list();
     const catalog = await read(
       asked(kept),
@@ -320,7 +373,7 @@ export function createContext(
         return linked.find((p) => p.sourceId === home && hasCode(p))
           ?.repository;
       },
-      again,
+      ...[again, undefined, scope],
     );
     return withLinkedOrigins(projects, {
       ...catalog,
@@ -367,13 +420,15 @@ export function createContext(
     fillEnd,
     fillReport,
   );
+  const reviewRequests = createReviewRequests(services, projects);
+  const known = createKnown(services, stores, () => worktreeCheck.last());
   const snapshots = createSnapshots(
     services,
     stores,
     agents,
     chats,
     designEngine,
-    overlaps.show,
+    overlaps,
     images.shown,
     (visible) => roadmapEngine.shown(visible),
     (visible) => splitEngine.shown(visible),
@@ -388,6 +443,8 @@ export function createContext(
     csrf,
     (agent) => workflowEngine.asksInTask(agent),
     latest,
+    reviewRequests.current,
+    known,
   );
   const workflowEngine = createWorkflows(
     services,
@@ -396,10 +453,17 @@ export function createContext(
     agents.linkedAgents,
     directory,
     (project, catalog) => snapshots.projectSnapshot(project, catalog),
-    () => overview.recent(),
+    (id) => readProject(id),
     address,
     // In the background, because it takes long.
-    () => worktreeCheck.changed(afterAnswer),
+    (projectId) =>
+      worktreeCheck.changed(
+        projects
+          .list()
+          .filter((p) => p.id === projectId)
+          .map((p) => p.sourceId),
+        afterAnswer,
+      ),
     talks,
     (id) => {
       for (const { agents, at } of lastSeen.values()) {
@@ -445,14 +509,14 @@ export function createContext(
   const lessonEngine = createLessons(
     proposing,
     slots,
-    () => overview.recent(),
     correctionEngine,
     resultEngine,
   );
-  const gardenEngine = createGarden(proposing, slots, () => overview.recent());
-  const compassEngine = createCompass(proposing, choiceEngine, () =>
-    overview.recent(),
-  );
+  const gardenEngine = createGarden(proposing, slots, async (id) => {
+    const value = await projectView(id).recent();
+    return "status" in value ? undefined : value;
+  });
+  const compassEngine = createCompass(proposing, choiceEngine);
   const bugTestEngine = createBugTests({
     ...{ services, stores, slots, directory, address },
     ...{ costEngine, resultEngine, turnOf: workflowEngine.turnOf },
@@ -465,106 +529,55 @@ export function createContext(
   });
   const ownEvents = createOwnEvents({ services, stores });
   const changes = createChanges();
+  const readProject = createProjectRead({
+    ...{ projects, changes },
+    directory: (...asked) => directory(...asked),
+    projectSnapshot: (project, catalog) =>
+      snapshots.projectSnapshot(project, catalog),
+  });
   const endEngine = createTaskEnds({
-    ...{ directory, services, stores, recent: () => overview.recent() },
+    ...{ directory, services, stores },
+    readProject,
     moved: () => changes.add({ kind: "ducky" }),
   });
-  // What the last catalog of the pages said.
-  let lastView: Awaited<ReturnType<typeof view>> | undefined;
-  const keptView = async (again?: (root: string) => boolean) =>
-    (lastView = await view(again));
-  // One catalog for the pages that are read at the same time. A full refresh of the
-  // overview starts a new one.
-  const catalogs = share(() => keptView(), changes, { kept: services.shared });
-  // The builds after one change share a catalog too.
-  let after: { count: number; catalog: ReturnType<typeof view> } | undefined;
-  // The agent tools and Git are asked again for the touched projects only.
-  function catalogAfter(touch: Touch) {
-    if (!lastView || touch.kind === "everything") return catalogs.next();
-    // Nothing outside Ducky changed.
-    if (touch.kind === "ducky") return Promise.resolve(lastView);
-    const count = changes.count();
-    if (after?.count !== count) {
-      const roots = new Set(
-        projects
-          .all()
-          .filter((p) => touch.ids.includes(p.id))
-          .flatMap((p) => rootsOf(projects, p)),
-      );
-      after = { count, catalog: keptView((root) => roots.has(root)) };
-    }
-    return after.catalog;
-  }
-  // A linked project to read only, so an outage does not hide it.
-  async function viewProject(id: string, listed?: ReturnType<typeof view>) {
-    const catalog = await (listed ?? catalogs.recent());
-    const project = findLinked(projects, catalog, id, "read");
-    return "status" in project ? project : { catalog, project };
-  }
-  // The first full refresh after a start waits for every source, so that what was
-  // saved is not replaced by a page without its lists.
-  let refreshed = false;
-  const waiting = <T>(touch: Touch | undefined, build: () => Promise<T>) =>
-    waits.run({ touched: !!touch, unhurried: !refreshed && !touch }, build);
+  const {
+    keptView,
+    lastView,
+    workScope,
+    projectScope,
+    catalogs,
+    catalogAfter,
+    viewProject,
+    projectPullsOf,
+  } = createCatalogs({
+    ...{ services, stores, changes, view, rootsFor, above },
+    lastKnown: snapshots.lastKnown,
+  });
   const run = randomUUID();
-  const slowness = createRefreshLog((line) => services.failures?.note(line));
-  const pages = keepPages(stores.pages, () => projects.list());
-  const overview = share(
-    (touch) =>
-      waiting(touch, async () => {
-        const make = async () =>
-          snapshots.overview(
-            await (touch ? catalogAfter(touch) : catalogs.next()),
-          );
-        // Only a full refresh says how slow Ducky is.
-        const built = await (touch ? make() : slowness.refresh(make));
-        if (!touch) refreshed = true;
-        return built;
-      }),
-    changes,
-    {
-      kept: services.shared,
-      text: pageText,
-      saved: () => pages.saved("overview"),
-      refreshed: (json) => pages.refreshed("overview", json),
-    },
-  );
-  const views = new Map<string, ReturnType<typeof share<Snapshot | Answer>>>();
-  // What the page of a project shows.
-  function projectView(id: string) {
-    let view = views.get(id);
-    if (!view) {
-      // Anyone can ask for an address that has no project.
-      const known = projects.list().some((p) => p.id === id);
-      view = share<Snapshot | Answer>(
-        (touch) =>
-          waiting(touch, async () => {
-            const found = await viewProject(id, touch && catalogAfter(touch));
-            return "status" in found
-              ? found
-              : snapshots.projectSnapshot(found.project, found.catalog, true);
-          }),
-        changes,
-        {
-          kept: services.shared && known,
-          lasts: (value) => !("status" in value),
-          concerns: touching(id),
-          text: (value) => ("status" in value ? "" : pageText(value)),
-          saved: () => (known ? pages.saved(id) : undefined),
-          refreshed: (json) => pages.refreshed(id, json),
-        },
-      );
-      if (known) views.set(id, view);
-    }
-    return view;
-  }
+  const {
+    work,
+    projectView,
+    openNews: newsOfOpen,
+    close: closeViews,
+  } = createViews({
+    ...{ services, stores, changes, snapshots, aftermathEngine, costEngine },
+    ...{ catalogs, catalogAfter, workScope, viewProject, projectScope },
+    ...{ keptView, lastView },
+  });
   const fillReview = (requestId: string, prompt: string, runId: string) =>
     giveKey(stores, address(), requestId, prompt, runId);
   // The owner can start an agent in any tool, and its worktree must stay.
   const cleanup = { ...stores, ...agents, services, directory: everyTool };
   const { computers } = services;
+  const inventories = sharedWhile(everyTool, () => changes.count());
   const worktreeCheck = createWorktreeCheck(
-    (sourceId) => listWorktrees(cleanup, sourceId),
+    // The checks of single projects run side by side, as the page asks for them.
+    (sourceId) =>
+      sourceId
+        ? inventories((directory) =>
+            listWorktrees({ ...cleanup, directory }, sourceId),
+          )
+        : listWorktrees(cleanup),
     { sizes: computers && createSizes(measureWith(computers.run)) },
   );
   const records = recordsIn(stores);
@@ -585,6 +598,7 @@ export function createContext(
       workThere(stores, given.computers!, toolsOf, computer, tool),
     chatOwners: chats.owners,
     knownChats: chats.known,
+    shownChats: chats.shown,
     lastKnown: snapshots.lastKnown,
     touchOf: (
       route: Parameters<typeof touchOf>[0],
@@ -592,25 +606,38 @@ export function createContext(
     ) => touchOf(route, call, records),
     latest,
     projectSnapshot: snapshots.projectSnapshot,
-    overview,
-    // It asks no tool, Git or service, so only the designs come from the last refresh.
-    // Before the first one after a start, a design waits for it.
+    work,
+    openNews: newsOfOpen,
+    overIn: snapshots.overIn,
+    reviewedOnly: snapshots.reviewedOnly,
+    reviewRequests,
+    known: known.answer,
+    projectPullsOf,
+    // It asks no tool, Git or service.
     async historyOf(of: string) {
       const linked = projects.list();
       const ids = new Set(linked.map((p) => p.id));
       const assignments = projects.allAssignments();
       const runs = workflows.runs().filter((r) => ids.has(r.projectId));
-      const hasDesign = () =>
-        designs
-          .latest()
-          .some((d) => [d.id, d.taskId, d.build.requestId].includes(of));
-      const whole =
-        overview.peek() ?? (hasDesign() ? await overview.recent() : undefined);
+      // Those at work are in the last answer about them, and the others are over.
+      const hasOpen = () =>
+        undecided(stores).some((d) =>
+          [d.id, d.taskId, d.build.requestId].includes(of),
+        );
+      const seen = new Map(
+        (
+          work.peek() ?? (hasOpen() ? await work.recent() : undefined)
+        )?.designs?.map((d) => [d.id, d]),
+      );
+      const shownDesigns = designs
+        .latest()
+        .filter((d) => ids.has(d.projectId))
+        .flatMap((d) => seen.get(d.id) ?? designEngine.asDecided(d) ?? []);
       return historyFor(of, {
         runs: await showRuns(stores, runs, assignments, (id) =>
           nameIn(services, id),
         ),
-        designs: whole?.designs ?? [],
+        designs: shownDesigns,
         assignments,
         projects: linked,
       });
@@ -633,7 +660,20 @@ export function createContext(
     everyTool,
     followServices,
     // One list for the parts of a check, until something changes.
-    listedOnce: () => share(() => directory(), changes, { kept: true }).recent,
+    listedOnce: () =>
+      share(
+        () =>
+          read(
+            asked(services.orchestrators),
+            undefined,
+            undefined,
+            undefined,
+            workScope,
+          ),
+        changes,
+        { kept: true },
+      ).recent,
+    readProject,
     view,
     planner: createPlanner(
       services,
@@ -707,8 +747,8 @@ export function createContext(
     compared: overlaps.idle,
     close() {
       endEngine.close();
-      for (const view of [overview, ...views.values()]) view.close();
-      pages.flush();
+      closeViews();
+      reviewRequests.close();
       worktreeCheck.close();
       costEngine.close();
       resultEngine.close();

@@ -7,7 +7,7 @@ import { createSources } from "../../server/sources/sources.ts";
 
 // Sources where every read fails, and no command starts.
 export const noSources = () =>
-  createSources(() => Promise.reject(Error("A proof has no source.")), realGit);
+  createSources(() => Promise.reject(Error("A proof has no source.")));
 
 // Serves the built page with no data source, on a free port.
 export async function serveApp() {

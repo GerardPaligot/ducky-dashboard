@@ -8,6 +8,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Services } from "./services.ts";
 import { createContext } from "./context.ts";
 import { openStores } from "./storage/index.ts";
+import { linkProject } from "./whole-page.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 
 function ducky(t: TestContext, dbPath: string, more: Partial<Services> = {}) {
@@ -27,7 +28,7 @@ function ducky(t: TestContext, dbPath: string, more: Partial<Services> = {}) {
 test("The first page after a restart is the last one, marked", async (t) => {
   const dbPath = join(folder("pages"), "db.sqlite");
   const first = ducky(t, dbPath);
-  const before = await first.overview.show();
+  const before = await first.work.show();
   assert.equal(before.checking, undefined);
   first.stop();
 
@@ -42,12 +43,12 @@ test("The first page after a restart is the last one, marked", async (t) => {
   assert.ok(!("csrf" in JSON.parse(String(rows[0].text))));
 
   const again = ducky(t, dbPath);
-  const saved = await again.overview.show();
+  const saved = await again.work.show();
   assert.deepEqual([saved.checking, saved.running], [true, true]);
   assert.equal(saved.json(), rows[0].text);
   // A decision waits for what is read now.
-  assert.notEqual((await again.overview.recentShown()).value, saved.value);
-  assert.equal((await again.overview.show()).checking, undefined);
+  assert.notEqual((await again.work.recentShown()).value, saved.value);
+  assert.equal((await again.work.show()).checking, undefined);
 });
 
 test("A failed source does not empty the saved page", async (t) => {
@@ -57,16 +58,20 @@ test("A failed source does not empty the saved page", async (t) => {
     ...{ url: "https://github.com/example/app/pull/4" },
     ...{ isCrossRepository: false, review: "unknown", draft: false },
   };
+  const id = linkProject(dbPath);
   // One refresh of a Ducky that started just now, and what it left on disk.
   const after = async (prs: PR[], errors: Record<string, string> = {}) => {
-    const readSources = async () => ({ tasks: [], prs, errors });
-    const started = ducky(t, dbPath, { readSources });
-    await started.overview.next();
+    const read = async () => ({ tasks: [], prs, errors });
+    const started = ducky(t, dbPath, {
+      ...{ readSources: read, readProjectSources: read },
+    });
+    await started.projectView(id).next();
     started.stop();
     const next = ducky(t, dbPath);
-    const saved = await next.overview.show();
+    const saved = await next.projectView(id).show();
     assert.equal(saved.checking, true);
     next.stop();
+    assert.ok("prs" in saved.value);
     return saved.value.prs.length;
   };
   assert.equal(await after([pull]), 1);
@@ -78,12 +83,12 @@ test("A failed source does not empty the saved page", async (t) => {
 test("A saved page that no longer fits counts as none", async (t) => {
   const dbPath = join(folder("pages"), "db.sqlite");
   const first = ducky(t, dbPath);
-  await first.overview.show();
+  await first.work.show();
   first.stop();
   const file = new DatabaseSync(dbPath.replace(".sqlite", "-pages.sqlite"));
   file.exec("UPDATE pages SET text='{}'");
   file.close();
-  assert.equal((await ducky(t, dbPath).overview.show()).checking, undefined);
+  assert.equal((await ducky(t, dbPath).work.show()).checking, undefined);
 });
 
 test("The stores close the file of the pages", (t) => {

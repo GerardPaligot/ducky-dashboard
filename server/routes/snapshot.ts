@@ -9,9 +9,9 @@ export const isNow = (query: URLSearchParams) => query.has("now");
 export function shown(
   run: string,
   csrf: string,
-  { age, running, startedAt, checking, json }: Shown<unknown>,
+  { age, running, startedAt, checking, unanswered, json }: Shown<unknown>,
 ): Picture {
-  const refresh = { age, running, run, startedAt, checking };
+  const refresh = { age, running, run, startedAt, checking, unanswered };
   const first = JSON.stringify({ csrf, refresh }).slice(0, -1);
   return {
     type: "application/json",
@@ -19,14 +19,14 @@ export function shown(
   };
 }
 
-export const snapshot: Routes = ({ overview, services, run, csrf }) => [
+export const snapshot: Routes = ({ work, services, run, csrf }) => [
   {
     method: "GET",
     path: "/api/snapshot",
     async answer({ device, query, remember }) {
       if (device) remember(device.token);
       if (isNow(query)) services.pace.clicked(!device);
-      return shown(run, csrf, await overview.show(isNow(query)));
+      return shown(run, csrf, await work.show(isNow(query)));
     },
   },
 ];

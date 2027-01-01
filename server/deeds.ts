@@ -214,7 +214,10 @@ export async function describeTalk(
       : undefined;
   const data = run
     ? undefined
-    : await ducky.overview.recent().catch(() => null);
+    : await ducky.readProject(talk.projectId).then(
+        (read) => read.data,
+        () => null,
+      );
   const pull =
     run?.pull ??
     (data && talk.taskId ? taskPRs(talk.taskId, data).at(0) : undefined);

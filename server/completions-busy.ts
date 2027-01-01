@@ -15,6 +15,7 @@ import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { noCode } from "./turns.ts";
+import { type ReadProject } from "./project-read.ts";
 
 // What ends: a result, or the end of a task that Ducky marks as done.
 type Work = Pick<Completion, "id" | "projectId" | "taskId">;
@@ -24,12 +25,12 @@ type Work = Pick<Completion, "id" | "projectId" | "taskId">;
 type Busy = { hold: { note: string; busy?: true }; yours: boolean };
 
 export function createBusy({
-  recent,
+  readProject,
   services,
   stores,
 }: {
   // What the pages share.
-  recent: () => Promise<Snapshot>;
+  readProject: ReadProject;
   services: Pick<Services, "readOpenPRs">;
   stores: Pick<
     Stores,
@@ -58,7 +59,7 @@ export function createBusy({
     value: Work,
     project: DuckyProject,
     catalog: Catalog,
-    read = recent,
+    read?: () => Promise<Snapshot>,
   ): Promise<Busy | undefined> {
     const { id, taskId } = value;
     const paused = pausedReason(project, "code");
@@ -124,7 +125,10 @@ export function createBusy({
     )
       return busy("Ducky cannot check another agent of this task.", false);
     if (paused) return { hold: { note: paused }, yours: true };
-    const data = await read().catch(() => undefined);
+    // The check of one work has read its project already.
+    const data = await (
+      read ? read() : readProject(project.id).then((r) => r.data)
+    ).catch(() => undefined);
     if (!data || pullsProblem(data.errors, project.repository))
       return { hold: { note: noCode }, yours: false };
     // The pages leave out the ones of other people.

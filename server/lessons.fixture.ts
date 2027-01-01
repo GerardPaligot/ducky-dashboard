@@ -1,4 +1,5 @@
 // A project with an Assistant that learns from the reviews and from the owner.
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { lessonPath } from "../shared/lessons.ts";
@@ -105,7 +106,11 @@ export async function start(
     },
     never: (correction: string, on = true) =>
       send({ type: "never", projectId: w.project.id, correction, on }),
-    all: async () => (await w.read()).lessons!,
+    // What the page of the project shows, which has all of it.
+    all: async () =>
+      (await w.get("projects/" + w.project.id)).body.lessons as NonNullable<
+        Snapshot["lessons"]
+      >,
     async last() {
       return (await l.all()).list.find((x) => x.projectId === w.project.id);
     },

@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { commenter, type Commenter } from "../../shared/schema/comments.ts";
-import {
-  type Branch,
-  type Published,
-  type Push,
-} from "../../server/sources/roles.ts";
+import { type Published, type Push } from "../../server/sources/roles.ts";
 import { type Read } from "../../server/sources/run.ts";
 import { taskServices } from "../index.ts";
 import { isRepository, pullUrl } from "./index.ts";
@@ -254,45 +250,55 @@ export function matchesRepo(
   return row.url.toLowerCase() === pullUrl(repo, row.number).toLowerCase();
 }
 
+const branchPulls = z.object({
+  nodes: z.array(
+    z.object({
+      number: z.number().int(),
+      isCrossRepository: z.boolean(),
+    }),
+  ),
+});
+
 const branchAnswer = z.object({
   data: z.object({
-    repository: z.object({
-      pullRequests: z.object({
-        nodes: z.array(
-          z.object({
-            number: z.number().int(),
-            isCrossRepository: z.boolean(),
-          }),
-        ),
-      }),
-      object: z.object({ oid: z.string() }).nullable(),
-    }),
+    repository: z.record(
+      z.string(),
+      z.union([
+        branchPulls,
+        z.object({ oid: z.string() }),
+        // GitHub does not have this commit.
+        z.null(),
+      ]),
+    ),
   }),
 });
 
-const branchFields = `repository(owner: $owner, name: $name) {
-    pullRequests(headRefName: $branch, states: OPEN, first: 10) {
-      nodes { number isCrossRepository }
-    }
-    object(oid: $commit) { oid }
-  }`;
-
-// The open pull request of a branch, and whether GitHub has a commit.
-export async function readBranch(
+// The open pull requests of each branch, and whether GitHub has the commit that comes
+// with it, in one call.
+export async function readBranches(
   read: Read,
   repository: string,
-  branch: string,
-  commit: string,
-): Promise<Branch> {
+  wanted: { branch: string; commit: string }[],
+) {
   if (!isRepository(repository)) throw Error("Invalid GitHub repository");
-  const { pullRequests, object } = branchAnswer.parse(
-    await graphql(read, repository, branchFields, "Branch", {
-      branch: { type: "String!", value: branch },
-      commit: { type: "GitObjectID!", value: commit },
-    }),
+  const parts = wanted.flatMap(({ branch, commit }, i) => [
+    `b${i}: pullRequests(headRefName: ${JSON.stringify(branch)}, states: OPEN, first: 10) { nodes { number isCrossRepository } }`,
+    `c${i}: object(oid: ${JSON.stringify(commit)}) { oid }`,
+  ]);
+  const found = branchAnswer.parse(
+    await graphql(
+      read,
+      repository,
+      `repository(owner: $owner, name: $name) { ${parts.join(" ")} }`,
+      "Branch",
+    ),
   ).data.repository;
-  return {
-    prNumber: pullRequests.nodes.find((pr) => !pr.isCrossRepository)?.number,
-    pushed: !!object,
-  };
+  return wanted.map((_, i) => {
+    const pulls = branchPulls.parse(found["b" + i]);
+    return {
+      // Branch names repeat in forks.
+      pulls: pulls.nodes.filter((pr) => !pr.isCrossRepository),
+      pushed: !!found["c" + i],
+    };
+  });
 }

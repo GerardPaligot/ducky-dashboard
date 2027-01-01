@@ -152,7 +152,12 @@ export async function answerProject(page) {
             },
             prs: scoped.prs,
           }
-        : scoped,
+        : // What Ducky keeps in its database is the same in both answers.
+          {
+            ...scoped,
+            ...{ compass: synthetic.compass, garden: synthetic.garden },
+            lessons: synthetic.lessons,
+          },
     }),
   );
   return { synthetic, scoped, projectId };

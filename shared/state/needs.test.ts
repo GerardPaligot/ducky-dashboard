@@ -1,4 +1,6 @@
 import "../../testing/setup.ts";
+import { branchNeed } from "./branch-need.ts";
+import { type Red } from "../../shared/health.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { heldBy } from "../held.ts";
@@ -15,7 +17,7 @@ import { type ShownRun } from "../schema/workflows.ts";
 import { withServices } from "../services.ts";
 import { toolItem } from "../tool-names.ts";
 import { type ShownTaskEnd } from "../schema/task-ends.ts";
-import { projectView } from "./held.ts";
+import { heldAndRead, projectView } from "./held.ts";
 import { toolEntries } from "./missingTools.ts";
 import { needs, waitsSince, type Needs } from "./needs.ts";
 import { needsOf } from "./stage-now.ts";
@@ -151,14 +153,49 @@ test("What is in no project has a group of its own, and only an agent that waits
   assert.equal(count, 2);
 });
 
-test("A pull request that only waits for a review stays in Reviews, also without a group", () => {
+test("A review that somebody asks is under its project, also with nothing at work there", () => {
   const asked = pull("plants", 1, {
     ci: "passed",
     reviewRequestedFromMe: true,
   });
-  const { count, outside } = needs(world({ plants: { prs: [asked] } }));
-  assert.equal(count, 0);
-  assert.deepEqual(outside, []);
+  const data = world({ plants: { prs: [asked] } });
+  for (const held of [data.held, []]) {
+    const { count, groups, outside } = needs({ ...data, held });
+    assert.equal(count, 1);
+    assert.deepEqual(
+      groups.map((group) => group.projects.map(({ name }) => name)),
+      [[data.projects![0].name]],
+    );
+    assert.deepEqual(outside, []);
+  }
+});
+
+test("A review is said once, and one on the owner's own pull request not at all", () => {
+  const asked = { ci: "passed", reviewRequestedFromMe: true } as const;
+  const data = world({ plants: { prs: [pull("plants", 1, asked)] } });
+  const own = pull("plants", 2, { ...asked, mine: true });
+  const shown = projectView(data.projects![0].id, {
+    ...data,
+    prs: [...data.prs, own],
+  });
+  assert.deepEqual(
+    shown.prs.map((pr) => pr.number),
+    [1],
+  );
+});
+
+test("The page of a project adds what only it read to what the overview holds", () => {
+  const data = world({ plants: { prs: [pull("plants", 1)] } });
+  const id = data.projects![0].id;
+  const older = pull("plants", 1, { title: "Before" });
+  const page = { ...data, prs: [older, pull("plants", 2)] };
+  assert.deepEqual(
+    heldAndRead(id, data, page).prs.map((pr) => pr.title),
+    ["Change 1", "Change 2"],
+  );
+  // Also when the page lacks what the overview holds.
+  const other = { ...data, prs: [pull("plants", 2)] };
+  assert.equal(queue(other, data).length, 2);
 });
 
 test("A project is incomplete when one of its sources does not answer, and keeps its items", () => {
@@ -542,6 +579,22 @@ test("a task of somebody else that waits for the confirmation is in its project"
     groups.flatMap((g) => g.items.map((i) => i.reason)),
     ["Confirm its text"],
   );
+});
+
+test("A red branch that was read some time ago is said with its age", () => {
+  const red = { kind: "broken" } as Red;
+  const read = (minutes: number, late?: boolean) =>
+    branchNeed(
+      {
+        ...({ late } as Health),
+        readAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+      },
+      red,
+    ).reason;
+  assert.equal(read(59), "Broken");
+  assert.equal(read(180), "Broken. Read 3h ago");
+  // A late answer says itself that it is old.
+  assert.equal(read(180, true), "Broken");
 });
 
 test("The end of a task that needs the owner is in the panel and on the page of its project", () => {

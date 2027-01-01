@@ -1,6 +1,7 @@
 // Times refreshes of an invented Ducky with a long history, and says where the time goes.
 // It uses real Git, a false agent tool and false task commands, all in a new temporary
-// folder. `node --import tsx scripts/measure-refresh.ts [--history 2]`
+// folder. `node --import tsx scripts/measure-refresh.ts [--projects 60] [--history 10]`
+// It also runs on a version with one overview of all the projects, to compare the two.
 import { realpathSync } from "node:fs";
 import { homedir, loadavg } from "node:os";
 import { join, sep } from "node:path";
@@ -14,16 +15,19 @@ import { historyReads, historyWorld } from "../server/history.fixture.ts";
 import { realAuthor } from "../server/real-git.fixture.ts";
 import { createSources } from "../server/sources/sources.ts";
 import { folder } from "../testing/folder.ts";
+import { pointsOf } from "../services/github/github.fixture.ts";
 
 const toolWait = 150;
 const readWait = 500;
-const rounds = 6;
 
 const flag = (name: string, fallback: number) => {
   const found = process.argv.indexOf(name);
   return found < 0 ? fallback : Number(process.argv[found + 1]);
 };
 const history = flag("--history", 1);
+const projectTotal = flag("--projects", 6);
+// Fewer for the long cases, so that one case ends in about a minute.
+const rounds = history > 1 || projectTotal > 6 ? 5 : 6;
 // The clock of Ducky moves on between two refreshes, without a wait: by the pause of the
 // page, or by more than the lists are kept, so that they are read again.
 const pause = 14;
@@ -71,20 +75,43 @@ const git = new Proxy(realGit, {
   },
 });
 
-const world = historyWorld(at, realAuthor, { history });
-const answer = historyReads(history);
+const world = historyWorld(at, realAuthor, {
+  history,
+  projects: projectTotal,
+});
+const answer = historyReads(history, projectTotal);
+// The waits are off during the simulated hour, which only counts.
+let slow = true;
 const sources = createSources((command, args, heard) => {
   const part = command === "gh" ? "GitHub" : "Asana";
   note(`${part} ${args.slice(0, 2).join(" ")}`);
+  if (command === "gh") {
+    const query = /query (\w+)/.exec(args.join(" "))?.[1];
+    const name = query ?? args.slice(0, 2).join(" ");
+    if (hourly) {
+      const sum = hourly.get(name) ?? { requests: 0, points: 0, items: 0 };
+      hourly.set(name, sum);
+      const asked = args.find((arg) => arg.startsWith("query=query "));
+      sum.requests++;
+      // A command of `gh` for one list is one query of one point.
+      sum.points += asked ? pointsOf(args) : 1;
+      sum.items += asked?.match(/\b[a-z]+\d+: /g)?.length ?? 1;
+    }
+  }
   return timed(part, async () => {
-    await wait(readWait);
+    if (slow) await wait(readWait);
     return answer(command, args, heard);
   });
 });
 const tool = world.tool((args) => {
   note("tool " + args.join(" "));
-  return timed("agent tools", () => wait(toolWait));
+  return timed("agent tools", async () => {
+    if (slow) await wait(toolWait);
+  });
 });
+// The GitHub requests of the simulated hour, by the name of their query.
+type Sum = { requests: number; points: number; items: number };
+let hourly: Map<string, Sum> | undefined;
 // The time to read the workflows and their launches, which blocks the server.
 let reading = 0;
 let inRead = false;
@@ -156,20 +183,84 @@ const median = (values: number[]) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-const show = () => ducky.overview.show(true);
+// Before the two refreshes, one overview had all the projects.
+const { forOverview } = await import("../shared/history.ts").catch(() => ({
+  forOverview: undefined,
+}));
+const forPage = (data: object) =>
+  (forOverview ? forOverview(data as never) : data) as object;
+type Main = Pick<ReturnType<typeof context>["work"], "show" | "next">;
+const main = (): Main =>
+  (ducky as unknown as { work?: Main; overview: Main }).work ??
+  (ducky as unknown as { overview: Main }).overview;
+const reviews = () =>
+  (
+    ducky as { reviewRequests?: { tick(): Promise<void> } }
+  ).reviewRequests?.tick();
+const opened = world.projects[0].id;
+// A refresh as a page gets it in time. `show(true)` would be a click on Refresh, which
+// reads everything again.
+const poll = async <T>(view: {
+  next(): Promise<unknown>;
+  show(): Promise<T>;
+}) => {
+  await view.next();
+  return view.show();
+};
+const show = () => poll(main());
+const openProject = () => poll(ducky.projectView(opened));
+// One hour with a page on one project, which asks every 15 seconds.
+async function oneHour() {
+  slow = false;
+  hourly = new Map();
+  for (let tick = 0; tick < 240; tick++) {
+    later(15);
+    await reviews();
+    await Promise.all([show(), openProject()]);
+    await ducky.compared();
+  }
+  const sums = [...hourly].sort(([, a], [, b]) => b.requests - a.requests);
+  const all = (key: keyof Sum) => sums.reduce((n, [, sum]) => n + sum[key], 0);
+  console.log(
+    `GitHub in one hour: ${all("requests")} requests, ${all("points")} points:`,
+    sums
+      .map(
+        ([name, sum]) =>
+          `${name} ${sum.requests} requests ${sum.points} points ${sum.items} items`,
+      )
+      .join(", "),
+  );
+  hourly = undefined;
+  slow = true;
+}
+
+// Only the simulated hour, which takes less time than the rest.
+if (process.argv.includes("--hour")) {
+  slow = false;
+  await show();
+  await poll(ducky.projectView(opened));
+  await oneHour();
+  process.exit(0);
+}
 const first = await round(show);
 console.log(
-  `history ${history}, load ${loadavg()
+  `${projectTotal} projects, history ${history}, load ${loadavg()
     .map((n) => n.toFixed(1))
     .join(" ")}, waits: tool ${toolWait} ms, task commands ${readWait} ms`,
 );
 console.log(`first refresh ${Math.round(first.times.total)} ms`);
 let done: Awaited<ReturnType<typeof round>>[] = [];
-async function series(title: string, seconds: number) {
+async function series(
+  title: string,
+  seconds: number,
+  run: () => Promise<{ value: unknown }> = show,
+) {
   done = [];
+  // Each series starts in a new hour of the false GitHub, so none meets its limit.
+  later(3600);
   for (let i = 0; i < rounds; i++) {
     later(seconds);
-    done.push(await round(show));
+    done.push(await round(run));
   }
   console.log(`${title}, median of ${rounds} (range):`);
   for (const name of Object.keys(first.times) as (keyof typeof first.times)[]) {
@@ -186,21 +277,36 @@ async function series(title: string, seconds: number) {
       .join(", ") || "none",
   );
 }
-await series("refresh with new lists", stale);
-await series("refresh without news", pause);
-
-// What a page gets, so that the size is the one that goes to it.
-const data = done.at(-1)!.value as Record<string, unknown>;
-const page = await (async () => {
-  const { forOverview } = await import("../shared/history.ts").catch(() => ({
-    forOverview: undefined,
-  }));
-  return (forOverview ? forOverview(data as never) : data) as object;
-})();
 const bytes = (value: unknown) =>
   Buffer.byteLength(JSON.stringify(value) ?? "");
+// Git and the agent tools run commands, and the services get requests.
+const totals = (counts: [string, number][]) => {
+  const of = (test: RegExp) =>
+    counts.reduce((n, [name, count]) => n + (test.test(name) ? count : 0), 0);
+  return `${of(/^(git|tool) /)} commands, ${of(/^(GitHub|Asana) /)} requests`;
+};
+await series("tasks at work, with new lists", stale);
+console.log(" ", totals(done.at(-1)!.counts));
+await series("tasks at work, without news", pause);
+console.log(" ", totals(done.at(-1)!.counts));
+const atWork = done;
+await openProject();
+await series("open project, with new lists", stale, openProject);
+console.log(" ", totals(done.at(-1)!.counts));
+const projectPage = done.at(-1)!.value as { [key: string]: unknown };
 console.log(
-  `overview ${bytes(page)} bytes; largest:`,
+  `open project ${bytes(forPage(projectPage))} bytes, errors: ${
+    Object.values((projectPage.errors ?? {}) as object)
+      .filter(Boolean)
+      .join(" | ") || "none"
+  }`,
+);
+
+// What a page gets, so that the size is the one that goes to it.
+const data = atWork.at(-1)!.value as Record<string, unknown>;
+const page = forPage(data);
+console.log(
+  `tasks at work ${bytes(page)} bytes; largest:`,
   Object.entries(page)
     .map(([name, value]) => [name, bytes(value)] as const)
     .sort(([, a], [, b]) => b - a)
@@ -224,22 +330,6 @@ console.log(
   (data.tasks as unknown[]).length,
 );
 
-// A page asks for a project and for the overview at once.
-const projects = await round(async () => {
-  const ids = world.projects.map((p) => p.id);
-  await Promise.all([
-    show(),
-    ...ids.map((id) => ducky.projectView(id).show(true)),
-  ]);
-  return { value: undefined };
-});
-console.log(
-  `overview and ${world.projects.length} project pages: ${Math.round(projects.times.total)} ms, inventories: ${projects.counts
-    .filter(([name]) => name.startsWith("tool "))
-    .map(([name, count]) => `${count}× ${name.slice(5)}`)
-    .join(", ")}`,
-);
-
 // The next answer after an action on one project.
 const acted: number[] = [];
 for (let i = 0; i < 3; i++) {
@@ -256,10 +346,12 @@ console.log(
 const merges: Awaited<ReturnType<typeof round>>[] = [];
 let stillShown = 0;
 for (let i = 0; i < 3; i++) {
+  later(3600);
   // All that the last change asked for is read.
-  await ducky.overview.next();
-  const { value } = await ducky.overview.show(true);
+  await main().next();
+  const { value } = await show();
   const pr = value.prs.find((p) => p.url.includes(`/app${i}/`))!;
+  if (!pr) continue;
   ducky.services.settleMerge(
     pr.url,
     pr.taskId ? [{ id: pr.taskId, open: true }] : [],
@@ -267,8 +359,11 @@ for (let i = 0; i < 3; i++) {
   ducky.changed(
     ducky.touchOf({ path: "/api/merge" }, { value: { url: pr.url } }),
   );
-  ducky.worktreeCheck.changed(afterAnswer);
-  const after = await round(() => ducky.overview.show());
+  // The route of a merge checks the worktrees of its repository. Before, of every project.
+  const check = ducky.worktreeCheck.changed as (...args: unknown[]) => void;
+  const sources = world.projects.slice(i, i + 1).map((p) => p.root);
+  check(...(check.length ? [sources, afterAnswer] : [afterAnswer]));
+  const after = await round(() => main().show());
   merges.push(after);
   const { prs } = after.value as typeof value;
   if (prs.some((p) => p.url === pr.url)) stillShown++;
@@ -289,11 +384,13 @@ console.log(
 // An answer that is ready, asked while a refresh runs.
 let running = true;
 const probes: number[] = [];
-const refreshing = ducky.overview.show(true).then(() => (running = false));
+const refreshing = main()
+  .next()
+  .then(() => (running = false));
 while (running) {
   const asked = performance.now();
   await wait(50);
-  await ducky.overview.show();
+  await main().show();
   probes.push(performance.now() - asked - 50);
 }
 await refreshing;
@@ -302,9 +399,11 @@ console.log(
 );
 
 // The first page after a restart.
+// A run that only compares times leaves it out.
+if (!process.argv.includes("--no-hour")) await oneHour();
 ducky.close();
 ducky = open();
-const restarted = await round(() => ducky.overview.show());
+const restarted = await round(() => main().show());
 console.log(
   `first page after a restart: ${Math.round(restarted.times.total)} ms`,
 );

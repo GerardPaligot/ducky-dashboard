@@ -96,6 +96,7 @@ const completions = strict<Stores["completions"]>("completions", {
 
 const known = base.stores;
 const stores = strict<Stores>("stores", {
+  pages: known.pages,
   ...{ workflows: known.workflows, projects: known.projects },
   ...{ bots: known.bots, plans: known.plans, limits: known.limits },
   ...{ quotas: known.quotas, roadmaps: known.roadmaps },

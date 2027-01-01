@@ -1,3 +1,5 @@
+import { heldAndRead } from "./held.ts";
+import { branchNeed } from "./branch-need.ts";
 import { withFindings } from "./asked.ts";
 import { tasksOf, toolOf } from "../../services/index.ts";
 import { withEdit } from "../edits.ts";
@@ -84,7 +86,6 @@ import { runLabel, endedAs } from "../workflows-words.ts";
 import { below } from "../stacks.ts";
 import { splitSpeaksFor, takingSplits } from "../splits.ts";
 import { askedByDesigner } from "./blocked.ts";
-import { projectView } from "./held.ts";
 import { queueOfSplits, splitNote } from "./splits.ts";
 import { endNote, queueOfEnds } from "./task-ends.ts";
 
@@ -872,23 +873,18 @@ const redBranches = (
   health.flatMap((h) => {
     const red = redOf(h);
     if (!red || repairOf(h, overview)) return [];
-    return {
-      entry: branchEntry(h),
-      ...(red.kind === "broken"
-        ? { tone: "failed", reason: "Broken" }
-        : { tone: "waiting", reason: "Not tested" }),
-    };
+    return { entry: branchEntry(h), ...branchNeed(h, red) };
   });
 
-// What needs the owner, the most urgent kind first. For the page of a project, it comes from
-// the overview, so that the number is the same as in the panel beside every page.
+// What needs the owner, the most urgent kind first. The page of a project can have more
+// than the panel beside every page.
 export const queue = (page: Snapshot, overview = page) =>
   splitQueue(page, overview).needs;
 
 // `clicked` is what the owner already acted on, which does not need them now.
 export function splitQueue(page: Snapshot, overview = page) {
   const [own] = (page !== overview && page.held) || [];
-  const data = own ? projectView(own.projectId, overview) : page;
+  const data = own ? heldAndRead(own.projectId, overview, page) : page;
   const items = [...redBranches(data, overview), ...toolQueue(data)];
   for (const plan of data.plans?.list ?? []) {
     if (plan.state.kind === "waiting") continue;

@@ -89,7 +89,7 @@ function world(t: TestContext) {
         body: "",
       },
     ];
-    return args[0] === "pr" ? pulls : githubAnswer(args, { pulls });
+    return githubAnswer(args, { pulls });
   };
   const log = createFailureLog((line) => lines.push(line));
   const sources = sourcesOf(guard(run, log, createLimits()), log);

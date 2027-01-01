@@ -148,6 +148,7 @@ function locate(
   if (
     linksCode &&
     source &&
+    !catalog.outOfScope?.has(root) &&
     !source.unread &&
     repositoryIn(source.origin) !== repository
   )
@@ -449,11 +450,12 @@ function trackElsewhere(
 export function trackProblems(
   projects: Projects,
   catalog: Catalog,
-  // The tools that the workflows of a project use.
-  toolsOf: (projectId: string) => Set<OrchestratorId>,
+  // The tools that the workflows use, asked once for all projects.
+  toolsOf: () => (projectId: string) => ReadonlySet<OrchestratorId>,
   failures?: Pick<FailureLog, "note">,
 ) {
   const enabled = projects.enabled();
+  const usedIn = toolsOf();
   const worksAgain = (since: number) =>
     `Project · works again after ${Math.round((Date.now() - since) / 1000)} s`;
   for (const project of projects.all()) {
@@ -461,6 +463,8 @@ export function trackProblems(
     const { root, workspace } = checkoutAt(projects, project) ?? {
       ...{ root: project.sourceId, workspace: project.workspaceId },
     };
+    // A folder that Git was not asked about stays as it was.
+    if (catalog.outOfScope?.has(root)) continue;
     trackElsewhere(projects, project, catalog, enabled);
     const { computer } = runsOn(projects, project);
     // An old list is not what is true now.
@@ -477,7 +481,7 @@ export function trackProblems(
         );
       continue;
     }
-    const used = toolsOf(id);
+    const used = usedIn(id);
     for (const tool of orchestratorId.options) {
       if ([catalog.errors, catalog.older, catalog.absent].flat().includes(tool))
         continue;

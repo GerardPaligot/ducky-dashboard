@@ -1,3 +1,8 @@
+import { type Read } from "./scopes.ts";
+import { readProject, restingTasks } from "./snapshots-project.ts";
+import { type createKnown } from "./known.ts";
+import { type ReviewRequests, withReviews } from "./review-requests.ts";
+import { type Reviewed } from "./activity.ts";
 import { type Latest } from "./latest.ts";
 import { codeOf } from "../services/index.ts";
 import { visibleActivity } from "../shared/attention.ts";
@@ -19,108 +24,52 @@ import {
   taskPRs,
 } from "../shared/links.ts";
 import { type WorkflowEngine } from "./workflows.ts";
-import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run } from "../shared/schema/workflows.ts";
-import {
-  type DuckyProject,
-  type LinkedProject,
-} from "../shared/schema/projects.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { setImmediate } from "node:timers/promises";
 import { showRuns } from "./shown-runs.ts";
 import { timed } from "./refresh-log.ts";
-import { type Agents, type Starts } from "./agents.ts";
+import { type Agents } from "./agents.ts";
 import { shownNames } from "./branches.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
-import { connect, localReferences } from "./connections.ts";
+import { connect } from "./connections.ts";
 import { nameIn } from "./elsewhere.ts";
 import { readFindings } from "./findings.ts";
-import { linkableSources, originProblem, seenBy } from "./linked.ts";
+import { linkableSources, originProblem } from "./linked.ts";
 import { servicesOf } from "./used.ts";
 import { toolErrors, unreadOrigin, unsureTools } from "./messages.ts";
-import {
-  cleanCheckout,
-  describeAgents,
-  type Catalog,
-} from "./orchestrators/index.ts";
+import { type Catalog } from "./orchestrators/index.ts";
 import { type ShowOverlaps } from "./overlaps.ts";
 import { createProgress, isOver } from "./progress.ts";
-import { examinerOf, readWork } from "./publish.ts";
+import { readWork } from "./publish.ts";
 import { findSameModel } from "./same-model.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
 import { type SplitEngine } from "./splits.ts";
 import { type StepState } from "../shared/schema/roadmaps.ts";
 import { type createScreenshots } from "./screenshots.ts";
 import { type Services } from "./services.ts";
-import { inBatches, quietly, type LateIn } from "./sources/cache.ts";
+import { inBatches, type LateIn } from "./sources/cache.ts";
 import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { showTimes } from "./step-times.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import { isGoingOn } from "./leaving.ts";
+import { pullsAtWork, within, type Scope, askedOfOwner } from "./scopes.ts";
+import { isOpen as isOpenDesign } from "../shared/designs.ts";
 import { type Stores } from "./storage/index.ts";
 import { showCompletions } from "./completions-shown.ts";
 import { showGoals } from "./goals.ts";
 import { type Talks } from "./talks.ts";
 import { homeOf, rootAt } from "./located.ts";
-
-// The repositories where the next step of a workflow or of a plan depends on an answer about
-// the code.
-function waitingForCode({
-  plans,
-  projects,
-  roadmaps,
-  splits,
-  workflows,
-}: Stores) {
-  const ids = new Set([
-    ...workflows
-      .runs()
-      .filter(
-        ({ dismissed, next, state }) =>
-          !dismissed &&
-          (state.kind === "waiting" ||
-            // A new commit or a conflict wakes it.
-            (state.kind === "ready" && (next.conflicts || next.final))),
-      )
-      .map((run) => run.projectId),
-    ...plans
-      .list()
-      .filter((p) => p.state.kind === "waiting" && p.condition.type !== "agent")
-      .map((p) => p.request.projectId),
-    ...roadmaps
-      .list()
-      .filter((r) => r.state.kind === "running")
-      .map((r) => r.projectId),
-    ...splits
-      .list()
-      .filter((s) => s.state.kind === "running")
-      .map((s) => s.projectId),
-  ]);
-  return projects
-    .list()
-    .filter((p) => ids.has(p.id))
-    .map((p) => p.repository);
-}
-
-// The tasks that only projects with paused tasks gave to an agent.
-function restingTasks(projects: LinkedProject[], assignments: Assignment[]) {
-  const paused = new Set(
-    projects.filter((p) => p.services.tasks.pausedAt).map((p) => p.id),
-  );
-  const resting = new Set<string>();
-  for (const { projectId, taskId } of assignments)
-    if (taskId && paused.has(projectId)) resting.add(taskId);
-  for (const { projectId, taskId } of assignments)
-    if (taskId && !paused.has(projectId)) resting.delete(taskId);
-  return resting;
-}
-
-// The pull requests of an open project are not older than this, unless Ducky was slowed
-// down.
-const readLately = 120_000;
+import { repairingNow, saveOwned } from "./lists.ts";
+import { listKey } from "../shared/tasks.ts";
+import { waitingForCode } from "./scopes.ts";
+import { createProjectSnapshot } from "./project-snapshot.ts";
 
 // What the page shows, with the page token.
 export function createSnapshots(
@@ -129,7 +78,8 @@ export function createSnapshots(
   { isTask, assignedAgents, linkedAgents, startedAgents }: Agents,
   chats: Pick<Chats, "shown">,
   designs: Pick<ReturnType<typeof createDesigns>, "shown">,
-  showOverlaps: ShowOverlaps,
+  // Only the page of a project compares. The others show what that found.
+  overlapping: { show: ShowOverlaps; last: () => Snapshot["overlaps"] },
   showScreenshots: ReturnType<typeof createScreenshots>["shown"],
   showRoadmaps: RoadmapEngine["shown"],
   showSplits: SplitEngine["shown"],
@@ -141,6 +91,8 @@ export function createSnapshots(
   csrf: string,
   asksInTask: WorkflowEngine["asksInTask"],
   latest: Latest,
+  reviews: ReviewRequests["current"],
+  known: ReturnType<typeof createKnown>,
 ) {
   const {
     activity,
@@ -160,7 +112,7 @@ export function createSnapshots(
   const progress = createProgress(services, stores);
   // The work to send of each agent, until Git reads its project again.
   const lastUnsent = new Map<string, Unsent | undefined>();
-  // The pull requests of the last overview.
+  // The pull requests of the last answer about the tasks at work.
   let overviewed = new Set<string>();
   // The other lists have their own caches, which can be older than the one of the
   // overview. So they only teach what the overview does not hold.
@@ -246,148 +198,53 @@ export function createSnapshots(
     }
     return withCleared(data.agents, cleared.list());
   }
-  const examiner = examinerOf(services.git);
-  // Tells whether each checkout is clean, as the last examination found it.
-  async function readClean({ git }: Catalog, root: string, rows: Agent[]) {
-    const [trees, origin] = await Promise.all([
-      git.worktrees(root),
-      git.originState(root),
-    ]);
-    return async (agent: Agent) => {
-      const path = agent.checkout ?? "";
-      const tree = trees.get(path);
-      if (!tree) return cleanCheckout(services.git, agent.cwd!);
-      const place = { path, head: tree.head, origin };
-      return !(await examiner.changes(place, rows, quietly));
-    };
-  }
-  // The agents of a project, and what they say about its tasks and its pull requests.
-  async function agentsIn(
-    project: LinkedProject,
-    catalog: Catalog,
-    starts?: Starts,
-  ) {
-    const inventory = await describeAgents(catalog, project.sourceId);
-    const assignments = projects.assignments(project.id);
-    const rows = assignedAgents(
-      inventory,
-      assignments,
-      catalog,
-      project,
-      starts,
+  const { agentsIn, projectSnapshot } = createProjectSnapshot(
+    ...([services, stores, { assignedAgents, startedAgents, isTask }] as const),
+    ...([latest, csrf, lastKnown, withUnlistedPRs] as const),
+  );
+  const overAfter = new WeakMap<Snapshot, Agent[]>();
+  const fromReviews = new WeakMap<Snapshot, Reviewed>();
+  // The answer about the tasks at work, or about one project. `strict` only gives what was
+  // read now.
+  async function build(catalog: Catalog, scope: Scope): Promise<Snapshot> {
+    const atWork = scope.kind === "work" ? scope.work : undefined;
+    const own = scope.kind === "project" ? scope.project : undefined;
+    const linked = await linkedAgents(catalog);
+    const { unavailable, started, taskOf, workTaskOf, reviewedIn } = linked;
+    const visible = linked.visible.filter((p) =>
+      own ? p.id === own.id : atWork!.projectIds.has(p.id),
     );
-    const active = assignments.filter(
-      (a) => a.status === "started" || a.status === "uncertain",
-    );
-    return {
-      ...{ assignments, rows },
-      taskIds: active.flatMap((a) => (a.taskId ? [a.taskId] : [])),
-      hints: {
-        prNumbers: active.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
-        branches: rows.flatMap((a) =>
-          a.branchRepository && a.branch ? [a.branch] : [],
-        ),
-      },
-    };
-  }
-  // Only a page may set `older`, as in readProjectSources.
-  async function projectSnapshot(
-    project: LinkedProject,
-    catalog: Catalog,
-    older = false,
-  ): Promise<Snapshot> {
-    const { assignments, hints, rows, taskIds } = await agentsIn(
-      project,
-      catalog,
-    );
-    const isClean = older
-      ? await readClean(catalog, rootAt(projects, project), rows).catch(
-          () => undefined,
-        )
-      : undefined;
-    const clean = new Map<string, Promise<boolean>>();
-    await Promise.all(
-      rows.map(async (agent) => {
-        if (
-          !agent.reusable ||
-          !agent.cwd ||
-          !["idle", "done"].includes(agent.status)
-        )
-          return;
-        const check =
-          clean.get(agent.cwd) ??
-          (isClean?.(agent) ?? cleanCheckout(services.git, agent.cwd)).catch(
-            () => false,
-          );
-        clean.set(agent.cwd, check);
-        agent.reusable = await check;
-      }),
-    );
-    const refs = await localReferences(
-      services.orchestrators,
-      rows.filter((a) => !a.launchId),
-      isTask,
-    );
-    const data = await services.readProjectSources(
-      project.tasks,
-      project.repository,
-      taskIds,
-      hints,
-      older,
-    );
-    const result = {
-      ...data,
-      tasks: latest.tasks(data.tasks),
-      prs: lastKnown(data.prs),
-      errors: {
-        ...data.errors,
-        ...toolErrors(seenBy(project, catalog)),
-      },
-      assignments,
-      agents: rows,
-      projects: [project],
-      csrf,
-    };
-    const readAt = older ? services.pullsReadAt(project.repository) : undefined;
-    const { data: complete } = await withUnlistedPRs({
-      ...result,
-      pullsReadAt:
-        readAt && Date.now() - readAt > readLately
-          ? new Date(readAt).toISOString()
-          : undefined,
-      agents: connect(result, refs, startedAgents()),
+    // A workflow that is over shows only with a task at work, or one that was merged and
+    // that the owner did not try yet.
+    const openRuns = workflows.open();
+    const rootOfAgent = (a: Agent) =>
+      catalog.workspaces.get(a.workspace?.id ?? "")?.root ?? "";
+    const { rows, assignments } = within(scope, {
+      ...{ projects, rows: linked.rows, assignments: linked.assignments },
+      openRuns: new Set(openRuns.map((r) => r.id)),
+      repairs: repairingNow(stores),
+      ...{ taskOf, rootOf: rootOfAgent },
     });
-    return snapshot.parse(complete);
-  }
-  async function overview(catalog: Catalog): Promise<Snapshot> {
+    const ids = new Set(rows.map((a) => a.id));
+    const refs = new Map([...linked.refs].filter(([id]) => ids.has(id)));
     const sources = linkableSources(projects, catalog);
-    const {
-      visible,
-      unavailable,
-      assignments,
-      rows,
-      refs,
-      started,
-      taskOf,
-      workTaskOf,
-      reviewedIn,
-    } = await linkedAgents(catalog);
-    services.pace.follow({
-      working: visible.flatMap((project) =>
-        rows.some(
-          (a) =>
-            ["running", "waiting"].includes(a.status) &&
-            homeOf(
-              projects,
-              catalog.workspaces.get(a.workspace?.id ?? "")?.root ?? "",
-            ) === project.sourceId,
-        )
-          ? project.repository
-          : [],
-      ),
-      waiting: waitingForCode(stores),
-    });
-    const requests = projects.publications();
+    if (atWork)
+      services.pace.follow({
+        working: [
+          ...visible.flatMap((project) =>
+            rows.some(
+              (a) =>
+                ["running", "waiting"].includes(a.status) &&
+                homeOf(projects, rootOfAgent(a)) === project.sourceId,
+            )
+              ? project.repository
+              : [],
+          ),
+          ...(scope as Extract<Scope, { kind: "work" }>).open,
+        ],
+        waiting: waitingForCode(stores),
+      });
+    const requests = projects.publications().filter((p) => ids.has(p.agentId));
     // Nothing below needs what these read, so they wait with the rest.
     const designsRead = designs.shown(catalog, visible);
     // Its failure comes where it is awaited.
@@ -402,18 +259,23 @@ export function createSnapshots(
       if (agent.unread || agent.launchId) priority.push(id);
       else other.push(id);
     }
-    const reading = services.readSources(
-      [...priority, ...other],
-      {
-        prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
-        prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
-        branches: rows.flatMap((a) =>
-          a.branchRepository && a.branch ? [a.branch] : [],
-        ),
-      },
-      visible,
-      restingTasks(visible, assignments),
-    );
+    const urls = references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : []));
+    const resting = restingTasks(linked.visible, linked.assignments);
+    const reading: Promise<Read> = own
+      ? readProject(
+          services,
+          own,
+          rows,
+          assignments,
+          [...priority, ...other],
+          urls,
+        )
+      : services
+          .readAtWork(
+            [...new Set([...priority, ...other, ...atWork!.taskIds])],
+            resting,
+          )
+          .then((found) => ({ ...found, prs: [], health: [] }));
     // By the place of the notice.
     const lateOutcomes = new Map<string, string>();
     const late: LateIn = (repository) => (error, readAt) => {
@@ -438,6 +300,14 @@ export function createSnapshots(
       ),
     ]);
     data.tasks = latest.tasks(data.tasks);
+    for (const project of visible) {
+      const key = listKey(project);
+      const readAt = data.states?.tasks.get(key.toLowerCase())?.readAt;
+      saveOwned(
+        ...([stores, project, data.tasks, data.taskLists?.[key]] as const),
+        readAt ? Date.parse(readAt) : undefined,
+      );
+    }
     const wanted = new Map(
       rows.flatMap((a) =>
         a.prNumber && a.prRepository
@@ -448,30 +318,75 @@ export function createSnapshots(
     const have = new Set(
       data.prs.map((p) => repositoryOf(p.url) + "#" + p.number),
     );
-    const fetched = await Promise.all(
-      [...wanted.values()]
-        .filter(
-          (a) => !have.has(a.prRepository!.toLowerCase() + "#" + a.prNumber),
+    const couldNot = (repository: string, error: unknown) => {
+      if (error instanceof Paused) return;
+      const { errors: place, name } = codeOf(repository);
+      data.errors[place] ??=
+        "Some pull requests assigned to agents could not be loaded. " +
+        explain(name, error);
+    };
+    const needed = atWork
+      ? await pullsAtWork(
+          services,
+          atWork,
+          rows,
+          [...urls, ...data.tasks.flatMap((t) => t.prUrls ?? [])],
+          couldNot,
         )
-        .map((a) =>
+      : [...wanted.values()].map((a) => ({
+          ...{ repository: a.prRepository!, number: a.prNumber! },
+        }));
+    const fetched = await Promise.all(
+      needed
+        .filter((p) => !have.has(p.repository.toLowerCase() + "#" + p.number))
+        .map((p) =>
           services
-            .readAssignedPR(a.prRepository!, a.prNumber!, late(a.prRepository!))
-            .catch((error: unknown) => {
-              if (error instanceof Paused) return;
-              const { errors: place, name } = codeOf(a.prRepository);
-              data.errors[place] ??=
-                "Some pull requests assigned to agents could not be loaded. " +
-                explain(name, error);
-            }),
+            .readAssignedPR(p.repository, p.number, late(p.repository))
+            .catch((error: unknown) => void couldNot(p.repository, error)),
         ),
     );
+    // One read alone cannot say that the account failed, and then nothing shows it as the
+    // owner's. A list of a project says this for itself.
+    for (const found of atWork ? fetched : []) {
+      if (!found || found.mine !== undefined) continue;
+      const { account, name } = codeOf(repositoryOf(found.url)!);
+      await services
+        .readAccount(repositoryOf(found.url)!)
+        .catch((error: unknown) => {
+          if (error instanceof Paused) return;
+          data.errors[account] ??=
+            "Ducky cannot tell which pull requests are yours. " +
+            explain(name, error);
+        });
+    }
     const current = latest.pulls([
       ...fetched.filter((p): p is PR => !!p),
       ...data.prs,
     ]);
-    pulls.remember(current);
-    overviewed = new Set(current.map((p) => p.url.toLowerCase()));
-    const prs = pulls.complete(current);
+    // A pull request at work can name a task that no agent has.
+    if (atWork) {
+      const held = new Set(data.tasks.map((t) => t.id));
+      const named = current
+        .flatMap((pr) => pr.taskIds ?? [])
+        .filter((id) => !held.has(id));
+      if (named.length) {
+        const more = await services.readAtWork([...new Set(named)], resting);
+        data.tasks = [...data.tasks, ...more.tasks];
+        data.errors = { ...data.errors, ...more.errors };
+      }
+    }
+    // A task of a list has this already.
+    if (atWork)
+      data.tasks = await services.withoutClosedPRs(data.tasks, current);
+    if (atWork) {
+      pulls.remember(current);
+      overviewed = new Set(current.map((p) => p.url.toLowerCase()));
+    }
+    const asked = atWork ? reviews() : undefined;
+    const { prs, added } = withReviews(
+      atWork ? pulls.complete(current) : lastKnown(current),
+      asked?.prs,
+    );
     const connected = connect(
       { ...data, prs, agents: rows, sources },
       refs,
@@ -553,7 +468,10 @@ export function createSnapshots(
         paused: plans.paused(),
         // An older release can turn the switch and leave it behind.
         reason: plans.paused() ? plans.reason() : undefined,
-        list: plans.list(),
+        // One that failed also waits for the owner, so the tasks at work have them all.
+        list: own
+          ? plans.list().filter((p) => p.request.projectId === own.id)
+          : plans.list(),
       },
       publications,
       findings,
@@ -579,7 +497,15 @@ export function createSnapshots(
       activity: visibleActivity(activity.list(), connected),
     });
     await setImmediate();
-    const stored = workflows.runs();
+    const taskIds = new Set([
+      ...(atWork ? atWork.taskIds : []),
+      ...(own ? result.tasks.map((t) => t.id) : []),
+    ]);
+    const stored = own
+      ? workflows
+          .runs()
+          .filter((r) => r.projectId === own.id || taskIds.has(r.taskId ?? ""))
+      : workflows.shown([...atWork!.taskIds]);
     const kept = clear(
       result,
       unchecked,
@@ -593,7 +519,11 @@ export function createSnapshots(
     );
     talks.noteMerged(checked.pulls);
     // Read once, for the results and for the goals.
-    const ended = stores.completions.shown();
+    const ended = stores.completions
+      .shown()
+      .filter((c) =>
+        own ? c.projectId === own.id : atWork!.taskIds.has(c.taskId),
+      );
     const completions = showCompletions(
       ...([stores, catalog, visible, result.tasks, ended] as const),
     );
@@ -616,36 +546,52 @@ export function createSnapshots(
     );
     const times = showTimes(
       stores,
-      { agents, assignments, runs: stored, errors: work.errors },
+      // The usual time of a step comes from all the earlier ones.
+      {
+        ...{ agents, runs: stored, errors: work.errors },
+        assignments: linked.assignments,
+      },
       Date.now(),
     );
     await setImmediate();
-    // From the lists that were just read. The page of a project has more than these.
     const starts = projects.starts();
-    const learned = showLearned(visible);
-    const shownSplits = showSplits(visible);
+    // What Ducky itself asks comes from the database, so the tasks at work have it for
+    // every project.
+    const enabledProjects = projects
+      .list()
+      .filter((p) => projects.enabled().has(p.sourceId));
+    const learned = atWork
+      ? askedOfOwner(showLearned(enabledProjects), atWork)
+      : showLearned(visible);
+    const shownSplits = atWork
+      ? showSplits(enabledProjects).filter(
+          (s) => s.state.kind !== "over" || atWork.projectIds.has(s.projectId),
+        )
+      : showSplits(visible);
     const taskEnds = stores.taskEnds
       .shown()
-      .filter((end) => visible.some((p) => p.id === end.projectId));
+      .filter((end) =>
+        (atWork ? enabledProjects : visible).some(
+          (p) => p.id === end.projectId,
+        ),
+      );
+    // What the page of each project at work has of this answer. The page of a project has
+    // more than these.
     const heldRead = designsRead.then((shownDesigns) =>
       Promise.all(
-        visible.map(async (project) => {
-          const { hints, rows, taskIds } = await agentsIn(
-            project,
-            catalog,
-            starts,
-          );
-          const listed = services.lastListed(
-            project.tasks,
-            project.repository,
-            data.tasks.filter((t) => taskIds.includes(t.id)),
-            hints,
-            data.withheld,
-          );
+        (atWork ? visible : []).map(async (project) => {
+          const { rows, taskIds } = await agentsIn(project, catalog, starts);
+          const repository = project.repository.toLowerCase();
           return {
             ...heldBy(
               project.id,
-              { ...listed, agents: rows, prs: lastKnown(listed.prs) },
+              {
+                tasks: result.tasks.filter((t) => taskIds.includes(t.id)),
+                agents: rows.filter((a) => ids.has(a.id)),
+                prs: result.prs.filter(
+                  (pr) => repositoryOf(pr.url) === repository,
+                ),
+              },
               {
                 ...{ completions, designs: shownDesigns, prs: result.prs },
                 ...{ splits: shownSplits, taskEnds },
@@ -653,18 +599,17 @@ export function createSnapshots(
                 outside: learned.outside,
               },
             ),
-            ...((listed.unread ||
-              unread.has(project.repository.toLowerCase())) && {
-              unread: true as const,
-            }),
+            ...(unread.has(repository) && { unread: true as const }),
           };
         }),
       ),
     );
     const [overlaps, shownDesigns, held, screenshots] = await Promise.all([
-      showOverlaps({ ...result, agents }, catalog, (agent) =>
-        isOver(checked, agent, result),
-      ),
+      own
+        ? overlapping.show({ ...result, agents }, catalog, (agent) =>
+            isOver(checked, agent, result),
+          )
+        : overlapping.last(),
       designsRead,
       heldRead,
       screenshotsRead,
@@ -675,22 +620,66 @@ export function createSnapshots(
       .checkouts()
       .filter((c) => enabled.has(c.home))
       .map((c) => ({ ...c, name: nameIn(services, c.computer) }));
+    const lessons = learned.lessons;
+    const roadmaps = atWork
+      ? showRoadmaps(enabledProjects).filter(
+          (r) =>
+            r.state.kind === "proposed" ||
+            r.state.kind === "running" ||
+            r.state.kind === "stopped" ||
+            atWork!.projectIds.has(r.projectId),
+        )
+      : showRoadmaps(visible);
+    // A project with nothing at work is here when a record of the owner names it.
+    const named = new Set(
+      [
+        ...roadmaps,
+        ...shownSplits,
+        ...(lessons?.list ?? []),
+        ...(learned.compass ?? []),
+        ...(learned.garden?.cleanups ?? []),
+        ...(learned.garden?.looks ?? []),
+        ...(result.plans?.list ?? []).map((p) => p.request),
+        ...stored,
+        ...stores.taskEnds.shown(),
+      ].map((record) => record.projectId),
+    );
+    // So is one whose review somebody asks, which must not show outside every project.
+    const reviewed = new Set(
+      asked?.prs?.map((pr) => repositoryOf(pr.url)) ?? [],
+    );
+    const shownProjects = [
+      ...(result.projects ?? []),
+      ...(atWork
+        ? linked.visible.filter(
+            (p) =>
+              (named.has(p.id) || reviewed.has(p.repository.toLowerCase())) &&
+              !atWork!.projectIds.has(p.id),
+          )
+        : []),
+    ];
+    const roots = new Set(shownProjects.map((p) => p.sourceId));
     // The computer where the owner merges the work of a project without a code service.
     const placeOf = ({ projectId }: { projectId: string }) =>
       checkouts.find(
         (c) =>
           c.runs &&
-          visible.some((p) => p.id === projectId && p.sourceId === c.home),
+          linked.visible.some(
+            (p) => p.id === projectId && p.sourceId === c.home,
+          ),
       )?.name;
     const mergedOn = <T extends { state: StepState }>(step: T, on: string) =>
       step.state.kind === "ready" && step.state.here
         ? { ...step, state: { ...step.state, on } }
         : step;
-    return snapshot.parse({
+    const answer = snapshot.parse({
       ...result,
+      projects: shownProjects,
+      sources: sources.filter((source) => roots.has(source.id)),
       errors: { ...result.errors, screenshots: imageProblem },
       agents,
-      held,
+      held: atWork ? held : undefined,
+      reviews: asked?.state,
       overlaps,
       workflows: {
         ...{ saved: workflows.list(), runs, merging: checks.merging() },
@@ -700,7 +689,8 @@ export function createSnapshots(
         places: workflows.places(),
         stacking: workflows.stacking(),
         refining: workflows.refining(),
-        history: historyOf(workflows.checked(), projects.list()),
+        // The last checks of the project, which only its page shows.
+        history: own ? historyOf(workflows.checked(), [own]) : undefined,
       },
       ...learned,
       names: shownNames(stores, visible),
@@ -716,13 +706,18 @@ export function createSnapshots(
       }),
       ...(checkouts.length && { checkouts }),
       // Read last, so that a refresh after a change has them.
-      chats: chats.shown(catalog, visible),
-      talks: talks.shown(catalog, visible),
+      // The owner opens a conversation from anywhere, and the database has them all.
+      chats: chats.shown(catalog, own ? visible : linked.visible),
+      talks: talks.shown(catalog, own ? visible : linked.visible),
       completions,
       ...(taskEnds.length && { taskEnds }),
       goals,
-      designs: shownDesigns,
-      roadmaps: showRoadmaps(visible).map((plan) => {
+      designs: atWork
+        ? shownDesigns.filter(
+            (d) => atWork.taskIds.has(d.taskId) || isOpenDesign(d),
+          )
+        : shownDesigns,
+      roadmaps: roadmaps.map((plan) => {
         const on = placeOf(plan);
         return on
           ? { ...plan, steps: plan.steps.map((s) => mergedOn(s, on)) }
@@ -744,6 +739,36 @@ export function createSnapshots(
       starred: stars.list(),
       times,
     });
+    if (atWork) {
+      known.remember({
+        projects: linked.visible.map((project) => ({
+          ...project,
+          uses: servicesOf(
+            project,
+            rootAt(projects, project),
+            catalog,
+            data.states,
+          ),
+        })),
+        sources,
+        unavailable,
+      });
+      answer.known = known.answer().version;
+    }
+    if (atWork)
+      fromReviews.set(answer, { added, read: asked?.prs !== undefined });
+    if (atWork)
+      overAfter.set(
+        answer,
+        rows.filter((a) => !isGoingOn(a) && isOver(checked, a, result)),
+      );
+    return answer;
   }
-  return { lastKnown, projectSnapshot, overview };
+  return {
+    ...{ lastKnown, projectSnapshot, build },
+    // The agents of an answer about the tasks at work whose work is over.
+    overIn: (answer: Snapshot) => overAfter.get(answer) ?? [],
+    // What of an answer about the tasks at work only the request for reviews said.
+    reviewedOnly: (answer: Snapshot) => fromReviews.get(answer),
+  };
 }

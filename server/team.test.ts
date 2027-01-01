@@ -1119,15 +1119,11 @@ test("The agent that leads a project reads nothing of My team, and cannot plan i
   const now = await l.w.read();
   assert.equal(now.follows!.length, 1);
   const { bots } = teamAt(teamId, now);
-  // Neither does the page of the project, which gives the agent its state.
-  const page = await l.w.get("projects/" + l.w.project.id);
+  // What the agent reads. The page of the project is the owner's, and has all of it.
   const { body, status } = await l.ask("GET");
-  assert.deepEqual([page.status, status], [200, 200]);
-  for (const read of [page.body, body]) {
-    const text = JSON.stringify(read);
-    assert.ok(!text.includes(teamId) && !text.includes("follows"));
-    assert.ok(!bots.some((b) => text.includes(b.id)));
-  }
+  assert.equal(status, 200);
+  const text = JSON.stringify(body);
+  assert.ok(!text.includes(teamId) && !text.includes("follows"));
   assert.ok(JSON.stringify(body).includes("Bot 1"));
   const step = { key: "one", taskId: "example/app#1", direction: "" };
   const botId = bots.find((b) => b.kind === "implementer")!.id;

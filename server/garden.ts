@@ -111,7 +111,8 @@ const textsIn = ({ enforced, places, rule, ...own }: CleanupText) => ({
 export function createGarden(
   deps: Proposing & { stores: Stores },
   slots: Slots,
-  recent: () => Promise<Snapshot>,
+  // The page of one project, which has the workflows and what each agent still has to do.
+  pageOf: (projectId: string) => Promise<Snapshot | undefined>,
 ) {
   const { directory, reading, services, stores } = deps;
   const { compass, garden, projects, workflows } = stores;
@@ -290,11 +291,11 @@ export function createGarden(
       .slice(0, most)
       .map((c) => c.title);
 
-  // The open work, with the project as the shared snapshot has it.
+  // The open work, with the project as it is now.
   async function workOf(projectId: string) {
-    const data = await recent();
-    const project = data.projects?.find((p) => p.id === projectId);
-    return project && readOpenWork(services, project, data);
+    const data = await pageOf(projectId);
+    const project = data?.projects?.find((p) => p.id === projectId);
+    return project && readOpenWork(services, project, data!);
   }
 
   // What the agent reads before it proposes something.
@@ -325,7 +326,7 @@ export function createGarden(
   }
 
   const titlesOf = (project: DuckyProject) =>
-    readTitles(services, stores, recent, project);
+    readTitles(services, stores, project);
 
   async function receive(id: string, answer: GardenAnswer): Promise<Answer> {
     const found = working(id);

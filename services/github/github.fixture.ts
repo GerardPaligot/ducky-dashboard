@@ -181,6 +181,8 @@ export function githubAnswer(args: string[], rows: Rows): unknown {
   const issues = (rows.issues ?? []) as Row[];
   const inState = (state: string) =>
     issues.filter((r) => (r.state ?? "OPEN") === state).map(issueNode);
+  const onBranch = (branch: string) =>
+    open.filter((p) => (p as { headRefName?: string }).headRefName === branch);
   switch (questionOf(args)) {
     case "Pulls": {
       const [list] = query.match(/pullRequests\(.*?\)/)!;
@@ -273,18 +275,41 @@ export function githubAnswer(args: string[], rows: Rows): unknown {
         },
       };
     }
+    case "Branch":
+      return branchesAnswer(args, onBranch, () => false);
+    // Only the open pull requests of branches.
+    case "Outcomes": {
+      const wanted = query.matchAll(
+        /(p\d+): pullRequests\(headRefName: ("(?:[^"\\]|\\.)*"), states: OPEN/g,
+      );
+      const repository = Object.fromEntries(
+        [...wanted].map(([, key, value]) => [
+          key,
+          { nodes: onBranch(JSON.parse(value) as string) },
+        ]),
+      );
+      return Object.keys(repository).length
+        ? { data: { repository } }
+        : undefined;
+    }
     case "Issue": {
-      const number = numberIn(query, "issue\\(number");
-      const row = issues.find((r) => r.number === number);
-      if (!row) throw missing({ issue: null }, ["issue"]);
-      return {
-        data: {
-          repository: {
-            ...{ hasIssuesEnabled: !rows.issuesOff, visibility },
-            issue: { body: "", ...issueNode(row) },
-          },
-        },
+      const wanted = [...query.matchAll(/(i\d+): issue\(number: (\d+)/g)].map(
+        ([, key, number]) =>
+          [key, issues.find((r) => r.number === Number(number))] as const,
+      );
+      const found = Object.fromEntries(
+        wanted.map(([key, row]) => [
+          key,
+          row ? { body: "", ...issueNode(row) } : null,
+        ]),
+      );
+      const repository = {
+        ...{ hasIssuesEnabled: !rows.issuesOff, visibility },
+        ...found,
       };
+      const [lost] = wanted.find(([, row]) => !row) ?? [];
+      if (lost) throw missing(repository, [lost]);
+      return { data: { repository } };
     }
     case "Issues": {
       const [list] = query.match(/issues\(states: OPEN.*?\)/)!;
@@ -306,6 +331,28 @@ export function githubAnswer(args: string[], rows: Rows): unknown {
       };
     }
   }
+}
+
+// What GitHub says to one query about several branches and commits.
+export function branchesAnswer(
+  args: string[],
+  openOf: (branch: string) => object[],
+  has: (oid: string) => boolean,
+) {
+  const parts = (pattern: RegExp) =>
+    [...queryOf(args).matchAll(pattern)].map(
+      ([, key, value]) => [key, JSON.parse(value) as string] as const,
+    );
+  const branches = parts(
+    /(b\d+): pullRequests\(headRefName: ("(?:[^"\\]|\\.)*")/g,
+  ).map(([key, branch]) => [key, { nodes: openOf(branch) }]);
+  const commits = parts(/(c\d+): object\(oid: ("[^"]*")/g).map(([key, oid]) => [
+    key,
+    has(oid) ? { oid } : null,
+  ]);
+  return {
+    data: { repository: Object.fromEntries([...branches, ...commits]) },
+  };
 }
 
 // What GitHub counts for a query: one request for each list of each parent, divided by

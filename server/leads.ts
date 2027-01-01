@@ -440,16 +440,18 @@ export function describe(
 // A conversation that its tool does not have any more is over, so whoever has its key is
 // not that conversation.
 async function whileOpen(
-  { knownChats, overview }: Context,
-  { chatId }: Lead,
-  answer: (data: Snapshot) => Promise<Answer>,
+  { knownChats, readProject, shownChats }: Context,
+  { chatId, projectId }: Lead,
+  answer: () => Promise<Answer>,
 ) {
-  const data = await overview.recent();
-  const chat = data.chats?.find((c) => c.id === chatId);
+  const read = await readProject(projectId).catch(() => undefined);
+  const chat =
+    read &&
+    shownChats(read.catalog, [read.project]).find((c) => c.id === chatId);
   return !knownChats().some((c) => c.id === chatId) ||
     chat?.state.kind === "gone"
     ? refuse(401, "This conversation is over.")
-    : answer(data);
+    : answer();
 }
 
 export const receivePlan = (ducky: Context, lead: Lead, value: Proposal) =>
@@ -497,9 +499,11 @@ async function readAnswers(
 }
 
 async function readProject(ducky: Context, lead: Lead): Promise<Answer> {
-  const { directory, limits, overview, roadmapEngine, slots } = ducky;
+  const { directory, limits, projectView, roadmapEngine, slots } = ducky;
   const { projectId } = lead;
-  const { value, age } = await overview.recentShown();
+  const { value, age } = await projectView(projectId).recentShown();
+  if ("status" in value)
+    return refuse(404, "This project is not available now.");
   const project = value.projects?.find((p) => p.id === projectId);
   if (!project) return refuse(404, "This project is not available now.");
   const catalog = await directory().catch(() => undefined);
@@ -513,15 +517,20 @@ async function readProject(ducky: Context, lead: Lead): Promise<Answer> {
       catalog,
     ));
   return ok(
-    describe(value, project, {
-      limits: limits.get(),
-      free:
-        !catalog || catalog.errors.length
-          ? undefined
-          : slots.free(catalog, project.sourceId),
-      readAt: new Date(Date.now() - age).toISOString(),
-      ...{ approved, answers, said },
-      notEarly: notEarlyIn(project, ducky),
-    }),
+    // With the launches of other projects, which say whose an agent is.
+    describe(
+      { ...value, assignments: ducky.projects.allAssignments() },
+      project,
+      {
+        limits: limits.get(),
+        free:
+          !catalog || catalog.errors.length
+            ? undefined
+            : slots.free(catalog, project.sourceId),
+        readAt: new Date(Date.now() - age).toISOString(),
+        ...{ approved, answers, said },
+        notEarly: notEarlyIn(project, ducky),
+      },
+    ),
   );
 }

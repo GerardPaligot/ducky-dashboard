@@ -1,7 +1,5 @@
+import { refreshes, type Click } from "./refreshes.ts";
 import { everything, union, type Touch } from "./touched.ts";
-
-// The wait between two refreshes while a page is open.
-const pause = 14_000;
 
 // A page asks more often than this. Without one, only the check of each minute runs.
 const pageOpen = 40_000;
@@ -49,6 +47,8 @@ export interface Shown<T> {
   startedAt: number;
   // The answer is from before the restart.
   checking?: true;
+  // What did not answer in time after a click on Refresh.
+  unanswered?: string[];
   // What a page gets of the value, as JSON, made once.
   json(): string;
 }
@@ -82,6 +82,7 @@ interface Result<T> {
   restAt: number;
   // It read only what was touched.
   touched: boolean;
+  unanswered?: Set<string>;
   json(): string;
 }
 
@@ -90,13 +91,15 @@ type Running<T> = {
   result: Promise<Result<T>>;
   // It reads only what was touched.
   touched?: true;
+  // A click on Refresh asked for it.
+  clicked?: true;
 };
 
 // Shares one refresh between everything that asks for it, and keeps its result until
 // the next one. What a change touched is never shown from before it. A page gets it from
 // a build that reads only that again, and a decision only from a full refresh.
 export function share<T>(
-  build: (touch?: Touch) => Promise<T>,
+  build: (touch?: Touch, click?: Click) => Promise<T>,
   changes: Changes,
   {
     // Without it, each request has its own refresh.
@@ -110,7 +113,10 @@ export function share<T>(
     saved,
     // Told of each full refresh that a page can be shown.
     refreshed,
+    every = refreshes.work.withPage,
   }: {
+    // The seconds between two refreshes while a page is open.
+    every?: number;
     kept?: boolean;
     lasts?: (value: T) => boolean;
     text?: (value: T) => string;
@@ -119,6 +125,8 @@ export function share<T>(
     refreshed?: (json: () => string) => void;
   } = {},
 ) {
+  // A page that asks a little early still starts one.
+  const pause = (every - 1) * 1000;
   // What a page is shown.
   let done: Result<T> | undefined;
   // The last full refresh. A decision only gets this one.
@@ -134,6 +142,7 @@ export function share<T>(
   let readAt = 0;
   let failing = false;
   let askedAt = -Infinity;
+  let openedAt = 0;
   let timer: NodeJS.Timeout | undefined;
   let unlisten: (() => void) | undefined;
   let closed = false;
@@ -143,19 +152,20 @@ export function share<T>(
     !!run && !changedSince(run.change);
   const pageIsOpen = () => !closed && Date.now() - askedAt <= pageOpen;
 
-  async function make(touch?: Touch) {
+  async function make(touch?: Touch, click?: Click) {
     const change = changes.count();
     const order = ++started;
     const startedAt = Date.now();
     // Another full refresh can end during this build.
     const before = readAt;
-    const value = await build(touch);
+    const value = await build(touch, click);
     const endedAt = Date.now();
     let made: string | undefined;
     return {
       ...{ value, change, order, startedAt, endedAt },
       restAt: touch ? before : endedAt,
       touched: !!touch,
+      unanswered: click?.unanswered,
       json: () => (made ??= text(value)),
     };
   }
@@ -167,9 +177,12 @@ export function share<T>(
     before = undefined;
   }
 
-  function start() {
+  function start(click?: Click) {
     clearTimeout(timer);
-    const run = { change: changes.count(), result: make() };
+    const run: Running<T> = {
+      ...{ change: changes.count(), result: make(undefined, click) },
+      ...(click && { clicked: true as const }),
+    };
     running = run;
     run.result
       .then(
@@ -231,13 +244,22 @@ export function share<T>(
   function plan() {
     clearTimeout(timer);
     if (!kept || running || !pageIsOpen()) return;
-    timer = setTimeout(start, Math.max(0, endedAt + pause - Date.now()));
+    timer = setTimeout(
+      () => start(),
+      Math.max(0, endedAt + pause - Date.now()),
+    );
     timer.unref();
   }
 
   // The full refresh that runs, unless it is older than a change.
   const join = () =>
     kept && running && isCurrent(running) ? running : start();
+
+  // A build that began before the click would give what was read before it.
+  const fresh = () =>
+    running?.clicked && isCurrent(running)
+      ? running
+      : start({ since: Date.now(), unanswered: new Set() });
 
   // Waits for a build. A full one that ends after a change is not shown.
   async function wait(run: Running<T>) {
@@ -253,6 +275,7 @@ export function share<T>(
     age: Math.max(0, Date.now() - readAt),
     running: !!running,
     startedAt: result.startedAt,
+    ...(result.unanswered?.size && { unanswered: [...result.unanswered] }),
     json: result.json,
   });
 
@@ -282,9 +305,10 @@ export function share<T>(
   return {
     // For a page. It gets the last result at once.
     async show(now = false): Promise<Shown<T>> {
+      if (!pageIsOpen()) openedAt = Date.now();
       askedAt = Date.now();
       if (kept) unlisten ??= changes.listen(react);
-      if (now) return waited(join());
+      if (now) return waited(fresh());
       if (done && isCurrent(done)) {
         if (!running) {
           // One that failed counts too, so the next one waits as long.
@@ -327,6 +351,8 @@ export function share<T>(
         running: !!running,
       };
     },
+    // When the page that asks for this opened. Undefined without one.
+    openSince: () => (pageIsOpen() ? openedAt : undefined),
     // The last full refresh, without a wait.
     peek: () => seen,
     // The newest that is there, also from before a change or the restart. It starts nothing.

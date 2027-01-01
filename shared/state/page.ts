@@ -2,6 +2,7 @@
 // both build it here.
 import { healthOf } from "../health.ts";
 import { type History } from "../schema/history.ts";
+import { type LinkedProject } from "../schema/projects.ts";
 import { type PR } from "../schema/pulls.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { type Task } from "../schema/tasks.ts";
@@ -77,6 +78,36 @@ export const pullsIn = (view: Snapshot, data: Snapshot): PR[] => [
   ...data.prs.filter((p) => !view.prs.some((x) => x.url === p.url)),
 ];
 
+// What the answer of a project has of what `overviewOf` takes from the overview.
+function ownParts(listed: Snapshot, projectId: string): Partial<Snapshot> {
+  return Object.fromEntries(
+    Object.entries(overviewOf(listed, listed.tasks, projectId)).filter(
+      ([name, value]) =>
+        value !== undefined && name !== "clicks" && name !== "health",
+    ),
+  );
+}
+
+// The overview reads no list of a project, so its page says when each service of the
+// tasks and of the code was read, and why not. A pause is the one of the overview.
+export function withReads(
+  project?: LinkedProject,
+  read?: LinkedProject,
+): LinkedProject | undefined {
+  if (!project?.uses || read?.id !== project.id) return project;
+  return {
+    ...project,
+    uses: project.uses.map((use) => {
+      const own = read.uses?.find(
+        (u) => u.role === use.role && u.id === use.id,
+      );
+      if (!own || use.pausedAt || use.role === "agents") return use;
+      const { readAt, problem, limited } = own;
+      return { ...use, readAt, problem, limited };
+    }),
+  };
+}
+
 // The view of a project: `listed` is what its own page reads, and `data` the overview.
 // `alone` is the open task, when `listed` lacks it. Without a project, `listed` is the
 // overview too.
@@ -87,7 +118,9 @@ export function pageOf(
   alone?: Task,
 ): Snapshot {
   const project = data.projects?.find((p) => p.id === projectId);
-  const health = healthOf(project?.repository, data);
+  const health =
+    healthOf(project?.repository, listed) ??
+    healthOf(project?.repository, data);
   // Only the overview knows every agent of a worktree or a pull request.
   return {
     ...listed,
@@ -104,6 +137,8 @@ export function pageOf(
         ]
       : listed.tasks,
     ...overviewOf(data, listed.tasks, projectId),
+    // The answer of the project is read for its page, so it wins.
+    ...(projectId && ownParts(listed, projectId)),
     // Each of the two answers can be the older one.
     clicks: [
       ...(data.clicks ?? []),

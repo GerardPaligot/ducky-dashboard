@@ -1,22 +1,25 @@
-// The last pages, so that the first one after a restart is there at once. They are in a
-// file of their own, because the main database is copied each day and before each
-// release, and they can be read again at any time.
+// The last pages, so that the first one after a restart is there at once, and the last
+// list of each project and state of each default branch. They are in a file of their own,
+// because the main database is copied each day and before each release, and they can be
+// read again at any time.
 import { DatabaseSync } from "node:sqlite";
 
 const fileFor = (dbPath: string) =>
   dbPath.replace(/(\.sqlite)?$/, "-pages.sqlite");
 
-// The pages of the projects that were opened last. The overview is kept too.
-const most = 8;
-
 const overview = "overview";
+
+const tables = `
+  CREATE TABLE IF NOT EXISTS pages (key TEXT PRIMARY KEY, at INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS lists (projectId TEXT PRIMARY KEY, at INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
+  -- \`decidedAt\`: when a merge last used this answer.
+  CREATE TABLE IF NOT EXISTS health (repository TEXT PRIMARY KEY, at INTEGER NOT NULL, decidedAt INTEGER, text TEXT NOT NULL) STRICT;
+`;
 
 function open(path: string) {
   const db = new DatabaseSync(path);
   try {
-    db.exec(
-      "CREATE TABLE IF NOT EXISTS pages (key TEXT PRIMARY KEY, at INTEGER NOT NULL, text TEXT NOT NULL) STRICT",
-    );
+    db.exec(tables);
     return db;
   } catch (error) {
     db.close();
@@ -41,10 +44,6 @@ export function openPages(dbPath?: string) {
       db.prepare(
         "INSERT INTO pages VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET at=excluded.at, text=excluded.text",
       ).run(key, at, text);
-      db.prepare(
-        `DELETE FROM pages WHERE key<>$overview AND key NOT IN
-          (SELECT key FROM pages WHERE key<>$overview ORDER BY at DESC LIMIT ${most})`,
-      ).run({ overview });
     },
     // A project that left Ducky.
     forget(keys: string[]) {
@@ -56,6 +55,50 @@ export function openPages(dbPath?: string) {
         .prepare("SELECT key FROM pages WHERE key<>?")
         .all(overview)
         .map((row) => String(row.key)),
+    saveList(projectId: string, text: string, at: number) {
+      db.prepare(
+        "INSERT INTO lists VALUES (?,?,?) ON CONFLICT(projectId) DO UPDATE SET at=excluded.at, text=excluded.text",
+      ).run(projectId, at, text);
+    },
+    lists: () =>
+      db
+        .prepare("SELECT projectId, at, text FROM lists")
+        .all()
+        .map((row) => ({
+          projectId: String(row.projectId),
+          at: Number(row.at),
+          text: String(row.text),
+        })),
+    forgetLists(projectIds: string[]) {
+      for (const id of projectIds)
+        db.prepare("DELETE FROM lists WHERE projectId=?").run(id);
+    },
+    // It keeps when a merge used an answer before.
+    saveHealth(repository: string, text: string, at: number) {
+      db.prepare(
+        "INSERT INTO health VALUES (?,?,NULL,?) ON CONFLICT(repository) DO UPDATE SET at=excluded.at, text=excluded.text",
+      ).run(repository.toLowerCase(), at, text);
+    },
+    decidedHealth(repository: string, at: number) {
+      db.prepare("UPDATE health SET decidedAt=? WHERE repository=?").run(
+        at,
+        repository.toLowerCase(),
+      );
+    },
+    health: () =>
+      db
+        .prepare("SELECT repository, at, decidedAt, text FROM health")
+        .all()
+        .map((row) => ({
+          repository: String(row.repository),
+          at: Number(row.at),
+          decidedAt: row.decidedAt === null ? undefined : Number(row.decidedAt),
+          text: String(row.text),
+        })),
+    forgetHealth(repositories: string[]) {
+      for (const name of repositories)
+        db.prepare("DELETE FROM health WHERE repository=?").run(name);
+    },
     close: () => db.close(),
   };
 }

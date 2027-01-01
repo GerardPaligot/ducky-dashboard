@@ -1201,7 +1201,7 @@ test("A result at rest costs no request of its own", async (t) => {
     return readTaskState(...given);
   };
   e.pass(6);
-  await e.look();
+  await e.get("projects/" + e.project.id).then(() => e.look());
   assert.equal(reads, 0);
 });
 

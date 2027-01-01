@@ -1,5 +1,6 @@
 import { setImmediate } from "node:timers/promises";
 import {
+  branchesAnswer,
   githubAnswer,
   pointsOf,
   queryOf,
@@ -95,39 +96,53 @@ export function hub() {
         };
       case "Outcomes": {
         const parts = query.matchAll(
-          /(p\d+): pullRequests?\((?:number|headRefName): ("[^"]*"|\d+)/g,
+          /(p\d+): pullRequests?\((?:number|headRefName): ("[^"]*"|\d+)(, states: OPEN)?/g,
         );
-        const found = [...parts].map(([, key, value]) => {
+        const found = [...parts].map(([, key, value, open]) => {
           const is: unknown = JSON.parse(value);
           const rows = about.pulls.filter(
-            (p) => p.number === is || p.headRefName === is,
+            (p) =>
+              (p.number === is || p.headRefName === is) &&
+              (!open || p.state === "OPEN"),
           );
           return [
             key,
             typeof is === "number"
-              ? rows.map(form)[0]
+              ? // GitHub says null for a number that it does not have.
+                (rows.map(form)[0] ?? null)
               : { nodes: rows.map(form) },
           ];
         });
         return { data: { repository: Object.fromEntries(found) } };
       }
-      case "Branch": {
-        const on = about.pulls.filter(
-          (p) => p.headRefName === variable("branch") && p.state === "OPEN",
+      case "Branch":
+        return branchesAnswer(
+          args,
+          (branch) =>
+            about.pulls
+              .filter((p) => p.headRefName === branch && p.state === "OPEN")
+              .map(form),
+          (oid) => about.pulls.some((p) => p.headRefOid === oid),
         );
+      // Everything that another one wrote asks for the review of the owner.
+      case "Reviews":
         return {
           data: {
-            repository: {
-              pullRequests: { nodes: on.map(form) },
-              object: about.pulls.some(
-                (p) => p.headRefOid === variable("commit"),
-              )
-                ? { oid: variable("commit") }
-                : null,
+            search: {
+              pageInfo: { hasNextPage: false },
+              nodes: [...repositories.values()].flatMap(({ pulls }) =>
+                pulls
+                  .filter(
+                    (p) => (p.author as { login: string }).login !== "owner",
+                  )
+                  .map((p) => ({
+                    ...p,
+                    ...{ isDraft: false, isCrossRepository: false },
+                  })),
+              ),
             },
           },
         };
-      }
       case "Commenter":
         return {
           data: {
@@ -168,9 +183,12 @@ export function hub() {
         return githubAnswer(args, about);
     }
   };
+  // A test sets it to make GitHub answer late.
+  const held: { until?: Promise<void> } = {};
   const run: Read = async (command, args, heard) => {
     if (command !== "gh") throw Error("Only GitHub is here");
     await setImmediate();
+    await held.until;
     if (args[1] === "user") return { login: "owner" };
     if (args[1] === "rate_limit") return {};
     if (Date.now() >= hour.until)
@@ -205,12 +223,11 @@ export function hub() {
         (row) => (row as { number: number }).number === Number(args[2]),
       );
     }
-    // The pull requests of a branch.
-    if (question === "pr list") return [];
     const answer = (await answers(args)) as { data: object };
     return { data: { rateLimit: { cost: points }, ...answer.data } };
   };
   return {
+    held,
     hour,
     run,
     uses,

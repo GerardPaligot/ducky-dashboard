@@ -1,8 +1,9 @@
 import { ArrowRight, ChevronRight, CircleDashed } from "lucide-react";
 import { useContext } from "react";
 import { useDucky } from "../lib/ducky.ts";
+import { extraOf } from "../lib/known.ts";
 import { upNext, type Suggestion } from "../../shared/state/next.ts";
-import { taskEntry } from "../../shared/state/work.ts";
+import { ago, taskEntry } from "../../shared/state/work.ts";
 import { Busy } from "./TaskState.tsx";
 import { Empty, Section } from "./ui.tsx";
 
@@ -34,6 +35,12 @@ export function SuggestionRow({ task, reason, overdue }: Suggestion) {
 export function UpNext() {
   const { data, go, show } = useDucky();
   const { ready, blocked, incomplete } = upNext(data, useContext(Busy));
+  // The lists of the projects that are not open can be from long ago.
+  const oldest = Object.values(extraOf(data).listedAt ?? {}).sort()[0];
+  const old =
+    oldest && Date.now() - Date.parse(oldest) > 3_600_000
+      ? `Some lists were read ${ago(oldest)}.`
+      : undefined;
   if (
     !data.projects?.length &&
     !data.unavailable?.some((p) => p.reason !== "removed")
@@ -64,7 +71,7 @@ export function UpNext() {
       note={
         incomplete
           ? "Ducky could not check everything, so this list may be incomplete."
-          : undefined
+          : old
       }
     >
       {ready.slice(0, 5).map((suggestion) => (

@@ -93,6 +93,19 @@ await prove(async ({ page, map, base, shot }) => {
       uses: [{ id: "asana", role: "tasks" }],
     }),
   ];
+  // The list of a project that is not open can be old, and Up next says it.
+  const hours = new Date(Date.now() - 3 * 3_600_000 - 60_000).toISOString();
+  synthetic.known = "1";
+  await page.route("**/api/known", (route) =>
+    route.fulfill({
+      json: {
+        ...{ version: "1", projects: [], sources: [], unavailable: [] },
+        ...{ bots: [], teams: [], follows: [], starred: [] },
+        ...{ counts: [], health: [] },
+        lists: [{ projectId: "one", readAt: hours, tasks: [] }],
+      },
+    }),
+  );
   synthetic.errors = {};
   synthetic.tasks = [
     {
@@ -110,6 +123,7 @@ await prove(async ({ page, map, base, shot }) => {
   const asana = sources.locator(".passed").getByText("Asana", { exact: true });
   await asana.waitFor();
   assert.equal(await warning.count(), 0);
+  await next.getByText("Some lists were read 3h ago.").waitFor();
   await shot("empty");
   synthetic.errors = { github: "Unavailable" };
   await page.reload();

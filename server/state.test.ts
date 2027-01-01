@@ -2,7 +2,7 @@ import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as wait } from "node:timers/promises";
 import { folder } from "../testing/folder.ts";
 import { heldBy } from "../shared/held.ts";
 import { matchPath } from "../shared/paths.ts";
@@ -125,7 +125,7 @@ function saved(
   return {
     ...real,
     ...own,
-    overview: {
+    work: {
       last: () => lastOf(forOverview(whole), last),
       peek: () => peek,
     },
@@ -410,7 +410,14 @@ test("A pause is not missing, unless the list was never read", async (t) => {
     );
   assert.deepEqual(await ask(paused()), [["github", "Off.", "a"]]);
   assert.deepEqual(await ask(paused("2026-01-01T00:00:00.000Z")), []);
-  const [unread] = await ask(paused("2026-01-01T00:00:00.000Z"), []);
+  // Without an entry, nothing of the project is at work, which is no doubt.
+  assert.deepEqual(await ask(paused("2026-01-01T00:00:00.000Z"), []), []);
+  const [unread] = await ask(paused("2026-01-01T00:00:00.000Z"), [
+    {
+      ...{ projectId: "a", agents: [], prs: [], tasks: [] },
+      ...{ others: { prs: [], tasks: [] }, unread: true },
+    },
+  ]);
   assert.deepEqual(unread, [
     ...["project", "Ducky could not read everything in this project.", "a"],
   ]);
@@ -653,12 +660,17 @@ test("The three answers read and start nothing, and one from before a restart sa
     [none.status, none.body.error, asked.count],
     [409, "Ducky has not read anything yet. Try again in a minute.", 0],
   );
-  await first.overview.next();
+  await first.work.next();
   await first.compared();
-  await first.overview.next();
+  await first.work.next();
   const [{ id: project }] = world.projects;
   await first.projectView(project).next();
-  const before = asked.count;
+  // The open project reads what broke after its merges in the background.
+  let before: number;
+  do {
+    before = asked.count;
+    await wait(200);
+  } while (before !== asked.count);
 
   const all = async (ducky: Context) => {
     const work = await workIn(ducky);

@@ -161,6 +161,17 @@ export const snapshot = z.object({
   // One at most for each pull request. Only the overview has them.
   screenshots: z.array(screenshots).optional(),
   sources: z.array(sourceProject).optional(),
+  // The version of `/api/known`. Only the overview has it.
+  known: text.optional(),
+  // The state of the request for the reviews asked from the owner.
+  reviews: z
+    .object({
+      readAt: text.optional(),
+      problem: text.optional(),
+      // There are more than the page shows.
+      more: z.literal(true).optional(),
+    })
+    .optional(),
   // The tasks that are split into sub tasks. Only the overview has them.
   splits: z.array(shownSplit).optional(),
   // The IDs of the starred projects. One can be unavailable. Only the overview has them.
@@ -180,6 +191,8 @@ export const snapshot = z.object({
       startedAt: z.number().optional(),
       // The answer is from before the restart.
       checking: z.literal(true).optional(),
+      // What did not answer in time after a click on Refresh.
+      unanswered: z.array(text).optional(),
     })
     .optional(),
   // The last one of each task. Only the overview has them.

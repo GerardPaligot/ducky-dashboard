@@ -1,10 +1,12 @@
-import { taskServices } from "../../services/index.ts";
+import { services, taskServices } from "../../services/index.ts";
+import { explain } from "./problems.ts";
 import { isWritten } from "../../shared/tasks.ts";
 import { toTask } from "../../shared/written.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { openSettings, type OpenSettings } from "../storage/settings.ts";
 import { createLimits } from "./limits.ts";
 import { type FailureLog } from "./problems.ts";
+import { checkRead } from "../refreshes.ts";
 import { Withheld, type CodeReads, type Home, type Kept } from "./roles.ts";
 import { type Read } from "./run.ts";
 import { createOverview } from "./sources-overview.ts";
@@ -81,9 +83,9 @@ export function createSources(
     settleClosing,
   } = tasks;
   const overview = createOverview(reads, tasks);
-  const { readSources } = overview;
+  const { readAtWork, readSources } = overview;
   const projects = createProjectReads(reads, tasks);
-  const { lastListed, readProjectSources } = projects;
+  const { lastListed, readProjectPulls, readProjectSources } = projects;
 
   // The same function of the service that has the repository, which comes first.
   const byRepository = <Name extends RepositoryRead>(name: Name) =>
@@ -107,12 +109,30 @@ export function createSources(
       ])
       .map((kept) => [kept.name, kept]),
   );
+  async function readReviewRequests() {
+    checkRead("review requests");
+    const answers = await Promise.all(
+      services.map(({ folder, name }) =>
+        made
+          .get(folder)
+          ?.code?.readReviewRequests?.()
+          .catch((error: unknown) => {
+            throw new Error(explain(name, error));
+          }),
+      ),
+    );
+    return {
+      prs: answers.flatMap((a) => a?.prs ?? []),
+      more: answers.some((a) => a?.more),
+    };
+  }
   // A new read gets a file of its own, and one line here in alphabetical order.
   return {
     ...(Object.fromEntries(
       repositoryReads.map((name) => [name, byRepository(name)]),
     ) as Pick<CodeReads, RepositoryRead>),
     arrived: reads.arrived,
+    readReviewRequests,
     // The last answers of what these projects pause, to keep them after a restart.
     pausedAnswers: (projects: Used[]): KeptAnswer[] =>
       projects.flatMap((project) => {
@@ -162,11 +182,16 @@ export function createSources(
     forgetTasks,
     gate,
     lastListed,
+    readProjectPulls,
+    // Who the owner is in the service of this repository.
+    readAccount: (repository: string) => codeFor(repository).me(),
+    readAtWork,
     limits,
     markTask,
     pace,
     readOpenPRs,
     readOrigin,
+    withoutClosedPRs: tasks.withoutClosedPRs,
     readPRState: async (url: string) => codeAt(url)!.readPRState(url),
     // Absent for a service without a choice of places.
     readPlaces: (tracker: string) => readsIn({ tracker }).places?.list(),

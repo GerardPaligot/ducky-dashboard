@@ -9,6 +9,7 @@ GitHub gives the account of the owner 5,000 points for each hour. Ducky, the age
 3. Reads of single pull requests in the same moment go in one query, and so do the outcomes. `gathered` in `server/sources/cache.ts` does it for both.
 4. `readAftermath` in `services/github/aftermath.ts` reads what became of the merges in lists, `Aftermath` and `Mainline`, and never asks for one pull request after the other. `server/aftermath.ts` asks at most every 10 minutes, and only when the default branch changed, when something was not decided yet, after a failure, or after 6 hours. While nobody can say what the default branch is at, it asks every 10 minutes. It asks from the end of the last read. GitHub ends a query for the checks of too many commits with HTTP 502, so that query is then asked in two halves. The names that merged pull requests take back are limited for each one and for a read, because an author can still change the text of a merged one.
 5. `through` in `services/github/limits.ts` gives two callers that ask the same within a second one answer. A write ends this, because what was asked before it is wrong after it.
+6. The reads of one repository share calls: branches with `readBranches`, issues with `createFindIssue`, numbers with `gathered`. A read of one also starts the others of that repository that are due, or past half of their time (`together` in `server/sources/cache.ts`), so that they come to share a call and no answer is kept longer. A new read of many items of one kind uses both.
 
 Every query asks for `rateLimit { cost }` and has a name. A query without a name counts with the name of its command.
 
@@ -26,7 +27,7 @@ Every query asks for `rateLimit { cost }` and has a name. A query without a name
 
 `server/sources/pace.ts` says how long an older answer is enough, by the level and by what the project needs. The caches ask it as `rest`, and only for a caller with `late`. So an action, a step or a merge never gets an older answer because of the points.
 
-- `follow` gets the projects where an agent works, and those where a step waits for GitHub (`waitingForCode` in `server/snapshots.ts`), at each overview. A project keeps its pace for 5 minutes after its last agent.
+- `follow` gets the projects where an agent works, and those where a step waits for GitHub (`waitingForCode` in `server/snapshots.ts`), at each work refresh. A project keeps its pace for 5 minutes after its last agent.
 - `opened` is for the page of a project, and `clicked` for **Refresh**. A click also ends the 5 and 10 minutes above.
 - Each read says what it is for. The list of pull requests, the single pull requests of agents and the outcomes are `pulls`. The branches and the findings are `step`. The issues and the health of the default branch are `page`.
 - A project where a step waits has its `pulls` and `step` reads as often as ever, on each level, also below 500 points. The steps read the rest themselves, without `late`.

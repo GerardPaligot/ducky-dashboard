@@ -7,14 +7,20 @@ import { request, type IncomingHttpHeaders, type Server } from "node:http";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { compress } from "./compress.ts";
 import { createDucky } from "./server.ts";
+import { join } from "node:path";
+import { folder } from "../testing/folder.ts";
+import { linkProject } from "./whole-page.fixture.ts";
 
 const publicOrigin = "https://ducky.example.com";
 
 async function start(t: TestContext) {
+  const dbPath = join(folder("compress"), "db");
+  linkProject(dbPath);
   const { local, remote } = createDucky(
     {
       ...fakeServices,
-      readSources: async () => ({
+      dbPath,
+      readProjectSources: async () => ({
         tasks: Array.from({ length: 200 }, (_, i) => ({
           id: String(i + 1),
           title: "Task " + i,
@@ -67,9 +73,9 @@ async function start(t: TestContext) {
     });
 }
 
-test("The overview is compressed for a browser that accepts it, and never kept", async (t) => {
+test("A page is compressed for a browser that accepts it, and never kept", async (t) => {
   const get = await start(t);
-  const plain = await get("mac", "/api/snapshot");
+  const plain = await get("mac", "/api/projects/abc");
   assert.equal(plain.headers["content-encoding"], undefined);
   const { tasks } = JSON.parse(plain.content.toString());
   assert.equal(tasks.length, 200);
@@ -77,7 +83,11 @@ test("The overview is compressed for a browser that accepts it, and never kept",
     ["gzip, deflate, br, zstd", "br", brotliDecompressSync],
     ["gzip;q=1.0, br;q=0", "gzip", gunzipSync],
   ] as const) {
-    const { headers, content } = await get("mac", "/api/snapshot", accepted);
+    const { headers, content } = await get(
+      "mac",
+      "/api/projects/abc",
+      accepted,
+    );
     assert.equal(headers["content-encoding"], format);
     assert.equal(headers.vary, "Accept-Encoding");
     assert.equal(headers["cache-control"], "no-store");

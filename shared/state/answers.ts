@@ -474,13 +474,19 @@ export async function taskAnswer(
     data: withHistory(holder.kept.data, history),
   };
   const read = holder && readProject(holder.project, overview, kept);
+  // The page of its project can lack it because its list failed. Then say that.
+  const without = holder
+    ? []
+    : found.projects
+        .filter((p) => data.tasks.some((t) => isIt(t) && inProject(t, p)))
+        .map((p) => readProject(p, overview, saved.project(p.id)));
   const view = read?.view ?? overview.data;
   const subject = subjectOf(
     { task: view.tasks.find(isIt)! },
     sourceOf(view, overview.data, read?.project),
   );
   return {
-    ...base(overview, read ? [read] : [], now, read?.project.id),
+    ...base(overview, read ? [read] : without, now, read?.project.id),
     ...workItem(subject),
     project: read && named(read.project),
     needs: needsOf(subject).map(({ id, reason, tone }) => ({

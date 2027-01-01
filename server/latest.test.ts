@@ -24,6 +24,8 @@ const task: Task = { id: "42", title: "Task", url: "", readAt: 1000 };
 
 test("The details are newer than the list, also after they closed", async (t) => {
   const f = fixture();
+  // The tasks at work have the task of an agent.
+  f.paseo.agents.push(f.paseoAgent("author", { labels: { asana: "42" } }));
   const s = await serve(t, f);
   const titles = async () => {
     const found: Snapshot[] = [await s.get("snapshot?now"), await s.project()];

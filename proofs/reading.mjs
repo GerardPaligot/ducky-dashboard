@@ -71,7 +71,7 @@ await prove(async ({ page, base, shot, narrow, wide, fits }) => {
       return route.fulfill({ json: { ok: true } });
     }
     if (pathname === "/api/worktrees/run") return route.fulfill({ json: run });
-    if (pathname === "/api/worktrees")
+    if (pathname === "/api/projects/a1/worktrees")
       return route.fulfill({ json: { worktrees: rows, errors: [] } });
     if (pathname === "/api/worktrees/sizes") {
       asked.push(search);

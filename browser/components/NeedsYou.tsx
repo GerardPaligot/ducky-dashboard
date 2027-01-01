@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useDucky } from "../lib/ducky.ts";
 import {
   groupLimit,
@@ -162,8 +162,11 @@ export function NeedsYou({
   failed,
   isRead,
   needs,
+  note,
   visit,
 }: {
+  // What can make the reviews in the list old.
+  note?: ReactNode;
   failed: boolean;
   // Ducky answered at least once.
   isRead: boolean;
@@ -194,6 +197,7 @@ export function NeedsYou({
       ) : (
         <>
           <Note failed={failed} needs={needs} />
+          {note}
           {groups.map((group) => (
             <Group
               key={group.projects.map((p) => p.id).join(" ")}

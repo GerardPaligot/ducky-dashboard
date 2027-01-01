@@ -7,8 +7,6 @@ import { createWorktreeCheck } from "./checks.ts";
 import { type Listing } from "./cleanup-list.ts";
 import { createSizes } from "./sizes.ts";
 
-const minutes = 60_000;
-
 const row = (id: string, group: Worktree["group"] = "safe"): Worktree => ({
   ...{ id, title: id, group, project: "App", head: "a".repeat(40) },
   // "/a/topic" belongs to "/a".
@@ -47,57 +45,56 @@ function start() {
       await setImmediate();
     },
     ids: () => checks.known().list?.worktrees.map((w) => w.id),
+    // Something changed, and a page asks for all of them.
+    change() {
+      checks.changed([]);
+      void checks.read().catch(() => {});
+    },
   };
 }
 
-test("A page that only asks starts a check 30 minutes after the last one began", async () => {
-  const { asked, clock, checks, answer, fail, ids } = start();
+test("A page that only asks starts no check, and a change checks only its projects", async () => {
+  const { asked, checks, answer, ids } = start();
   assert.deepEqual(checks.known(), {
     list: undefined,
-    checking: true,
+    checking: false,
     sizes: { sizes: {}, measuring: false },
   });
+  assert.equal(asked.length, 0);
+  void checks.read();
+  await answer(["/a/one", "/b/one"]);
+  checks.changed([]);
   assert.equal(asked.length, 1);
-  clock.now = 10 * minutes;
-  await answer(["/a"]);
-  assert.deepEqual(ids(), ["/a"]);
-  clock.now = 30 * minutes - 1;
-  assert.equal(checks.known().checking, false);
-  assert.equal(asked.length, 1);
-  clock.now = 30 * minutes;
+  checks.changed(["/a"]);
+  assert.deepEqual(
+    asked.slice(1).map((a) => a.sourceId),
+    ["/a"],
+  );
   assert.equal(checks.known().checking, true);
-  // One that failed counts too, and leaves the list.
-  await fail();
-  assert.deepEqual(ids(), ["/a"]);
-  assert.equal(checks.known().problem, undefined);
-  assert.equal(asked.length, 2);
-  // Also one that a page waited for.
-  clock.now = 50 * minutes;
-  const waited = checks.read();
-  await answer(["/b"]);
-  await waited;
-  clock.now = 79 * minutes;
-  assert.deepEqual(ids(), ["/b"]);
-  assert.equal(asked.length, 3);
+  await answer(["/a/two"]);
+  assert.equal(checks.known().checking, false);
+  // The other project keeps its own, and the time of its check.
+  assert.deepEqual(ids(), ["/b/one", "/a/two"]);
 });
 
 test("Without a list, the answer says that the check failed, until one succeeds", async () => {
-  const { checks, answer, fail, ids } = start();
+  const { checks, answer, fail, ids, change } = start();
   const problem = () => checks.known().problem;
   assert.equal(problem(), undefined);
+  change();
   await fail();
   assert.match(problem()!, /could not check the worktrees/);
-  checks.changed();
+  change();
   await answer(["/a", "/b"]);
   assert.equal(problem(), undefined);
   // The project that answers has none any more.
-  checks.changed();
+  change();
   await answer([], ["/a"]);
   assert.deepEqual(ids(), ["/a"]);
 
   // Its tool did not answer, which is not an empty list either.
   const silent = start();
-  silent.checks.known();
+  void silent.checks.read();
   await silent.answer([], ["/a"]);
   assert.match(silent.checks.known().problem!, /could not check/);
 });
@@ -108,8 +105,8 @@ test("Everything that asks shares the check that runs, and one more after a chan
   checks.known();
   assert.equal(asked.length, 1);
 
-  checks.changed();
-  checks.changed();
+  checks.changed([]);
+  checks.changed([]);
   const late = Promise.all([checks.read(), checks.read()]);
   // Never two at the same time.
   assert.equal(asked.length, 1);
@@ -122,35 +119,37 @@ test("Everything that asks shares the check that runs, and one more after a chan
   assert.equal(asked.length, 2);
   assert.equal(checks.known().checking, false);
 
-  // Without a check that runs, a change starts one at once, also after a failure.
-  checks.changed();
+  // A change while a project is checked starts its next check at once, also after a failure.
+  checks.changed(["/a"]);
   assert.equal(asked.length, 3);
-  checks.changed();
-  asked.at(-1)!.reject(Error("secret"));
-  await setImmediate();
+  checks.changed(["/a"]);
   assert.equal(asked.length, 4);
+  asked[2].reject(Error("secret"));
+  asked[3].reject(Error("secret"));
+  await setImmediate();
+  assert.equal(checks.known().checking, false);
 });
 
 test("An outage never replaces the last good list, and is not one itself", async () => {
-  const { checks, answer, fail, ids } = start();
+  const { checks, answer, fail, ids, change } = start();
   const poor = checks.read();
   await answer(["/poor"], ["/p"]);
   // The page that waited still sees what was found.
   assert.equal((await poor).worktrees[0].id, "/poor");
   assert.equal(ids(), undefined);
-  checks.changed();
+  change();
   await fail();
   assert.equal(ids(), undefined);
 
-  checks.changed();
+  change();
   await answer(["/a", "/b"]);
-  checks.changed();
+  change();
   await answer(["/a"], ["/a", "/b"]);
   assert.deepEqual(ids(), ["/a", "/b"]);
   assert.deepEqual(checks.sizes().sizes, { "/a": 5, "/b": 5 });
 
   // Only the project that is silent keeps its earlier ones.
-  checks.changed();
+  change();
   await answer(["/a/poor", "/b/new"], ["/a"]);
   assert.deepEqual(ids(), ["/b/new", "/a"]);
   assert.deepEqual(checks.known().list!.errors, []);
@@ -158,10 +157,10 @@ test("An outage never replaces the last good list, and is not one itself", async
 });
 
 test("A project that is silent in the first good list is named once, until it answers", async () => {
-  const { checks, answer, ids } = start();
+  const { checks, answer, ids, change } = start();
   const missing = () =>
     checks.known().list!.errors.map(({ sourceIds }) => sourceIds);
-  checks.known();
+  void checks.read();
   await answer(["/a", "/b/one", "/b/two"], ["/b"]);
   assert.deepEqual(ids(), ["/a"]);
   assert.deepEqual(missing(), [["/b"]]);
@@ -169,14 +168,14 @@ test("A project that is silent in the first good list is named once, until it an
     checks.known().list!.errors[0].reason,
     /could not check all its worktrees/,
   );
-  checks.changed();
+  change();
   await answer(["/a", "/b/one"]);
   assert.deepEqual(missing(), []);
 });
 
 test("A worktree that was removed leaves the list at once", async () => {
-  const { checks, answer, ids } = start();
-  checks.changed();
+  const { checks, answer, ids, change } = start();
+  change();
   await answer(["/a", "/b", "/c"]);
   checks.forget("/a");
   assert.deepEqual(ids(), ["/b", "/c"]);
@@ -193,14 +192,14 @@ test("A worktree that was removed leaves the list at once", async () => {
   assert.deepEqual(ids(), ["/c"]);
 
   // Someone made it again since.
-  checks.changed();
+  change();
   await answer(["/b", "/c"]);
   assert.deepEqual(ids(), ["/b", "/c"]);
 });
 
 test("The check of one project does not wait for the others, and is not shared after a change", async () => {
-  const { asked, checks, answer, ids } = start();
-  checks.changed();
+  const { asked, checks, answer, ids, change } = start();
+  change();
   await answer(["/a/one", "/a/two", "/b/one"]);
 
   const all = checks.read();
@@ -215,7 +214,7 @@ test("The check of one project does not wait for the others, and is not shared a
 
   // It has already read this one.
   checks.forget("/a/one");
-  checks.changed();
+  checks.changed([]);
   const late = checks.readProject("/a");
   assert.equal(asked.length, 5);
   await answer(["/a/two", "/a/new"]);
@@ -234,7 +233,7 @@ test("The check of one project does not wait for the others, and is not shared a
   // Removing one keeps the size of another that only its project listed.
   checks.forget("/a/two");
   assert.deepEqual(checks.sizes().sizes, { "/a/new": 5, "/b/one": 5 });
-  assert.deepEqual(ids(), ["/b/one"]);
+  assert.deepEqual(ids(), ["/b/one", "/a/new"]);
 
   // An outage does not forget a size.
   const poor = checks.readProject("/a");
@@ -250,8 +249,8 @@ test("The check of one project does not wait for the others, and is not shared a
 });
 
 test("A choice to keep shows in the last list at once", async () => {
-  const { checks, answer } = start();
-  checks.changed();
+  const { checks, answer, change } = start();
+  change();
   await answer(["/a", "/b"]);
   const kept = () =>
     checks.known().list?.worktrees.flatMap((w) => (w.kept ? [w.id] : []));

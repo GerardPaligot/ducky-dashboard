@@ -15,7 +15,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task } from "../shared/schema/tasks.ts";
-import { compare, type Seen } from "./activity.ts";
+import { compare, type Seen } from "./activity.fixture.ts";
 import { messageFor } from "./push.ts";
 import { openActivity } from "./storage/activity.ts";
 import { withServices } from "../shared/services.ts";

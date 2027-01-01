@@ -249,6 +249,31 @@ export function openProjects(path: string) {
         .all()
         .map(toLaunch);
     },
+    // The launches of these agents, and these launches, the latest first. It parses no
+    // other one.
+    launchesOf(agentIds: string[], requestIds: string[]): Assignment[] {
+      return db
+        .prepare(
+          `SELECT requestId, record FROM assignments
+            WHERE requestId IN (SELECT value FROM json_each(?))
+              OR record ->> '$.agentId' IN (SELECT value FROM json_each(?))
+            ORDER BY rowid DESC`,
+        )
+        .all(JSON.stringify(requestIds), JSON.stringify(agentIds))
+        .map(toLaunch);
+    },
+    // Those on a pull request with one of these numbers, and with \`unended\`, every one that
+    // did not end.
+    launchesAbout(numbers: number[], unended: boolean): Assignment[] {
+      return db
+        .prepare(
+          `SELECT requestId, record FROM assignments
+            WHERE record ->> '$.prNumber' IN (SELECT value FROM json_each($numbers))
+              OR ($unended AND coalesce(record ->> '$.ended', 0) = 0)`,
+        )
+        .all({ numbers: JSON.stringify(numbers), unended: Number(unended) })
+        .map(toLaunch);
+    },
     // Two projects can share a repository, and so its worktrees.
     allAssignments(): Assignment[] {
       return this.list().flatMap((p) => this.assignments(p.id));

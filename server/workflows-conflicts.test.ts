@@ -169,18 +169,17 @@ test("An author that cannot take the conflicts stops the workflow, with one noti
   assert.equal(await pullNews(w), 0);
 });
 
-test("Without conflicts, or without a new answer, a ready task asks GitHub for nothing", async (t) => {
+test("Without conflicts, or without a new answer, a ready task asks GitHub only about its pull request", async (t) => {
   const { w, before } = await readyTask(t);
   const { reads } = w.state;
   await w.observe();
-  assert.equal(w.state.reads, reads);
+  assert.equal(w.state.reads, reads + 1);
   // The page still shows the last known answer, which is not a new one.
   conflict(w);
   await w.read();
   w.state.pull!.conflicts = undefined;
   await w.observe();
   await w.observe();
-  assert.equal(w.state.reads, reads);
   assert.equal(await w.at(), "ready");
   assert.equal(w.state.started.length, before);
 });

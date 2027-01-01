@@ -57,6 +57,8 @@ async function start(t: TestContext) {
   });
   const observe = async () => {
     await w.observe();
+    // Only an open project is searched.
+    await w.get(`projects/${w.project.id}?now`);
     await w.noted();
     return asked.length;
   };

@@ -15,6 +15,7 @@ import { unconfirmed } from "./messages.ts";
 import { observe } from "./observe.ts";
 import { NotConfirmed } from "./orchestrators/guarded.ts";
 import { Refusal } from "./refusal.ts";
+import { refreshes, why } from "./refreshes.ts";
 import { partOf } from "./ranges.ts";
 import { refuse, type Answer, type Call, type Picture } from "./route.ts";
 import { createSignals, type Work } from "./signals.ts";
@@ -181,7 +182,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
       const touched =
         route.method === "POST" ? ducky.touchOf(route, call) : undefined;
       try {
-        answer = await route.answer(call);
+        const asked = call;
+        answer = await why.run({ kind: "click" }, () => route.answer(asked));
       } finally {
         if (route.method === "POST") {
           // Taken before the build that the change starts, so that build is not older.
@@ -253,11 +255,12 @@ export function createDucky(services: Services, publicOrigin?: string) {
   );
   let timer: NodeJS.Timeout | undefined;
   // Runs without an open page, so that a phone hears about changes.
-  function watch(seconds = 60) {
+  function watch(seconds: number = refreshes.work.without) {
     services.computers?.follow();
+    ducky.reviewRequests.start();
     ducky.endEngine.follow();
     // The first page then waits less.
-    ducky.overview.recent().catch(() => {});
+    ducky.work.recent().catch(() => {});
     look.start();
     repeat(seconds);
   }

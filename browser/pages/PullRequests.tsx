@@ -1,7 +1,9 @@
+import { Fragment } from "react";
 import { useKeptFocus } from "../components/useKeptFocus.ts";
 import { usesCode } from "../lib/services.ts";
 import { CircleCheck, GitPullRequest } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
+import { Refused } from "../lib/connection.ts";
 import { ClickNote, ClickState } from "../components/ClickNotes.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import {
@@ -13,6 +15,8 @@ import { Checks, Empty, Status } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { below, stacks } from "../../shared/stacks.ts";
 import { type View } from "../lib/view.ts";
+import { ReadTimes } from "../components/ReadTimes.tsx";
+import { extraOf, useProjectPulls } from "../lib/known.ts";
 import {
   approvedFilter,
   isApproved,
@@ -134,6 +138,22 @@ export function StackedPulls(props: List) {
   });
 }
 
+// Pull requests of a repository that nothing at work has are only counted here, until
+// a page asks for them.
+function pullCount(data: Snapshot) {
+  const here = Map.groupBy(data.prs, (pr) => repositoryOf(pr.url));
+  const total = new Map<string | undefined, number>(
+    [...here].map(([repository, prs]) => [repository, prs.length]),
+  );
+  for (const { projectId, pulls } of extraOf(data).counts ?? []) {
+    const project = data.projects?.find((p) => p.id === projectId);
+    if (!project || !pulls) continue;
+    const repository = project.repository.toLowerCase();
+    total.set(repository, Math.max(total.get(repository) ?? 0, pulls.count));
+  }
+  return [...total.values()].reduce((sum, count) => sum + count, 0);
+}
+
 const reviewing = ({ prs }: Snapshot) =>
   prs.filter(
     (p) =>
@@ -145,6 +165,23 @@ const reviewing = ({ prs }: Snapshot) =>
 function PullRequests({ list }: { list: PR[] }) {
   const { data, filter, open } = useDucky();
   const { query, matches } = filter;
+  const answers = useProjectPulls(data.projects, true);
+  const waiting = answers.some((a) => !a.data && !a.failed);
+  const unread = waiting || answers.some((a) => a.failed);
+  const shown = list.filter((p) =>
+    query === approvedFilter
+      ? isApproved(p)
+      : matches(
+          label(prEntry(p), data) +
+            " " +
+            p.title +
+            " " +
+            (p.ci ?? "") +
+            " " +
+            reviewLabel[p.review],
+        ),
+  );
+  const asked = data.reviews;
   // A pull request that is merged leaves the list with its button.
   const focus = useKeptFocus<HTMLDivElement>(".panel");
   return (
@@ -152,24 +189,42 @@ function PullRequests({ list }: { list: PR[] }) {
       <p className="muted">
         Up to 50 authored and 50 review requests for each repository · Open PRs
       </p>
-      <div className="panel" tabIndex={-1}>
-        <StackedPulls
-          data={data}
-          list={list.filter((p) =>
-            query === approvedFilter
-              ? isApproved(p)
-              : matches(
-                  label(prEntry(p), data) +
-                    " " +
-                    p.title +
-                    " " +
-                    (p.ci ?? "") +
-                    " " +
-                    reviewLabel[p.review],
-                ),
+      <ReadTimes
+        times={answers.map(({ project, data, failed }) => ({
+          ...{ id: project.id, name: project.name, failed },
+          ...{ readAt: data?.readAt, waiting: !data },
+        }))}
+      />
+      {answers.map(({ project, data, failed, error, retry }) => (
+        <Fragment key={project.id}>
+          {failed && (
+            <div className="warning" role="alert">
+              {project.name} · Cannot read its pull requests.{" "}
+              {error instanceof Refused
+                ? error.message
+                : "Ducky did not answer."}{" "}
+              <button onClick={retry}>Retry</button>
+            </div>
           )}
-          open={open}
-        />
+          {data?.problem && (
+            <p className="warning">
+              {project.name} · {data.problem}
+            </p>
+          )}
+        </Fragment>
+      ))}
+      {asked?.more && (
+        <p className="muted">
+          More than 100 pull requests ask for your review. Ducky shows the 100
+          updated last.
+        </p>
+      )}
+      <div className="panel" tabIndex={-1}>
+        {shown.length || !unread ? (
+          <StackedPulls data={data} list={shown} open={open} />
+        ) : (
+          waiting && <Empty>Reading pull requests…</Empty>
+        )}
       </div>
     </div>
   );
@@ -180,7 +235,7 @@ export const pullRequests: View<"Pull requests"> = {
   hidden: (data) => !usesCode(data),
   icon: GitPullRequest,
   group: "Delivery",
-  count: (data) => data.prs.length,
+  count: pullCount,
   filter: true,
   Content: () => <PullRequests list={useDucky().data.prs} />,
 };
@@ -189,7 +244,7 @@ export const reviews: View<"Reviews"> = {
   name: "Reviews",
   hidden: (data) => !usesCode(data),
   icon: CircleCheck,
-  count: (data) => reviewing(data).length,
+  count: (data) => data.prs.filter((p) => p.reviewRequestedFromMe).length,
   filter: true,
   Content: () => <PullRequests list={reviewing(useDucky().data)} />,
 };

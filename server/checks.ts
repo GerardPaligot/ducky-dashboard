@@ -7,9 +7,6 @@ import { computerOf } from "../shared/places.ts";
 import { type Listing } from "./cleanup-list.ts";
 import { createSizes } from "./sizes.ts";
 
-// A check reads every worktree, so a page that only asks starts one this rarely.
-const pause = 30 * 60_000;
-
 // A check runs hundreds of Git commands, which would slow the answer after a merge.
 export const afterAnswer = 2000;
 
@@ -34,11 +31,16 @@ export function createWorktreeCheck(
   let running: { change: number; value: Promise<WorktreeList> } | undefined;
   // Follows `running`, because something changed since that one started.
   let next: Promise<WorktreeList> | undefined;
-  let startedAt = -Infinity;
+  // When all were checked, and each project that was checked by itself since then.
+  let listedAt: number | undefined;
+  const readAt = new Map<string, number>();
+  // The projects that changed, whose check is put off.
+  const due = new Set<string>();
   // One project does not wait for the others, so its check runs beside `running`.
+  // `after` a change, which a page does not share: it can ask for what happened since.
   const projects = new Map<
     string,
-    { change: number; value: Promise<WorktreeList> }
+    { after: boolean; change: number; value: Promise<WorktreeList> }
   >();
   // For each check that runs, the ones that were removed meanwhile. It may still list
   // them.
@@ -65,16 +67,23 @@ export function createWorktreeCheck(
     errors: [...list.errors, ...partial],
   });
 
-  // The projects that are silent keep their earlier rows.
-  function keep({ away = [], list: found, silent }: Listing) {
+  // Of every project, or of one. A silent one keeps its earlier rows.
+  function keep(
+    { away = [], list: found, silent }: Listing,
+    sourceId?: string,
+  ) {
     const isSilent = (w: Worktree) =>
       away.some((computer) => computerOf(w.id) === computer) ||
       w.sourceIds.some((id) => silent.includes(id));
+    const isAsked = ({ sourceIds }: { sourceIds?: string[] }) =>
+      !sourceId || !sourceIds || sourceIds.includes(sourceId);
     const heard = found.worktrees.filter((w) => !isSilent(w));
     // Nothing is known yet, which is not an empty list.
     failed = !list && !!(silent.length + away.length) && !heard.length;
     if (failed) return;
-    const earlier = list?.worktrees.filter(isSilent) ?? [];
+    const others = list?.worktrees.filter((w) => !isAsked(w)) ?? [];
+    const earlier =
+      list?.worktrees.filter((w) => isAsked(w) && isSilent(w)) ?? [];
     const known = new Set(earlier.flatMap((w) => w.sourceIds));
     // Without earlier rows, only this says that the project is missing.
     const missing = new Map(
@@ -85,11 +94,19 @@ export function createWorktreeCheck(
           { project, sourceIds, reason: incomplete },
         ]),
     );
+    if (sourceId) readAt.set(sourceId, now());
+    else {
+      listedAt = now();
+      readAt.clear();
+    }
     list = {
-      worktrees: [...heard, ...earlier],
-      errors: [...found.errors, ...missing.values()],
+      worktrees: [...others, ...heard, ...earlier],
+      errors: [
+        ...(list?.errors.filter((e) => !isAsked(e)) ?? []),
+        ...found.errors,
+        ...missing.values(),
+      ],
     };
-    follow(list);
   }
 
   async function ask(sourceId?: string): Promise<Listing> {
@@ -104,12 +121,14 @@ export function createWorktreeCheck(
     }
   }
   async function run() {
-    startedAt = now();
     const found = await ask().catch((error: unknown) => {
       failed = true;
       throw error;
     });
-    if (!closed) keep(found);
+    if (!closed) {
+      keep(found);
+      if (list) follow(list);
+    }
     return whole(found);
   }
   function start() {
@@ -125,53 +144,71 @@ export function createWorktreeCheck(
     if (running.change === changes) return running.value;
     return (next = running.value.then(start, start));
   }
-  function readProject(sourceId: string) {
+  function readProject(sourceId: string, after = false) {
     const last = projects.get(sourceId);
-    if (last?.change === changes) return last.value;
+    if (last?.change === changes && !last.after) return last.value;
     const value = ask(sourceId)
       .then((found) => {
         // A newer one knows better.
-        if (!closed && !found.silent.length && projects.get(sourceId) === mine)
-          follow(found.list, sourceId);
+        if (!closed && projects.get(sourceId) === mine) {
+          keep(found, sourceId);
+          if (!found.silent.length) follow(found.list, sourceId);
+        }
         return whole(found);
+      })
+      .catch((error: unknown) => {
+        failed = true;
+        throw error;
       })
       .finally(() => {
         if (projects.get(sourceId) === mine) projects.delete(sourceId);
       });
-    const mine = { change: changes, value };
+    const mine = { after, change: changes, value };
     projects.set(sourceId, mine);
     return value;
   }
   // The page then sees the last good list, without an error.
-  const readLater = () => void read().catch(() => {});
+  function readDue() {
+    for (const id of due) void readProject(id, true).catch(() => {});
+    due.clear();
+  }
 
   return {
     read,
     readProject,
-    // What Ducky knows now.
+    // The last list and when each project of it was checked, without a read.
+    last: () =>
+      list && {
+        list,
+        at: (sourceId: string) => readAt.get(sourceId) ?? listedAt,
+      },
+    // What Ducky knows now. It starts no check.
     known(): WorktreeCheck {
-      if (now() - startedAt >= pause) readLater();
       return {
         ...{
           list,
-          checking: !!(running ?? next ?? putOff),
+          checking: !!(running ?? next ?? putOff) || projects.size > 0,
           sizes: sizes.read(),
         },
         ...(!list && failed && { problem: unchecked }),
       };
     },
-    // What was read before is not true any more. The check can start a little later.
-    changed(later = 0) {
+    // What was read of these projects is not true any more. Their check can start a
+    // little later.
+    changed(sourceIds: string[], later = 0) {
       changes++;
+      for (const id of sourceIds) due.add(id);
       clearTimeout(putOff);
       putOff = undefined;
-      if (!later) return readLater();
+      if (!later || !due.size) return readDue();
       putOff = setTimeout(() => {
         putOff = undefined;
-        readLater();
+        readDue();
       }, later);
       putOff.unref();
     },
+    sourcesOf: (id: string) =>
+      list?.worktrees.find((w) => w.id === id)?.sourceIds ?? [],
     forget(id: string) {
       for (const removed of reading) removed.add(id);
       if (list) list = without(list, new Set([id]));

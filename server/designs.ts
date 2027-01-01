@@ -117,7 +117,7 @@ export function createDesigns(
     written,
   );
   const { by, hear, lastOf, lastOpinion, look } = looking;
-  const { lookWithBlocks, nameOf, workOf } = looking;
+  const { asDecided, lookWithBlocks, nameOf, workOf } = looking;
   const start = (value: unknown, catalog: Catalog, how: Planning) =>
     launch(
       services,
@@ -910,8 +910,7 @@ export function createDesigns(
       );
       return found.flat();
     },
-    read,
-    find,
+    ...{ asDecided, read, find },
     // One design, as the page shows it.
     async view(id: string, catalog: Catalog) {
       const { design, heard, launch, state } = await find(id, catalog);

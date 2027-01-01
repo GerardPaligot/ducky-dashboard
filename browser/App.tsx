@@ -1,8 +1,11 @@
+import { Unanswered } from "./components/Unanswered.tsx";
+import { ReviewsNotice } from "./components/ReviewsNotice.tsx";
 import { readHistory } from "./lib/history.ts";
 import { type History } from "../shared/schema/history.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Check, SquareKanban, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useIsFetching } from "@tanstack/react-query";
 import { healthItem, redOf } from "../shared/health.ts";
 import { needsDecision } from "../shared/lessons.ts";
 import { type WorktreePlace } from "../shared/schema/worktrees.ts";
@@ -41,6 +44,7 @@ import {
 import { projectHash, type ProjectTab } from "../shared/page-address.ts";
 import { type LineId } from "../shared/state/stage-line.ts";
 import { needs as needsIn } from "../shared/state/needs.ts";
+import { readNamedPull } from "./lib/known.ts";
 import { useNotice } from "./lib/notice.ts";
 import { ShownContext, type Popup } from "./lib/popup.ts";
 import { projectCards } from "../shared/state/projects.ts";
@@ -51,6 +55,7 @@ import { useUpdate } from "./lib/update.ts";
 import { type View } from "./lib/view.ts";
 import {
   designEntry,
+  prEntry,
   projectFor,
   queue,
   runEntry,
@@ -121,7 +126,10 @@ export function App() {
   // What the history is read for.
   const opened =
     (overlay?.kind === "inspect" && historyKey(overlay.entry)) || taskId;
-  const { live, ...snapshots } = useSnapshots(projectId, taskId, opened);
+  const listsPulls = page === "Pull requests" || page === "Reviews";
+  const { live, ...snapshots } = useSnapshots(
+    ...([projectId, taskId, opened, listsPulls] as const),
+  );
   const { data, detail, project, refresh, tasks } = snapshots;
   const clicked = useClicks();
   const needs = useMemo(() => needsIn(data), [live.data, clicked]);
@@ -372,8 +380,13 @@ export function App() {
     else viewTask();
   }
 
-  // A finished workflow or design left the overview, so its history is read once.
+  // What the overview does not hold is read once: a finished workflow or design left it,
+  // and a pull request of a project with no work there was never in it.
   async function openFinished(item: string) {
+    const pull = await readNamedPull(item, data?.projects).catch(
+      () => undefined,
+    );
+    if (pull) return open(prEntry(pull));
     const [, kind, id] = item.match(/^(Workflow|Design):(.+)$/) ?? [];
     let found: History | undefined;
     try {
@@ -419,6 +432,8 @@ export function App() {
     return () => window.removeEventListener("keydown", shortcut);
   });
 
+  // The lists that a page asks for project by project.
+  const listing = useIsFetching({ queryKey: ["pulls"] });
   if (live.error instanceof Refused && live.error.status === 401)
     return (
       <PairDevice
@@ -443,6 +458,7 @@ export function App() {
     kept,
     linked: route,
     open: (entry, line) => open(entry, line),
+    openNamed: openFinished,
     report: notice.report,
     show,
     showTab,
@@ -465,6 +481,7 @@ export function App() {
     <NeedsYou
       failed={failed}
       isRead={!!live.data}
+      note={<ReviewsNotice data={data} />}
       needs={needs}
       visit={visit}
     />
@@ -489,7 +506,10 @@ export function App() {
             failed={failed}
             loading={loading}
             refreshing={
-              live.isFetching || detail.isFetching || worktrees.checking
+              live.isFetching ||
+              detail.isFetching ||
+              listing > 0 ||
+              worktrees.checking
             }
             refresh={() => {
               // The server also asks this service for nothing before.
@@ -551,6 +571,8 @@ export function App() {
             {live.data && (
               <Age readAt={snapshots.oldest} checking={snapshots.checking} />
             )}
+            <Unanswered answers={[live.data, detail.data]} />
+            {!project && <ReviewsNotice data={data} />}
             {errors.length > 0 && (
               <details className="warning">
                 <summary>

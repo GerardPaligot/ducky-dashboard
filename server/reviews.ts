@@ -405,10 +405,7 @@ export const incorrect = (error: string, problems: Problem[], how: object) => ({
 export const titlesFor = async (ducky: Context, project: DuckyProject) => {
   if (!hasCode(project)) return [];
   return tasksIn(project.tasks).private
-    ? readTitles(
-        ...([ducky.services, ducky, () => ducky.overview.recent()] as const),
-        project,
-      )
+    ? readTitles(ducky.services, ducky, project)
     : titlesHere(ducky);
 };
 

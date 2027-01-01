@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import "../../testing/setup.ts";
 import { folder } from "../../testing/folder.ts";
 import { fakeServices } from "../../server/services.fixture.ts";
@@ -6,7 +7,7 @@ import { test, type TestContext } from "node:test";
 import { z } from "zod";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import fs, { existsSync, writeFileSync } from "node:fs";
+import fs, { existsSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -18,6 +19,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { createDucky } from "../../server/server.ts";
 import { createPaseo } from "../paseo/server.ts";
 import { NotStarted } from "../../server/refusal.ts";
+import { pagesOf } from "../../server/whole-page.fixture.ts";
 import { fixture, type Fixture } from "./server.fixture.ts";
 import { createOrca, hasWindow, orca } from "./server.ts";
 
@@ -26,7 +28,11 @@ delete process.env.PASEO_HOST;
 
 const notInstalled = () => Object.assign(Error(), { code: "ENOENT" });
 
-async function serve(t: TestContext, f: Fixture, dbPath?: string) {
+async function serve(t: TestContext, f: Fixture, saved?: string) {
+  // The whole page reads which projects there are.
+  const own = saved ? undefined : mkdtempSync(join(tmpdir(), "ducky-orca-"));
+  if (own) t.after(() => rmSync(own, { recursive: true, force: true }));
+  const dbPath = saved ?? join(own!, "ducky.db");
   const data = {
     tasks: [{ id: "42", title: "Task", url: "" }],
     prs: [],
@@ -59,8 +65,7 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
   const address = server.address();
   assert.ok(address && typeof address === "object");
   const origin = "http://127.0.0.1:" + address.port;
-  const get = (route: string) =>
-    fetch(origin + "/api/" + route).then((r) => r.json());
+  const get = pagesOf(origin, dbPath);
   const { csrf } = await get("snapshot");
   const accounts = (query: Record<string, string>) =>
     fetch(origin + "/api/accounts?" + new URLSearchParams(query));
@@ -100,7 +105,9 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
     server.close();
     await once(server, "close");
   };
-  return { get, post, bind, request, close, accounts };
+  // Without the pages of the projects, which read the tools again.
+  const work = () => get("snapshot?work");
+  return { get, work, post, bind, request, close, accounts };
 }
 
 const ids = (snapshot: Snapshot) => snapshot.agents.map((a) => a.id).sort();
@@ -226,7 +233,7 @@ test("One tool down leaves the other usable, except for reuse", async (t) => {
   await s.get("snapshot");
   f.paseo.down = Error("secret");
   // One failure says nothing, and the agents of the tool stay.
-  const once: Snapshot = await s.get("snapshot");
+  const once: Snapshot = await s.work();
   assert.deepEqual([ids(once), once.errors], [["one", "two"], {}]);
   const snapshot: Snapshot = await s.get("snapshot");
   assert.deepEqual(ids(snapshot), ["one", "two"]);

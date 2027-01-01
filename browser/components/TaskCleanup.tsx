@@ -5,8 +5,14 @@ import { readyIn, useWorktreeList } from "../lib/worktrees.ts";
 
 // Offers to remove what a completed task leaves on the Mac.
 export function TaskCleanup({ task }: { task: Task }) {
-  const { data } = useWorktreeList(!!task.completed, 60_000);
-  const { project: here, showWorktrees, task: onScreen, tasks } = useDucky();
+  const {
+    data: overview,
+    project: here,
+    showWorktrees,
+    task: onScreen,
+    tasks,
+  } = useDucky();
+  const { data } = useWorktreeList(overview.projects, !!task.completed, 60_000);
   // A project can also show a task that is not its own.
   const isOwn = [onScreen, ...tasks].some((t) => t?.id === task.id);
   const { project, ready } = readyIn(

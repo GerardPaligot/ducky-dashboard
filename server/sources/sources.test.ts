@@ -34,11 +34,13 @@ function linkedSources(read: Read) {
 }
 
 // The issue that is read alone.
-function askedIssue(args: string[]) {
-  const number = Number(/issue\(number: (\d+)/.exec(queryOf(args))![1]);
+function askedIssues(args: string[]) {
   const repository = repositoryOf(args);
-  const url = `https://github.com/${repository}/issues/${number}`;
-  return { id: repository + "#" + number, number, url };
+  return [...queryOf(args).matchAll(/issue\(number: (\d+)/g)].map(([, n]) => ({
+    id: repository + "#" + n,
+    number: Number(n),
+    url: `https://github.com/${repository}/issues/${n}`,
+  }));
 }
 
 const task = {
@@ -361,10 +363,13 @@ test("shares the lookup limit between trackers and hides restricted Asana tasks 
       return { data: { ...task, gid, name, workspace: { gid: "1" } } };
     }
     if (questionOf(args) === "Issue") {
-      const row = askedIssue(args);
-      lookups.push(row.id);
+      const rows = askedIssues(args);
+      lookups.push(...rows.map((row) => row.id));
       return githubAnswer(args, {
-        issues: [{ ...row, title: "Issue", author: { login: "stranger" } }],
+        issues: rows.map((row) => ({
+          ...row,
+          ...{ title: "Issue", author: { login: "stranger" } },
+        })),
       });
     }
     if (args[1] === "user") return { login: "owner" };
@@ -375,7 +380,8 @@ test("shares the lookup limit between trackers and hides restricted Asana tasks 
     "example/other#" + n,
   ]);
   await readSources(ids);
-  assert.deepEqual(lookups, ids.slice(0, 8));
+  // Those of one repository share a call, so they come together.
+  assert.deepEqual([...lookups].sort(), ids.slice(0, 8).sort());
   restricted = true;
   const data = await readSources(ids);
   assert.ok(data.errors.asana);
@@ -393,11 +399,12 @@ test("shares the lookup limit between trackers and hides restricted Asana tasks 
 test("a number that is a pull request, or an issue that moved, is not a task", async () => {
   const { readSources } = linkedSources(async (command, args) => {
     if (questionOf(args) !== "Issue") return fixture(command, args);
-    const row = askedIssue(args);
     // GitHub says the same for the number of a pull request.
-    if (row.number !== 2) return githubAnswer(args, {});
     const url = "https://github.com/example/new/issues/9";
-    return githubAnswer(args, { issues: [{ ...row, url }] });
+    const moved = askedIssues(args).filter((row) => row.number === 2);
+    return githubAnswer(args, {
+      issues: moved.map((row) => ({ ...row, url })),
+    });
   });
   const data = await readSources([1, 2, 3].map((n) => "example/other#" + n));
   assert.deepEqual(data.errors, {});
@@ -1882,22 +1889,20 @@ test("says when a linked pull request could not be read and none is known to be 
 test("A branch gives the open pull requests of its repository, not those of forks", async () => {
   const url = "https://github.com/team/mobile/pull/";
   const calls: string[][] = [];
-  const { readBranchPRs } = sourcesOf(async (command, args) => {
-    calls.push([command, ...args]);
-    return [
-      { url: url + 8, isCrossRepository: false },
-      { url: url + 9, isCrossRepository: true },
-    ];
+  const { readBranchPRs } = sourcesOf(async (_, args) => {
+    calls.push(args);
+    return githubAnswer(args, {
+      pulls: [
+        { number: 8, url: url + 8, isCrossRepository: false },
+        { number: 9, url: url + 9, isCrossRepository: true },
+      ].map((pull) => ({ ...pull, headRefName: "fix/search" })),
+    });
   });
   assert.deepEqual(await readBranchPRs("team/mobile", "fix/search"), [url + 8]);
   await readBranchPRs("team/mobile", "fix/search");
   assert.equal(calls.length, 1);
-  for (const [flag, value] of [
-    ["--repo", "team/mobile"],
-    ["--head", "fix/search"],
-    ["--state", "open"],
-  ])
-    assert.equal(calls[0][calls[0].indexOf(flag) + 1], value);
+  assert.equal(repositoryOf(calls[0]), "team/mobile");
+  assert.match(queryOf(calls[0]), /headRefName: "fix\/search", states: OPEN/);
 });
 
 test("reads which commits and branches GitHub has, in batches", async () => {
@@ -2090,9 +2095,10 @@ test("The state of a task is read again when a decision needs it", async () => {
     if (command === "asana-cli")
       // Its title is withheld, but not its state.
       return { data: { ...task, name: "SILO private", completed } };
-    const row = askedIssue(args);
-    const state = states[row.number];
-    const issues = state ? [{ ...row, title: "Sync", state }] : [];
+    const issues = askedIssues(args).flatMap((row) => {
+      const state = states[row.number];
+      return state ? [{ ...row, title: "Sync", state }] : [];
+    });
     return githubAnswer(args, { issues });
   });
   assert.equal(await readTaskState("example/app#404"), undefined);

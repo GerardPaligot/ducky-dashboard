@@ -23,8 +23,6 @@
   "server/git.ts": { "lines": 992, "why": "Longer than the limit when it came." },
   "server/issues.test.ts": { "lines": 908, "why": "Longer than the limit when it came." },
   "server/lessons.test.ts": { "lines": 981, "why": "Longer than the limit when it came." },
-  "server/orchestrators/index.ts": { "lines": 885, "why": "Longer than the limit when it came." },
-  "server/outages.test.ts": { "lines": 1173, "why": "Longer than the limit when it came." },
   "server/plans.test.ts": { "lines": 1331, "why": "Longer than the limit when it came." },
   "server/plans.ts": { "lines": 924, "why": "Longer than the limit when it came." },
   "server/repositories.fixture.ts": { "lines": 1347, "why": "Longer than the limit when it came." },

@@ -49,6 +49,7 @@ const pr = {
   branch: "fix",
   ci: "pending",
   review: "pending",
+  mine: true,
 };
 const agent = (id, more) => ({
   id,
@@ -86,7 +87,18 @@ const { local, remote, observe } = createDucky(
       tool("orca", [agent("o1")], { async open() {} }),
     ],
     async readSources() {
+      // A notice is only about a list that was read after its page opened.
+      const code = new Map([
+        ["example/app", { readAt: new Date().toISOString() }],
+      ]);
+      const states = { tasks: new Map(), code };
+      return { tasks: [], prs: [{ ...pr }], errors: {}, states };
+    },
+    async readProjectSources() {
       return { tasks: [], prs: [{ ...pr }], errors: {} };
+    },
+    async readProjectPulls() {
+      return [{ ...pr }];
     },
     home: checkout,
     arrived: async () => false,
@@ -118,9 +130,11 @@ const post = async (path, body) =>
       body: JSON.stringify(body),
     })
   ).json();
-assert.deepEqual(await post("/api/projects", { sourceId: checkout }), {
-  ok: true,
+const { project } = await post("/api/projects", {
+  ...{ sourceId: checkout, workspaceId: checkout },
+  tasks: { tracker: "written", id: checkout },
 });
+assert.ok(project);
 await observe();
 
 const browser = await chromium.launch({ channel: "chrome" });
@@ -182,6 +196,15 @@ try {
   );
   await shot(page, "devices");
 
+  // The owner hears of their pull request while its project is open, as on their Mac.
+  const openProject = async () => {
+    const path = `/api/projects/${project.id}?now=1`;
+    assert.equal((await fetch(mac + path)).status, 200);
+  };
+  await openProject();
+  await observe();
+  sent.splice(0);
+
   // The owner leaves for an hour. CI fails meanwhile.
   await page.evaluate(() =>
     localStorage.setItem(
@@ -190,6 +213,7 @@ try {
     ),
   );
   pr.ci = "failed";
+  await openProject();
   await observe();
   const [message] = sent.splice(0);
   assert.deepEqual(message, {

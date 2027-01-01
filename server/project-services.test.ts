@@ -1,4 +1,6 @@
 import "../testing/setup.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { wholePage } from "./whole-page.fixture.ts";
 import { test } from "node:test";
 import { diskHere } from "./computers/disk.ts";
 import assert from "node:assert/strict";
@@ -41,9 +43,12 @@ const pause = async (w: World, role: string, paused: boolean) => {
   assert.equal(status, 200);
 };
 
-const projectOf = async (w: World) => (await w.read()).projects![0];
+const whole = (w: { get: World["get"]; dbPath: string }) =>
+  wholePage(async (route) => (await w.get(route)).body as Snapshot, w.dbPath);
 
-const agentsOf = async (w: World) => (await w.read()).agents.map((a) => a.id);
+const projectOf = async (w: World) => (await whole(w)).projects![0];
+
+const agentsOf = async (w: World) => (await whole(w)).agents.map((a) => a.id);
 
 // How often Ducky asks a tool for its agents.
 function count(w: World, id: OrchestratorId) {
@@ -62,9 +67,9 @@ test("The task list changes, and the rest of the project stays", async (t) => {
   w.services.checkTasks = async () => ({ name: "Plans" });
   const old = await w.launch({ ...w.approved(), workflow: undefined });
   await w.observe();
-  const before = await w.read();
+  const before = await whole(w);
   await saved(w, { tasks: asana });
-  const after = await w.read();
+  const after = await whole(w);
   const [project] = after.projects!;
   assert.deepEqual(
     [project.id, project.name, project.tasks],
@@ -202,7 +207,7 @@ test("The agents of a removed tool stay until they end, and then nothing asks it
   w.state.down = ["orca"];
   w.pass(5);
   await w.observe();
-  assert.deepEqual((await w.read()).errors, {});
+  assert.deepEqual((await whole(w)).errors, {});
   assert.equal(orca.times, times);
   // The form can turn it on again.
   w.state.down = [];
@@ -217,7 +222,7 @@ test("A planned agent in a removed tool needs the owner", async (t) => {
   w.end("earlier");
   await w.observe();
   await w.observe();
-  const [plan] = (await w.read()).plans!.list;
+  const [plan] = (await whole(w)).plans!.list;
   assert.equal(plan.state.kind, "stopped");
   assert.match(JSON.stringify(plan.state), /does not use Orca any more/);
   assert.equal(w.state.started.length, 0);
@@ -328,7 +333,7 @@ test("A plan and a click wait for the code of the project", async (t) => {
   w.end("earlier");
   await w.observe();
   await w.observe();
-  const [plan] = (await w.read()).plans!.list;
+  const [plan] = (await whole(w)).plans!.list;
   assert.equal(plan.state.kind, "waiting");
   assert.match(JSON.stringify(plan.state), /Code is paused in this project/);
   assert.equal(w.state.started.length, 0);
@@ -350,10 +355,12 @@ test("A project without a tool does not hear that this tool is silent", async (t
   const w = await world(t, automatic);
   await saved(w, { tools: ["paseo"] });
   const other = await w.addProject();
+  // An open page reads both tools, so each is known to have the new folder.
+  await whole(w);
   w.state.down = ["orca"];
   await w.launch();
   await w.observe();
-  const { projects } = await w.read();
+  const { projects } = await whole(w);
   const problems = (id: string) =>
     projects!.find((p) => p.id === id)!.uses!.filter((s) => s.problem);
   assert.deepEqual(problems(w.project.id), []);
@@ -369,11 +376,11 @@ test("A project without a tool does not hear that this tool is silent", async (t
 test("A silent tool leaves a project that has no agent there", async (t) => {
   const w = await world(t);
   const other = await w.addProject();
-  await w.read();
+  await whole(w);
   w.state.down = ["orca"];
   await saved(w, { tools: ["paseo"] });
   await w.observe();
-  const { projects } = await w.read();
+  const { projects } = await whole(w);
   const now = projects!.find((p) => p.id === w.project.id)!;
   assert.equal(now.services.agents.leaving, undefined);
   assert.deepEqual(
@@ -504,7 +511,7 @@ test("An agent that the version before started from a report stays as it was", a
   });
   await w.observe();
   const shown = async () =>
-    (await w.read()).agents.find((a) => a.id === agentId)!;
+    (await whole(w)).agents.find((a) => a.id === agentId)!;
   const agent = await shown();
   assert.deepEqual(
     [agent.title, agent.cwd, agent.progress?.kind],

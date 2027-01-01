@@ -9,6 +9,11 @@ await proveDemo(async (demo) => {
   await button("Pull requests").click();
   await map.locator(".pull").filter({ hasText: "notes #15" }).waitFor();
   await map.locator(".pull").filter({ hasText: "android #8431" }).waitFor();
+  // Each project is asked by itself, and says when it was read.
+  await page
+    .getByRole("status")
+    .filter({ hasText: /read just now/ })
+    .waitFor();
   const noCI = map.locator(".pull").filter({ hasText: "notes #16" });
   assert.equal(await noCI.locator(".checks").count(), 0);
   const review = (row) =>
@@ -85,6 +90,11 @@ await proveDemo(async (demo) => {
 
   // So does its worktree.
   await button("Worktrees").click();
+  // Its projects are asked one by one too.
+  await page
+    .getByRole("status")
+    .filter({ hasText: /read just now/ })
+    .waitFor();
   await map.getByRole("heading", { name: /^In use/ }).click();
   const tree = map
     .locator(".worktree")

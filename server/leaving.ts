@@ -17,8 +17,8 @@ export const isGoingOn = ({
 // Lets go of a tool that the owner removed from a project, once nothing works there any more.
 export function createLeaving(
   projects: Projects,
-  // The tools of what is not finished in a project.
-  toolsOf: (projectId: string) => Set<OrchestratorId>,
+  // The tools of what is not finished, asked once for all projects.
+  toolsOf: () => (projectId: string) => ReadonlySet<OrchestratorId>,
 ) {
   // What each tool listed when it last answered, and when.
   const lastSeen = new Map<
@@ -27,10 +27,14 @@ export function createLeaving(
   >();
   // Whether something of the project is not finished in this tool. Of a silent one, Ducky
   // knows what it listed before, and what Ducky started there since.
-  function hasWork({ id, sourceId }: DuckyProject, tool: OrchestratorId) {
+  function hasWork(
+    { id, sourceId }: DuckyProject,
+    tool: OrchestratorId,
+    used: ReadonlySet<OrchestratorId>,
+  ) {
     const seen = lastSeen.get(tool);
     return (
-      toolsOf(id).has(tool) ||
+      used.has(tool) ||
       seen?.agents.some((a) => a.sourceId === sourceId && isGoingOn(a)) ||
       projects
         .assignments(id)
@@ -63,9 +67,12 @@ export function createLeaving(
             ),
           ],
         });
+    let used: ReturnType<typeof toolsOf> | undefined;
     for (const project of projects.list()) {
       const { agents: own } = project.services;
-      const leaving = own.leaving?.filter((tool) => hasWork(project, tool));
+      const leaving = own.leaving?.filter((tool) =>
+        hasWork(project, tool, (used ??= toolsOf())(project.id)),
+      );
       if (leaving?.length !== own.leaving?.length)
         projects.rebind({
           ...project,

@@ -26,8 +26,13 @@ const looks = async (f: Far, times = 2) => {
   for (let i = 0; i < times; i++) {
     f.w.pass(0.5);
     await f.w.observe();
+    // A project with nothing at work is read for its page.
+    await onPage(f);
   }
 };
+
+const onPage = async (f: Far) =>
+  (await f.w.get("projects/" + f.w.project.id)).body as Snapshot;
 
 // Its list was read, and the next ones are late.
 async function slowWorld(t: TestContext) {
@@ -251,7 +256,7 @@ test("A folder that the last list does not have is no problem of the project", a
   );
   f.state.slow = "paseo";
   await looks(f);
-  const { outage } = (await f.w.read()).projects![0];
+  const { outage } = (await onPage(f)).projects![0];
   assert.deepEqual([outage?.reason, outage?.blocked], [slowText, true]);
   assert.deepEqual(problems(f), []);
 });
@@ -376,7 +381,10 @@ test("What a tool that leaves a project listed last does not grow while it is sl
   } as unknown as Catalog;
   catalog.away[0].at = new Date(0).toISOString();
   const projects = { list: () => [] } as unknown as Projects;
-  const { lastSeen, settleLeaving } = createLeaving(projects, () => new Set());
+  const { lastSeen, settleLeaving } = createLeaving(
+    projects,
+    () => () => new Set(),
+  );
   const tools = [{ id: "paseo" }] as ToolReads[];
   for (const at of [1, 2, 3]) settleLeaving(tools, catalog, at);
   assert.equal(lastSeen.get("paseo")!.agents.length, 1);
@@ -388,9 +396,9 @@ for (const [slow, silent, says] of [
 ] as const)
   test(`A silent tool blocks the project while ${slow} is only slow`, async (t) => {
     const f = await farWorld(t, {}, slow);
-    await f.w.read();
+    await onPage(f);
     Object.assign(f.state, { slow, silent });
-    const { outage } = (await f.w.read()).projects![0];
+    const { outage } = (await onPage(f)).projects![0];
     assert.equal(outage?.blocked, true);
     assert.match(outage!.reason, says);
   });

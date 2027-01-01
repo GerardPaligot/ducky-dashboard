@@ -409,7 +409,7 @@ Each project keeps its agent tools, tasks, and repository. Pull requests of a re
 
 **Needs you**, on the right of every page, shows what waits for you in all your projects. The number next to its title counts each item once.
 
-- There is one group for each project: first the ones with a star, then the others by name. A project where nothing needs you has no group. The number of a project is the same as on its page.
+- There is one group for each project: first the ones with a star, then the others by name. A project where nothing needs you has no group. The page of a project can show more than its group, because Ducky [reads all of a project only while its page is open](#what-ducky-reads-and-when).
 - Each item gives its reason, its title and, if Ducky knows it, since when it waits.
 - A group shows five items at most. **Show all** opens [the board](#open-the-board) of the project, which has all of them.
 - An item that belongs to several projects is there once, in a group that names them. The group has its own number. If a project also has items of its own, its group says how many more it shares.
@@ -418,7 +418,7 @@ Each project keeps its agent tools, tasks, and repository. Pull requests of a re
 
 The button with the number, at the top right, hides the panel and shows it again. Each browser remembers your choice. In a small window or on a phone, the same button opens the panel over the page.
 
-**Not in a project** is the last group. It is closed at first, and its number is not in the number of the panel. It has the agents, the pull requests and the other items that need you and belong to no project, or that Ducky cannot link to one. A pull request that waits for your review is there too, if no project has it. In a project with Asana tasks, that is one that no listed task and no agent of the project links. An agent that waits for a permission is the exception: it is always visible, and it counts.
+**Not in a project** is the last group. It is closed at first, and its number is not in the number of the panel. It has the agents, the pull requests and the other items that need you and belong to no project, or that Ducky cannot link to one. An agent that waits for a permission is the exception: it is always visible, and it counts.
 
 To see the same items on the page of a project, open **Projects** and choose the project. Its page opens on the tab **Overview**, which starts with **Needs you**. The list shows at most five items, and **Show all** opens the board. When nothing needs you there, the page says so in one line.
 
@@ -430,7 +430,7 @@ So are the [cleanups](#decide-about-each-cleanup) that a Gardener found, until y
 
 A [tool that is missing](#when-a-tool-is-missing) is there once for each project where work waits for it. If several projects wait for the same one, their shared group has it.
 
-A pull request of a project that only waits for your review is in **Reviews**, and not in **Needs you**.
+A pull request that waits for your review is in **Reviews** and in **Needs you**, under its project, also when nothing of the project is at work.
 
 You also find these in other places:
 
@@ -730,6 +730,15 @@ For a job that comes back, create a bot of the kind **A job of your own**. You w
 A good sentence names something that happens in the project. The [Chief of Staff](#create-the-chief-of-staff) knows of tasks that are new, blocked or closed, agents that finished, failed or ask, findings of a review, a criterion that is not met or a bug that no test notices in the report of a bot, pull requests that were opened, merged or closed, their CI, the default branch, a plan that is over, and the [events of your scripts](#receive-events-from-a-script). It knows no exact hour.
 
 An event of a script is about the whole project, so only a bot for **The whole project** can start for it. The Chief of Staff reads its type and the first 200 characters of its text. The bot itself does not get this text.
+
+#### What these bots see, and when
+
+Ducky reads no list of a project by itself, so these bots do not see everything at once.
+
+- While the page of a project is open, they see its new tasks, your pull requests and those that ask for your review, and its default branch.
+- In a project that is not open, they get **no event for a new task, for a broken main branch, or for a pull request without a task at work**. When you next open the project, what is new since its last read is an event then. The first read of a project says nothing.
+- A task at work says at any time when it is blocked or closed. A pull request at work says when its CI changes, and when it is merged or closed. Ducky calls it new only in a project whose pull requests it has read before.
+- Agents, findings, reports and plans are followed with the tasks at work. For a project with nothing at work, Ducky sees them when you open it.
 
 #### How a bot starts by itself
 
@@ -3255,7 +3264,7 @@ Open an agent and read **Changes**. It lists the files that differ from the defa
 
 ## Find forgotten work and clean up worktrees
 
-A worktree is a copy of a project where an agent works. Open **Worktrees** to choose the ones to clean and the ones to keep. The page lists every worktree of the projects in Ducky, including the ones without an agent. Ducky checks them when you open the page, then every five minutes. Checking many worktrees can take a while, and the other pages keep refreshing. Try it in the [demo](http://127.0.0.1:4179/?demo#worktrees).
+A worktree is a copy of a project where an agent works. Open **Worktrees** to choose the ones to clean and the ones to keep. The page lists every worktree of the projects in Ducky, including the ones without an agent. Ducky checks them project by project when you open the page or choose **Refresh**. Checking many worktrees can take a while, and the other pages keep refreshing. Try it in the [demo](http://127.0.0.1:4179/?demo#worktrees).
 
 | Section            | What it holds                                                                                                                                                                                                                                     |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -3281,7 +3290,7 @@ Ducky also brings you to these worktrees when there is something to clean:
 
 If the project has no worktree to remove for this task or pull request, because they are in another folder, the button also opens the page **Worktrees**.
 
-**Show all** shows the full list: all the worktrees of the project in its tab **Code**, or those of every project on the page. **Back** returns to the screen where you chose **Remove its worktrees**. For the line on the home page, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
+**Show all** shows the full list: all the worktrees of the project in its tab **Code**, or those of every project on the page. **Back** returns to the screen where you chose **Remove its worktrees**. The line on the home page shows the last check and starts none. Ducky checks a project when you open or refresh its list, and again after a merge, a completed task, a removal, or when its computer connects.
 
 - **Keep** moves a worktree to **In use**, so **Select all** and the numbers leave it out. It changes nothing in Git, Paseo or Orca. Ducky remembers it after a restart and on your other devices. **Stop keeping** puts the worktree back in its section.
 - A new check keeps your selection. A worktree that changed, for example because an agent started there, leaves it, and the page says so.
@@ -3328,7 +3337,7 @@ Three agents read a whole project and only propose: the one that [learns from th
 
 Open a project and choose **Code**. Below the pull requests, **Worktrees** works like the page **Worktrees**, with only the worktrees of the repository of this project.
 
-- Ducky checks them when you open the tab, then every five minutes while it is open, without waiting for the other projects. The last result stays on screen during a new check, or when a check fails.
+- Ducky checks them when you open the tab and when you choose **Refresh**, without waiting for the other projects. After a merge, or when another computer connects, it checks only the projects concerned. The last result stays on screen during a new check, or when a check fails.
 - **The address** keeps this list, also when it only has the worktrees of a task or a pull request. A reload shows the same.
 - **Select all** and **Clean up** only cover this project. You stay in the project, and the result is in the tab. A selection in one project is not in another one, nor in the page. **Keep** counts everywhere.
 - Ducky does one cleanup at a time. While one runs from another page, the buttons are disabled and the page says why.
@@ -3383,6 +3392,31 @@ Sometimes everything answers, but not what you linked: another GitHub address or
 - The checkout now has another GitHub repository.
 - The link was removed, or the address is wrong.
 
+## What Ducky reads, and when
+
+Ducky reads only the tasks at work and the project that you have open. More projects, or a longer history, add no read.
+
+| What Ducky reads                                                    | When                                                                                          |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| The tasks at work: their agents, tasks, worktrees and pull requests | Every 15 seconds with a page open, every minute without one                                   |
+| The open project, with its lists, its main branch and its results   | Every 15 seconds while its page is open                                                       |
+| The pull requests that ask for your review, in one request          | Every minute, or every 2 minutes with [few requests left](#when-few-github-requests-are-left) |
+
+A task is at work while a workflow, a design, a plan or a completion about it is not over, or while an agent on it runs, waits or has something that you did not read.
+
+- **The other projects** show what Ducky read last. **Up next** says how old a list is after one hour. **Pull requests**, **Reviews** and **Worktrees** ask project by project when you open them or choose **Refresh**, and say when each project was read.
+- **Needs you** keeps the plans, lessons, principles and cleanups to decide of every project, because Ducky has them in its database.
+- **A decision** of Ducky, such as a start or a merge, reads its own project again first.
+
+In a project that is not open, you get no notification about new tasks, about your pull requests without a task at work, or about its main branch, also when it has a task at work. So a merge by Ducky can break a main branch without a notice, until the next merge there needs it. A broken branch that Ducky knows stays in **Needs you**, with its age after one hour, until a read finds it repaired. Open the project to read it.
+
+Some things show only on the page of their project:
+
+- A pull request without an agent, a branch or a task at work, also when its description names a task.
+- A notice that the pull requests of a project may be incomplete because **Code** is paused, when nothing in it is at work.
+
+Ducky looks for the bugs that came after a merge, and counts the cost of a task whose pull request is not part of the work, while the project is open.
+
 ## When few GitHub requests are left
 
 GitHub gives your account 5,000 points for each hour, and each request costs one or more. Ducky, your agents and your own commands share them. Ducky asks for as little as it can, and leaves the last points to the work.
@@ -3399,7 +3433,7 @@ Open [Settings](http://127.0.0.1:4179/#settings) and look at **GitHub**. It has 
 - While the page of a project is open, Ducky reads its issues every minute, or every 2 minutes below 1,500 points. So a new link between two issues appears there too. Without the page, Ducky reads them when GitHub reports a change, or after 5 minutes.
 - Below 1,500 points, the page says that Ducky reads GitHub less often, why, and until when. This is not a problem, so you get no notification. It ends by itself when the points start again.
 - Below 1,500 points, Ducky does not [prepare its own updates](#update-ducky). **Update** still works.
-- **Refresh** reads everything again, also with few points.
+- **Refresh** reads again what is on screen, also with few points.
 - A launch, a merge and each step of a workflow always check the newest answer of GitHub.
 
 ### When the limit is reached
@@ -3487,8 +3521,8 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - You can also start an agent on a task that you open outside its project, for example from the search. If the page of another project is on screen, the task asks you to open it in its own project first. A pull request that belongs to no linked project has **Start an agent** for this. For work that belongs to no linked project, the form has the field **Project**. Choose where the agent starts. With only one project in Ducky, it is already chosen. A pull request starts in the project of its repository. The agent is independent and gets a fresh worktree from the default branch of that project. Without a project, the button is disabled and says so. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there, without this field. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Work that needs a linked PR is available in projects only. Agent instructions can change files.
 - Allow five minutes for changes to Asana tasks to appear, and one minute for issues while the page of their project is open. On the home page, a change that GitHub does not report with the issue, such as a link between two issues, can take five minutes, and so can any change of an issue [in a quiet project](#when-few-github-requests-are-left). Outside your linked projects, Ducky reads only the tasks that an agent or a pull request names, and those that block a task or wait for it. Ducky changes a task only to [complete a GitHub issue](#complete-a-task-that-needs-no-pull-request). Starting a run sends work to the orchestrator.
 - Allow one minute for changes of pull requests, also in a project where nothing happens. It can be longer when [few requests are left](#when-few-github-requests-are-left). Ducky lists up to 100 open PRs you authored and 100 that request your review, in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
-- All your tabs and devices share one refresh. It starts at most 15 seconds after the last one while a page is open, and every minute without one. The page shows the last result at once. If that is more than a minute old, the page says how old it is. **Refresh** starts a new one.
-- After a restart, the page shows the last one at once and says **Checking what changed**. Meanwhile, Ducky refuses what would start or change something. Pairing, notifications and updates still work. For this, Ducky keeps the home page and the pages of the 8 projects read last, with their task titles, in `projects-pages.sqlite` next to the database. The [daily copies](#restore-the-database) do not have this file.
+- All your tabs and devices share the refreshes: one of the [tasks at work](#what-ducky-reads-and-when), and one for each open project. A page shows the last result at once. If that is more than a minute old, the page says how old it is. **Refresh** reads again what is on screen, and names what did not answer in time.
+- After a restart, the page shows the last one at once and says **Checking what changed**. Meanwhile, Ducky refuses what would start or change something. Pairing, notifications and updates still work. For this, Ducky keeps the home page, the page of each project that you opened, the last task list and main branch of each project, with their task titles, in `projects-pages.sqlite` next to the database. The [daily copies](#restore-the-database) do not have this file.
 - After you change something, Ducky reads the projects that it touches first, and the others just after. An older answer never replaces a newer state of a task or a pull request.
 - When refreshes take more than 5 seconds, `~/.ducky/server.log` has one line that says which part was the slowest.
 - When a list has expired, Ducky reads it in the background and shows the older one until the new one arrives.

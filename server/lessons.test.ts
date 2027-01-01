@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -154,13 +155,30 @@ test("Ducky says what it cannot read, and the owner sees nothing of it", async (
 
 test("A rule never has something private, from the agent or from the owner", async (t) => {
   const l = await start(t);
-  const { readSources } = l.w.services;
-  l.w.services.readSources = async (...asked) => {
-    const found = await readSources(...asked);
-    const hidden = { id: "1234567890123", title: "A sample hidden plan" };
-    return { ...found, tasks: [...found.tasks, { ...hidden, url: "" }] };
-  };
+  const { readProjectSources, readSources } = l.w.services;
+  const hidden = { id: "1234567890123", title: "A sample hidden plan" };
+  // One of the owner's, so that Ducky keeps it with the list of the project.
+  const withHidden = <
+    Found extends Awaited<ReturnType<typeof readProjectSources>>,
+  >(
+    found: Found,
+  ) => ({
+    ...found,
+    tasks: [...found.tasks, { ...hidden, url: "" }],
+    taskLists: Object.fromEntries(
+      Object.entries(found.taskLists ?? {}).map(([key, ids]) => [
+        key,
+        [...ids, hidden.id],
+      ]),
+    ),
+  });
+  l.w.services.readProjectSources = async (...asked) =>
+    withHidden(await readProjectSources(...asked));
+  l.w.services.readSources = async (...asked) =>
+    withHidden(await readSources(...asked));
   await l.learn();
+  // Its page was read, so Ducky keeps its list.
+  await l.w.get("projects/" + l.w.project.id);
   for (const [text, what] of [
     ["See https://app.asana.com/0/1/2 first.", /a link to a task/],
     ["As 1234567890123 says.", /the ID of a task/],
@@ -358,7 +376,10 @@ test("Rules whose agent stopped wait for the owner, and its workflow ends when t
   assert.equal(await l.kind(), "applied");
   const { id } = (await l.last())!;
   assert.equal((await l.send({ type: "reopen", id })).status, 200);
-  assert.equal((await l.w.run()).dismissed, true);
+  // A closed one is on the page of its project.
+  const { body } = await l.w.get("projects/" + l.w.project.id);
+  const closed = (body as Snapshot).workflows!.runs.find((r) => r.lessons);
+  assert.equal(closed!.dismissed, true);
 });
 
 test("No other agent learns before a pull request has the accepted rules, also without a workflow", async (t) => {

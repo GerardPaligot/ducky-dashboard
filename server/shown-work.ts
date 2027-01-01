@@ -7,6 +7,7 @@ import { type Findings } from "../shared/findings.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { type Catalog } from "./orchestrators/index.ts";
+import { why } from "./refreshes.ts";
 import { type Services } from "./services.ts";
 import { type Work } from "./signals.ts";
 import { type Stores } from "./storage/index.ts";
@@ -211,7 +212,8 @@ export function createShownWork(
     found.next = every && Date.now() + every;
     plan(key);
     if (!every) return;
-    const looking = look(key, found)
+    const looking = why
+      .run({ kind: "decision" }, () => look(key, found))
       .then((shown) => {
         if (!shown || waited.get(key) !== found) return;
         drop(key);

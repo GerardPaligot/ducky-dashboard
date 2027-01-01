@@ -1,5 +1,6 @@
 // An invented Ducky with a long history: six projects, 180 agents, 90 worktrees, and 130
-// workflows of which 120 are over. The measurement of a refresh and the size test use it.
+// workflows of which 120 are over. It can have more projects, with lists only. The
+// measurement of a refresh and the size test use it.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,7 +46,7 @@ function record<T>(schema: { parse(value: unknown): T }, value: unknown) {
 export function historyWorld(
   folder: string,
   author: Author,
-  { history = 1 } = {},
+  { history = 1, projects: count = projectCount } = {},
 ) {
   const root = realpathSync(folder);
   const dbPath = join(root, "db.sqlite");
@@ -56,7 +57,7 @@ export function historyWorld(
   // The agents of each project, and the launch whose branch each one is on.
   const agents: { id: string; launch: string }[][] = [];
 
-  for (let p = 0; p < projectCount; p++) {
+  for (let p = 0; p < count; p++) {
     const path = join(root, "app" + p);
     const repository = `example/app${p}`;
     author.init(path);
@@ -83,6 +84,8 @@ export function historyWorld(
       ...{ repoId: "r" + p, repo: "app" + p },
     };
     worktrees.push({ ...row, path, isMainWorktree: true, agents: [] });
+    // A project after the sixth has lists, but no worktree, workflow or agent.
+    if (p >= projectCount) continue;
     agents.push([]);
     mkdirSync(join(root, "trees"), { recursive: true });
     for (let w = 0; w < worktreesEach; w++) {
@@ -274,9 +277,9 @@ export function historyWorld(
 }
 
 // The commands of the two task services, which answer for this world.
-export function historyReads(history = 1): Read {
+export function historyReads(history = 1, count = projectCount): Read {
   const github = hub();
-  for (let p = 0; p < projectCount; p++) github.add("example/app" + p, 12, 30);
+  for (let p = 0; p < count; p++) github.add("example/app" + p, 12, 30);
   const each = Math.ceil((finishedRuns * history) / projectCount);
   const task = (id: string) => ({
     ...{ gid: id, name: "Task " + id, completed: Number(id) >= 1000 },

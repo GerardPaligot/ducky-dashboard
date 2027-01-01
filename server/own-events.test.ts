@@ -13,8 +13,9 @@ import { type Task } from "../shared/schema/tasks.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { withServices } from "../shared/services.ts";
-import { withoutList } from "../shared/tasks.ts";
+import { listKey, withoutList } from "../shared/tasks.ts";
 import { pullOf, reader, writer } from "./own-bots.fixture.ts";
+import { type OpenNews } from "./open-news.ts";
 import { createOwnEvents } from "./own-events.ts";
 import { type Services } from "./services.ts";
 import { NotThere } from "./sources/roles.ts";
@@ -56,6 +57,18 @@ const blockedBy = (n: number): Task["relations"] =>
     blocking: { tasks: [] },
   }) as unknown as Task["relations"];
 
+function openedAt(data: Snapshot): OpenNews {
+  const projects = data.projects ?? [];
+  return {
+    ...{ projects, prs: data.prs, tasks: data.tasks },
+    taskLists: Object.fromEntries(
+      projects.map((p) => [listKey(p), data.tasks.map((t) => t.id)]),
+    ),
+    pulls: Object.fromEntries(projects.map((p) => [p.id, data.prs])),
+    health: data.health ?? [],
+  };
+}
+
 function known(t: TestContext, more: Partial<LinkedProject> = {}) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const path = join(folder("db"), "ducky.sqlite");
@@ -82,17 +95,21 @@ function known(t: TestContext, more: Partial<LinkedProject> = {}) {
     ...{ data, reads, services },
     stores: () => stores,
     // What is new since the last look: its kinds and causes.
-    async look(change: Partial<Snapshot> = {}) {
+    // With `atWork`, no page is open and `data` is only what is at work. Else the page of
+    // the project is open, and `data` is what it read.
+    async look(change: Partial<Snapshot> = {}, atWork = false) {
       Object.assign(data, change);
-      await engine.noteEvents(data);
+      await engine.noteEvents(data, {
+        open: atWork ? undefined : openedAt(data),
+      });
       const found = stores.ownBots.eventsAfter(project.id, {
         ...{ after: last, most: 100, since: 0 },
       });
       last = found.at(-1)?.id ?? last;
       return found;
     },
-    kinds: async (change?: Partial<Snapshot>) =>
-      (await e.look(change)).map((event) => event.kind),
+    kinds: async (change?: Partial<Snapshot>, atWork?: boolean) =>
+      (await e.look(change, atWork)).map((event) => event.kind),
     restart() {
       stores.close();
       stores = openStores(path);
@@ -518,4 +535,67 @@ test("The cause goes through a workflow, a pull request and a second bot", async
     ],
   });
   assert.deepEqual([opened.kind, opened.causes], ["pull-opened", both]);
+});
+
+test("A project never opened gives no old task as new once it is opened", async (t) => {
+  const e = known(t);
+  const old = { tasks: [taskOf(1), taskOf(2)], prs: [pullOf(7)] };
+  assert.deepEqual(
+    await e.kinds({ tasks: [taskOf(1)], prs: old.prs }, true),
+    [],
+  );
+  assert.deepEqual(await e.kinds(old), []);
+  assert.deepEqual(await e.kinds(), []);
+});
+
+test("Leaving a project records nothing about what is not at work", async (t) => {
+  const e = known(t);
+  await e.look({
+    tasks: [taskOf(1), taskOf(2)],
+    prs: [pullOf(7)],
+    health: [mainAt("a", { kind: "passed" })],
+  });
+  const left = { tasks: [], prs: [], health: [] };
+  assert.deepEqual(await e.kinds(left, true), []);
+  assert.deepEqual(e.reads, []);
+  // Nothing came back as new, and nothing was taken for gone.
+  assert.deepEqual(
+    await e.kinds({
+      tasks: [taskOf(1), taskOf(2)],
+      prs: [pullOf(7)],
+      health: [mainAt("a", { kind: "passed" })],
+    }),
+    [],
+  );
+});
+
+test("A task and a pull request at work say how they change", async (t) => {
+  const e = known(t);
+  await e.look({ tasks: [taskOf(1)], prs: [] }, true);
+  assert.deepEqual(
+    await e.kinds({ tasks: [taskOf(1, { relations: blockedBy(9) })] }, true),
+    ["task-blocked"],
+  );
+  assert.deepEqual(
+    await e.kinds({ tasks: [taskOf(1, { completed: true })] }, true),
+    ["task-closed"],
+  );
+  // Ducky never read the list of pull requests, so it cannot call this one new.
+  assert.deepEqual(await e.kinds({ prs: [pullOf(7)] }, true), []);
+  assert.deepEqual(
+    await e.kinds({ prs: [pullOf(7, { ci: "failed" })] }, true),
+    ["ci-failed"],
+  );
+});
+
+test("What is new since the last read of a list is new", async (t) => {
+  const e = known(t);
+  await e.look({ tasks: [taskOf(1)], prs: [pullOf(7)] });
+  // A new task is news only from its list. Its pull request is news at once.
+  const more = {
+    tasks: [taskOf(1), taskOf(2)],
+    prs: [pullOf(7), pullOf(8, { ci: "failed" })],
+  };
+  assert.deepEqual(await e.kinds(more, true), ["pull-opened", "ci-failed"]);
+  assert.deepEqual(await e.kinds(more), ["task-new"]);
 });

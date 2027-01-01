@@ -5,6 +5,7 @@ import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { launchBranch } from "../shared/launch.ts";
+import { listKey } from "../shared/tasks.ts";
 import { ownPath } from "../shared/own-bots.ts";
 import { type ChooserFacts } from "../shared/own-prompts.ts";
 import { type Bot } from "../shared/schema/bots.ts";
@@ -68,8 +69,23 @@ export async function ownWorld(
   });
   w.services.readProjectSources = async (...asked) =>
     withWorks(await readProjectSources(...asked));
-  w.services.readSources = async (...asked) =>
-    withWorks(await readSources(...asked));
+  // A list says when it was read, as the real ones do. An open page only believes those.
+  w.services.readSources = async (agents, hints, used = [], resting) => {
+    const found = withWorks(await readSources(agents, hints, used, resting));
+    const readAt = new Date().toISOString();
+    const states = (keys: string[]) =>
+      new Map(keys.map((k) => [k.toLowerCase(), { readAt }]));
+    return {
+      ...found,
+      states: {
+        tasks: states(used.map(listKey)),
+        code: states(used.map((p) => p.repository)),
+      },
+      taskLists: Object.fromEntries(
+        used.map((p) => [listKey(p), found.tasks.map((t) => t.id)]),
+      ),
+    };
+  };
   const botOf = (id: string, job: OwnJob, more: Partial<Bot> = {}): Bot => ({
     ...{ ...l.bot, id, kind: "own-job", job },
     name: id === reader ? "Reader" : id === writer ? "Writer" : "Other",
@@ -90,6 +106,13 @@ export async function ownWorld(
   };
   const choosers = () =>
     w.state.started.filter((s) => s.prompt.includes(ownPath));
+  // Ducky reads no list by itself, so its bots see a new task in a project that is open.
+  const { observe } = w;
+  w.observe = async () => {
+    const page = await w.get(`projects/${w.project.id}?now=1`);
+    assert.equal(page.status, 200, JSON.stringify(page.body));
+    return observe();
+  };
   const o = {
     ...{ ...l, botOf, choosers, save },
     starts: () => read<OwnStart>("SELECT record FROM ownStarts ORDER BY rowid"),
@@ -157,7 +180,8 @@ export async function ownWorld(
     },
     // A pull request that the lists show, until it is merged.
     showPull(number: number, more: Partial<PR> = {}) {
-      w.state.pull = pullOf(number, more);
+      // GitHub says whose each one is, and the bots see only those of the owner.
+      w.state.pull = pullOf(number, { mine: true, ...more });
       w.state.pullState = "OPEN";
       w.state.listed = true;
     },
@@ -185,6 +209,8 @@ export async function ownWorld(
       await l.look();
     },
   };
+  // The first look at the project says nothing about what is there.
+  await w.observe();
   return o;
 }
 

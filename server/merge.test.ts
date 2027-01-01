@@ -354,8 +354,9 @@ test("A merged pull request leaves every list, and its issue is read again", asy
   g.issueState = "CLOSED";
   t.mock.timers.tick(16_000);
   await seen();
+  // The whole page has what the page of the project has.
   const [mine, all] = await seen();
-  assert.deepEqual([mine.prs, mine.issue], [0, undefined]);
+  assert.deepEqual([mine.prs, mine.issue], [0, "completed"]);
   assert.deepEqual([all.prs, all.issue], [0, "completed"]);
 });
 

@@ -1,4 +1,5 @@
 import "../testing/setup.ts";
+import { wholePage } from "./whole-page.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { checkout } from "./fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
@@ -175,10 +176,17 @@ async function world(
   }
   t.after(() => local.close());
   const base = "http://127.0.0.1:" + ports[0];
-  const get = async (path: string) => {
+  const answer = async (path: string) => {
     const reply = await fetch(base + "/api/" + path);
     return { status: reply.status, body: await reply.json() };
   };
+  const get = async (route: string) =>
+    route === "snapshot"
+      ? {
+          status: 200,
+          body: await wholePage(async (r) => (await answer(r)).body, dbPath),
+        }
+      : answer(route);
   const { csrf } = (await get("snapshot")).body;
   const headers = { "content-type": "application/json", "x-ducky-token": csrf };
   const post = async (path: string, body: unknown) => {
@@ -655,8 +663,10 @@ describe("Adding a project", { concurrency: 5 }, () => {
     const read = async () => {
       const { agents, bots, projects } = (await w.get("snapshot")).body;
       // Every overview has the time when each service was read.
-      for (const project of projects)
+      for (const project of projects) {
         for (const service of project.uses) delete service.readAt;
+        delete project.outage?.readAt;
+      }
       return { agents, bots, projects };
     };
     const before = await read();

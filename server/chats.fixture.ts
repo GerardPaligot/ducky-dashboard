@@ -31,7 +31,7 @@ export async function world(t: TestContext, f: Fixture = fixture()) {
     return { id: other.id, instructions: other.instructions };
   };
   const read = (): Promise<Snapshot> => s.get("snapshot");
-  const project = (await read()).projects![0];
+  const project = (await s.project()).projects![0];
   // What the form sends for what it shows.
   const start = (
     more: Partial<ChatStart> = {},

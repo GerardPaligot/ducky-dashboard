@@ -1,6 +1,8 @@
 // What happened in each project, for the bots with a job of the owner. The only writer of
 // these events. It compares what Ducky sees now with what it saw last, so a restart repeats
-// nothing. What the scripts of the owner said is saved already, so a cursor is enough for it.
+// nothing. It reads no list: a full one comes from the page of an open project, and the tasks
+// at work only say how what they hold changed. What the scripts of the owner said is saved
+// already, so a cursor is enough for it, in every project.
 import { codeOf, tasksIn } from "../services/index.ts";
 import { isLaunchBranch } from "../shared/launch.ts";
 import { isPullOf, prAgents, pullAt, pullTaskIds } from "../shared/links.ts";
@@ -8,19 +10,21 @@ import { isOver } from "../shared/roadmaps.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { hasUse } from "../shared/schema/kinds.ts";
+import { type Health } from "../shared/schema/health.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { taskId } from "../shared/schema/tasks.ts";
+import { type Task, taskId } from "../shared/schema/tasks.ts";
 import {
   eventTextLimit,
   type EventKind,
   type ProjectEvent,
 } from "../shared/schema/own-bots.ts";
 import { concerns } from "../shared/services.ts";
-import { inProject, taskName } from "../shared/tasks.ts";
+import { inProject, listKey, taskName } from "../shared/tasks.ts";
+import { noNews, type OpenNews } from "./open-news.ts";
 import { type Services } from "./services.ts";
 import { NotThere, Withheld } from "./sources/roles.ts";
 import { type Stores } from "./storage/index.ts";
@@ -57,6 +61,27 @@ const cut = (value: string) =>
 
 const isTask = (id?: string): id is string =>
   id !== undefined && taskId.safeParse(id).success;
+
+// What was read in full of one project, while its page is open.
+type Lists = { tasks?: Task[]; pulls?: PR[]; health?: Health };
+
+// What the check already asked about a pull request, without asking again.
+type Heard = (url: string) => ReturnType<ReadState> | undefined;
+
+// A subject that only the tasks at work showed. Its list did not have it yet, so the first
+// full list can still call it new.
+const isMet = (state?: string) => !!state?.startsWith("met");
+
+function listsOf(project: LinkedProject, open: OpenNews): Lists {
+  const listed = open.taskLists[listKey(project)];
+  const own = new Set(listed);
+  const repository = project.repository.toLowerCase();
+  return {
+    tasks: listed && open.tasks.filter((t) => own.has(t.id)),
+    pulls: open.pulls[project.id],
+    health: open.health.find((h) => h.repository.toLowerCase() === repository),
+  };
+}
 
 // Something that left its list, and the question about it.
 type Missing = { key: string; read: () => Promise<void> };
@@ -165,7 +190,9 @@ export function createOwnEvents({ services, stores }: Known) {
     data: Snapshot,
     now: number,
     reports: Reports,
+    lists: Lists,
     readState: ReadState,
+    heard: Heard,
   ) {
     const before = ownBots.states(project.id);
     const changes: Change[] = [];
@@ -173,7 +200,8 @@ export function createOwnEvents({ services, stores }: Known) {
     const today = dayOf(now);
     const isFirst = (source: Source) => !before.has("first:" + source);
 
-    // `event` is only for a source that Ducky looked at before.
+    // `event` is only for a source that Ducky looked at before, or for a change of one
+    // subject that it saw itself.
     const see = (
       source: Source,
       subject: string,
@@ -181,13 +209,16 @@ export function createOwnEvents({ services, stores }: Known) {
       event?: (
         known: EventState | undefined,
       ) => (Told & { kind: EventKind; causes: () => string[] }) | undefined,
+      isSure = !isFirst(source),
     ) => {
       const known = before.get(subject);
       if (known?.state === state) {
         if (known.day !== today) seen.push(subject);
         return;
       }
-      const found = isFirst(source) ? undefined : event?.(known);
+      const found = isSure
+        ? event?.(isMet(known?.state) ? undefined : known)
+        : undefined;
       changes.push({
         ...{ subject, state },
         event: found && {
@@ -216,131 +247,220 @@ export function createOwnEvents({ services, stores }: Known) {
     const missing: Missing[] = [];
     const isBroken = (place: string) => !!data.errors[place];
 
-    if (!isBroken(tasksIn(project.tasks).errors)) {
-      const listed = new Set<string>();
-      for (const task of data.tasks) {
-        if (!isTask(task.id) || !inProject(task, project)) continue;
-        const { completed, id, relations, title } = task;
-        const subject = "task:" + id;
-        listed.add(subject);
-        const blocker = relations?.blockedBy.tasks.find((t) => !t.completed);
-        const known = before.get(subject)?.state;
-        const event = (kind: EventKind, detail?: string) => ({
-          ...{ kind, task: id, title, detail },
-          causes: () => causes.byTask(id),
-        });
-        if (completed)
-          see("tasks", subject, "closed", (last) =>
-            last ? event("task-closed") : undefined,
-          );
-        // Ducky could not read what blocks it.
-        else if (!relations && known === "blocked") continue;
-        // A new one is only new at first, and the next check says that it is blocked.
-        else if (blocker && (known || isFirst("tasks")))
-          see("tasks", subject, "blocked", () =>
-            event("task-blocked", `“${blocker.title}” blocks it.`),
-          );
-        else
-          see("tasks", subject, "open", (last) =>
-            last ? undefined : event("task-new"),
-          );
+    // `isFull` for one of the full list, else for one at work.
+    function noteTask(task: Task, isFull: boolean) {
+      const { completed, id, relations, title } = task;
+      const subject = "task:" + id;
+      const blocker = relations?.blockedBy.tasks.find((t) => !t.completed);
+      const last = before.get(subject)?.state;
+      const event = (kind: EventKind, detail?: string) => ({
+        ...{ kind, task: id, title, detail },
+        causes: () => causes.byTask(id),
+      });
+      const blocked = () =>
+        event("task-blocked", `“${blocker!.title}” blocks it.`);
+      // Ducky could not read what blocks it.
+      const isUnsure = !relations && !!last?.endsWith("blocked");
+      const sure = isFull ? undefined : true;
+      if (completed)
+        see(
+          ...(["tasks", subject, "closed"] as const),
+          (known) =>
+            known || (!isFull && last) ? event("task-closed") : undefined,
+          sure,
+        );
+      else if (isUnsure) return;
+      else if (!isFull) {
+        const unseen = !last || isMet(last);
+        if (!blocker)
+          see("tasks", subject, unseen ? "met" : "open", undefined, true);
+        // Nothing says that it was not blocked before.
+        else if (!last || last === "met:blocked")
+          see("tasks", subject, "met:blocked", undefined, true);
+        else see("tasks", subject, "blocked", blocked, true);
       }
-      for (const { subject } of left("task:", listed, ["open", "blocked"])) {
-        const id = subject.slice("task:".length);
-        missing.push({
-          key: project.id + " " + subject,
-          async read() {
-            const found = await services
-              .readTaskDetail(id, project.repository, project.tasks)
-              .catch((error: unknown) => {
-                if (error instanceof NotThere || error instanceof Withheld)
-                  return undefined;
-                throw error;
-              });
-            see("tasks", subject, found?.completed ? "closed" : "gone", () =>
-              found?.completed
-                ? {
-                    ...{ kind: "task-closed", task: id },
-                    title: found.title || taskName(id),
-                    causes: () => causes.byTask(id),
-                  }
-                : undefined,
-            );
-          },
-        });
-      }
-      looked("tasks");
+      // A new one is only new at first, and the next check says that it is blocked.
+      else if (blocker && ((last && !isMet(last)) || isFirst("tasks")))
+        see("tasks", subject, "blocked", blocked);
+      else
+        see("tasks", subject, "open", (known) =>
+          known ? undefined : event("task-new"),
+        );
     }
 
-    if (!isBroken(codeOf(project.repository).errors)) {
+    if (!isBroken(tasksIn(project.tasks).errors)) {
       const listed = new Set<string>();
-      const onPull = prAgents(data);
-      for (const pr of data.prs) {
-        const tasks = pullTaskIds(pr, onPull.get(pr.url) ?? [], data);
-        if (!isPullOf(project, pr, tasks, data)) continue;
-        const subject = "pull:" + pr.number;
-        listed.add(subject);
-        const about: Told = {
-          ...{ pull: pr.number, title: pr.title },
-          task: tasks.find(isTask),
-        };
-        const own = () => causes.byPull(pr.url, pr.branch);
-        told.set(pr.url.toLowerCase(), about);
-        see("pulls", subject, "open", (last) =>
-          last ? undefined : { ...about, kind: "pull-opened", causes: own },
+      // The full list wins over the tasks at work.
+      for (const [tasks, isFull] of [
+        [lists.tasks ?? [], true],
+        [data.tasks, false],
+      ] as const)
+        for (const task of tasks) {
+          const subject = "task:" + task.id;
+          if (listed.has(subject)) continue;
+          if (!isTask(task.id) || !inProject(task, project)) continue;
+          listed.add(subject);
+          noteTask(task, isFull);
+        }
+      if (lists.tasks) {
+        for (const { subject } of left("task:", listed, ["open", "blocked"])) {
+          const id = subject.slice("task:".length);
+          missing.push({
+            key: project.id + " " + subject,
+            async read() {
+              const found = await services
+                .readTaskDetail(id, project.repository, project.tasks)
+                .catch((error: unknown) => {
+                  if (error instanceof NotThere || error instanceof Withheld)
+                    return undefined;
+                  throw error;
+                });
+              see("tasks", subject, found?.completed ? "closed" : "gone", () =>
+                found?.completed
+                  ? {
+                      ...{ kind: "task-closed", task: id },
+                      title: found.title || taskName(id),
+                      causes: () => causes.byTask(id),
+                    }
+                  : undefined,
+              );
+            },
+          });
+        }
+        looked("tasks");
+      }
+    }
+
+    // `isFull` for one of the full list, else for one at work.
+    function notePull(pr: PR, task: string | undefined, isFull: boolean) {
+      const subject = "pull:" + pr.number;
+      const about: Told = { pull: pr.number, title: pr.title, task };
+      const own = () => causes.byPull(pr.url, pr.branch);
+      told.set(pr.url.toLowerCase(), about);
+      const last = before.get(subject)?.state;
+      const opened = (known: EventState | undefined) =>
+        known
+          ? undefined
+          : { ...about, kind: "pull-opened" as const, causes: own };
+      // One that the full list would have, and did not have at its last read, is new.
+      const isNew =
+        !last &&
+        !isFirst("pulls") &&
+        (pr.mine !== false || !!pr.reviewRequestedFromMe);
+      if (isFull) see("pulls", subject, "open", opened);
+      else if (isNew) see("pulls", subject, "open", opened, true);
+      else
+        see(
+          ...(["pulls", subject] as const),
+          !last || isMet(last) ? "met" : "open",
+          undefined,
+          true,
         );
-        if (pr.ci !== "failed" && pr.ci !== "passed") continue;
-        const { ci } = pr;
-        // A new commit that fails again is new.
-        const result = pr.headRefOid ? `${ci} ${pr.headRefOid}` : ci;
-        see("pulls", "ci:" + pr.number, result, (last) =>
+      if (pr.ci !== "failed" && pr.ci !== "passed") return;
+      const { ci } = pr;
+      const checks = before.get("ci:" + pr.number)?.state;
+      // Not every list names the commit.
+      if (!pr.headRefOid && checks?.startsWith(ci)) return;
+      // A new commit that fails again is new.
+      const result = pr.headRefOid ? `${ci} ${pr.headRefOid}` : ci;
+      see(
+        ...(["pulls", "ci:" + pr.number, result] as const),
+        (known) =>
           ci === "failed"
             ? {
                 ...{ ...about, kind: "ci-failed", causes: own },
                 detail: failedChecks(pr),
               }
-            : last?.state.startsWith("failed")
+            : known?.state.startsWith("failed")
               ? { ...about, kind: "ci-passed", causes: own }
               : undefined,
-        );
-      }
+        isFull ? undefined : !!last || isNew,
+      );
+    }
+
+    // How one that left ended.
+    function noteEnd(
+      subject: string,
+      pull: number,
+      state: Awaited<ReturnType<ReadState>>,
+      isSure?: boolean,
+    ) {
+      const url = pullAt(project.repository, pull);
+      const kind =
+        state === "MERGED"
+          ? "pull-merged"
+          : state === "CLOSED"
+            ? "pull-closed"
+            : undefined;
+      see(
+        ...(["pulls", subject] as const),
+        kind ? state.toLowerCase() : "gone",
+        () => {
+          if (!kind) return;
+          const run = workflows
+            .runs()
+            .find((r) => r.pull?.url.toLowerCase() === url.toLowerCase());
+          const last =
+            told.get(url.toLowerCase()) ?? ownBots.lastOf(project.id, subject);
+          return {
+            ...{ kind, pull },
+            task: last?.task ?? run?.taskId,
+            title: last?.title ?? run?.title ?? `Pull request #${pull}`,
+            causes: () => {
+              const found = causes.byPull(url);
+              return found.length
+                ? found
+                : (ownBots.lastOf(project.id, subject)?.causes ?? []);
+            },
+          };
+        },
+        isSure,
+      );
+    }
+
+    // Those that ended, as far as the check already knows.
+    const ends: Promise<void>[] = [];
+    if (!isBroken(codeOf(project.repository).errors)) {
+      const listed = new Set<string>();
+      const full = lists.pulls ?? [];
+      const all = {
+        ...data,
+        prs: [...full, ...data.prs],
+        tasks: [...(lists.tasks ?? []), ...data.tasks],
+      };
+      const onPull = prAgents(all);
+      for (const [prs, isFull] of [
+        [full, true],
+        [data.prs, false],
+      ] as const)
+        for (const pr of prs) {
+          const subject = "pull:" + pr.number;
+          if (listed.has(subject)) continue;
+          const tasks = pullTaskIds(pr, onPull.get(pr.url) ?? [], all);
+          if (!isPullOf(project, pr, tasks, all)) continue;
+          listed.add(subject);
+          notePull(pr, tasks.find(isTask), isFull);
+        }
       for (const { subject } of left("pull:", listed, ["open"])) {
         const pull = Number(subject.slice("pull:".length));
         const url = pullAt(project.repository, pull);
-        missing.push({
-          key: project.id + " " + subject,
-          async read() {
-            const state = await readState(url);
-            const kind =
-              state === "MERGED"
-                ? "pull-merged"
-                : state === "CLOSED"
-                  ? "pull-closed"
-                  : undefined;
-            see("pulls", subject, kind ? state.toLowerCase() : "gone", () => {
-              if (!kind) return;
-              const run = workflows
-                .runs()
-                .find((r) => r.pull?.url.toLowerCase() === url.toLowerCase());
-              const last =
-                told.get(url.toLowerCase()) ??
-                ownBots.lastOf(project.id, subject);
-              return {
-                ...{ kind, pull },
-                task: last?.task ?? run?.taskId,
-                title: last?.title ?? run?.title ?? `Pull request #${pull}`,
-                causes: () => {
-                  const found = causes.byPull(url);
-                  return found.length
-                    ? found
-                    : (ownBots.lastOf(project.id, subject)?.causes ?? []);
-                },
-              };
-            });
-          },
-        });
+        if (lists.pulls)
+          missing.push({
+            key: project.id + " " + subject,
+            read: async () => noteEnd(subject, pull, await readState(url)),
+          });
+        // Absent from the tasks at work says nothing alone.
+        else {
+          const end = heard(url)?.then(
+            (state) => {
+              if (state !== "OPEN") noteEnd(subject, pull, state, true);
+            },
+            () => {},
+          );
+          if (end) ends.push(end);
+        }
       }
-      looked("pulls");
+      if (lists.pulls) looked("pulls");
     }
 
     // Other places have a key too, also without an error.
@@ -425,9 +545,7 @@ export function createOwnEvents({ services, stores }: Known) {
     }
     looked("reports");
 
-    const health = data.health?.find(
-      (h) => h.repository.toLowerCase() === project.repository.toLowerCase(),
-    );
+    const { health } = lists;
     if (health && !health.late && !isBroken("health")) {
       const { state } = health;
       if (state.kind === "broken") {
@@ -468,30 +586,39 @@ export function createOwnEvents({ services, stores }: Known) {
     }
     looked("plans");
 
-    // The state is the last event that Ducky noted, and is saved with what it noted. Its text
-    // is from a stranger, and nothing says which bot could have sent it. Ducky forgets this state
-    // after 60 days without an event, when none of those that it noted is left.
-    const cursor = Number(before.get("scripts")?.state ?? 0);
-    for (const { at, id, text, type } of events.after(project.id, cursor, now))
-      changes.push({
+    return {
+      ...{ ends, missing },
+      save: () => ownBots.note(project.id, changes, seen, now),
+    };
+  }
+
+  // The state is the last event that Ducky noted, and is saved with what it noted. Its text
+  // is from a stranger, and nothing says which bot could have sent it. Ducky forgets this state
+  // after 60 days without an event, when none of those that it noted is left.
+  function noteScripts(projectId: string, now: number) {
+    const cursor = Number(ownBots.states(projectId).get("scripts")?.state ?? 0);
+    const changes: Change[] = events
+      .after(projectId, cursor, now)
+      .map(({ at, id, text, type }) => ({
         ...{ subject: "scripts", state: String(id), at },
         event: {
           ...{ kind: "script", script: type, title: type, causes: [] },
           detail: cut(text.trim()) || undefined,
         },
-      });
-
-    return {
-      missing,
-      save: () => ownBots.note(project.id, changes, seen, now),
-    };
+      }));
+    ownBots.note(projectId, changes, [], now);
   }
 
   return {
-    // `readState` can have answers that this check already got.
+    // `data` is about the tasks at work. `readState` can have answers that this check
+    // already got, and `heard` gives only those.
     async noteEvents(
       data: Snapshot,
-      readState: ReadState = services.readPRState,
+      {
+        open = noNews(),
+        readState = services.readPRState,
+        heard = () => undefined,
+      }: { open?: OpenNews; readState?: ReadState; heard?: Heard } = {},
     ) {
       const now = Date.now();
       const today = dayOf(now);
@@ -500,9 +627,18 @@ export function createOwnEvents({ services, stores }: Known) {
         cleaned = today;
       }
       const reports = recentReports(data, now);
-      const compared = (data.projects ?? [])
+      const known = new Map(
+        [...open.projects, ...(data.projects ?? [])].map((p) => [p.id, p]),
+      );
+      const compared = [...known.values()]
         .filter((project) => !project.outage)
-        .map((project) => compare(project, data, now, reports, readState));
+        .map((project) =>
+          compare(
+            ...([project, data, now, reports] as const),
+            ...([listsOf(project, open), readState, heard] as const),
+          ),
+        );
+      await Promise.all(compared.flatMap((c) => c.ends));
       const missing = compared
         .flatMap((c) => c.missing)
         .sort((a, b) => (askedAt.get(a.key) ?? 0) - (askedAt.get(b.key) ?? 0))
@@ -518,6 +654,12 @@ export function createOwnEvents({ services, stores }: Known) {
         }),
       );
       for (const { save } of compared) save();
+      // Nothing is read for these, so a project that is not open has them too.
+      for (const id of new Set([
+        ...known.keys(),
+        ...projects.list().map((p) => p.id),
+      ]))
+        noteScripts(id, now);
     },
   };
 }

@@ -10,6 +10,7 @@ import {
   principlesText,
   type Garden,
 } from "./compass.fixture.ts";
+import { openPages } from "./storage/pages.ts";
 import { principlesFrom } from "./compass-check.ts";
 import { memory } from "./repositories.fixture.ts";
 import { openCompass } from "./storage/compass.ts";
@@ -146,12 +147,15 @@ test("A private title is in no line, no command and no question", async (t) => {
   const g = await garden(t);
   g.files(files);
   g.decided(many(6));
-  const { readSources } = g.services;
-  g.services.readSources = async (...asked) => {
-    const found = await readSources(...asked);
-    const hidden = { id: "1234567890123", title: "A sample hidden plan" };
-    return { ...found, tasks: [...found.tasks, { ...hidden, url: "" }] };
+  // A private task in a list that Ducky knows.
+  const hidden = {
+    id: "1234567890123",
+    title: "A sample hidden plan",
+    url: "",
   };
+  const pages = openPages(g.dbPath);
+  pages.saveList(g.projectId, JSON.stringify([hidden]), Date.now());
+  pages.close();
   assert.equal((await g.propose()).status, 200);
   const [one] = await sourcesOf(g);
   for (const text of [

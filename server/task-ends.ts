@@ -29,19 +29,19 @@ const now = () => new Date().toISOString();
 export function createTaskEnds({
   directory,
   moved,
-  recent,
+  readProject,
   services,
   stores,
 }: {
   directory: Directory;
   // An end changed after the answer to a click.
   moved: () => void;
-  recent: Parameters<typeof createBusy>[0]["recent"];
+  readProject: Parameters<typeof createBusy>[0]["readProject"];
   services: Services;
   stores: Stores;
 }) {
   const { plans, projects, taskCommands, taskEnds } = stores;
-  const { whyBusy } = createBusy({ recent, services, stores });
+  const { whyBusy } = createBusy({ readProject, services, stores });
   let isClosed = false;
   let timer: NodeJS.Timeout | undefined;
 

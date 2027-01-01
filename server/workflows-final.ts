@@ -131,7 +131,7 @@ export function createFinal(
     // When something else than the task last held back each workflow.
     heldAt: Map<string, number>;
     // Ducky merged a pull request by itself.
-    merged: () => void;
+    merged: (projectId: string) => void;
     talking: ReturnType<typeof createTalking>;
   } & Pick<Turns, "turnOf">,
   starts: Starts,
@@ -247,7 +247,7 @@ export function createFinal(
     const state = withTime(stop("final", reason));
     const more = { state, dismissed: true, seen: undefined } as const;
     if (workflows.note(run.id, lastCheck(run)!, event, more) && byDucky)
-      merged();
+      merged(run.projectId);
   }
 
   // What the owner has to look at before the merge of a task that was reviewed in Ducky.
@@ -356,6 +356,9 @@ export function createFinal(
         const health = await services
           .readHealth(repository)
           .catch(() => "unread" as const);
+        // A merge used this answer, so a broken branch that holds it gets its notice.
+        if (health && health !== "unread")
+          stores.pages.decidedHealth(repository, Date.now());
         if (health === "unread")
           return later(
             "Ducky could not read the checks of the default branch.",

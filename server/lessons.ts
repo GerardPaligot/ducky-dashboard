@@ -155,7 +155,6 @@ const undone = ({ rules }: Pick<Lesson, "rules">) =>
 export function createLessons(
   deps: Proposing & { stores: Stores },
   slots: Slots,
-  recent: () => Promise<Snapshot>,
   corrections: CorrectionEngine,
   resultEngine: Pick<ReturnType<typeof createResults>, "show">,
 ) {
@@ -194,7 +193,7 @@ export function createLessons(
   const learned = createLearnedRules(deps, resultEngine, engine.pullWith);
 
   const titles = (project: DuckyProject) =>
-    readTitles(services, stores, recent, project);
+    readTitles(services, stores, project);
   const team = createTeamLessons(deps, learned, titles);
 
   // The pull requests that were merged since the last time that an agent answered, the

@@ -205,7 +205,7 @@ test("Many tasks that wait ask the agent tools once in each pass", async (t) => 
       asked++;
       return ducky.directory();
     },
-    ...{ moved() {}, recent: ducky.overview.recent },
+    ...{ moved() {}, readProject: ducky.readProject },
     ...{ services: ducky.services, stores: ducky as unknown as Stores },
   });
   for (const passes of [1, 2, 3]) {
@@ -222,7 +222,7 @@ test("Without a command, the owner closes the task, and the list says when", asy
   assert.deepEqual([first, second, third].map(e.kind), [
     ...["yours", "yours", "gone"],
   ]);
-  const shown = (await e.ducky().overview.recent()).taskEnds;
+  const shown = (await e.ducky().work.recent()).taskEnds;
   assert.deepEqual(
     shown?.map((x) => [x.id, x.state.kind]),
     [
@@ -321,7 +321,7 @@ test("Only a task of the list that the project has now gets an end", async (t) =
   run(e.taskId("a"), crypto.randomUUID());
   assert.equal(ends(), 0);
   // A pull request that names the task says nothing about its end.
-  await e.ducky().overview.recent();
+  await e.ducky().work.recent();
   assert.equal(ends(), 0);
   run(e.taskId("a"));
   assert.equal(ends(), 1);
