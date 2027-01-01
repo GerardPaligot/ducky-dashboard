@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 
+export const computer = { width: 1440, height: 900 };
+
+// The address of a task of the demo.
+export const addressOf = ([project, number], line = "") =>
+  `projects/${project}/tasks/tasks/${encodeURIComponent(`example/${project}#${number}`)}${line}`;
+
 // The screen of a task, as the owner sees it before and after a line is open.
 export const stageTools = ({ page, dialog, now }) => {
   const summary = (name) =>

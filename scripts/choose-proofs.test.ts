@@ -87,6 +87,12 @@ const cases: [string, string[], object][] = [
   ],
   ["the service", ["server/plans.ts"], { away: "server/plans.ts" }],
   [
+    // The page imports it for its types only, which change nothing there.
+    "a file of types",
+    ["browser/lib/colors.ts"],
+    { away: "browser/lib/colors.ts" },
+  ],
+  [
     "what only the service has",
     ["shared/rules.ts"],
     { away: "shared/rules.ts" },
@@ -144,15 +150,17 @@ for (const [name, changed, expected] of cases)
     assert.deepEqual(choose(...changed), expected));
 
 test("A text that many files have says nothing about one of them", () => {
-  const many = Object.fromEntries(
-    Array.from({ length: 9 }, (_, i) => [
-      `browser/components/Part${i}.tsx`,
-      "<p>Open the plan</p>",
-    ]),
+  const parts = Array.from(
+    { length: 9 },
+    (_, i) => `browser/components/P${i}.tsx`,
   );
-  const all: Record<string, string> = { ...files, ...many };
+  const all: Record<string, string> = {
+    ...files,
+    ...Object.fromEntries(parts.map((part) => [part, "<p>Open the plan</p>"])),
+    "browser/main.tsx": parts
+      .map((part) => `import "./${part.slice("browser/".length)}";`)
+      .join("\n"),
+  };
   const prepared = prepare(Object.keys(all), (file: string) => all[file]);
-  // Nothing uses it, so nothing says which proofs it concerns.
-  const { chosen } = chooseProofs(["browser/components/Part1.tsx"], prepared);
-  assert.ok(!chosen?.has("plans"));
+  assert.deepEqual(chooseProofs([parts[0]], prepared), { all: parts[0] });
 });
