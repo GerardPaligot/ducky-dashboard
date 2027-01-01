@@ -65,12 +65,34 @@ test("An agent tool without an ID is unclear", () => {
     );
 });
 
-test("Every ID counts, so a false one hides nothing", () => {
+test("Claude Code or Codex in a terminal of Orca says so", () => {
+  const pane = { ORCA_PANE_KEY: "1" };
+  const signs = { agents: [], unclear: false, terminal: "orca" };
+  for (const program of [claude, codex])
+    assert.deepEqual(
+      signsOf({ seen: [{}, { ...pane, ...program }, pane], complete: true }),
+      signs,
+    );
+  assert.deepEqual(
+    signsOf({ seen: [{ ...pane, ...claude }], complete: false }),
+    { agents: [], unclear: true },
+  );
+  // The ID of an agent says more.
+  assert.deepEqual(
+    signsOf({ seen: [{ ...pane, ...claude }, inOrca], complete: true }),
+    { agents: [orca], unclear: false },
+  );
+});
+
+test("Every ID counts, and the one that a bot cannot change is the last", () => {
   const { agents } = signsOf({
     seen: [{ ORCA_AGENT_SESSION_ID: "false" }, inPaseo, inOrca, inOrca],
     complete: true,
   });
   assert.deepEqual(agents, [{ tool: "orca", id: "false" }, paseo, orca]);
+  // Also when the bot sets its own ID too.
+  const twice = signsOf({ seen: [inOrca, inPaseo, inOrca], complete: true });
+  assert.deepEqual(twice.agents, [paseo, orca]);
 });
 
 test("The parents go up to the first process", () => {

@@ -111,15 +111,18 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
     {
       body,
       headers,
+      isRead,
       limit = 30 * seconds,
     }: {
       body?: string | Buffer;
       headers?: OutgoingHttpHeaders;
+      // Everybody may read it, so nobody has to look for the agent. This costs time on a Mac.
+      isRead?: true;
       limit?: number;
     } = {},
   ) {
     const authorization = key();
-    const caller = writeCaller(await signs());
+    const caller = isRead ? undefined : writeCaller(await signs());
     return new Promise<Reply>((resolve, reject) => {
       const sent = request(
         address + path,
@@ -130,7 +133,7 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
             // Ducky compares it with its own address, also behind a socket.
             host: new URL(address).host,
             [versionHeader]: commandVersion,
-            [callerHeader]: caller,
+            ...(caller && { [callerHeader]: caller }),
             [actionHeader]: action,
             ...(authorization && { authorization }),
             ...(body !== undefined && { "content-type": "application/json" }),
@@ -209,7 +212,7 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
     mayAct,
     // What Ducky knows, and the same as it came.
     read: async <Schema extends z.ZodType>(path: string, schema: Schema) =>
-      parsed(await send(path), schema),
+      parsed(await send(path, { isRead: true }), schema),
     // The answer as it came, also a refusal. `path` can be a whole link of Ducky.
     async ask(path: string, body?: Buffer) {
       const url = URL.canParse(path, address)

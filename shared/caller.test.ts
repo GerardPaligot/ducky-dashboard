@@ -11,6 +11,7 @@ test("What the command says about its agents survives the trip", () => {
   for (const [signs, text] of [
     [{ agents: [], unclear: false }, "none"],
     [{ agents: [], unclear: true }, "unclear"],
+    [{ agents: [], unclear: false, terminal: "orca" }, "orca:"],
     [
       { agents: [agent("a_1-b"), agent("c", "paseo")], unclear: false },
       "orca:a_1-b paseo:c",
@@ -39,8 +40,14 @@ test("An ID that cannot be sent makes it unclear, unless another one can", () =>
 test("A header of another form gives nothing", () => {
   const nine = many(9).map(({ id }) => "orca:" + id);
   for (const text of [
-    ...[undefined, "", "None", "orca", "orca:", ":a", "orca:a  orca:b"],
-    ...["orca:a none", "Orca:a", "orca:a/b", "orca:" + "a".repeat(101)],
+    ...[undefined, "", "None", "orca", ":", ":a", "orca:a  orca:b"],
+    ...[
+      "orca:a none",
+      "orca: orca:a",
+      "Orca:a",
+      "orca:a/b",
+      "orca:" + "a".repeat(101),
+    ],
     ...[["orca:a"], nine.join(" ")],
   ])
     assert.equal(readCaller(text), undefined, String(text));

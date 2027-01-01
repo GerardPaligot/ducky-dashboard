@@ -32,12 +32,15 @@ type Launch = Pick<
   | "existingAgentId"
   | "orchestrator"
   | "status"
+  | "terminal"
 >;
+
+// A start without a project, which Ducky saves with less. Its tool and its computer are not
+// known, so it can be the one of every agent.
+type GlobalStart = { agentId: string | null; askedAt: string | null };
 
 // What is known about who asks.
 export type Asked = {
-  // The request comes from the command.
-  isCommand: boolean;
   // Undefined when it does not say it in the right form.
   signs?: Signs;
   // Where the command runs. Undefined for this Mac.
@@ -45,6 +48,7 @@ export type Asked = {
   // What Ducky started, and not an agent of the owner that got a task.
   starts: Start[];
   launches: Launch[];
+  globals: GlobalStart[];
   // Who started the agents that Ducky did not start, and those before them.
   parents: string[];
   // Some of these could not be read.
@@ -53,6 +57,10 @@ export type Asked = {
 };
 
 const hour = 3_600_000;
+// How long the agent of a terminal counts, whose end Ducky cannot see.
+const terminalTime = 7 * 24 * hour;
+// A parent does not change, apart from an agent that somebody detaches.
+const parentTime = 60_000;
 const mostParents = 10;
 
 // An ID that already has the name of a computer is not one of an agent tool.
@@ -63,8 +71,13 @@ const callersOn = ({ agents }: Signs, computer?: ComputerId) => ({
   isStrange: agents.some(({ id }) => computerOf(id)),
 });
 
+// Of the last of these agents that Ducky started, because a bot cannot change its farthest
+// parent.
 const startOf = (starts: Start[], ids: string[]) =>
-  starts.find(({ agentId }) => agentId !== null && ids.includes(agentId));
+  ids
+    .toReversed()
+    .flatMap((id) => starts.find(({ agentId }) => agentId === id) ?? [])
+    .at(0);
 
 // Ducky does not know the ID of this bot yet, so it can be the one that asks.
 const isStarting = (launch: Launch, computer: Asked["computer"], now: number) =>
@@ -74,9 +87,25 @@ const isStarting = (launch: Launch, computer: Asked["computer"], now: number) =>
   ["pending", "uncertain"].includes(launch.status) &&
   now - Date.parse(launch.createdAt) < hour;
 
+const isGlobalStarting = (
+  { agentId, askedAt }: GlobalStart,
+  now: number,
+  within: number,
+) => !agentId && !!askedAt && now - Date.parse(askedAt) < within;
+
+// The tool opened a terminal for this bot, in place of a chat. No ID leads to it.
+const isInTerminal = (
+  launch: Launch,
+  computer: Asked["computer"],
+  now: number,
+) =>
+  !!launch.terminal &&
+  launch.computer === computer &&
+  now - Date.parse(launch.createdAt) < terminalTime;
+
 export function verdictOf({
   computer,
-  isCommand,
+  globals,
   launches,
   now,
   parents,
@@ -84,7 +113,6 @@ export function verdictOf({
   starts,
   unread,
 }: Asked): Verdict {
-  if (!isCommand) return { kind: "pass" };
   if (!signs) return { kind: "old" };
   const { agents, isStrange } = callersOn(signs, computer);
   const start =
@@ -95,13 +123,21 @@ export function verdictOf({
   if (start)
     return { kind: "bot", agentId: start.agentId!, launch: start.requestId };
   if (signs.unclear || isStrange || unread) return { kind: "unclear" };
-  return launches.some(
-    (launch) =>
-      isStarting(launch, computer, now) &&
-      agents.some(({ tool }) => tool === launch.orchestrator),
-  )
-    ? { kind: "unclear" }
-    : { kind: "pass" };
+  const { terminal } = signs;
+  const tools = [...agents.map(({ tool }) => tool), terminal];
+  const isMaybeBot =
+    launches.some(
+      (launch) =>
+        tools.includes(launch.orchestrator) &&
+        (isStarting(launch, computer, now) ||
+          (!!terminal && isInTerminal(launch, computer, now))),
+    ) ||
+    globals.some((start) =>
+      terminal
+        ? isGlobalStarting(start, now, terminalTime)
+        : agents.length > 0 && isGlobalStarting(start, now, hour),
+    );
+  return { kind: isMaybeBot ? "unclear" : "pass" };
 }
 
 type Around = Pick<
@@ -116,6 +152,23 @@ export function createCallerRule({
   services,
   workflows,
 }: Around) {
+  // One change asks twice, and each question starts a program.
+  const read = new Map<string, { parent?: string; at: number }>();
+
+  async function parentOf({ id, tool }: Caller) {
+    const now = Date.now();
+    for (const [key, { at }] of read)
+      if (now - at >= parentTime) read.delete(key);
+    const key = tool + ":" + id;
+    const known = read.get(key);
+    if (known) return known.parent;
+    const parent = await services.orchestrators
+      .find((o) => o.id === tool)
+      ?.parentOf?.(id);
+    read.set(key, { parent, at: now });
+    return parent;
+  }
+
   async function parentsOf(agents: Caller[], starts: Start[]) {
     const left = [...agents];
     const known = new Set(left.map(({ id }) => id));
@@ -123,12 +176,12 @@ export function createCallerRule({
     let asked = 0;
     // The list also gives what is added to it meanwhile.
     for (const { id, tool } of left) {
-      const orchestrator = services.orchestrators.find((o) => o.id === tool);
-      if (!orchestrator || asked++ === mostParents)
+      const isKnownTool = services.orchestrators.some((o) => o.id === tool);
+      if (!isKnownTool || asked++ === mostParents)
         return { parents, unread: true };
       let parent: string | undefined;
       try {
-        parent = await orchestrator.parentOf?.(id);
+        parent = await parentOf({ id, tool });
       } catch {
         return { parents, unread: true };
       }
@@ -139,6 +192,16 @@ export function createCallerRule({
       left.push({ tool, id: parent });
     }
     return { parents, unread: false };
+  }
+
+  // One of a project is in both lists, and its launch says more.
+  function openStarts() {
+    const launches = projects.allAssignments();
+    const known = new Set(launches.map((l) => l.requestId));
+    const globals = projects
+      .globalRuns()
+      .filter(({ requestId }) => !known.has(requestId));
+    return { launches, globals };
   }
 
   function save(
@@ -173,8 +236,8 @@ export function createCallerRule({
       agents.map(({ id }) => id),
     );
     const verdict = verdictOf({
-      ...{ isCommand: true, signs, computer, starts, now: Date.now() },
-      launches: projects.allAssignments(),
+      ...{ signs, computer, starts, now: Date.now() },
+      ...openStarts(),
       ...(isKnown
         ? { parents: [], unread: false }
         : await parentsOf(agents, starts)),

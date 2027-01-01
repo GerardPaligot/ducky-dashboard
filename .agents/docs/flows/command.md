@@ -37,9 +37,10 @@ Each command has one `kind`, and does not compile without it:
 - `owner` is refused to a bot. One that asks no service, such as `join`, also has `local`, and `run` asks `GET /api/command` first when an agent is around it.
 
 1. `command/signs.ts` finds the ID that Orca or Paseo gave to an agent, in the variables of the command and of the programs that started it. The names of these variables are in `caller` of each tool, in `services/`. No other variable leaves that file.
-2. Each request has `X-Ducky-Caller` and `X-Ducky-Action` (`shared/caller.ts`).
+   When Claude Code or Codex runs in a terminal of Orca, there is no ID, and the command says only that.
+2. Each request has `X-Ducky-Action`, and each one that is not a simple read has `X-Ducky-Caller` (`shared/caller.ts`).
 3. `admit` in `server/access.ts` asks the rule about each route that `isForOwner` names: every change that no key opens, and what only this Mac reads. A route of a key never asks it.
-4. `server/caller-rule.ts` is the one place that decides. A bot is an `agentId` in `projects.starts()`, or an agent that one of these started. Never use `launchId` or `existingAgentId`, because an agent of the owner can have them.
+4. `server/caller-rule.ts` is the one place that decides. A bot is an `agentId` in `projects.starts()`, or an agent that one of these started. Never use `launchId` or `existingAgentId`, because an agent of the owner can have them. Of several bots, it takes the last one in the header, which is the farthest parent. While the ID of a bot is not known, such as during its start or in a terminal, the answer is that Ducky cannot tell.
 5. `server/storage/refusals.ts` keeps each refusal of a bot, for the Overview and for [Needs you](needs.md).
 
 A new command needs only its `kind`, and its line in `command/kinds.quick.test.ts`. Write nothing in the service, because a new change is for the owner by default.

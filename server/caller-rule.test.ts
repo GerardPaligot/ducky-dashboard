@@ -8,6 +8,7 @@ import { isForOwner } from "./access.ts";
 import { command, type Sent } from "./caller.fixture.ts";
 import { farWorld } from "./computers/world.fixture.ts";
 import { keyOf } from "./final.fixture.ts";
+import { OpenedTerminal } from "./orchestrators/tools.ts";
 import { createDucky } from "./server.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { automatic, uuid, world, type World } from "./workflows.fixture.ts";
@@ -236,4 +237,25 @@ test("Three refusals are in Needs you, until the owner saw them", async (t) => {
   const removed = await w.post("projects/remove", { sourceId: w.root });
   assert.equal(removed.status, 200, JSON.stringify(removed.body));
   assert.equal(await shown(), undefined);
+});
+
+test("A bot that Orca opened in a terminal changes nothing", async (t) => {
+  const w = await world(t, automatic, "orca");
+  const orca = w.services.orchestrators.find((o) => o.id === "orca")!;
+  const start = async () => {
+    throw new OpenedTerminal("terminal");
+  };
+  const { csrf, origin } = w.page();
+  const sends = () =>
+    command(origin, {
+      ...{ method: "POST", path: "/api/events", csrf, caller: "orca:" },
+      ...{ action: "event", body: { project: w.project.id, type: "ci" } },
+    });
+  // Claude Code of the owner, in the same place.
+  assert.equal((await sends()).status, 200);
+  Object.assign(orca, { launch: start, launchIn: start });
+  await w.launch();
+  assert.deepEqual(await sends(), {
+    ...{ status: 403, body: { error: cannotTell } },
+  });
 });

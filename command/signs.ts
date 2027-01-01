@@ -19,25 +19,39 @@ export type Seen = {
 const inAgent = ["CLAUDECODE", "CODEX_THREAD_ID"];
 
 const names = [
-  ...agentServices().flatMap(({ caller }) => [caller.id, caller.sign]),
+  ...agentServices().flatMap(({ caller }) => [
+    ...[caller.id, caller.sign],
+    ...(caller.terminal ? [caller.terminal] : []),
+  ]),
   ...inAgent,
 ];
 
 export function signsOf({ complete, seen }: Seen): Signs {
   const agents = new Map<string, Caller>();
-  // Not only the nearest, because a bot can set another one.
+  // Not only the nearest, because a bot can set another one. The farthest is the last, because
+  // it is the one that a bot cannot change.
   for (const variables of seen)
     for (const { caller, id: tool } of agentServices()) {
       const id = variables[caller.id];
-      if (id) agents.set(`${tool}:${id}`, { tool, id });
+      if (!id) continue;
+      agents.delete(`${tool}:${id}`);
+      agents.set(`${tool}:${id}`, { tool, id });
     }
   const has = (name: string) => seen.some((variables) => name in variables);
+  const isAgent = inAgent.some(has);
+  const unclear =
+    !agents.size &&
+    (agentServices().some(({ caller }) => has(caller.sign)) ||
+      (!complete && isAgent));
+  const terminal =
+    !agents.size && !unclear && isAgent
+      ? agentServices().find(
+          ({ caller }) => caller.terminal && has(caller.terminal),
+        )?.id
+      : undefined;
   return {
-    agents: [...agents.values()],
-    unclear:
-      !agents.size &&
-      (agentServices().some(({ caller }) => has(caller.sign)) ||
-        (!complete && inAgent.some(has))),
+    ...{ agents: [...agents.values()], unclear },
+    ...(terminal && { terminal }),
   };
 }
 

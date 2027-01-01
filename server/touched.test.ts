@@ -23,6 +23,7 @@ const ducky = [
     "/api/stand-ins",
     "/api/events",
     "/api/lessons/team",
+    "/api/refusals/seen",
   ],
   ...["/api/relay", "/api/relay/link", "/api/relay/remove"],
   "/api/task-commands/try",

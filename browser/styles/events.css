@@ -8,6 +8,12 @@
   padding: 9px 16px 9px 38px;
   font-size: 12px;
 }
+section:has(> .refusals) {
+  scroll-margin-top: 12px;
+}
+section:has(> .refusals):focus:not(:focus-visible) {
+  outline: none;
+}
 /* These have no arrow before them. */
 .refusals .event {
   padding-left: 16px;

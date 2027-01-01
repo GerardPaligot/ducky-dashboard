@@ -2,6 +2,7 @@ import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Refused } from "../schema/refusals.ts";
+import { overviewOf } from "./held.ts";
 import { refusalQueue, withSeen } from "./refusals.ts";
 import { type QueueItem } from "./work.ts";
 
@@ -66,4 +67,13 @@ test("Seen takes away the refusals of this agent only", () => {
     left.map((r) => r.agentId),
     ["b"],
   );
+});
+
+test("A project has only its own refusals", () => {
+  const own = refused();
+  const data = {
+    refusals: [own, refused({ agentId: "b", projectId: "other" })],
+  } as Parameters<typeof overviewOf>[0];
+  assert.deepEqual(overviewOf(data, [], "p").refusals, [own]);
+  assert.equal(overviewOf(data, []).refusals!.length, 2);
 });

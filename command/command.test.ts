@@ -148,6 +148,8 @@ test("The command says when it and Ducky are of different versions, or when Duck
     const [status, version, body] = answers[kind];
     const server = createServer((req, res) => {
       seen.push(`${kind} ${req.url} ${req.headers["x-ducky-command"]}`);
+      // Nobody looks for the agent of who only reads.
+      assert.equal(req.headers["x-ducky-caller"], undefined);
       if (version) res.setHeader(versionHeader, version);
       res.writeHead(status, { location: "/elsewhere" }).end(body);
     }).listen(0, "127.0.0.1");

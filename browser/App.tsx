@@ -251,7 +251,11 @@ export function App() {
       return;
     }
     // The Overview of its project has the whole list.
-    if (asked.kind === "Refused") return go("Projects", asked.value.projectId);
+    if (asked.kind === "Refused") {
+      go("Projects", asked.value.projectId);
+      setSpot(asked.value.id);
+      return;
+    }
     if (asked.kind === "Roadmap") {
       go("Projects", asked.value.projectId, "tasks");
       setSpot(asked.value.id);

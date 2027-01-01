@@ -51,6 +51,10 @@ function world(t: TestContext, overSsh = true) {
       async rename(id: string) {
         asked.push(name + " " + id);
       },
+      async parentOf(id: string) {
+        asked.push(name + " " + id);
+        return "bot";
+      },
       async records(ids: string[]) {
         return ids.map((agentId) => ({ agentId, unread: true }));
       },
@@ -137,6 +141,14 @@ test("The agent of a computer that is off is never one that is gone", async (t) 
   assert.equal((await both.records!(all)).length, 2);
   computers.change((known) => known.map((c) => ({ ...c, on: false })));
   await assert.rejects(both.records!(all), isAway);
+});
+
+test("The parent of an agent is asked on its own computer", async (t) => {
+  const { asked, both, there } = world(t);
+  assert.equal(await both.parentOf!("one"), "bot");
+  const far = await both.parentOf!(there.computer + "_one");
+  assert.equal(far, there.computer + "_bot");
+  assert.deepEqual(asked, ["mac one", "far one"]);
 });
 
 test("A tool that this Mac does not have works on another computer", async (t) => {
