@@ -4,7 +4,7 @@ One command for the terminal of the owner, for scripts and for the agents. The g
 
 ## Where it is
 
-- `command/commands.ts` is the one list. A new command is one entry there, with its options, its example and whether it changes something. `help` prints the list.
+- `command/commands.ts` is the one list. A new command is one entry there, with its options, its example and its [kind](#who-can-use-a-command). `help` prints the list.
 - `command/service.ts` is the only code that knows the address and the key, and that calls Ducky. It reads the key only when it sends, never follows a redirect, and sends a key to no other address.
 - `command/answers.ts` reads only the fields that a text prints, so a newer Ducky can add some. Each text goes through `clean`, because a title can hold what moves the cursor of a terminal. `--json` prints the bytes of Ducky.
 - `command/project.ts` finds the project with `GET /api/here`. The folder wins over the repository. The login in the address of `origin` never leaves.
@@ -27,6 +27,27 @@ The prompts that the owner approves have `curl`, and `checkPrompt` compares them
 - Write a new call only with `shared/call.ts`. `server/keys-command.test.ts` fails when a prompt keeps a `curl`.
 - `curl` stays for a computer that cannot run the command, and for the agents that started before an update. Never remove its address, its files or its socket.
 - `ask` prints the answer as it came. A refusal goes to the output too, and ends with 1, because the agent has to read it.
+
+## Who can use a command
+
+Each command has one `kind`, and does not compile without it:
+
+- `reads` changes nothing, so a bot can use it.
+- `job` is `ask`, which a bot uses with its key.
+- `owner` is refused to a bot. One that asks no service, such as `join`, also has `local`, and `run` asks `GET /api/command` first when an agent is around it.
+
+1. `command/signs.ts` finds the ID that Orca or Paseo gave to an agent, in the variables of the command and of the programs that started it. The names of these variables are in `caller` of each tool, in `services/`. No other variable leaves that file.
+   When Claude Code or Codex runs in a terminal of Orca, there is no ID, and the command says only that.
+2. Each request has `X-Ducky-Action`, and each one that is not a simple read has `X-Ducky-Caller` (`shared/caller.ts`).
+3. `admit` in `server/access.ts` asks the rule about each route that `isForOwner` names: every change that no key opens, and what only this Mac reads. A route of a key never asks it.
+4. `server/caller-rule.ts` is the one place that decides. A bot is an `agentId` in `projects.starts()`, or an agent that one of these started. Never use `launchId` or `existingAgentId`, because an agent of the owner can have them. Of several bots, it takes the last one in the header, which is the farthest parent. While the ID of a bot is not known, such as during its start or in a terminal, the answer is that Ducky cannot tell.
+5. `server/storage/refusals.ts` keeps each refusal of a bot, for the Overview and for [Needs you](needs.md).
+
+A new command needs only its `kind`, and its line in `command/kinds.quick.test.ts`. Write nothing in the service, because a new change is for the owner by default.
+
+It is not a wall. The guide lists [the known ways around](../../../docs/guide.md#what-a-bot-cannot-do-with-it). Without `X-Ducky-Command`, a request is the page or another program, and the rule lets it pass.
+
+A test can run inside a bot, so give its `signs`, or start `command/alone.fixture.ts`.
 
 ## Versions
 

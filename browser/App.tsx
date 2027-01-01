@@ -250,6 +250,12 @@ export function App() {
       if (own) place({ kind: "bot", project: own, id: botId });
       return;
     }
+    // The Overview of its project has the whole list.
+    if (asked.kind === "Refused") {
+      go("Projects", asked.value.projectId);
+      setSpot(asked.value.id);
+      return;
+    }
     if (asked.kind === "Roadmap") {
       go("Projects", asked.value.projectId, "tasks");
       setSpot(asked.value.id);
@@ -312,7 +318,7 @@ export function App() {
     // What follows goes to this address too, so it adds no other entry.
     history.pushState(null, "", projectHash(id, { tab }));
     if (
-      ["Roadmap", "Lesson", "Compass", "Garden", "Own"].includes(
+      ["Roadmap", "Lesson", "Compass", "Garden", "Own", "Refused"].includes(
         asked?.kind ?? "",
       )
     )

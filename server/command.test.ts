@@ -144,7 +144,7 @@ test("The launcher runs the whole command here, and says when Node.js is gone", 
   assert.equal(launcher, join(dirname(dbPath), "ducky-command", "ducky"));
   assert.equal(statSync(dirname(launcher)).mode & 0o777, 0o700);
   assert.deepEqual(await use(launcher, ["version"]), {
-    ...{ code: 0, out: "1\n", err: "" },
+    ...{ code: 0, out: "2\n", err: "" },
   });
   const key = join(folder("key"), "one.header");
   writeFileSync(key, `Authorization: Bearer ${l.key}\n`);
@@ -166,7 +166,7 @@ test("The launcher runs the whole command here, and says when Node.js is gone", 
   const link = join(home, ".local/bin/ducky");
   assert.equal(readlinkSync(link), launcher);
   assert.equal(command.installed()!.path, "~/.local/bin/ducky");
-  assert.equal((await use(link, ["version"])).out, "1\n");
+  assert.equal((await use(link, ["version"])).out, "2\n");
 
   const text = readFileSync(launcher, "utf8");
   writeFileSync(launcher, text.replaceAll(process.execPath, "/gone/node"));

@@ -35,6 +35,7 @@ import * as letters from "./data/splits.ts";
 import * as written from "./data/outside.ts";
 import * as distant from "./data/computers.ts";
 import * as owned from "./data/own-bots.ts";
+import { refusals } from "./data/refusals.ts";
 import * as parted from "./data/parts.ts";
 import * as plants from "./data/roadmaps.ts";
 import * as added from "./data/tools.ts";
@@ -168,6 +169,7 @@ let data = team.withFollowers({
     ...stacked.prs,
     ...parted.prs,
   ],
+  refusals,
   roadmaps: plants.roadmaps,
   screenshots,
   sources: [

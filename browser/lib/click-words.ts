@@ -179,6 +179,7 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
   garden: ({ type }) =>
     type === "look" ? launching : type === "starts" ? choice : saving,
   ownBot: ({ type }) => ownBots[type],
+  refusal: () => words("Saving…", "Seen", "It was not saved"),
   chat: ({ type }) => chats[type],
   // Its answer also comes when its tool did not confirm the start.
   talk: () => ({ ...talking, done: "The conversation starts" }),

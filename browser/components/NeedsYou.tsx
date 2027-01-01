@@ -15,6 +15,7 @@ import {
 } from "../../shared/state/work.ts";
 import { StartAnswer } from "./OwnBot.tsx";
 import { ProjectIcon } from "./ProjectIcon.tsx";
+import { SeenButton } from "./Refusals.tsx";
 import { Empty, Status } from "./ui.tsx";
 
 const listed = (names: string[]) => new Intl.ListFormat("en").format(names);
@@ -43,6 +44,7 @@ function Row({ item, open }: { item: QueueItem; open: () => void }) {
         <span>{entry.value.title}</span>
       </button>
       {entry.kind === "Own" && <StartAnswer {...entry.value} />}
+      {entry.kind === "Refused" && <SeenButton {...entry.value} />}
     </>
   );
 }

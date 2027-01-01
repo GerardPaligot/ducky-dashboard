@@ -43,7 +43,9 @@ function SearchPanel() {
                           ? "Cleanups"
                           : e.kind === "Own"
                             ? "Start"
-                            : e.kind,
+                            : e.kind === "Refused"
+                              ? "Refused commands"
+                              : e.kind,
         title: e.value.title,
         choose: () => open(e),
       })),

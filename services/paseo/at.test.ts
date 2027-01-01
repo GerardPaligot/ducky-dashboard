@@ -140,3 +140,23 @@ test("The conversations of an agent there are known, or the read fails", async (
   await assert.rejects(tool.records!([id]), isAway);
   await assert.rejects(tool.completed(id), isAway);
 });
+
+test("Paseo says which agent started another one, here and there", async () => {
+  const { answers, commands, id, there, tool } = world();
+  const here = paseoOn(there.link);
+  answers.inspect = { Id: "a1", ParentAgentId: "a0", Name: "Agent" };
+  assert.equal(await here.parentOf!("a1"), "a0");
+  assert.equal(await tool.parentOf!(id), there.computer + "_a0");
+  assert.deepEqual(commands.at(-1)!.argv.slice(1), [
+    ...["inspect", "--json", "--", "a1"],
+  ]);
+  answers.inspect = { Id: "a1", ParentAgentId: null };
+  assert.equal(await tool.parentOf!(id), undefined);
+  // It can answer about another agent, or not at all.
+  for (const answer of [{ Id: "a12", ParentAgentId: null }, {}]) {
+    answers.inspect = answer;
+    await assert.rejects(tool.parentOf!(id));
+  }
+  there.become("away");
+  await assert.rejects(tool.parentOf!(id), isAway);
+});

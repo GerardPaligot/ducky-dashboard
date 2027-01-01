@@ -2342,7 +2342,7 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 
 ### What Ducky cannot prevent
 
-**The Chief of Staff is an agent on your Mac, with your rights.** Its key opens only what is described above, and Ducky refuses the key everywhere else. A final check and a look at a blocked agent each have another key, which reads the facts of this one task and gives one answer. So does the [conversation of a task](#talk-to-the-chief-of-staff-about-a-task), whose key also does what you ask there. The question about the [reviewers](#let-the-chief-of-staff-choose-the-reviewers) has another key, which only gives one answer. This limits the way that Ducky gives it. It cannot stop a program that goes around it, for example one that reads your files or uses your GitHub account. Its other rules, such as to edit nothing and to treat the text of a task as data, are only in its prompt.
+**The Chief of Staff is an agent on your Mac, with your rights.** Its key opens only what is described above, and Ducky refuses the key everywhere else. A final check and a look at a blocked agent each have another key, which reads the facts of this one task and gives one answer. So does the [conversation of a task](#talk-to-the-chief-of-staff-about-a-task), whose key also does what you ask there. The question about the [reviewers](#let-the-chief-of-staff-choose-the-reviewers) has another key, which only gives one answer. This limits the way that Ducky gives it. It cannot stop a program that goes around it, for example one that reads your files or uses your GitHub account. This is also true for [what a bot cannot do with the command](#what-a-bot-cannot-do-with-it). Its other rules, such as to edit nothing and to treat the text of a task as data, are only in its prompt.
 
 ### The keys of the agents
 
@@ -2722,7 +2722,25 @@ tail -n 40 test.log | ducky event --project App --stdin ci.failed
 ducky needs --all --json 2>/dev/null | jq -r .count
 ```
 
-An agent that you start yourself can use it too. Its tool asks you the first time. In Claude Code, `Bash(ducky needs:*)` allows only this one. Do not allow every command: `ducky pair` gives access to Ducky.
+An agent that you start yourself can use it too. Its tool asks you the first time. In Claude Code, `Bash(ducky needs:*)` allows only this one. Do not allow every command: `ducky pair` gives access to Ducky, and the [rule for the bots](#what-a-bot-cannot-do-with-it) does not stop an agent of your own.
+
+### What a bot cannot do with it
+
+A bot runs with your account, so it finds the same command as you. A bot is an agent that Ducky started, also the Assistant and the Chief of Staff. Ducky refuses it every change that [its key](#the-keys-of-the-agents) does not open, such as `ducky event`, `ducky pair`, `ducky join` and `ducky leave`. The bot reads: "This action is for the owner, so nothing changed and nothing started." It can still read, and answer Ducky with its key.
+
+- **An agent that you start yourself is not a bot**, also after Ducky sent it a task. It can use the same commands as before, and so can your terminal. Only `ducky join` and `ducky leave` also need an answer of Ducky inside an agent, so use a terminal of your own on a computer without Ducky.
+- **When Ducky cannot tell** which agent runs the command, it refuses the change too, and says so. This can also happen to your own agent, for an hour at most, while Ducky does not know yet if a start with the same tool worked. It can also happen in a terminal of Orca: when Orca opened a bot there in place of a chat, Ducky refuses Claude Code and Codex in every terminal of Orca for the next 7 days. Use a terminal of your own then.
+- **What you see.** The **Overview** of the project lists each refusal for 30 days, under **Refused commands**, with the bot, its task and the command. After three from one agent, it is in **Needs you**. Select **Seen** to take it away from there. An agent that you started with only instructions, without a task, is refused too, but no project lists it.
+
+**This is not a wall.** It stops a mistake and the easy way. A program that wants to go around it still can, because it runs with your account. These ways are known:
+
+- It calls Ducky without the command, for example with `curl`, or it changes the command.
+- It runs the command in a terminal that it opens in Orca or Paseo.
+- In Orca, it starts another agent, because Orca does not say which agent started it. In Paseo, it starts one without its own ID, or detaches one.
+- Ducky never learned the ID of the bot, because its start was never confirmed. After an hour, the bot then counts as an agent of your own. One in a terminal of Orca does so after 7 days.
+- In Paseo, it runs the command apart from its own programs, and without its variables.
+
+On a Mac, nobody has tried yet if Ducky recognizes a bot in each case.
 
 ### Receive events from a script
 

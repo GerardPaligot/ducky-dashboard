@@ -211,6 +211,7 @@ test("A valid key opens its route there, and nothing else", async () => {
     findCheck: (key: string) => (key === "valid" ? known : undefined),
     routes: [route("/api/check", "check"), route("/api/computers", "mac")],
     agentsOnly: { address: "http://127.0.0.1:4000" },
+    judge: async () => undefined,
   };
   const ask = async (url: string, key: string) => {
     const headers = { host: "127.0.0.1:4000", authorization: "Bearer " + key };

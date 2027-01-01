@@ -20,7 +20,7 @@ import { folder } from "../testing/folder.ts";
 async function ducky(address: string, args: string[], env = {}) {
   const command = spawn(
     process.execPath,
-    ["--import", "tsx", "command/index.ts", ...args],
+    ["--import", "tsx", "command/alone.fixture.ts", ...args],
     { env: { PATH: process.env.PATH, DUCKY_ADDRESS: address, ...env } },
   );
   let [out, err] = ["", ""];
@@ -138,8 +138,8 @@ test("The command says when it and Ducky are of different versions, or when Duck
   // What each Ducky answers, by the first part of the path.
   const answers: Record<string, [number, string | undefined, string]> = {
     older: [404, undefined, '{"error":"Not found."}'],
-    newer: [200, "2", '{"other":1}'],
-    updating: [409, "1", '{"error":"Ducky is restarting for an update."}'],
+    newer: [200, "3", '{"other":1}'],
+    updating: [409, "2", '{"error":"Ducky is restarting for an update."}'],
     broken: [502, undefined, "<html>"],
     moved: [302, undefined, ""],
   };
@@ -148,6 +148,8 @@ test("The command says when it and Ducky are of different versions, or when Duck
     const [status, version, body] = answers[kind];
     const server = createServer((req, res) => {
       seen.push(`${kind} ${req.url} ${req.headers["x-ducky-command"]}`);
+      // Nobody looks for the agent of who only reads.
+      assert.equal(req.headers["x-ducky-caller"], undefined);
       if (version) res.setHeader(versionHeader, version);
       res.writeHead(status, { location: "/elsewhere" }).end(body);
     }).listen(0, "127.0.0.1");
@@ -169,7 +171,7 @@ test("The command says when it and Ducky are of different versions, or when Duck
     isOneSentence(all[i]);
   }
   assert.equal(seen.length, 5);
-  for (const line of seen) assert.match(line, /^\w+ \/api\/needs 1$/);
+  for (const line of seen) assert.match(line, /^\w+ \/api\/needs 2$/);
 });
 
 test("An output that nobody reads to its end is no failure", async (t) => {
@@ -185,7 +187,7 @@ test("An output that nobody reads to its end is no failure", async (t) => {
   const { port } = server.address() as AddressInfo;
   const command = spawn(
     process.execPath,
-    ["--import", "tsx", "command/index.ts", "needs", "--all"],
+    ["--import", "tsx", "command/alone.fixture.ts", "needs", "--all"],
     {
       env: {
         PATH: process.env.PATH,

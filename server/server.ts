@@ -3,6 +3,8 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import { createCallerRule } from "./caller-rule.ts";
+import { type ComputerId } from "../shared/places.ts";
 import { admit, signedIn, type Gate } from "./access.ts";
 import { compress, type Content } from "./compress.ts";
 import { type AddressInfo } from "node:net";
@@ -64,6 +66,9 @@ export function createDucky(services: Services, publicOrigin?: string) {
     "http://127.0.0.1:" + (local.address() as AddressInfo).port;
   const ducky = createContext(services, publicOrigin, address);
   const routes = Object.values(features).flatMap((open) => open(ducky));
+  // The computer of each connection that is not from this Mac.
+  const comesFrom = new WeakMap<object, ComputerId>();
+  const judgeCaller = createCallerRule(ducky);
   const signals = createSignals(ducky);
   const look = createSmallLook({ ...ducky, signals });
   const { shown } = ducky.workflowEngine;
@@ -129,6 +134,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findReview: ducky.findReview,
         findFix: ducky.findFix,
         findName: ducky.findName,
+        judge: (req) => judgeCaller(req.headers, comesFrom.get(req.socket)),
         routes,
       });
       if ("status" in admitted) return await json(admitted);
@@ -235,7 +241,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
   const agents = createServer((req, res) =>
     serve(req, res, undefined, { address: address() }),
   );
-  services.computers?.listen("connected", (_, stream) => {
+  services.computers?.listen("connected", (computer, stream) => {
+    comesFrom.set(stream, computer);
     // A connection that says nothing would keep its place.
     const over = setTimeout(() => stream.destroy(), longestConnection).unref();
     stream.once("close", () => clearTimeout(over));

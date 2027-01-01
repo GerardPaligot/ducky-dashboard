@@ -130,6 +130,10 @@ const ends = proveDemo(async (demo) => {
 
     await open("clock");
     const title = "Show the time in two cities";
+    const seen = map.getByRole("button", { name: /^Seen: / });
+    await enter(seen);
+    await seen.waitFor({ state: "detached" });
+    await focused(page);
     const work = area("Work").getByRole("button", { name: title });
     await enter(work);
     await enter(now.getByRole("button", { name: "Done", exact: true }));

@@ -17,6 +17,7 @@ import {
   type FoundSkill,
   type SkillsAsked,
 } from "../../server/orchestrators/tools.ts";
+import { parentOf } from "./parent.ts";
 import { createProviders } from "./providers.ts";
 import {
   askedLast,
@@ -602,6 +603,7 @@ export function createPaseoAt({
       );
     },
     records: (agentIds) => records(agentIds),
+    parentOf: (agentId) => parentOf(run, agentId),
     quotas: () =>
       quotas().catch((error) => {
         if (notInstalled(error)) return [];

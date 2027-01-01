@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useContext } from "react";
 import { Events } from "../components/Events.tsx";
+import { Refusals } from "../components/Refusals.tsx";
 import { PlanCard } from "../components/PlanCard.tsx";
 import { Busy, TaskState } from "../components/TaskState.tsx";
 import { SuggestionRow } from "../components/UpNext.tsx";
@@ -30,7 +31,8 @@ type Props = { project: DuckyProject; data: Snapshot };
 const most = 5;
 
 // What needs the owner, then where the plan is, then what can start. Without a task list, it
-// has the work that the owner wrote. The events of the scripts are only information.
+// has the work that the owner wrote. The events of the scripts and the
+// refused commands are only information.
 export const ProjectOverview = (props: Props) => (
   <>
     <NeedsYou {...props} />
@@ -43,6 +45,7 @@ export const ProjectOverview = (props: Props) => (
     )}
     <Ideas project={props.project} />
     <Events projectId={props.project.id} />
+    <Refusals projectId={props.project.id} />
   </>
 );
 

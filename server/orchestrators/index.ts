@@ -181,6 +181,9 @@ export interface Orchestrator {
   // Of these agents, and of those that they started in this tool. One that is missing in
   // the answer is gone. Rejects when the tool cannot tell.
   records?(agentIds: string[]): Promise<FoundRecord[]>;
+  // The agent that started this one in this tool. Rejects when the tool cannot tell. Absent when
+  // the tool keeps nothing about it.
+  parentOf?(agentId: string): Promise<string | undefined>;
   // What the accounts used of their subscriptions. An account is missing when the tool
   // does not know it. Rejects when the tool does not answer.
   quotas?(): Promise<Omit<Quota, "orchestrator">[]>;

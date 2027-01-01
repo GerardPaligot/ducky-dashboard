@@ -575,6 +575,11 @@ export function createSnapshots(
           (p) => p.id === end.projectId,
         ),
       );
+    const refusals = atWork
+      ? stores.refusals
+          .unseen()
+          .filter((r) => enabledProjects.some((p) => p.id === r.projectId))
+      : [];
     // What the page of each project at work has of this answer. The page of a project has
     // more than these.
     const heldRead = designsRead.then((shownDesigns) =>
@@ -642,6 +647,7 @@ export function createSnapshots(
         ...(result.plans?.list ?? []).map((p) => p.request),
         ...stored,
         ...stores.taskEnds.shown(),
+        ...refusals,
       ].map((record) => record.projectId),
     );
     // So is one whose review somebody asks, which must not show outside every project.
@@ -711,6 +717,7 @@ export function createSnapshots(
       talks: talks.shown(catalog, own ? visible : linked.visible),
       completions,
       ...(taskEnds.length && { taskEnds }),
+      ...(refusals.length && { refusals }),
       goals,
       designs: atWork
         ? shownDesigns.filter(

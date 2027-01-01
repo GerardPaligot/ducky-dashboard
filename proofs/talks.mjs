@@ -287,7 +287,8 @@ await prove(async (tools) => {
     return route.fulfill({ json: { ok: true } });
   });
   await press(start);
-  await says("Starts");
+  // Not the words just before it, which say that the conversation starts.
+  await talk.getByText("Starts", { exact: true }).waitFor();
   await says("Paseo does not list it yet.");
   assert(await focused(talk));
   // Nothing to open yet.
