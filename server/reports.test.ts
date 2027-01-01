@@ -419,7 +419,7 @@ test("The key of a report opens nothing else, and no review", async (t) => {
     const { status } = await ask(w, body, key, own);
     // These take a key too, but another one.
     const other =
-      /^\/api\/(blocked|branch|check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lead|lesson|review-choice|split|talk)(\/|$)/;
+      /^\/api\/(blocked|branch|check|comparison|compass\/agent|design-check|end|fixes|garden\/agent|judge|lead|lesson|own-bots\/agent|review-choice|split|talk)(\/|$)/;
     assert.equal(status, other.test(path) ? 401 : 403, `${method} ${path}`);
   }
   const review = { findings: [found("The list is empty.")] };

@@ -453,7 +453,7 @@ test("The key of a design opens nothing else, and no other key opens it", async 
       },
     );
     const own =
-      /^\/api\/(blocked|branch|check|comparison|compass\/agent|end|fixes|garden\/agent|judge|lead|lesson|review|review-choice|split|talk)(\/|$)/.test(
+      /^\/api\/(blocked|branch|check|comparison|compass\/agent|end|fixes|garden\/agent|judge|lead|lesson|own-bots\/agent|review|review-choice|split|talk)(\/|$)/.test(
         path,
       );
     assert.equal(response.status, own ? 401 : 403, method + " " + path);
