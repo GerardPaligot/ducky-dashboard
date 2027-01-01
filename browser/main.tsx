@@ -4,6 +4,7 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./styles/index.css";
 import { App } from "./App.tsx";
+import { openScene } from "./demo/scenes.ts";
 import { client } from "./lib/client.ts";
 
 // Launch defaults saved before the rename.
@@ -18,6 +19,8 @@ try {
 } catch {
   // Storage is blocked, so there is nothing to carry over.
 }
+
+openScene(location.search);
 
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>

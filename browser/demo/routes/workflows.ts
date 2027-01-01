@@ -288,7 +288,7 @@ function openReviewed(id: string) {
 }
 
 // The author pushes what the owner asked for, which cancels the answer.
-function pushAgain(id: string) {
+export function push(id: string) {
   const pull = checking(id)?.run.pull;
   if (!pull) return;
   const headRefOid = commitId(crypto.randomUUID().slice(0, 8));
@@ -296,6 +296,10 @@ function pushAgain(id: string) {
     ...withRun(old, id, (r) => withEvent(r, { kind: "outdated", at: ago(0) })),
     prs: old.prs.map((p) => (p.url === pull.url ? { ...p, headRefOid } : p)),
   }));
+}
+
+function pushAgain(id: string) {
+  push(id);
   checkAgain(id);
 }
 
@@ -328,11 +332,11 @@ const workAgain = (id: string) =>
     })),
   }));
 
-// A new check starts, and later answers "Merge".
-function checkAgain(id: string) {
+// A new check starts.
+export function startCheck(id: string) {
   const pull = checking(id)?.run.pull;
   const pr = read().prs.find((p) => p.url === pull?.url);
-  if (!pr) return;
+  if (!pr) return false;
   change((old) =>
     withRun(old, id, (r) => ({
       ...r,
@@ -346,11 +350,16 @@ function checkAgain(id: string) {
       ],
     })),
   );
-  setTimeout(answerMerge, soon, id);
+  return true;
 }
 
-function answerMerge(id: string) {
-  if (!checking(id)) return;
+// It later answers "Merge".
+function checkAgain(id: string) {
+  if (startCheck(id)) setTimeout(answerMerge, soon, id);
+}
+
+export function answerCheck(id: string) {
+  if (!checking(id)) return false;
   change((old) =>
     withRun(old, id, (r) => ({
       ...keepList(r, lastCheck(r)!.head, ago(0)),
@@ -369,11 +378,15 @@ function answerMerge(id: string) {
       ),
     })),
   );
-  setTimeout(mergeOrAsk, soon, id);
+  return true;
+}
+
+function answerMerge(id: string) {
+  if (answerCheck(id)) setTimeout(mergeOrAsk, soon, id);
 }
 
 // The setting is read just before the merge, because it can change after the answer.
-function mergeOrAsk(id: string) {
+export function mergeOrAsk(id: string) {
   const { run, sourceId } = checking(id) ?? {};
   if (!run || !sourceId) return;
   const merging = mergingOf(read().workflows?.merging, sourceId);

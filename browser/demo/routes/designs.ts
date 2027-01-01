@@ -240,12 +240,12 @@ const finish = (id: string, write: () => Activity[]) =>
   });
 
 // The Chief of Staff read it, unless something else happened meanwhile.
-function approve(record: Record, version: string) {
+export function readByLead(record: Record, version: string) {
   const { design } = record;
   const { decides, opinion, state } = shown(record, read());
-  if (decides !== "lead" || state.kind !== "review") return;
-  if (opinion?.state?.kind === "working") return;
-  if (state.version !== version) return;
+  if (decides !== "lead" || state.kind !== "review") return false;
+  if (opinion?.state?.kind === "working") return false;
+  if (state.version !== version) return false;
   design.checks!.push({
     ...{ id: crypto.randomUUID(), version, at: ago(0) },
     answer: {
@@ -253,7 +253,12 @@ function approve(record: Record, version: string) {
       reason: "It solves the task, and each step is small.",
     },
   });
-  decide({ type: "approve", id: design.id, version }, true);
+  return true;
+}
+
+function approve(record: Record, version: string) {
+  if (readByLead(record, version))
+    decide({ type: "approve", id: record.design.id, version }, true);
 }
 
 // The designer writes for a while.
@@ -441,7 +446,7 @@ function ask({
   return { assignment: launchOf(requestId, read()) };
 }
 
-function decide(
+export function settle(
   { id, ...request }: Extract<DesignRequest, { type: "approve" | "skip" }>,
   byLead?: true,
 ) {
@@ -488,8 +493,14 @@ function decide(
         workflow && settledSteps(workflow, design.end?.kind === "approved"),
     }),
   );
-  setTimeout(finishHere, 4000, build.requestId);
   return { assignment: read().assignments![0] };
+}
+
+// The builder that starts then works for a while.
+function decide(...given: Parameters<typeof settle>) {
+  const started = settle(...given);
+  if (started) setTimeout(finishHere, 4000, started.assignment.requestId);
+  return started;
 }
 
 export const designs: Route[] = [
