@@ -58,3 +58,36 @@ test("A proof that does not end is stopped and named, and the others count", () 
     assert.match(stdout, new RegExp(`^${name} did not end after 4 s`, "m"));
   }
 });
+
+test("A slow test file is named, and only CI refuses it, after a second try", () => {
+  const f = world();
+  f.write(
+    "server/slow.test.ts",
+    `await new Promise((done) => setTimeout(done, 400));`,
+  );
+  f.write("server/good.test.ts");
+  const slow = { DUCKY_SLOW_SECONDS: "0.1" };
+  const named = /^Slow file: server\/slow\.test\.ts took \d+\.\d s, and/m;
+  const bots = f.run("test.mjs", [], slow);
+  assert.equal(bots.status, 0);
+  assert.match(bots.stdout, named);
+  assert.match(bots.stdout, /^ +\d+\.\d s  server\/good\.test\.ts$/m);
+  // The file is slow in the second try too.
+  const ci = f.run("test.mjs", ["--again"], { ...slow, ...limit });
+  assert.equal(ci.status, 1);
+  assert.match(ci.stdout, named);
+  assert.match(ci.stderr, /^server\/slow\.test\.ts took .* in CI, and the/m);
+  assert.equal(ci.stdout.match(/^ℹ tests /gm)?.length, 2);
+  // It was slow once.
+  f.write(
+    "server/slow.test.ts",
+    `import { existsSync, writeFileSync } from "node:fs";
+    if (!existsSync("tried")) {
+      writeFileSync("tried", "");
+      await new Promise((done) => setTimeout(done, 3500));
+    }`,
+  );
+  const once = f.run("test.mjs", [], { DUCKY_SLOW_SECONDS: "1", ...limit });
+  assert.equal(once.status, 0, once.stderr);
+  assert.match(once.stdout, /so they run again alone/);
+});

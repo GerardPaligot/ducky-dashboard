@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { createInterface } from "node:readline";
 import { nearChanges } from "./choose.mjs";
 import { known, record } from "./reuse.mjs";
-import { mark, say } from "./say.mjs";
+import { mark, say, slowMark } from "./say.mjs";
 import { endWithStarter } from "./starter.mjs";
 
 endWithStarter();
@@ -109,7 +109,7 @@ const run = (name) =>
     });
     running.push(check);
     createInterface({ input: check.stdout }).on("line", (line) => {
-      if (line.startsWith(mark)) console.log(line);
+      if (line.startsWith(mark) || line.startsWith(slowMark)) console.log(line);
     });
   });
 const quick = checks.includes("quick") && run("quick");

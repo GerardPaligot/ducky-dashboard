@@ -80,6 +80,7 @@ esac
           cpSync(join(root, from, name), join(app, from, name));
     write(".git");
     write("package.json", '{ "type": "module" }');
+    write("scripts/slow-files.json", "{}");
     write("node_modules/.package-lock.json", "{}");
     symlinkSync(join(root, "node_modules/tsx"), join(app, "node_modules/tsx"));
     const command = (script: string, args: string[]) => [

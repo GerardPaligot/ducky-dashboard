@@ -101,8 +101,10 @@ test("The fixture of a part runs every test, because nothing says who uses it", 
   );
 });
 
-test("The list of the long files needs no test", () => {
-  const f = repository({ changed: ["scripts/long-files.json"] });
+test("The lists of the long and the slow files need no test", () => {
+  const f = repository({
+    changed: ["scripts/long-files.json", "scripts/slow-files.json"],
+  });
   assert.match(f.run("check.mjs", []).stdout, /^0 of 5 test files/);
 });
 
@@ -340,13 +342,16 @@ test("What a full run says of itself shows before the end", async () => {
   const go = join(f.top, "go");
   f.command(
     "npm",
-    `echo "Details"; echo "Full run: waits"; until [ -e "${go}" ]; do sleep 0.05; done`,
+    `echo "Details"; echo "Full run: waits"; echo "Slow file: a.test.ts"; until [ -e "${go}" ]; do sleep 0.05; done`,
   );
   const check = f.start("check.mjs", ["test"]);
   await check.until("Full run: waits");
   writeFileSync(go, "");
   assert.equal(await check.ended, 0);
-  assert.equal(check.output(), "Full run: waits\nok   test\n");
+  assert.equal(
+    check.output(),
+    "Full run: waits\nSlow file: a.test.ts\nok   test\n",
+  );
 });
 
 test("Tests that reached their time limit are stopped, and did not fail", () => {

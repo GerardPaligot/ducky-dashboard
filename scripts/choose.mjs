@@ -20,6 +20,9 @@ const neededByAll =
 // Every full run starts with one of these two.
 const runners = ["scripts/test.mjs", "scripts/check.mjs"];
 
+// The checks read them each time.
+const lists = ["scripts/long-files.json", "scripts/slow-files.json"];
+
 // The other side of a merge that is not committed yet.
 function merging() {
   try {
@@ -103,7 +106,7 @@ export function choose(files, all, read) {
       if (tests.includes(file)) chosen.add(file);
       continue;
     }
-    if (file === "scripts/long-files.json") continue;
+    if (lists.includes(file)) continue;
     if (neededByAll.test(file) || running.has(file))
       return { why: `${file} changed` };
     if (isFixture(file)) {
