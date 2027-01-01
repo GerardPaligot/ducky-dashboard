@@ -196,6 +196,16 @@ Every page, phone and minute check shares these refreshes:
 - `server/publish.ts` examines a worktree again when its agent, its commit or a branch of origin changes, and at least once a minute.
 - `server/sources/problems.ts` gives each failure its reason, for the notice and the log. `server/sources/guard.ts` holds the commands of a service while its limit lasts. [Few points left](flows/github.md) make the pages read less often before that.
 
+## The database
+
+The stores of the main database reach it through `server/storage/database.ts`, and share one connection. The exceptions: `screenshots.ts` and `pages.ts` have a file and a connection of their own, and `backups.ts`, `starts.ts` and `starts-return.ts` open the main file by themselves.
+
+- **Read a list once, then give it to the functions that need it.** Never read it again in a loop. `db.kept` keeps a list until one of its tables changes, also by another store or another process, and `createRows` checks only the records that changed. With a time in the query, use only `createRows`. What it gives is frozen, so copy a record before you change it.
+- **Do not prepare the same query again.** `db.prepare` keeps each one until the database closes. Put what changes in the values, never in the text.
+- **Do not read the whole history when only the open work matters.** Ask for it in the query, as `open` in `server/storage/workflows.ts` does.
+
+`server/refresh-queries.test.ts` counts the queries of one refresh. It fails when a list is read again, in the same refresh or the next one, and nothing changed it.
+
 ## A change
 
 1. Every minute, `server/observe.ts` takes the work refresh, also without a page. It adds what the open projects say (`server/open-news.ts`). If it found lists that expired, it waits for the new ones and takes another. Before that, the plans of the leads, the planned agents, the designs and the workflows share one list of the agents (`listedOnce`). A start always makes its own.

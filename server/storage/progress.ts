@@ -1,11 +1,12 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 
 // The agents that the owner marked as finished, and the pull requests that each
 // agent had while they were open. A merge can remove what linked them. Also what the
 // reviews of the security said, because the agent can answer something else later.
-export function openProgress(path: string) {
-  const db = new DatabaseSync(path);
+export function openProgress(path: At) {
+  const db = openDatabase(path);
   // `updatedAt` is the date of the agent, and `worktree` what its worktree had, when
   // Ducky last saw them unchanged.
   db.exec(`
@@ -19,6 +20,20 @@ export function openProgress(path: string) {
       requestId TEXT PRIMARY KEY, found INTEGER NOT NULL
     ) STRICT;
   `);
+  const ends = db.kept(
+    "SELECT *, agentId AS id FROM finished",
+    createRows(
+      z.object({
+        agentId: z.string(),
+        updatedAt: z.string(),
+        worktree: z.string().nullable(),
+      }),
+    ),
+  );
+  const pulls = db.kept(
+    "SELECT *, rowid AS id FROM agentPulls",
+    createRows(z.object({ agentId: z.string(), url: z.string() })),
+  );
   return {
     mark(agentId: string, updatedAt: string, worktree?: string) {
       db.prepare("INSERT OR REPLACE INTO finished VALUES (?,?,?)").run(
@@ -30,19 +45,7 @@ export function openProgress(path: string) {
     unmark(agentId: string) {
       db.prepare("DELETE FROM finished WHERE agentId=?").run(agentId);
     },
-    marks: () =>
-      new Map(
-        z
-          .array(
-            z.object({
-              agentId: z.string(),
-              updatedAt: z.string(),
-              worktree: z.string().nullable(),
-            }),
-          )
-          .parse(db.prepare("SELECT * FROM finished").all())
-          .map((row) => [row.agentId, row]),
-      ),
+    marks: () => new Map(ends().map((row) => [row.agentId, row])),
     rememberPull(agentId: string, url: string) {
       db.prepare("INSERT OR IGNORE INTO agentPulls VALUES (?,?)").run(
         agentId,
@@ -51,9 +54,7 @@ export function openProgress(path: string) {
     },
     knownPulls() {
       const known = new Map<string, string[]>();
-      for (const { agentId, url } of z
-        .array(z.object({ agentId: z.string(), url: z.string() }))
-        .parse(db.prepare("SELECT * FROM agentPulls").all()))
+      for (const { agentId, url } of pulls())
         known.set(agentId, [...(known.get(agentId) ?? []), url]);
       return known;
     },

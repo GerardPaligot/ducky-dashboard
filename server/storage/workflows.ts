@@ -1,5 +1,7 @@
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { isHeldBack } from "../../shared/waiting.ts";
-import { DatabaseSync } from "node:sqlite";
+import { type DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { reviewPlaceOf } from "../../shared/local.ts";
 import { reviewPlace, type ReviewPlace } from "../../shared/schema/local.ts";
@@ -22,7 +24,6 @@ import {
   stacked,
 } from "./format.ts";
 import { moveEarly } from "./early.ts";
-import { createParsed } from "./parsed.ts";
 import { transaction } from "./transaction.ts";
 import { runChanges } from "./workflows-changes.ts";
 
@@ -113,9 +114,9 @@ export const savePlace = (db: DatabaseSync, value: ReviewPlace) =>
     .run(value.sourceId, JSON.stringify(value));
 
 // What continues the work in each project, and the workflow of each task.
-export function openWorkflows(path: string) {
-  const parsedRun = createParsed(run);
-  const db = new DatabaseSync(path);
+export function openWorkflows(path: At) {
+  const toRuns = createRows(run);
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS workflows (
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
@@ -166,17 +167,68 @@ export function openWorkflows(path: string) {
     );
     note(value);
   };
-  const get = (id: string): Run | undefined => {
-    const row = db
-      .prepare("SELECT record FROM workflowRuns WHERE id=?")
-      .get(id);
-    return row && toRun(row);
-  };
-  const places = (): ReviewPlace[] =>
-    db
-      .prepare("SELECT record FROM reviewPlaces ORDER BY rowid")
-      .all()
-      .map((row) => reviewPlace.parse(recordOf(row)));
+  const keptRuns = db.kept(
+    `SELECT id, record FROM workflowRuns WHERE ${notDismissed} OR (${toTry}) OR rowid IN (SELECT max(rowid) FROM workflowRuns GROUP BY ${work}) ORDER BY rowid DESC`,
+    toRuns,
+  );
+  const keptOpen = db.kept(
+    `SELECT id, record FROM workflowRuns WHERE ${notDismissed} UNION ALL SELECT id, record FROM workflowRuns WHERE ${stoppedInReview}`,
+    toRuns,
+  );
+  const keptEarly = db.kept(
+    `SELECT id, record FROM workflowRuns WHERE ${startedEarly}`,
+    toRuns,
+  );
+  const keptSaved = db.kept(
+    "SELECT sourceId AS id, record FROM workflows ORDER BY rowid",
+    createRows(workflow),
+  );
+  const keptShown = db.kept(
+    `SELECT id, record FROM workflowRuns
+            WHERE ${notDismissed} OR (${toTry}) OR rowid IN
+              (SELECT max(rowid) FROM workflowRuns
+                WHERE record ->> '$.taskId' IN (SELECT value FROM json_each(?))
+                GROUP BY record ->> '$.taskId')
+            ORDER BY rowid DESC`,
+    toRuns,
+  );
+  const oneRun = db.kept(
+    "SELECT id, record FROM workflowRuns WHERE id=?",
+    toRuns,
+  );
+  const keptPlaces = db.kept(
+    "SELECT sourceId AS id, record FROM reviewPlaces ORDER BY rowid",
+    createRows(reviewPlace),
+  );
+  const keptRules = db.kept(
+    "SELECT botId AS id, record FROM reviewRules ORDER BY rowid",
+    createRows(reviewRule),
+  );
+  const keptStacking = db.kept(
+    "SELECT rowid AS id, sourceId FROM stacking ORDER BY rowid",
+    createRows(stacking),
+  );
+  const keptRefining = db.kept(
+    "SELECT rowid AS id, sourceId FROM refining ORDER BY rowid",
+    createRows(refining),
+  );
+  const keptMoves = db.kept(
+    `SELECT seq AS id, runId,at,step,kind FROM runMoves WHERE seq IN (
+              SELECT (SELECT max(seq) FROM runMoves WHERE runId=value)
+              FROM json_each(?))`,
+    createRows(move),
+  );
+  const keptChecked = db.kept(
+    `SELECT id, json_object(
+            'id', id, 'projectId', record ->> '$.projectId',
+            'title', record ->> '$.title', 'pull', record -> '$.pull',
+            'checks', record -> '$.checks') AS record
+          FROM workflowRuns WHERE record -> '$.checks' IS NOT NULL
+          ORDER BY rowid DESC`,
+    createRows(checked),
+  );
+  const get = (id: string): Run | undefined => oneRun(id)[0];
+  const places = (): ReviewPlace[] => keptPlaces();
   return {
     places,
     placeOf: (sourceId: string) => reviewPlaceOf(places(), sourceId),
@@ -191,12 +243,7 @@ export function openWorkflows(path: string) {
           : "DELETE FROM stacking WHERE sourceId=?",
       ).run(sourceId);
     },
-    stacking: () =>
-      z
-        .array(stacking)
-        .parse(
-          db.prepare("SELECT sourceId FROM stacking ORDER BY rowid").all(),
-        ),
+    stacking: () => keptStacking(),
     // The projects where the owner turned off the suggestion to refine a big task first.
     setRefining(sourceId: string, on: boolean) {
       db.prepare(
@@ -205,23 +252,10 @@ export function openWorkflows(path: string) {
           : "INSERT OR IGNORE INTO refining VALUES (?)",
       ).run(sourceId);
     },
-    refining: () =>
-      z
-        .array(refining)
-        .parse(
-          db.prepare("SELECT sourceId FROM refining ORDER BY rowid").all(),
-        ),
-    list: (): Workflow[] =>
-      db
-        .prepare("SELECT record FROM workflows ORDER BY rowid")
-        .all()
-        .map((row) => workflow.parse(recordOf(row))),
+    refining: () => keptRefining(),
+    list: (): Workflow[] => keptSaved(),
     save: (value: Workflow) => saveWorkflow(db, value),
-    rules: (): ReviewRule[] =>
-      db
-        .prepare("SELECT record FROM reviewRules ORDER BY rowid")
-        .all()
-        .map((row) => reviewRule.parse(recordOf(row))),
+    rules: (): ReviewRule[] => keptRules(),
     saveRule: (value: ReviewRule) => saveRule(db, value),
     // Without a rule, it always reviews.
     removeRule: (botId: string) =>
@@ -258,42 +292,13 @@ export function openWorkflows(path: string) {
     },
     // The latest one of each task, the latest repair of each project, and those that still
     // need something, also what the owner has to try after the merge, the latest first.
-    runs: (): Run[] =>
-      db
-        .prepare(
-          `SELECT id, record FROM workflowRuns
-          WHERE ${notDismissed} OR (${toTry})
-            OR rowid IN
-            (SELECT max(rowid) FROM workflowRuns GROUP BY ${work})
-          ORDER BY rowid DESC`,
-        )
-        .all()
-        .map((row) => parsedRun(row.id, row.record)),
+    runs: (): Run[] => keptRuns(),
     run: get,
     // Those that are not over: not dismissed, or with a reviewer that can still go on.
     // Unlike `runs`, it reads nothing of the finished ones.
-    open: (): Run[] =>
-      db
-        .prepare(
-          `SELECT id, record FROM workflowRuns WHERE ${notDismissed}
-          UNION ALL
-          SELECT id, record FROM workflowRuns WHERE ${stoppedInReview}`,
-        )
-        .all()
-        .map((row) => parsedRun(row.id, row.record)),
+    open: (): Run[] => keptOpen(),
     // What `runs` gives for these tasks, without the other finished ones.
-    shown: (taskIds: string[]): Run[] =>
-      db
-        .prepare(
-          `SELECT id, record FROM workflowRuns
-            WHERE ${notDismissed} OR (${toTry}) OR rowid IN
-              (SELECT max(rowid) FROM workflowRuns
-                WHERE record ->> '$.taskId' IN (SELECT value FROM json_each(?))
-                GROUP BY record ->> '$.taskId')
-            ORDER BY rowid DESC`,
-        )
-        .all(JSON.stringify(taskIds))
-        .map((row) => parsedRun(row.id, row.record)),
+    shown: (taskIds: string[]): Run[] => keptShown(JSON.stringify(taskIds)),
     // Every one since this time, also those that `runs` leaves out, the oldest first.
     since: (at: string): Run[] =>
       db
@@ -367,16 +372,7 @@ export function openWorkflows(path: string) {
             .all(),
         ),
     // What each of these runs waits for now.
-    lastMoves: (runIds: string[]): Move[] =>
-      z.array(move).parse(
-        db
-          .prepare(
-            `SELECT runId,at,step,kind FROM runMoves WHERE seq IN (
-              SELECT (SELECT max(seq) FROM runMoves WHERE runId=value)
-              FROM json_each(?))`,
-          )
-          .all(JSON.stringify(runIds)),
-      ),
+    lastMoves: (runIds: string[]): Move[] => keptMoves(JSON.stringify(runIds)),
     // When it ended for good. Absent while the owner can still continue it.
     endedAt(runId: string): string | undefined {
       const row = db
@@ -439,29 +435,14 @@ export function openWorkflows(path: string) {
       }),
     // Every one that started early and does not have the merged code yet. In no order, which
     // would read the whole table.
-    early: (): Run[] =>
-      db
-        .prepare(`SELECT record FROM workflowRuns WHERE ${startedEarly}`)
-        .all()
-        .map(toRun),
+    early: (): Run[] => keptEarly(),
     // The earlier step started again, so its launch has another ID. What a later one started
     // from stays the same.
     moveEarly: (from: string, to: string) =>
       moveEarly(db, "workflowRuns", from, to),
     // Every one with an answer of its final check, the latest first, and without its
     // prompts.
-    checked: (): Checked[] =>
-      db
-        .prepare(
-          `SELECT json_object(
-            'id', id, 'projectId', record ->> '$.projectId',
-            'title', record ->> '$.title', 'pull', record -> '$.pull',
-            'checks', record -> '$.checks') AS record
-          FROM workflowRuns WHERE record -> '$.checks' IS NOT NULL
-          ORDER BY rowid DESC`,
-        )
-        .all()
-        .map((row) => checked.parse(recordOf(row))),
+    checked: (): Checked[] => keptChecked(),
     ...runChanges({ get, replace }),
     close: () => db.close(),
   };

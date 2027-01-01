@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { transaction } from "./transaction.ts";
 
@@ -10,8 +10,8 @@ const row = z.object({
 
 // What became of the corrections of the owner. Never their words, which stay in the work
 // where they were written. An older release ignores this table.
-export function openCorrections(path: string) {
-  const db = new DatabaseSync(path);
+export function openCorrections(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS ownCorrections (
       id TEXT PRIMARY KEY, projectId TEXT NOT NULL, never INTEGER NOT NULL,

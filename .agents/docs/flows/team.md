@@ -50,7 +50,7 @@ Before the question, `teamProblem` in `shared/team-lessons.ts` checks the [lesso
 
 A request that only makes something the project's own, or stops, needs no confirmation. Nor does a change of a team that no project follows, a new team, its name or its end.
 
-`server/storage/team.ts` writes only the rows that differ, in one transaction on its own connection. Each store gives it the function that writes one record. A failure changes nothing in any project.
+`server/storage/team.ts` writes only the rows that differ, in one transaction on the connection that the stores share. Each store gives it the function that writes one record. A failure changes nothing in any project.
 
 ## A setup that a project cannot use
 

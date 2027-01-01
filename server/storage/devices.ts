@@ -1,5 +1,5 @@
+import { openDatabase, type At } from "./database.ts";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
 import { devices, type Device } from "../../shared/schema/devices.ts";
 import { type NotificationChoices } from "../../shared/schema/notifications.ts";
 import { createKeys, type Keys, type Subscription } from "../push.ts";
@@ -15,8 +15,8 @@ const hash = (value: string) =>
 const normalize = (key: string) => key.toUpperCase().replace(/[^0-9A-Z]/g, "");
 
 // Holds only hashes: neither the database nor a backup of it can sign a device in.
-export function openDevices(path: string) {
-  const db = new DatabaseSync(path);
+export function openDevices(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS devices (
       id TEXT PRIMARY KEY, tokenHash TEXT NOT NULL UNIQUE,

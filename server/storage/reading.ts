@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import {
   orchestratorId,
@@ -19,8 +19,8 @@ const folder = z.object({
 export type ReadingFolder = z.infer<typeof folder>;
 
 // The worktree of each checkout where the looks at a whole project read.
-export function openReading(path: string) {
-  const db = new DatabaseSync(path);
+export function openReading(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS reading_folders (
       root TEXT NOT NULL, tool TEXT NOT NULL, branch TEXT NOT NULL,

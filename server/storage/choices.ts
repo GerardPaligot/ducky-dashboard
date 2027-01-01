@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import {
   choice,
   type Choice,
@@ -16,8 +16,8 @@ const toChoice = (row: Record<string, unknown>): Choice =>
 
 // The decisions of the owner. Only `server/choices.ts` reads them, because some of them must
 // reach no prompt. An older release ignores this table.
-export function openChoices(path: string) {
-  const db = new DatabaseSync(path);
+export function openChoices(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS ownChoices (
       id TEXT PRIMARY KEY, projectId TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL,

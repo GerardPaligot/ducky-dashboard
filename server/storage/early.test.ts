@@ -166,7 +166,7 @@ test("Only a task without the merged code still counts as an early start", async
   });
   const before = store.run(two.id)!;
   store.moveEarly(one.id, uuid(3));
-  const after = store.run(two.id)!;
+  const after = structuredClone(store.run(two.id)!);
   assert.deepEqual(
     after.early!.from.map((f) => f.id),
     [uuid(1), uuid(3), uuid(2)],

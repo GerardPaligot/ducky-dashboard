@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { type Block } from "../../shared/schema/blocks.ts";
 import {
@@ -13,8 +14,13 @@ import { transaction } from "./transaction.ts";
 const startedEarly = "record ->> '$.early' IS NOT NULL";
 
 // The designs of the tasks, each with the copy that the owner approved.
-export function openDesigns(path: string) {
-  const db = new DatabaseSync(path);
+export function openDesigns(path: At) {
+  const db = openDatabase(path);
+  const toDesigns = createRows(design);
+  const keptLatest = db.kept(
+    `SELECT id, record FROM designs WHERE rowid IN (SELECT max(rowid) FROM designs GROUP BY json_extract(record, '$.taskId')) ORDER BY rowid DESC`,
+    toDesigns,
+  );
   db.exec(`
     CREATE TABLE IF NOT EXISTS designs (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
@@ -30,39 +36,25 @@ export function openDesigns(path: string) {
       value.id,
     );
   };
-  const get = (id: string): Design | undefined => {
-    const row = db.prepare("SELECT record FROM designs WHERE id=?").get(id);
-    return row && parse(row);
-  };
+  const one = db.kept("SELECT id, record FROM designs WHERE id=?", toDesigns);
+  const built = db.kept(
+    "SELECT id, record FROM designs WHERE json_extract(record, '$.build.requestId')=?",
+    toDesigns,
+  );
+  const every = db.kept(
+    "SELECT id, record FROM designs ORDER BY rowid DESC",
+    toDesigns,
+  );
+  const get = (id: string): Design | undefined => one(id)[0];
   // The design before this work, which is the launch of its builder.
-  const ofWork = (id: string): Design | undefined => {
-    const row = db
-      .prepare(
-        "SELECT record FROM designs WHERE json_extract(record, '$.build.requestId')=?",
-      )
-      .get(id);
-    return row && parse(row);
-  };
+  const ofWork = (id: string): Design | undefined => built(id)[0];
   return {
     get,
     ofWork,
     // The latest first.
-    all: (): Design[] =>
-      db
-        .prepare("SELECT record FROM designs ORDER BY rowid DESC")
-        .all()
-        .map(parse),
+    all: (): Design[] => every(),
     // The latest one of each task, the latest first.
-    latest: (): Design[] =>
-      db
-        .prepare(
-          `SELECT record FROM designs WHERE rowid IN
-            (SELECT max(rowid) FROM designs
-            GROUP BY json_extract(record, '$.taskId'))
-          ORDER BY rowid DESC`,
-        )
-        .all()
-        .map(parse),
+    latest: (): Design[] => keptLatest(),
     // Every one that started from code that was not merged yet.
     early: (): Design[] =>
       db

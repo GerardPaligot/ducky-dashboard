@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import "./fixture.ts";
 import { folder } from "../testing/folder.ts";
+import { newDatabase } from "../testing/database.ts";
 import { openProjects } from "./storage/projects.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { test, type TestContext } from "node:test";
@@ -105,7 +106,7 @@ async function world(t: TestContext) {
       limited: state.limited,
     });
   });
-  const dbPath = join(home, "ducky.sqlite");
+  const dbPath = newDatabase(join(home, "ducky.sqlite"));
   const { local } = createDucky({
     ...fakeServices,
     dbPath,

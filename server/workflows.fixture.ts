@@ -1,3 +1,4 @@
+import { newDatabase } from "../testing/database.ts";
 import { folder } from "../testing/folder.ts";
 import { withLists } from "./lists.fixture.ts";
 import { fakeServices, usualTools, singlyOf } from "./services.fixture.ts";
@@ -439,7 +440,7 @@ export async function world(
   });
   const services: Services = {
     ...fakeServices,
-    dbPath: join(folder("db"), "ducky.sqlite"),
+    dbPath: newDatabase(join(folder("db"), "ducky.sqlite")),
     orchestrators: [create("paseo"), create("orca")].map(reading),
     readOutcomes: (_, wanted) =>
       new Map(

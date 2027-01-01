@@ -2,7 +2,7 @@
 // list of each project and state of each default branch. They are in a file of their own,
 // because the main database is copied each day and before each release, and they can be
 // read again at any time.
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type Database } from "./database.ts";
 
 const fileFor = (dbPath: string) =>
   dbPath.replace(/(\.sqlite)?$/, "-pages.sqlite");
@@ -17,7 +17,7 @@ const tables = `
 `;
 
 function open(path: string) {
-  const db = new DatabaseSync(path);
+  const db = openDatabase(path);
   try {
     db.exec(tables);
     return db;
@@ -29,12 +29,29 @@ function open(path: string) {
 
 // Without a path, or with a file that is damaged, nothing outlives the server.
 export function openPages(dbPath?: string) {
-  let db: DatabaseSync;
+  let db: Database;
   try {
     db = open(dbPath ? fileFor(dbPath) : ":memory:");
   } catch {
     db = open(":memory:");
   }
+  const everyHealth = db.kept(
+    "SELECT repository, at, decidedAt, text FROM health",
+    (rows) =>
+      rows.map((row) => ({
+        repository: String(row.repository),
+        at: Number(row.at),
+        decidedAt: row.decidedAt === null ? undefined : Number(row.decidedAt),
+        text: String(row.text),
+      })),
+  );
+  const everyList = db.kept("SELECT projectId, at, text FROM lists", (rows) =>
+    rows.map((row) => ({
+      projectId: String(row.projectId),
+      at: Number(row.at),
+      text: String(row.text),
+    })),
+  );
   return {
     get(key: string): { at: number; text: string } | undefined {
       const row = db.prepare("SELECT at, text FROM pages WHERE key=?").get(key);
@@ -60,15 +77,7 @@ export function openPages(dbPath?: string) {
         "INSERT INTO lists VALUES (?,?,?) ON CONFLICT(projectId) DO UPDATE SET at=excluded.at, text=excluded.text",
       ).run(projectId, at, text);
     },
-    lists: () =>
-      db
-        .prepare("SELECT projectId, at, text FROM lists")
-        .all()
-        .map((row) => ({
-          projectId: String(row.projectId),
-          at: Number(row.at),
-          text: String(row.text),
-        })),
+    lists: () => everyList(),
     forgetLists(projectIds: string[]) {
       for (const id of projectIds)
         db.prepare("DELETE FROM lists WHERE projectId=?").run(id);
@@ -85,16 +94,7 @@ export function openPages(dbPath?: string) {
         repository.toLowerCase(),
       );
     },
-    health: () =>
-      db
-        .prepare("SELECT repository, at, decidedAt, text FROM health")
-        .all()
-        .map((row) => ({
-          repository: String(row.repository),
-          at: Number(row.at),
-          decidedAt: row.decidedAt === null ? undefined : Number(row.decidedAt),
-          text: String(row.text),
-        })),
+    health: () => everyHealth(),
     forgetHealth(repositories: string[]) {
       for (const name of repositories)
         db.prepare("DELETE FROM health WHERE repository=?").run(name);

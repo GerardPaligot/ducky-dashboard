@@ -28,6 +28,7 @@ A dashboard for coding agents, tasks (Asana, GitHub Issues or a list of the owne
 
 ## Read when needed
 
+- [The database](.agents/docs/architecture.md#the-database), before a change that reads or saves data.
 - The section that matters of [Architecture](.agents/docs/architecture.md), before a new feature or a change that spans several folders.
 - The section that matters of [Quality](.agents/docs/quality.md), before writing tests or reviewing.
 - Search in the [user guide](docs/guide.md) for what the product does and its settings.

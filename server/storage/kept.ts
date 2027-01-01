@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 
 // `root` is the first worktree that Git lists in the repository.
@@ -7,8 +7,8 @@ const mark = z.object({ id: z.string(), root: z.string() });
 export type Mark = z.infer<typeof mark>;
 
 // The worktrees that the owner chose to keep.
-export function openKept(path: string) {
-  const db = new DatabaseSync(path);
+export function openKept(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS kept_worktrees (
       id TEXT PRIMARY KEY, root TEXT NOT NULL

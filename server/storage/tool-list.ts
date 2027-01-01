@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { type ComputerId } from "../../shared/places.ts";
 import {
@@ -24,8 +25,8 @@ const columns = `orchestrator TEXT NOT NULL, provider TEXT NOT NULL,
 // The tools that each orchestrator listed, with the reason why one has no chat. One that is
 // gone stays, because its name still says what an older agent ran in. Those of the other
 // computers have a table of their own, because the key of the first one cannot change.
-export function openToolList(path: string) {
-  const db = new DatabaseSync(path);
+export function openToolList(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS toolList (
       ${columns}, PRIMARY KEY (orchestrator, provider)
@@ -43,20 +44,22 @@ export function openToolList(path: string) {
           own: [computer],
         }
       : { table: "toolList", where: "true", more: "", own: [] };
-  const all = (computer?: ComputerId) => {
-    const { own, table, where } = at(computer);
-    return db
-      .prepare(`SELECT * FROM ${table} WHERE ${where}`)
-      .all(...own)
-      .map((found) => row.parse(found));
-  };
+  const id = "json_array(orchestrator, provider) AS id";
+  const here = db.kept(`SELECT *, ${id} FROM toolList`, createRows(row));
+  const toTools = createRows(row);
+  const there = db.kept(
+    "SELECT *, json_array(computer, orchestrator, provider) AS id FROM computerTools",
+    toTools,
+  );
+  const on = db.kept(
+    "SELECT *, json_array(computer, orchestrator, provider) AS id FROM computerTools WHERE computer=?",
+    toTools,
+  );
+  const all = (computer?: ComputerId) => (computer ? on(computer) : here());
   return {
     names() {
       const names: ToolNames = {};
-      const elsewhere = db
-        .prepare("SELECT * FROM computerTools")
-        .all()
-        .map((found) => row.parse(found));
+      const elsewhere = there();
       // The names of this Mac win.
       for (const { orchestrator, provider, name } of [...elsewhere, ...all()])
         (names[orchestrator] ??= {})[provider] = name;

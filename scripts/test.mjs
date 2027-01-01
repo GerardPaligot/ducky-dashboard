@@ -31,9 +31,10 @@ const everything = !given.some((arg) => !arg.startsWith("-"));
 const files = everything ? [...given, testFiles] : given;
 // More files at once are hardly faster, and leave no core for the owner.
 const together = Math.min(Math.max(availableParallelism() - 1, 1), 6);
-// Only a full run needs its own folder, and plain Node takes time to load TypeScript.
-const traces =
-  everything && (await import("../testing/folder.ts")).folder("git-traces");
+// Every run needs a folder for the empty database that each test copies.
+const { folder } = await import("../testing/folder.ts");
+const emptyDatabase = folder("empty-database");
+const traces = everything && folder("git-traces");
 
 // For information. `testing/git.ts` has the files that can start Git.
 function countGit() {
@@ -63,11 +64,9 @@ async function run() {
     env: {
       ...process.env,
       PATH: [...realGit(), process.env.PATH].join(delimiter),
+      DUCKY_EMPTY_DATABASE: emptyDatabase,
       // The trace costs time, so only a full run has it.
-      // Without the folder of a full run, tsx would leave its cache on the disk.
-      ...(everything
-        ? { DUCKY_GIT_TRACES: traces }
-        : { TSX_DISABLE_CACHE: "1" }),
+      ...(everything && { DUCKY_GIT_TRACES: traces }),
     },
   });
   if (everything) countGit();

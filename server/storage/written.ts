@@ -1,32 +1,29 @@
-import { DatabaseSync } from "node:sqlite";
-import { z } from "zod";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { written, type Written } from "../../shared/schema/written.ts";
 import { onThisMac, ownBots, raiseFormat, splits } from "./format.ts";
 
-const toWritten = (row: Record<string, unknown>) =>
-  written.parse(JSON.parse(z.string().parse(row.record)));
-
 // What the owner wrote for the work of the projects without a task list.
-export function openWritten(path: string) {
-  const db = new DatabaseSync(path);
+export function openWritten(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS writtenWorks (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
   `);
-  const get = (id: string): Written | undefined => {
-    const row = db
-      .prepare("SELECT record FROM writtenWorks WHERE id=?")
-      .get(id);
-    return row && toWritten(row);
-  };
+  const toWorks = createRows(written);
+  const one = db.kept(
+    "SELECT id, record FROM writtenWorks WHERE id=?",
+    toWorks,
+  );
+  const every = db.kept(
+    "SELECT id, record FROM writtenWorks ORDER BY rowid DESC",
+    toWorks,
+  );
+  const get = (id: string): Written | undefined => one(id)[0];
   return {
     get,
-    list: (): Written[] =>
-      db
-        .prepare("SELECT record FROM writtenWorks ORDER BY rowid DESC")
-        .all()
-        .map(toWritten),
+    list: (): Written[] => every(),
     save(value: Written) {
       raiseFormat(
         db,

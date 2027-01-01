@@ -1,4 +1,5 @@
-import { type DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { type Database } from "./database.ts";
 import { z } from "zod";
 
 type Row = Record<string, unknown>;
@@ -6,10 +7,10 @@ type Row = Record<string, unknown>;
 export const recordOf = (row: Row): unknown =>
   JSON.parse(z.string().parse(row.record));
 
-// The records of one table with the columns `id`, `projectId` and `record`. Each reader
-// parses them again, because an older release can have written them.
+// The records of one table with the columns `id`, `projectId` and `record`. Each record is
+// checked once, and again only after it changed, because an older release can have written it.
 export function recordsIn<T extends { id: string; projectId: string }>(
-  db: DatabaseSync,
+  db: Database,
   name:
     | "learnedRules"
     | "lessons"
@@ -21,28 +22,23 @@ export function recordsIn<T extends { id: string; projectId: string }>(
     | "ownStarts",
   schema: z.ZodType<T>,
 ) {
-  const parse = (row: Row) => schema.parse(recordOf(row));
+  const toRecords = createRows(schema);
+  const latest = db.kept(
+    `SELECT id, record FROM ${name} WHERE rowid IN (SELECT max(rowid) FROM ${name} GROUP BY projectId) ORDER BY rowid`,
+    toRecords,
+  );
+  const one = db.kept(`SELECT id, record FROM ${name} WHERE id=?`, toRecords);
+  const own = db.kept(
+    `SELECT id, record FROM ${name} WHERE projectId=? ORDER BY rowid DESC`,
+    toRecords,
+  );
   return {
-    get(id: string): T | undefined {
-      const row = db.prepare(`SELECT record FROM ${name} WHERE id=?`).get(id);
-      return row && parse(row);
-    },
+    toRecords,
+    get: (id: string): T | undefined => one(id)[0],
     // The latest first.
-    of: (projectId: string): T[] =>
-      db
-        .prepare(
-          `SELECT record FROM ${name} WHERE projectId=? ORDER BY rowid DESC`,
-        )
-        .all(projectId)
-        .map(parse),
+    of: (projectId: string): T[] => own(projectId),
     // The latest one of each project.
-    list: (): T[] =>
-      db
-        .prepare(
-          `SELECT record FROM ${name} WHERE rowid IN (SELECT max(rowid) FROM ${name} GROUP BY projectId) ORDER BY rowid`,
-        )
-        .all()
-        .map(parse),
+    list: (): T[] => latest(),
     add: (value: T) =>
       void db
         .prepare(`INSERT INTO ${name} VALUES (?,?,?)`)

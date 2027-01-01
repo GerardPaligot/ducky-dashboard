@@ -1,4 +1,6 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
+import { type DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { raiseForLaunch } from "./format.ts";
@@ -21,8 +23,14 @@ export function setPaused(db: DatabaseSync, paused: boolean, reason?: string) {
     db.prepare("INSERT INTO plansPauseReason VALUES (1,?)").run(reason);
 }
 
-export function openPlans(path: string) {
-  const db = new DatabaseSync(path);
+export function openPlans(path: At) {
+  const db = openDatabase(path);
+  const toRecords = createRows(plan);
+  const isPaused = db.kept("SELECT 1 FROM plansPaused", (rows) => rows);
+  const keptList = db.kept(
+    "SELECT id, record FROM plans ORDER BY rowid",
+    toRecords,
+  );
   db.exec(`
     CREATE TABLE IF NOT EXISTS plans (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
@@ -34,10 +42,12 @@ export function openPlans(path: string) {
   `);
   const parse = (row: Record<string, unknown>) =>
     plan.parse(JSON.parse(z.string().parse(row.record)));
+  const why = db.kept("SELECT reason FROM plansPauseReason", (rows) =>
+    rows.map((row) => z.string().parse(row.reason)),
+  );
   return {
     // The oldest first.
-    list: (): Plan[] =>
-      db.prepare("SELECT record FROM plans ORDER BY rowid").all().map(parse),
+    list: (): Plan[] => keptList(),
     get(id: string): Plan | undefined {
       const row = db.prepare("SELECT record FROM plans WHERE id=?").get(id);
       return row && parse(row);
@@ -73,12 +83,9 @@ export function openPlans(path: string) {
     remove(id: string) {
       db.prepare("DELETE FROM plans WHERE id=?").run(id);
     },
-    paused: () => !!db.prepare("SELECT 1 FROM plansPaused").get(),
+    paused: () => !!isPaused().length,
     // Why Ducky paused them itself. Undefined when the owner did.
-    reason(): string | undefined {
-      const row = db.prepare("SELECT reason FROM plansPauseReason").get();
-      return row && z.string().parse(row.reason);
-    },
+    reason: (): string | undefined => why()[0],
     pause: (paused: boolean) => setPaused(db, paused),
     close: () => db.close(),
   };

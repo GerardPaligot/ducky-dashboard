@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { wholePage } from "./whole-page.fixture.ts";
 import { folder } from "../testing/folder.ts";
+import { newDatabase } from "../testing/database.ts";
 import { fakeServices, usualTools, singlyOf } from "./services.fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
@@ -131,7 +132,7 @@ async function world(
   const services: Services = {
     ...fakeServices,
     failures: createFailureLog((l) => l.includes("A refresh") || lines.push(l)),
-    dbPath: join(folder("outages"), "projects.sqlite"),
+    dbPath: newDatabase(join(folder("outages"), "projects.sqlite")),
     orchestrators: [tool("orca"), tool("paseo")],
     ...singlyOf(() => sources),
     readSources: async () => ({ ...sources }),

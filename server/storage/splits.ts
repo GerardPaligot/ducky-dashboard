@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import {
@@ -30,30 +31,24 @@ export const splitLaunches = (value: Split): ApprovedLaunch[] =>
 
 // The big tasks that become a few sub tasks. One record holds a whole split, so an approval
 // is one write.
-export function openSplits(path: string) {
-  const db = new DatabaseSync(path);
+export function openSplits(path: At) {
+  const db = openDatabase(path);
+  const toRecords = createRows(split);
+  const keptList = db.kept(
+    "SELECT id, record FROM splits ORDER BY rowid",
+    toRecords,
+  );
   db.exec(`
     CREATE TABLE IF NOT EXISTS splits (
       id TEXT PRIMARY KEY, taskId TEXT NOT NULL, record TEXT NOT NULL
     ) STRICT;
   `);
-  // One that is over stays, and each refresh asks for all of them. So each record is only
-  // checked again once it changed.
-  const known = new Map<unknown, { record: unknown; value: Split }>();
-  function read(row: Record<string, unknown>): Split {
-    const { id, record } = row;
-    const last = known.get(id);
-    if (last && last.record === record) return last.value;
-    const value = readSplit(row);
-    known.set(id, { record, value });
-    return value;
-  }
+  const read = (row: Record<string, unknown>): Split => toRecords([row])[0]!;
   const get = (id: string): Split | undefined => {
     const row = db.prepare("SELECT id, record FROM splits WHERE id=?").get(id);
     return row && read(row);
   };
-  const list = (): Split[] =>
-    db.prepare("SELECT id, record FROM splits ORDER BY rowid").all().map(read);
+  const list = (): Split[] => keptList();
   const openOf = (taskId: string) =>
     db
       .prepare("SELECT id, record FROM splits WHERE taskId=? ORDER BY rowid")

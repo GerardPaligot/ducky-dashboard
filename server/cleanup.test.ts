@@ -1,5 +1,6 @@
 import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
+import { newDatabase } from "../testing/database.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { link, prepared } from "./prepared.fixture.ts";
 import { test, type TestContext } from "node:test";
@@ -290,7 +291,7 @@ async function serve(
     readSources: async () => none,
     readPublished: sourcesOf((command, args) => f.github.run(command, args))
       .readPublished,
-    dbPath,
+    dbPath: newDatabase(dbPath),
     ...more,
   }).local.listen(0, "127.0.0.1");
   t.after(() => {

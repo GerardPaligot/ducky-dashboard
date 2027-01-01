@@ -1,9 +1,9 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 
 // What the code service does not always say about a pull request, and what the owner hid.
-export function openPulls(path: string) {
-  const db = new DatabaseSync(path);
+export function openPulls(path: At) {
+  const db = openDatabase(path);
   // `quietHidden` is the date of the last change when the owner hid it.
   db.exec(`
     CREATE TABLE IF NOT EXISTS pulls (

@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { markedId } from "../../shared/bug-tests.ts";
 import {
@@ -17,8 +18,8 @@ const withoutText = ({ label, type, kind, secret, marked }: TestFinding) => ({
 
 // The tests of the reviewers on known bugs, and the bugs that the owner took out. An older
 // release ignores these tables.
-export function openBugTests(path: string) {
-  const db = new DatabaseSync(path);
+export function openBugTests(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS bugTests (
       id TEXT PRIMARY KEY, projectId TEXT NOT NULL, record TEXT NOT NULL
@@ -28,12 +29,20 @@ export function openBugTests(path: string) {
       PRIMARY KEY (sourceId, pull, finding)
     ) STRICT;
   `);
+  const toTests = createRows(bugTest);
+  const now = db.kept(
+    "SELECT id, record FROM bugTests WHERE json_extract(record,'$.state.kind')='running' ORDER BY rowid",
+    toTests,
+  );
+  const every = db.kept(
+    "SELECT id, record FROM bugTests ORDER BY rowid",
+    toTests,
+  );
   const get = (id: string): BugTest | undefined => {
     const row = db.prepare("SELECT record FROM bugTests WHERE id=?").get(id);
     return row && testOf(row);
   };
-  const all = () =>
-    db.prepare("SELECT record FROM bugTests ORDER BY rowid").all().map(testOf);
+  const all = (): BugTest[] => every();
   const save = (test: BugTest) =>
     void db
       .prepare("UPDATE bugTests SET record=? WHERE id=?")
@@ -58,13 +67,7 @@ export function openBugTests(path: string) {
         )
         .all(projectId)
         .map(testOf),
-    running: (): BugTest[] =>
-      db
-        .prepare(
-          "SELECT record FROM bugTests WHERE json_extract(record,'$.state.kind')='running' ORDER BY rowid",
-        )
-        .all()
-        .map(testOf),
+    running: (): BugTest[] => now(),
     // Nothing waits between the read and the write. Without a new value, nothing changes.
     change(
       id: string,

@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 
 const time = z.iso.datetime();
@@ -19,8 +19,8 @@ const reminder = z.object({
 export type Reminder = z.infer<typeof reminder>;
 
 // The waits that Ducky reminds of. An older release ignores this table.
-export function openReminders(path: string) {
-  const db = new DatabaseSync(path);
+export function openReminders(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS reminders (
       item TEXT PRIMARY KEY, wait TEXT NOT NULL, since TEXT NOT NULL,

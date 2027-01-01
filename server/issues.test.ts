@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { openPages, pagesOf } from "./whole-page.fixture.ts";
 import { folder } from "../testing/folder.ts";
+import { newDatabase } from "../testing/database.ts";
 import { memory } from "./repositories.fixture.ts";
 import { checkout, paseoProviders } from "./fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
@@ -162,7 +163,7 @@ async function world(t: TestContext) {
     // The open pull requests of a branch.
     return [];
   });
-  const dbPath = join(tmp, "ducky.sqlite");
+  const dbPath = newDatabase(join(tmp, "ducky.sqlite"));
   const { local, observe } = createDucky({
     ...fakeServices,
     dbPath,

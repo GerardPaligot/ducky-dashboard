@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { approvedPart, unfilled } from "./workflows.fixture.ts";
 import { folder } from "../testing/folder.ts";
+import { newDatabase } from "../testing/database.ts";
 import { fakeServices, usualTools } from "./services.fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
@@ -176,7 +177,7 @@ async function world(
   const services: Services = {
     ...fakeServices,
     shared,
-    dbPath: join(folder("db"), "ducky.sqlite"),
+    dbPath: newDatabase(join(folder("db"), "ducky.sqlite")),
     orchestrators: [tool],
     async readOpenPR() {
       if (state.githubDown) throw Error("private");

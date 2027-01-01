@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import {
   ownQuestion,
@@ -48,8 +49,8 @@ export const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 // What happened in the projects, and what the bots with a job of the owner did about it. One
 // connection, so an answer and its starts are one transaction.
-export function openOwnBots(path: string) {
-  const db = new DatabaseSync(path);
+export function openOwnBots(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS projectEvents (
       id INTEGER PRIMARY KEY AUTOINCREMENT, projectId TEXT NOT NULL,
@@ -78,6 +79,30 @@ export function openOwnBots(path: string) {
   `);
   const questions = recordsIn<OwnQuestion>(db, "ownQuestions", ownQuestion);
   const starts = recordsIn<OwnStart>(db, "ownStarts", ownStart);
+  const keptOpen = db.kept(
+    "SELECT id, record FROM ownStarts WHERE record ->> '$.state.kind' <> 'over' ORDER BY rowid",
+    starts.toRecords,
+  );
+  const asked = db.kept(
+    "SELECT id, record FROM ownQuestions WHERE record ->> '$.cleared' IS NULL ORDER BY rowid",
+    questions.toRecords,
+  );
+  const lastAsked = db.kept(
+    `SELECT id, record FROM ownQuestions
+              WHERE projectId=? AND record ->> '$.trial' IS NULL
+              ORDER BY rowid DESC LIMIT ?`,
+    questions.toRecords,
+  );
+  const asks = db.kept("SELECT asks FROM ownDefaults", (rows) =>
+    rows.map((row) => !!row.asks),
+  );
+  const pauses = db.kept("SELECT botId FROM ownPauses ORDER BY rowid", (rows) =>
+    rows.map((row) => String(row.botId)),
+  );
+  const subjects = db.kept(
+    "SELECT json_array(projectId, subject) AS id, subject, state, turn, day FROM eventStates WHERE projectId=?",
+    createRows(stateRow),
+  );
   const toQuestion = (row: Record<string, unknown>) =>
     ownQuestion.parse(recordOf(row));
   const toStart = (row: Record<string, unknown>) =>
@@ -123,17 +148,9 @@ export function openOwnBots(path: string) {
         );
       });
     },
-    asks: () => !!db.prepare("SELECT asks FROM ownDefaults").get()?.asks,
+    asks: () => asks()[0] ?? false,
     states: (projectId: string): Map<string, EventState> =>
-      new Map(
-        db
-          .prepare(
-            "SELECT subject, state, turn, day FROM eventStates WHERE projectId=?",
-          )
-          .all(projectId)
-          .map((row) => stateRow.parse(row))
-          .map((state) => [state.subject, state]),
-      ),
+      new Map(subjects(projectId).map((state) => [state.subject, state])),
     // The new states with their events, all of them or none. `seen` did not change.
     note(projectId: string, changes: Change[], seen: string[], now: number) {
       if (!changes.length && !seen.length) return;
@@ -221,23 +238,10 @@ export function openOwnBots(path: string) {
     questions: {
       ...questions,
       // Those that a check still has to follow, the oldest first.
-      open: (): OwnQuestion[] =>
-        db
-          .prepare(
-            "SELECT record FROM ownQuestions WHERE record ->> '$.cleared' IS NULL ORDER BY rowid",
-          )
-          .all()
-          .map(toQuestion),
+      open: (): OwnQuestion[] => asked(),
       // The last ones of a project that were no trial, the latest first.
       latest: (projectId: string, most = 1): OwnQuestion[] =>
-        db
-          .prepare(
-            `SELECT record FROM ownQuestions
-              WHERE projectId=? AND record ->> '$.trial' IS NULL
-              ORDER BY rowid DESC LIMIT ?`,
-          )
-          .all(projectId, most)
-          .map(toQuestion),
+        lastAsked(projectId, most),
       // The last ones whose answer refused this bot, the latest first.
       refusing: (botId: string, most: number): OwnQuestion[] =>
         db
@@ -261,13 +265,7 @@ export function openOwnBots(path: string) {
     starts: {
       ...starts,
       // Those that are not over, the oldest first.
-      open: (): OwnStart[] =>
-        db
-          .prepare(
-            "SELECT record FROM ownStarts WHERE record ->> '$.state.kind' <> 'over' ORDER BY rowid",
-          )
-          .all()
-          .map(toStart),
+      open: (): OwnStart[] => keptOpen(),
       // The last ones of a bot, the latest first.
       by: (botId: string, most: number): OwnStart[] =>
         db
@@ -312,11 +310,7 @@ export function openOwnBots(path: string) {
           .all(botId)
           .map((row) => Number(row.eventId)),
       ),
-    paused: (): string[] =>
-      db
-        .prepare("SELECT botId FROM ownPauses ORDER BY rowid")
-        .all()
-        .map((row) => String(row.botId)),
+    paused: (): string[] => pauses(),
     setPaused: (botId: string, paused: boolean) =>
       void db
         .prepare(

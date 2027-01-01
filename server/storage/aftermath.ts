@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { pullAt } from "../../shared/links.ts";
 import { type ProblemReason } from "../../shared/schema/merge-days.ts";
@@ -47,8 +48,8 @@ const urlOf = (repository: string, number: number | "") =>
 // The merges that had a problem, and when each one landed. It stays when the problem is
 // repaired. Only numbers, IDs and times, never a text of the code service. Addresses and
 // repositories are in small letters.
-export function openAftermath(path: string) {
-  const db = new DatabaseSync(path);
+export function openAftermath(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS landedPulls (
       url TEXT PRIMARY KEY, at TEXT NOT NULL
@@ -71,12 +72,12 @@ export function openAftermath(path: string) {
   // numbers is ":".
   const isIn = "url >= $home AND url < $home || ':'";
   const homeOf = (repository: string) => ({ home: urlOf(repository, "") });
-  const state = (repository: string): LastRead | undefined => {
-    const row = db
-      .prepare("SELECT * FROM aftermathReads WHERE repository=?")
-      .get(repository.toLowerCase());
-    return row && lastRead.parse(row);
-  };
+  const reads = db.kept(
+    "SELECT *, repository AS id FROM aftermathReads WHERE repository=?",
+    createRows(lastRead),
+  );
+  const state = (repository: string): LastRead | undefined =>
+    reads(repository.toLowerCase())[0];
   return {
     state,
     // When each pull request landed, by its number.

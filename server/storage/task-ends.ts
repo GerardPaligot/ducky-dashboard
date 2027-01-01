@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import {
   taskEnd,
   type ShownTaskEnd,
@@ -9,21 +10,26 @@ import { recordOf } from "./records.ts";
 
 // The ends of the work on the tasks that a command of the owner marks as done. A change needs
 // the state that was seen, so that a command never starts twice for one end.
-export function openTaskEnds(path: string) {
-  const db = new DatabaseSync(path);
+export function openTaskEnds(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS taskEnds (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
   `);
   const parse = (row: Record<string, unknown>) => taskEnd.parse(recordOf(row));
+  const toRecords = createRows(taskEnd);
+  const keptIn = db.kept(
+    "SELECT id, record FROM taskEnds WHERE record ->> '$.state.kind' IN (SELECT value FROM json_each(?)) ORDER BY rowid",
+    toRecords,
+  );
+  const done = db.kept(
+    "SELECT record ->> '$.taskId' AS task, record ->> '$.state.at' AS at FROM taskEnds WHERE record ->> '$.state.kind'='done'",
+    (rows) =>
+      rows.map((row) => ({ task: String(row.task), at: String(row.at) })),
+  );
   const inState = (...kinds: TaskEndState["kind"][]): TaskEnd[] =>
-    db
-      .prepare(
-        "SELECT record FROM taskEnds WHERE record ->> '$.state.kind' IN (SELECT value FROM json_each(?)) ORDER BY rowid",
-      )
-      .all(JSON.stringify(kinds))
-      .map(parse);
+    keptIn(JSON.stringify(kinds));
   const change = (
     { id, state, tries }: TaskEnd,
     next: Partial<Pick<TaskEnd, "revision" | "state" | "tries" | "url">>,
@@ -53,15 +59,14 @@ export function openTaskEnds(path: string) {
         ({ revision: _, ...end }) => end,
       ),
     // The tasks that were closed at this time or later.
-    closedSince: (time: number) =>
-      new Set(
-        db
-          .prepare(
-            "SELECT record ->> '$.taskId' AS task FROM taskEnds WHERE record ->> '$.state.kind'='done' AND record ->> '$.state.at'>=?",
-          )
-          .all(new Date(time).toISOString())
-          .map(({ task }) => String(task)),
-      ),
+    closedSince(time: number) {
+      const since = new Date(time).toISOString();
+      return new Set(
+        done()
+          .filter((end) => end.at >= since)
+          .map((end) => end.task),
+      );
+    },
     // Only `noteEnd` calls it. False when this end is known.
     add: (value: TaskEnd) =>
       db

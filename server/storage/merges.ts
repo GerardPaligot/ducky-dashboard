@@ -1,10 +1,10 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { mergeMethod, type MergeMethod } from "../../shared/schema/merges.ts";
 
 // How the owner last merged in each repository, and when Ducky last asked for a merge there.
-export function openMerges(path: string) {
-  const db = new DatabaseSync(path);
+export function openMerges(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS merges (
       repository TEXT PRIMARY KEY, method TEXT NOT NULL
@@ -14,6 +14,10 @@ export function openMerges(path: string) {
     ) STRICT;
   `);
   const read = db.prepare("SELECT method FROM merges WHERE repository=?");
+  const askedAt = db.kept(
+    "SELECT at FROM mergeTimes WHERE repository=?",
+    (rows) => rows.map((row) => z.string().parse(row.at)),
+  );
   return {
     lastMethod: (repository: string): MergeMethod | undefined =>
       mergeMethod.safeParse(read.get(repository.toLowerCase())?.method).data,
@@ -29,12 +33,8 @@ export function openMerges(path: string) {
         new Date().toISOString(),
       );
     },
-    lastAt(repository: string): string | undefined {
-      const row = db
-        .prepare("SELECT at FROM mergeTimes WHERE repository=?")
-        .get(repository.toLowerCase());
-      return row && z.string().parse(row.at);
-    },
+    lastAt: (repository: string): string | undefined =>
+      askedAt(repository.toLowerCase())[0],
     close: () => db.close(),
   };
 }

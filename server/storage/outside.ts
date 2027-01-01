@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import {
   confirmedText,
@@ -10,13 +11,17 @@ const parse = (row: Record<string, unknown>): ConfirmedText =>
 
 // The last text of each task from outside that the owner confirmed. An older release ignores
 // this table.
-export function openOutside(path: string) {
-  const db = new DatabaseSync(path);
+export function openOutside(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS outsideTexts (
       taskId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
   `);
+  const every = db.kept(
+    "SELECT taskId AS id, record FROM outsideTexts ORDER BY rowid",
+    createRows(confirmedText),
+  );
   return {
     get(taskId: string) {
       const row = db
@@ -24,11 +29,7 @@ export function openOutside(path: string) {
         .get(taskId);
       return row && parse(row);
     },
-    list: () =>
-      db
-        .prepare("SELECT record FROM outsideTexts ORDER BY rowid")
-        .all()
-        .map(parse),
+    list: () => every(),
     save: (value: ConfirmedText) =>
       void db
         .prepare(

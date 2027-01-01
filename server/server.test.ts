@@ -2,7 +2,7 @@ import "../testing/setup.ts";
 import { pagesOf, responsesOf } from "./whole-page.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { asPage, checkout as path, paseoProviders } from "./fixture.ts";
-import { enable } from "./prepared.fixture.ts";
+import { enable, newDatabase } from "./prepared.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { test } from "node:test";
@@ -260,7 +260,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
 });
 
 test("Only workspaces of projects in Ducky can be linked or accessed, including after a server restart", async (t) => {
-  const dbPath = join(folder("projects"), "settings.db");
+  const dbPath = newDatabase(join(folder("projects"), "settings.db"));
   const created: string[][] = [];
   const other = {
     ...ws,
@@ -470,7 +470,7 @@ test("existing Ducky SQLite project bindings survive the source kind migration",
 });
 
 test("Task launches survive restart, retries, missing confirmations and project changes", async (t) => {
-  const dbPath = join(folder("launch"), "projects.sqlite");
+  const dbPath = newDatabase(join(folder("launch"), "projects.sqlite"));
   const host = process.env.PASEO_HOST;
   delete process.env.PASEO_HOST;
   t.after(() => {
@@ -1058,7 +1058,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
   const toolsPR = makePR("example/tools", "42");
   // The real source answers every refresh from one cached array.
   const personal = [makePR("example/checkout", "99")];
-  const dbPath = join(tmp, "ducky.sqlite");
+  const dbPath = newDatabase(join(tmp, "ducky.sqlite"));
   const server = createDucky({
     ...fakeServices,
     dbPath,

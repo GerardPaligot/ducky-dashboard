@@ -5,6 +5,9 @@ import { sameSource } from "../shared/tasks.ts";
 import { folder } from "../testing/folder.ts";
 import { openProjects } from "./storage/projects.ts";
 
+// For a test that is at its length limit and imports this file already.
+export { newDatabase } from "../testing/database.ts";
+
 // Builds a folder once for each test file, then copies it for each test. Copying a
 // repository starts no Git process.
 export function prepared(name: string, build: (path: string) => void) {

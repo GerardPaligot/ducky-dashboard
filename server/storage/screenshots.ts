@@ -1,5 +1,7 @@
+import { createParsed } from "./parsed.ts";
+import { openDatabase, type Database } from "./database.ts";
 import { basename } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { type DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { screenshots } from "../../shared/schema/screenshots.ts";
 import { type Image } from "../images.ts";
@@ -51,7 +53,7 @@ const content = z.object({
 });
 
 function open(path: string) {
-  const db = new DatabaseSync(path);
+  const db = openDatabase(path);
   try {
     prepare(db);
     return db;
@@ -62,7 +64,7 @@ function open(path: string) {
 }
 
 // Ducky must also start with a file that is damaged. The images are then only in memory.
-function openOrDoWithout(path: string): { db: DatabaseSync; problem?: string } {
+function openOrDoWithout(path: string): { db: Database; problem?: string } {
   try {
     return { db: open(path) };
   } catch {
@@ -92,6 +94,11 @@ export function openScreenshots(dbPath?: string) {
   const { db, problem } = openOrDoWithout(
     dbPath ? fileFor(dbPath) : ":memory:",
   );
+  const kept = createParsed(z.looseObject({}).transform(readStored));
+  const read = (rows: Record<string, unknown>[]) =>
+    rows.flatMap((row) => kept(row.url, JSON.stringify(row)) ?? []);
+  const every = db.kept("SELECT * FROM screenshots ORDER BY url", read);
+  const one = db.kept("SELECT * FROM screenshots WHERE url=?", read);
   function clear(url: string) {
     db.prepare("DELETE FROM images WHERE url=?").run(url);
     db.prepare("DELETE FROM screenshots WHERE url=?").run(url);
@@ -99,17 +106,8 @@ export function openScreenshots(dbPath?: string) {
   return {
     // Why the images are not stored, for the owner.
     problem,
-    all: (): Stored[] =>
-      db
-        .prepare("SELECT * FROM screenshots ORDER BY url")
-        .all()
-        .flatMap((row) => readStored(row) ?? []),
-    of: (url: string): Stored | undefined =>
-      readStored(
-        db
-          .prepare("SELECT * FROM screenshots WHERE url=?")
-          .get(url.toLowerCase()),
-      ),
+    all: (): Stored[] => every(),
+    of: (url: string): Stored | undefined => one(url.toLowerCase())[0],
     // Takes the place of the earlier ones, except those that the record still shows.
     save(
       { requestId, version, record }: Stored,

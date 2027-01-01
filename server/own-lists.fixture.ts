@@ -1,3 +1,4 @@
+import { newDatabase } from "../testing/database.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -55,7 +56,11 @@ export async function ownLists(t: TestContext, more: Partial<Services> = {}) {
   const services: Services = {
     ...fakeServices,
     ...createSources(read, failures, limits),
-    ...{ failures, home: files, dbPath: join(folder("db"), "ducky.db") },
+    ...{
+      failures,
+      home: files,
+      dbPath: newDatabase(join(folder("db"), "ducky.db")),
+    },
     ...more,
   };
   let ducky = createContext(services);

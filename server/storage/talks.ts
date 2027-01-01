@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { talk, type Talk } from "../../shared/schema/talks.ts";
 import { raiseFormat, talks as format } from "./format.ts";
@@ -6,8 +7,13 @@ import { transaction } from "./transaction.ts";
 
 // The conversations of the tasks with the Chief of Staff, the oldest first. Of each work,
 // only the last one counts.
-export function openTalks(path: string) {
-  const db = new DatabaseSync(path);
+export function openTalks(path: At) {
+  const db = openDatabase(path);
+  const toRecords = createRows(talk);
+  const keptList = db.kept(
+    "SELECT id, record FROM talks ORDER BY rowid",
+    toRecords,
+  );
   db.exec(`
     CREATE TABLE IF NOT EXISTS talks (
       id TEXT PRIMARY KEY, work TEXT NOT NULL, record TEXT NOT NULL
@@ -23,18 +29,17 @@ export function openTalks(path: string) {
     const row = db.prepare("SELECT record FROM talks WHERE id=?").get(id);
     return row && parse(row);
   };
-  const of = (work: string): Talk[] =>
-    db
-      .prepare("SELECT record FROM talks WHERE work=? ORDER BY rowid")
-      .all(work)
-      .map(parse);
+  const ofWork = db.kept(
+    "SELECT id, record FROM talks WHERE work=? ORDER BY rowid",
+    toRecords,
+  );
+  const of = (work: string): Talk[] => ofWork(work);
   const replace = (value: Talk) =>
     db
       .prepare("UPDATE talks SET record=? WHERE id=?")
       .run(JSON.stringify(value), value.id);
   return {
-    list: (): Talk[] =>
-      db.prepare("SELECT record FROM talks ORDER BY rowid").all().map(parse),
+    list: (): Talk[] => keptList(),
     of,
     last: (work: string) => of(work).at(-1),
     // Adds one that starts next, in the place of the earlier ones of this work.

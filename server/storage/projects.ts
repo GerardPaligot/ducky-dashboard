@@ -1,6 +1,7 @@
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
 import { tasksIn } from "../../services/index.ts";
 import { existsSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { checkoutsIn } from "./checkouts.ts";
 import { createParsed } from "./parsed.ts";
 import { z } from "zod";
@@ -73,11 +74,84 @@ function fromRow({ taskSource, services, ...row }: Record<string, unknown>) {
 const toPublication = (row: Record<string, unknown>) =>
   publication.parse(JSON.parse(z.string().parse(row.record)));
 
-export function openProjects(path: string) {
+export function openProjects(path: At) {
   const parsedLaunch = createParsed(assignment);
   const toLaunch = (row: Record<string, unknown>) =>
     parsedLaunch(row.requestId, row.record);
-  const db = new DatabaseSync(path);
+  const db = openDatabase(path);
+  const parsedProject = createParsed(z.looseObject({}).transform(fromRow));
+  const project = (row: Record<string, unknown>) =>
+    parsedProject(row.id, JSON.stringify(row));
+  const inDucky = db.kept(
+    "SELECT projects.* FROM projects JOIN selection ON selection.id=projects.sourceId",
+    (rows) => withOwnLists(rows.map(project)),
+  );
+  const everyProject = db.kept("SELECT * FROM projects", (rows) =>
+    rows.map(project),
+  );
+  const selected = db.kept("SELECT id FROM selection ORDER BY id", (rows) =>
+    rows.map((row) => z.string().parse(row.id)),
+  );
+  const preferred = db.kept(
+    "SELECT account FROM accountDefaults WHERE sourceId=? AND orchestrator=? AND provider=?",
+    (rows) => rows.map((row) => z.string().parse(row.account)),
+  );
+  const parsedPublication = createParsed(publication);
+  const lastPublished = db.kept(
+    `SELECT requestId, record FROM publications WHERE rowid IN (SELECT max(rowid) FROM publications GROUP BY agentId)`,
+    (rows) => rows.map((r) => parsedPublication(r.requestId, r.record)),
+  );
+  const lastDraft = db.kept(
+    `SELECT requestId, record FROM publications WHERE json_extract(record, '$.sourceId')=? AND json_extract(record, '$.draft') IS NOT NULL ORDER BY rowid DESC LIMIT 1`,
+    (rows) => rows.map((r) => parsedPublication(r.requestId, r.record)),
+  );
+  const ofAgents = db.kept(
+    `SELECT requestId, record FROM assignments WHERE requestId IN (SELECT value FROM json_each(?)) OR record ->> '$.agentId' IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC`,
+    (rows) => rows.map(toLaunch),
+  );
+  const oneLaunch = db.kept(
+    "SELECT requestId, record FROM assignments WHERE requestId=?",
+    (rows) => rows.map(toLaunch),
+  );
+  const accounts = db.kept(
+    "SELECT agentId, account FROM agentAccounts",
+    (rows) => [
+      new Map(rows.map((r) => [String(r.agentId), String(r.account)])),
+    ],
+  );
+  const ofProject = db.kept(
+    "SELECT requestId, record FROM assignments WHERE projectId=? ORDER BY rowid DESC",
+    (rows) => rows.map(toLaunch),
+  );
+  const toLaunches = (rows: Record<string, unknown>[]) => rows.map(toLaunch);
+  const alone = db.kept(
+    "SELECT requestId, record FROM assignments WHERE json_extract(record, '$.planned') OR json_extract(record, '$.workflow') IS NOT NULL",
+    toLaunches,
+  );
+  const about = db.kept(
+    `SELECT requestId, record FROM assignments
+            WHERE record ->> '$.prNumber' IN (SELECT value FROM json_each(?1))
+              OR (?2 AND coalesce(record ->> '$.ended', 0) = 0)`,
+    toLaunches,
+  );
+  const messages = db.kept(
+    "SELECT requestId, record FROM assignments WHERE json_extract(record, '$.existingAgentId')=?",
+    toLaunches,
+  );
+  const agentsIn = db.kept(
+    `SELECT requestId AS id, requestId, record ->> '$.agentId' AS agentId FROM assignments
+                WHERE requestId IN (SELECT value FROM json_each(?))
+                  AND agentId IS NOT NULL`,
+    createRows(z.object({ requestId: z.string(), agentId: z.string() })),
+  );
+  const problems = db.kept(
+    "SELECT since FROM projectProblems WHERE projectId=? AND tool=?",
+    (rows) => rows.map((row) => z.number().parse(row.since)),
+  );
+  const onePublication = db.kept(
+    "SELECT requestId, record FROM publications WHERE requestId=?",
+    (rows) => rows.map((r) => parsedPublication(r.requestId, r.record)),
+  );
   const raiseFor = (project: DuckyProject) => {
     if (!hasAgents(project) || !hasCode(project) || !hasList(project))
       raiseFormat(db, onThisMac);
@@ -87,8 +161,8 @@ export function openProjects(path: string) {
       .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")
       .get(table, name);
   const backUp = (suffix: string) => {
-    if (path !== ":memory:" && !existsSync(path + suffix))
-      db.prepare("VACUUM INTO ?").run(path + suffix);
+    if (db.file !== ":memory:" && !existsSync(db.file + suffix))
+      db.prepare("VACUUM INTO ?").run(db.file + suffix);
   };
   if (hasColumn("projects", "paseoProjectId")) {
     backUp(".before-orca");
@@ -163,26 +237,19 @@ export function openProjects(path: string) {
         .prepare("SELECT digest,agentId FROM globalRuns WHERE requestId=?")
         .get(requestId);
     },
-    globalRuns() {
-      return z
-        .array(
-          z.object({
-            requestId: z.string(),
-            agentId: z.string().nullable(),
-            taskId: z.string().nullable(),
-            // Absent for a run of an older version.
-            askedAt: z.string().nullable(),
-            profile: z.enum(profiles.map((p) => p.id)).nullable(),
-          }),
-        )
-        .parse(
-          db
-            .prepare(
-              "SELECT requestId,agentId,taskId,askedAt,profile FROM globalRuns ORDER BY rowid DESC",
-            )
-            .all(),
-        );
-    },
+    globalRuns: db.kept(
+      "SELECT requestId AS id,requestId,agentId,taskId,askedAt,profile FROM globalRuns ORDER BY rowid DESC",
+      createRows(
+        z.object({
+          requestId: z.string(),
+          agentId: z.string().nullable(),
+          taskId: z.string().nullable(),
+          // Absent for a run of an older version.
+          askedAt: z.string().nullable(),
+          profile: z.enum(profiles.map((p) => p.id)).nullable(),
+        }),
+      ),
+    ),
     reserveGlobal(request: GlobalRequest, digest: string, askedAt: string) {
       const { requestId, taskId, profile } = request;
       raiseForUse(db, profile);
@@ -203,24 +270,10 @@ export function openProjects(path: string) {
       );
     },
     assignments(projectId: string) {
-      return db
-        .prepare(
-          "SELECT requestId, record FROM assignments WHERE projectId=? ORDER BY rowid DESC",
-        )
-        .all(projectId)
-        .map(toLaunch);
+      return ofProject(projectId) as Assignment[];
     },
     // What an agent got after its launch. An index finds them, unlike a read of the project.
-    messagesTo(agentId: string): Assignment[] {
-      return db
-        .prepare(
-          "SELECT record FROM assignments WHERE json_extract(record, '$.existingAgentId')=?",
-        )
-        .all(agentId)
-        .map((row) =>
-          assignment.parse(JSON.parse(z.string().parse(row.record))),
-        );
-    },
+    messagesTo: (agentId: string): Assignment[] => messages(agentId),
     // The launches of one workflow. It parses no other one.
     launchesOfRun({ id, projectId }: { id: string; projectId: string }) {
       return db
@@ -233,47 +286,20 @@ export function openProjects(path: string) {
           assignment.parse(JSON.parse(z.string().parse(row.record))),
         );
     },
-    assignment(requestId: string) {
-      const row = db
-        .prepare("SELECT requestId, record FROM assignments WHERE requestId=?")
-        .get(requestId);
-      return row && toLaunch(row);
+    assignment(requestId: string): Assignment | undefined {
+      return oneLaunch(requestId)[0];
     },
     // What Ducky started without a click, from a plan or a workflow. Those of removed
     // projects too, because their agents still run.
-    unattended(): Assignment[] {
-      return db
-        .prepare(
-          "SELECT requestId, record FROM assignments WHERE json_extract(record, '$.planned') OR json_extract(record, '$.workflow') IS NOT NULL",
-        )
-        .all()
-        .map(toLaunch);
-    },
+    unattended: (): Assignment[] => alone(),
     // The launches of these agents, and these launches, the latest first. It parses no
     // other one.
-    launchesOf(agentIds: string[], requestIds: string[]): Assignment[] {
-      return db
-        .prepare(
-          `SELECT requestId, record FROM assignments
-            WHERE requestId IN (SELECT value FROM json_each(?))
-              OR record ->> '$.agentId' IN (SELECT value FROM json_each(?))
-            ORDER BY rowid DESC`,
-        )
-        .all(JSON.stringify(requestIds), JSON.stringify(agentIds))
-        .map(toLaunch);
-    },
+    launchesOf: (agentIds: string[], requestIds: string[]): Assignment[] =>
+      ofAgents(JSON.stringify(requestIds), JSON.stringify(agentIds)),
     // Those on a pull request with one of these numbers, and with \`unended\`, every one that
     // did not end.
-    launchesAbout(numbers: number[], unended: boolean): Assignment[] {
-      return db
-        .prepare(
-          `SELECT requestId, record FROM assignments
-            WHERE record ->> '$.prNumber' IN (SELECT value FROM json_each($numbers))
-              OR ($unended AND coalesce(record ->> '$.ended', 0) = 0)`,
-        )
-        .all({ numbers: JSON.stringify(numbers), unended: Number(unended) })
-        .map(toLaunch);
-    },
+    launchesAbout: (numbers: number[], unended: boolean): Assignment[] =>
+      about(JSON.stringify(numbers), Number(unended)),
     // Two projects can share a repository, and so its worktrees.
     allAssignments(): Assignment[] {
       return this.list().flatMap((p) => this.assignments(p.id));
@@ -314,40 +340,25 @@ export function openProjects(path: string) {
     },
     // The new agents that Ducky started, in any project or in none. Reading the whole
     // records would take much longer.
-    starts: () =>
-      z
-        .array(
-          z.object({
-            requestId: z.string(),
-            agentId: z.string().nullable(),
-            prNumber: z.number().nullable(),
-            // The hash of the name that its tool did not confirm.
-            unnamed: z.string().nullable(),
-          }),
-        )
-        .parse(
-          db
-            .prepare(
-              `SELECT started.*, unnamed.name AS unnamed FROM (
+    starts: db.kept(
+      `SELECT started.requestId AS id, started.*, unnamed.name AS unnamed FROM (
                 SELECT requestId, json_extract(record, '$.agentId') AS agentId,
                   json_extract(record, '$.prNumber') AS prNumber FROM assignments
                   WHERE json_extract(record, '$.existingAgentId') IS NULL
                 UNION SELECT requestId, agentId, NULL FROM globalRuns
               ) started LEFT JOIN unnamed USING (requestId)`,
-            )
-            .all(),
-        ),
-    // The agents of these launches. Unlike `starts`, it does not read the others.
-    agentsOf: (requestIds: string[]) =>
-      z.array(z.object({ requestId: z.string(), agentId: z.string() })).parse(
-        db
-          .prepare(
-            `SELECT requestId, record ->> '$.agentId' AS agentId FROM assignments
-                WHERE requestId IN (SELECT value FROM json_each(?))
-                  AND agentId IS NOT NULL`,
-          )
-          .all(JSON.stringify(requestIds)),
+      createRows(
+        z.object({
+          requestId: z.string(),
+          agentId: z.string().nullable(),
+          prNumber: z.number().nullable(),
+          // The hash of the name that its tool did not confirm.
+          unnamed: z.string().nullable(),
+        }),
       ),
+    ),
+    // The agents of these launches. Unlike `starts`, it does not read the others.
+    agentsOf: (requestIds: string[]) => agentsIn(JSON.stringify(requestIds)),
     expectName(requestId: string, hash: string) {
       db.prepare("INSERT OR REPLACE INTO unnamed VALUES (?,?)").run(
         requestId,
@@ -370,25 +381,13 @@ export function openProjects(path: string) {
         .all()
         .map(toPublication),
     // The latest request of each agent.
-    lastPublications(): Publication[] {
-      return db
-        .prepare(
-          `SELECT record FROM publications WHERE rowid IN
-          (SELECT max(rowid) FROM publications GROUP BY agentId)`,
-        )
-        .all()
-        .map(toPublication);
-    },
+    lastPublications: (): Publication[] => lastPublished(),
     // The same, unless the code service has its work since.
     publications(): Publication[] {
       return this.lastPublications().filter((p) => !p.done);
     },
-    publication(requestId: string): Publication | undefined {
-      const row = db
-        .prepare("SELECT record FROM publications WHERE requestId=?")
-        .get(requestId);
-      return row && toPublication(row);
-    },
+    publication: (requestId: string): Publication | undefined =>
+      onePublication(requestId)[0],
     // Null when the ID belongs to another request.
     previousPublication(requestId: string, digest: string) {
       const row = db
@@ -422,27 +421,12 @@ export function openProjects(path: string) {
     releasePublication(requestId: string) {
       db.prepare("DELETE FROM publications WHERE requestId=?").run(requestId);
     },
-    prefersDraft(sourceId: string) {
-      const row = db
-        .prepare(
-          `SELECT record FROM publications
-          WHERE json_extract(record, '$.sourceId')=?
-            AND json_extract(record, '$.draft') IS NOT NULL
-          ORDER BY rowid DESC LIMIT 1`,
-        )
-        .get(sourceId);
-      return !!row && !!toPublication(row).draft;
-    },
+    prefersDraft: (sourceId: string) => !!lastDraft(sourceId)[0]?.draft,
     preferredAccount(
       sourceId: string,
       { orchestrator, provider }: Omit<AccountDefault, "sourceId" | "account">,
     ) {
-      const row = db
-        .prepare(
-          "SELECT account FROM accountDefaults WHERE sourceId=? AND orchestrator=? AND provider=?",
-        )
-        .get(sourceId, orchestrator, provider);
-      return row && z.string().parse(row.account);
+      return preferred(sourceId, orchestrator, provider)[0];
     },
     preferAccount(value: AccountDefault) {
       const { sourceId, orchestrator, provider, account } = value;
@@ -458,10 +442,7 @@ export function openProjects(path: string) {
     },
     // The account that Ducky last confirmed for an agent whose tool does not tell.
     agentAccount(agentId: string) {
-      const row = db
-        .prepare("SELECT account FROM agentAccounts WHERE agentId=?")
-        .get(agentId);
-      return row && z.string().parse(row.account);
+      return accounts()[0].get(agentId);
     },
     rememberAccount(agentId: string, account?: string) {
       if (account)
@@ -473,14 +454,8 @@ export function openProjects(path: string) {
     },
     // Since when what the tools and Git answer does not fit the link of a project. With
     // a tool, since when only that one hides the project.
-    problemSince(projectId: string, tool = ""): number | undefined {
-      const row = db
-        .prepare(
-          "SELECT since FROM projectProblems WHERE projectId=? AND tool=?",
-        )
-        .get(projectId, tool);
-      return row && z.number().parse(row.since);
-    },
+    problemSince: (projectId: string, tool = ""): number | undefined =>
+      problems(projectId, tool)[0],
     // Whether it is a new one.
     startProblem: (projectId: string, since: number, tool = "") =>
       db
@@ -506,12 +481,7 @@ export function openProjects(path: string) {
     close: () => db.close(),
     // The projects in Ducky, always in the same order.
     enabled() {
-      return new Set(
-        db
-          .prepare("SELECT id FROM selection ORDER BY id")
-          .all()
-          .map((row) => z.string().parse(row.id)),
-      );
+      return new Set(selected());
     },
     enable(id: string) {
       db.prepare("INSERT OR IGNORE INTO selection VALUES (?)").run(id);
@@ -577,21 +547,11 @@ export function openProjects(path: string) {
       ).run(toRow(project));
     },
     list() {
-      return withOwnLists(
-        db
-          .prepare(
-            "SELECT projects.* FROM projects JOIN selection ON selection.id=projects.sourceId",
-          )
-          .all()
-          .map(fromRow),
-      );
+      return inDucky();
     },
     // Those of removed projects too, which `list` leaves out.
     all() {
-      return withOwnLists(
-        db.prepare("SELECT * FROM projects").all().map(fromRow),
-        this.list(),
-      );
+      return withOwnLists(everyProject(), this.list());
     },
   };
 }

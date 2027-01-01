@@ -1,3 +1,4 @@
+import { newDatabase } from "../testing/database.ts";
 import { branchesAnswer } from "../services/github/github.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { asPage, paseoProviders } from "./fixture.ts";
@@ -61,7 +62,7 @@ export function fixture(followed?: string, pushed = false) {
     taskIds: ["42"],
   };
   const state = {
-    dbPath: join(tmp, "db.sqlite"),
+    dbPath: newDatabase(join(tmp, "db.sqlite")),
     paseoDown: false,
     orcaDown: false,
     // A tool can take a moment to list the agent it started.

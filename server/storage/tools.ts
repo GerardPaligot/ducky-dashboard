@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import {
   orchestratorId,
   type OrchestratorId,
@@ -6,8 +6,8 @@ import {
 
 // The agent tools that answered at least once. When the command of one of them is not
 // found, it may be updating. Any other was never installed.
-export function openTools(path: string) {
-  const db = new DatabaseSync(path);
+export function openTools(path: At) {
+  const db = openDatabase(path);
   db.exec("CREATE TABLE IF NOT EXISTS tools (id TEXT PRIMARY KEY) STRICT;");
   const save = db.prepare("INSERT OR IGNORE INTO tools VALUES (?)");
   const used = new Set(

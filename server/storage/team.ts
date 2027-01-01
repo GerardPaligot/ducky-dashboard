@@ -1,4 +1,6 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRows } from "./parsed.ts";
+import { openDatabase, type At } from "./database.ts";
+import { type DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { choiceOf, letsChief } from "../../shared/blocked.ts";
 import { relinked } from "../../shared/follow.ts";
@@ -53,8 +55,25 @@ const saveTeam = (db: DatabaseSync, value: NamedTeam) =>
 
 // The teams, which checkouts follow them, and one transaction for a change of all of them. The
 // other stores own their tables, and only one connection can write to all of them at once.
-export function openTeam(path: string) {
-  const db = new DatabaseSync(path);
+export function openTeam(path: At) {
+  const db = openDatabase(path);
+  const keptTeams = db.kept(
+    "SELECT id, record FROM teams ORDER BY rowid",
+    createRows(team),
+  );
+  const toFollows = createRows(following);
+  const keptFollows = tables.map((table) =>
+    db.kept(
+      `SELECT sourceId AS id, record FROM ${table} ORDER BY rowid`,
+      toFollows,
+    ),
+  );
+  const followed = tables.map((table) =>
+    db.kept(
+      `SELECT sourceId AS id, record FROM ${table} WHERE sourceId=?`,
+      toFollows,
+    ),
+  );
   db.exec(`
     -- In a table of its own, because an older release cannot read a bot or a workflow with
     -- another field.
@@ -71,16 +90,8 @@ export function openTeam(path: string) {
     for (const table of tables)
       db.prepare(`DELETE FROM ${table} WHERE sourceId=?`).run(sourceId);
   };
-  const read = (rows: { record?: unknown }[]) =>
-    rows.map((row): unknown => JSON.parse(z.string().parse(row.record)));
-  const recordsOf = (table: string) =>
-    read(db.prepare(`SELECT record FROM ${table} ORDER BY rowid`).all());
-  const list = (): Following[] =>
-    tables.flatMap((table) =>
-      recordsOf(table).map((row) => following.parse(row)),
-    );
-  const teams = (): NamedTeam[] =>
-    recordsOf("teams").map((row) => team.parse(row));
+  const list = (): Following[] => keptFollows.flatMap((l) => l());
+  const teams = (): NamedTeam[] => keptTeams();
   const write = (link: Following) => {
     const table = tableOf(link);
     for (const other of tables)
@@ -116,7 +127,7 @@ export function openTeam(path: string) {
   // Every project in Ducky says who answers its blocked agents, unless it does as the first
   // team. Until there were several teams, that one also spoke for those that follow nothing.
   function addAnswerers() {
-    // Without a file, each store has a database of its own.
+    // A store that is opened alone in a test has a database of its own.
     if (!has(db, "selection") || !has(db, "answering")) return;
     const ofFirst = choiceOf(listAnswering(db), teamId);
     for (const row of db
@@ -136,13 +147,7 @@ export function openTeam(path: string) {
     follows: list,
     // Only this checkout, for what runs often.
     followsOf: (sourceId: string): Following[] =>
-      tables.flatMap((table) =>
-        read(
-          db
-            .prepare(`SELECT record FROM ${table} WHERE sourceId=?`)
-            .all(sourceId),
-        ).map((row) => following.parse(row)),
-      ),
+      followed.flatMap((of) => of(sourceId)),
     stop,
     teams,
     // Once at each start, before `relink`: what the update to several teams needs, and what an

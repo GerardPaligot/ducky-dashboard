@@ -1,12 +1,12 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import {
   worktreeRun,
   type WorktreeRun,
 } from "../../shared/schema/worktrees.ts";
 
 // The last removal of worktrees, so that its result is still there after a restart.
-export function openRemovals(path: string) {
-  const db = new DatabaseSync(path);
+export function openRemovals(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS removals (
       only INTEGER PRIMARY KEY CHECK (only = 1), record TEXT NOT NULL

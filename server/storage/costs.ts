@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import { orchestratorId } from "../../shared/schema/tools.ts";
 import {
@@ -48,8 +48,8 @@ const counts = [
 
 // What the agents used. It stays when an agent, its conversation or its project is gone.
 // An amount is never here, because `shared/prices.ts` can learn a price later.
-export function openCosts(path: string) {
-  const db = new DatabaseSync(path);
+export function openCosts(path: At) {
+  const db = openDatabase(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS costMessages (
       id TEXT PRIMARY KEY, agentId TEXT NOT NULL,
@@ -120,6 +120,18 @@ export function openCosts(path: string) {
       throw error;
     }
   }
+  const lastUsed = db.kept(
+    `SELECT m.model FROM json_each(?) AS a CROSS JOIN costMessages AS m
+           ON m.rowid = (SELECT rowid FROM costMessages
+             WHERE agentId=a.value AND inside IS NULL AND model<>'unknown'
+             ORDER BY at DESC LIMIT 1)
+           ORDER BY a.key LIMIT 1`,
+    (rows) => rows.map((row) => z.string().parse(row.model)),
+  );
+  const tasksOf = db.kept(
+    "SELECT taskId FROM costPulls WHERE url=? ORDER BY taskId",
+    (rows) => rows.map((row) => z.string().parse(row.taskId)),
+  );
   return {
     file(file: string): ReadState | undefined {
       const row = readFile.get(file);
@@ -166,18 +178,8 @@ export function openCosts(path: string) {
       })),
     // The model that the first of these agents with a known one used last, without those of
     // its helpers and those without a name. One query, because the page asks again and again.
-    lastModel(agentIds: string[]): string | undefined {
-      const row = db
-        .prepare(
-          `SELECT m.model FROM json_each(?) AS a CROSS JOIN costMessages AS m
-           ON m.rowid = (SELECT rowid FROM costMessages
-             WHERE agentId=a.value AND inside IS NULL AND model<>'unknown'
-             ORDER BY at DESC LIMIT 1)
-           ORDER BY a.key LIMIT 1`,
-        )
-        .get(JSON.stringify(agentIds));
-      return row && z.string().parse(row.model);
-    },
+    lastModel: (agentIds: string[]): string | undefined =>
+      lastUsed(JSON.stringify(agentIds))[0],
     // When its conversations were compacted. Undefined when that is not known.
     compactions(agentId: string): string[] | undefined {
       const isKnown = db
@@ -214,11 +216,7 @@ export function openCosts(path: string) {
         ...[agentId, projectId, botId, since],
       );
     },
-    tasksOfPull: (url: string): string[] =>
-      db
-        .prepare("SELECT taskId FROM costPulls WHERE url=? ORDER BY taskId")
-        .all(url.toLowerCase())
-        .map((row) => z.string().parse(row.taskId)),
+    tasksOfPull: (url: string): string[] => tasksOf(url.toLowerCase()),
     // The tasks of every pull request, with its address in small letters.
     links: () =>
       z
