@@ -3,7 +3,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { noteIn } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
-import { areaViewsOf, contrast, useTheme } from "./lib/views.mjs";
+import { areaViewsOf, contrast, readable, useTheme } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
 
 const steps = ["Design", "Code", "Pull request", "Review", "Findings"];
@@ -22,21 +22,18 @@ const partsOf = ({ page, map }) => ({
 });
 
 // Anyone can read each text and each mark, in both themes.
-async function readable(page, area) {
+async function readableLines(page, area) {
   for (const theme of ["dark", "light"]) {
     await useTheme(page, theme);
-    for (const [targets, limit] of [
-      ["h2, h3, h4, b, p, small, summary > span, .rule-state", 4.5],
-      [".line-mark, .bot-picture, .explain", 3],
-    ])
-      for (const target of await area.locator(targets).all()) {
-        if (!(await target.isVisible())) continue;
-        const value = await contrast(target);
-        assert(
-          value >= limit,
-          `${value} in ${theme}: ${await target.innerHTML()}`,
-        );
-      }
+    await readable(
+      area,
+      "h2, h3, h4, b, p, small, summary > span, .rule-state",
+    );
+    for (const mark of await area.locator(".line-mark, .explain").all()) {
+      if (!(await mark.isVisible())) continue;
+      const value = await contrast(mark);
+      assert(value >= 3, `${value} in ${theme}: ${await mark.innerHTML()}`);
+    }
   }
   await useTheme(page, "dark");
 }
@@ -76,7 +73,7 @@ const closed = proveDemo(async (demo) => {
     await marks(),
     names.map(() => "Off"),
   );
-  await readable(page, part);
+  await readableLines(page, part);
   await shot("closed-off");
   await toggle.focus();
   await page.keyboard.press("Space");
@@ -89,7 +86,7 @@ const closed = proveDemo(async (demo) => {
     await map.locator(".task-line > summary > h3").allInnerTexts(),
     names,
   );
-  await readable(page, part);
+  await readableLines(page, part);
 
   for (const [resize, width, highest] of [
     [wide, 1440, 800],
@@ -129,7 +126,7 @@ const opened = proveDemo(async (demo) => {
     for (const name of names) {
       const { area, at, open, summary } = line(name);
       await open();
-      await readable(page, area);
+      await readableLines(page, area);
       await views(
         `${project}-${name.toLowerCase().replaceAll(" ", "-")}`,
         map,

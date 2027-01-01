@@ -3,7 +3,7 @@ import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { partsOf } from "./lib/project.mjs";
 import { answerProject } from "./lib/server.mjs";
-import { areaViewsOf, contrast, useTheme } from "./lib/views.mjs";
+import { areaViewsOf, readable, useTheme } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
 
 const title = "Rules from the reviews";
@@ -33,13 +33,7 @@ const parts = (demo) => {
   };
 };
 
-const readable = async (area) => {
-  for (const target of await area
-    .locator("p, h3, h4, small, code, summary, .status, button:enabled")
-    .all())
-    if (await target.isVisible())
-      assert((await contrast(target)) >= 4.5, await target.innerText());
-};
+const texts = "p, h3, h4, small, code, summary, .status, button:enabled";
 
 const goToProject = (page) =>
   page.evaluate(() => {
@@ -66,7 +60,7 @@ await proveDemo(async (demo) => {
   assert.equal(await change.getByText("It takes the place of").count(), 1);
   // The two others are about no rule that Ducky follows.
   assert.equal(await card.getByText("The mistake came back").count(), 1);
-  await readable(card);
+  await readable(card, texts);
   await area("proposal", change);
 
   // A proposal comes first on the line. Without one, the rules are there.
@@ -113,11 +107,11 @@ await proveDemo(async (demo) => {
     .nth(1)
     .getByText("The mistake came back in 5 of 14 pull requests.")
     .waitFor();
-  await readable(followed);
+  await readable(followed, texts);
   await area("list", map, followed);
   await area("list-end", map, rows.last());
   await useTheme(page, "light");
-  await readable(followed);
+  await readable(followed, texts);
   await useTheme(page, "dark");
 
   // The rules stay after a choice.

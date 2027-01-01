@@ -3,7 +3,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { partsOf } from "./lib/project.mjs";
 import { answerProject } from "./lib/server.mjs";
-import { areaViewsOf, contrast, useTheme } from "./lib/views.mjs";
+import { areaViewsOf, readable, useTheme } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
 
 const title = "Cleanups";
@@ -36,13 +36,7 @@ const parts = (demo) => {
   };
 };
 
-const readable = async (area) => {
-  for (const target of await area
-    .locator("p, h3, h4, small, code, .status, button:enabled")
-    .all())
-    if (await target.isVisible())
-      assert((await contrast(target)) >= 4.5, await target.innerText());
-};
+const texts = "p, h3, h4, small, code, .status, button:enabled";
 
 // From Needs you to the pull request of each cleanup, with the keyboard.
 await proveDemo(async (demo) => {
@@ -79,10 +73,10 @@ await proveDemo(async (demo) => {
       .count(),
     10,
   );
-  await readable(card);
+  await readable(card, texts);
   await area("card", card);
   await useTheme(page, "light");
-  await readable(card);
+  await readable(card, texts);
   await useTheme(page, "dark");
 
   // New words are saved before the owner can accept them.
@@ -146,7 +140,7 @@ await proveDemo(async (demo) => {
   assert(await look.isDisabled());
   await area("working", map, garden);
   await later(garden.getByText(/^#\d+ has the cleanup/));
-  await readable(garden);
+  await readable(garden, texts);
   await area("written", map, garden);
   const starts = line.choice("When does it look?");
   await starts.value("After 20 merges").click();
@@ -168,7 +162,7 @@ await proveDemo(async (demo) => {
   await page.getByText("Demo · An agent will read it").waitFor();
   await enter(nevers.last());
   await nevers.last().and(page.locator("[aria-pressed=false]")).waitFor();
-  await readable(corrections);
+  await readable(corrections, texts);
   await area("corrections", map, corrections);
 });
 

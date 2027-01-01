@@ -44,7 +44,7 @@ export async function prove(run) {
 // Runs a proof in the demo, which must work without a single request.
 export const proveDemo = (run) =>
   prove(async (demo) => {
-    const { page, base, dialog, button, requests } = demo;
+    const { page, base, dialog, button, newAgent, openMore, requests } = demo;
     await page.goto(base + "/?demo");
     await page.evaluate(() => document.fonts.ready);
     const pickFolder = (name) =>
@@ -57,6 +57,16 @@ export const proveDemo = (run) =>
       await pickFolder(folder);
       await dialog.getByLabel(tracker, { exact: true }).check();
     };
-    await run({ ...demo, addProject, pickFolder });
+    // With a scene, the demo begins in a later state.
+    const visit = async (hash, scene = "") => {
+      await page.goto("about:blank");
+      await page.goto(`${base}/?demo${scene && "=" + scene}#${hash}`);
+    };
+    // The form of one more agent for the task on screen.
+    const another = async () => {
+      await openMore();
+      await newAgent.click();
+    };
+    await run({ ...demo, addProject, another, pickFolder, visit });
     assert.deepEqual(requests, []);
   });

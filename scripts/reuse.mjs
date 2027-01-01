@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { arch, platform, release } from "node:os";
 import { join } from "node:path";
-import { git, root, shared } from "./git.mjs";
+import { filesNow, root, shared } from "./git.mjs";
 import { say } from "./say.mjs";
 
 const week = 7 * 86_400_000;
@@ -27,13 +27,7 @@ function read() {
   try {
     const folder = shared();
     if (!folder) return;
-    // Git can ignore more, with rules that the checks do not know.
-    const files = git(
-      ...["ls-files", "-z", "--cached", "--others"],
-      "--exclude-per-directory=.gitignore",
-    );
-    // A conflict gives the same name several times.
-    const names = new Set(files.split("\0").filter(Boolean).sort());
+    const names = filesNow();
     const system = [process.version, platform(), arch(), release()];
     const hash = createHash("sha256").update(JSON.stringify(system));
     const stamps = [];

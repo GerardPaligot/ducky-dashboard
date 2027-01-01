@@ -17,6 +17,17 @@ export const git = (...args) =>
     stdio: ["ignore", "pipe", "ignore"],
   });
 
+// Every file that the checks can see, once, also a new one. Git can ignore more, with rules
+// that the checks do not know.
+export function filesNow() {
+  const files = git(
+    ...["ls-files", "-z", "--cached", "--others"],
+    "--exclude-per-directory=.gitignore",
+  );
+  // A conflict gives the same name several times.
+  return [...new Set(files.split("\0").filter(Boolean))].sort();
+}
+
 // A release unpacks a commit in a folder without Git. That folder can be inside another
 // repository, which knows nothing about these files.
 export const isWorktree = () => existsSync(join(root, ".git"));

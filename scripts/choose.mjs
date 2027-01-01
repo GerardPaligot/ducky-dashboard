@@ -35,7 +35,7 @@ function merging() {
 
 // What differs from the commit where the branch left the default one, committed or not.
 // During a merge, both sides count, or all that the default branch got would be a change.
-function changes() {
+export function changes() {
   const sides = merging()
     ? ["origin/HEAD", "HEAD", "MERGE_HEAD"]
     : ["HEAD", "origin/HEAD"];

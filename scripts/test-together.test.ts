@@ -56,7 +56,7 @@ test("Full runs of several worktrees work at the same time", async () => {
   const runs = [
     one.start("test.mjs"),
     two.start("test.mjs"),
-    three.start("proof.mjs"),
+    three.start("proof.mjs", ["all"]),
   ];
   // Each one started while the others still work.
   for (const [i, place] of places.entries()) await place.started(runs[i]);
@@ -68,11 +68,11 @@ test("Full runs of several worktrees work at the same time", async () => {
   }
 });
 
-for (const script of ["test.mjs", "proof.mjs"]) {
+for (const [script, ...args] of [["test.mjs"], ["proof.mjs", "all"]]) {
   test(`A killed ${script} leaves nothing, and stops nothing of another one`, async () => {
     const [one, two] = worktrees("one", "two");
-    const killed = one.start(script);
-    const other = two.start(script);
+    const killed = one.start(script, args);
+    const other = two.start(script, args);
     await one.started(killed);
     await two.started(other);
     killed.child.kill("SIGKILL");
@@ -84,9 +84,9 @@ for (const script of ["test.mjs", "proof.mjs"]) {
 
   test(`A full run of ${script} that works too long is stopped alone`, async () => {
     const [one, two] = worktrees("one", "two");
-    const other = two.start(script);
+    const other = two.start(script, args);
     await two.started(other);
-    const late = one.start(script, [], { DUCKY_RUN_SECONDS: "2" });
+    const late = one.start(script, args, { DUCKY_RUN_SECONDS: "2" });
     assert.equal(await late.ended, 124);
     assert.match(
       late.output(),

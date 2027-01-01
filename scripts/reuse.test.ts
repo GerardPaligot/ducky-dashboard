@@ -66,13 +66,13 @@ test("The same files in another worktree are not tested again", () => {
     ),
   );
   // The proofs have their own result, with a page that is built first.
-  assert.equal(f.run("proof.mjs", []).status, 0);
+  assert.equal(f.run("proof.mjs", ["all"]).status, 0);
   assert.equal(f.runs(), 2);
   assert.deepEqual(f.ran(), ["build"]);
-  assert.match(f.other.run("proof.mjs", []).stdout, nothingRan);
+  assert.match(f.other.run("proof.mjs", ["all"]).stdout, nothingRan);
   assert.equal(f.runs(), 2);
   // The proof `live` reads more than the files.
-  assert.equal(f.run("proof.mjs", [], { DUCKY_LIVE_READ: "1" }).status, 0);
+  assert.equal(f.run("proof.mjs", ["all"], { DUCKY_LIVE_READ: "1" }).status, 0);
   assert.equal(f.runs(), 3);
   // Named files, and `--again`, always run.
   f.run("test.mjs", ["server/a.test.ts"]);
@@ -128,7 +128,7 @@ test("The tests run again when anything differs", () => {
 test("Without a new page, no proof runs", () => {
   const f = repository();
   f.npm(["build"]);
-  const { status, stdout } = f.run("proof.mjs", []);
+  const { status, stdout } = f.run("proof.mjs", ["all"]);
   assert.equal(status, 1);
   assert.match(stdout, /^FAIL build\nProblem in build$/m);
   assert.equal(f.runs(), 0);

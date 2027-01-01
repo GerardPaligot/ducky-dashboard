@@ -2,12 +2,12 @@
 // else. The files that were already slow there are in `slow-files.json` with their time:
 // they can get faster, but not slower.
 const list = "scripts/slow-files.json";
-const rules = "See .agents/docs/quality.md#quick-tests-and-service-tests.";
+const testRules = "See .agents/docs/quality.md#quick-tests-and-service-tests.";
 const show = (seconds) => seconds.toFixed(1) + " s";
 
 // `times` has the seconds of the files of this run, and `listed` is the list. Gives what
 // every run says, what CI refuses, and the files that get a second try there.
-export function judge({ times, limit, listed, exists, ci }) {
+export function judge({ times, limit, listed, exists, ci, rules = testRules }) {
   const all = Object.entries(times).sort(([, a], [, b]) => b - a);
   const slow = all
     .filter(([, seconds]) => seconds > limit)

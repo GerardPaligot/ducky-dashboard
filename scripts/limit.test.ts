@@ -50,7 +50,7 @@ test("A proof that does not end is stopped and named, and the others count", () 
   for (const [name, text] of Object.entries({ ...endless, leaves }))
     f.write(`proofs/${name}.mjs`, text);
   f.write("proofs/good.mjs");
-  const { status, stdout } = f.run("proof.mjs", [], limit);
+  const { status, stdout } = f.run("proof.mjs", ["all"], limit);
   assert.equal(status, 1);
   assert.match(stdout, /^ok   good /m);
   for (const name of [...Object.keys(endless), "leaves"]) {

@@ -45,7 +45,8 @@ export function withTalks(data: Snapshot): Snapshot {
   };
 }
 
-function start({ id, replaces, work }: TalkStart) {
+// Gives the agent that starts to read the task.
+export function begin({ id, replaces, work }: TalkStart) {
   if (current.some((t) => t.id === id)) return;
   const { assignments, bots, designs, projects, workflows } = read();
   // The designer comes before the builder.
@@ -83,19 +84,23 @@ function start({ id, replaces, work }: TalkStart) {
       bot: { id: chief.id, instructions: chief.instructions },
     }),
   );
-  // It read the task, and waits.
-  setTimeout(
-    () =>
-      change((old) => ({
-        ...old,
-        agents: old.agents.map((a) =>
-          a.id === agentId
-            ? { ...a, status: "idle", stage: undefined, updatedAt: ago(0) }
-            : a,
-        ),
-      })),
-    4000,
-  );
+  return agentId;
+}
+
+// It read the task, and waits.
+export const wait = (agentId: string) =>
+  change((old) => ({
+    ...old,
+    agents: old.agents.map((a) =>
+      a.id === agentId
+        ? { ...a, status: "idle", stage: undefined, updatedAt: ago(0) }
+        : a,
+    ),
+  }));
+
+function start(request: TalkStart) {
+  const agentId = begin(request);
+  if (agentId) setTimeout(wait, 4000, agentId);
 }
 
 export const talks: Route[] = [

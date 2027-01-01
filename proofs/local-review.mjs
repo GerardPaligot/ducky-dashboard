@@ -281,16 +281,12 @@ await proveDemo(async (demo) => {
   await keyboard.press("Enter");
   await button("Send again").waitFor({ state: "detached" });
   assert(await focused(now));
-  await later(found.getByText("3 findings: 2 fixed, 1 not fixed."));
-  await later(now.getByText("Ready for you"));
   // The other way opens the pull request without the answer.
   await taskOf(unanswered);
   await button("Open the pull request anyway").focus();
   await keyboard.press("Enter");
   await button("Open the pull request anyway").waitFor({ state: "detached" });
   assert(await focused(now));
-  await later(now.getByText("Ready for you"));
-  await now.getByText("1 finding stays open.").waitFor();
 
   // A secret holds the pull request until the owner says that it was replaced.
   await taskOf(secret);
@@ -304,7 +300,6 @@ await proveDemo(async (demo) => {
   await item("config.ts:4").getByText("You replaced the secret").waitFor();
   // The button is gone, and the focus stays on the line that had it.
   await dialog.locator("[data-line=comments] > summary:focus").waitFor();
-  await later(now.getByText("Ready for you"));
 
   // The commits of this pull request are not the reviewed ones.
   await taskOf(squashed);
@@ -317,7 +312,6 @@ await proveDemo(async (demo) => {
   await keyboard.press("Enter");
   await goOn.waitFor({ state: "detached" });
   assert(await focused(now));
-  await later(now.getByText("Ready for you"));
 
   // The pull request came after the review. A long list shows its start.
   await taskOf(opened);

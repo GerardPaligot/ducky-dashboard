@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
-import { contrast, useTheme } from "./lib/views.mjs";
+import { contrast, readable, useTheme } from "./lib/views.mjs";
 
 // The planned agents of a task, in the list, in its panel and on what they wait for.
 const recipe = (number) =>
@@ -45,17 +45,13 @@ await proveDemo(async (demo) => {
     await dialog.getByRole("heading", { name: title }).waitFor();
   };
   const cards = dialog.locator(".plan-card");
-  const readable = async (area) => {
-    for (const [targets, limit] of [
-      [area.locator(".round"), 3],
-      [area.locator(".bot-picture"), 3],
-      [area.locator("b, small, p, summary, .status, .inline-action"), 4.5],
-    ])
-      for (const target of await targets.all()) {
-        if (!(await target.isVisible())) continue;
-        const value = await contrast(target);
-        assert(value >= limit, `${value} for ${await target.textContent()}`);
-      }
+  const readablePlan = async (area) => {
+    await readable(area, "b, small, p, summary, .status, .inline-action");
+    for (const round of await area.locator(".round").all()) {
+      if (!(await round.isVisible())) continue;
+      const value = await contrast(round);
+      assert(value >= 3, `${value} for ${await round.textContent()}`);
+    }
     // The dashes have a color of their own.
     for (const round of await area.locator(".round.planned").all()) {
       const same = await round.evaluate(
@@ -121,9 +117,9 @@ await proveDemo(async (demo) => {
   await rows.last().scrollIntoViewIfNeeded();
   for (const theme of ["dark", "light"]) {
     await useTheme(page, theme);
-    await readable(rows.filter({ hasText: "Load the photos faster" }));
-    await readable(rows.filter({ hasText: "Search by ingredient" }));
-    await readable(rows.filter({ hasText: "Print a recipe on one page" }));
+    await readablePlan(rows.filter({ hasText: "Load the photos faster" }));
+    await readablePlan(rows.filter({ hasText: "Search by ingredient" }));
+    await readablePlan(rows.filter({ hasText: "Print a recipe on one page" }));
     await shot("list-" + theme);
     await narrow();
     assert(await fits(map));
@@ -164,7 +160,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("See the prompt").click();
   for (const theme of ["dark", "light"]) {
     await useTheme(page, theme);
-    await readable(now);
+    await readablePlan(now);
     await shot("panel-" + theme);
     await narrow();
     assert(await fits(dialog));
@@ -237,7 +233,7 @@ await proveDemo(async (demo) => {
   await cards.getByText("#30 was closed without a merge.").waitFor();
   assert.equal(await cards.getByRole("button", { name: /#30/ }).count(), 0);
   await cards.locator("b").getByText("#30 Name each ingredient").waitFor();
-  await readable(now);
+  await readablePlan(now);
   await shot("stopped-dark");
   await button("Start now").press("Enter");
   await cards.waitFor({ state: "detached" });

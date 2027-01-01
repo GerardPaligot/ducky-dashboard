@@ -202,6 +202,12 @@ export function checkApply({ lessons }: ApprovedLaunch) {
   if (problem) refuse(409, problem);
 }
 
+export const rulesPull = {
+  number: 95,
+  title: "Add the rules from the reviews",
+  headRefOid: commitId("ab95"),
+};
+
 // An agent writes the accepted rules, then opens its pull request.
 export function apply(launch: ApprovedLaunch) {
   change((old) =>
@@ -209,11 +215,7 @@ export function apply(launch: ApprovedLaunch) {
       ...{ kind: "applied", at: ago(0), launch: launch.requestId },
     }),
   );
-  setTimeout(openPull, 4000, launch, {
-    number: 95,
-    title: "Add the rules from the reviews",
-    headRefOid: commitId("ab95"),
-  });
+  setTimeout(openPull, 4000, launch, rulesPull);
 }
 
 export const lessons: Route[] = [

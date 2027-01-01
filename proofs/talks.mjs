@@ -5,7 +5,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { noteIn } from "./lib/clicks.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
-import { viewsOf } from "./lib/views.mjs";
+import { useTheme, viewsOf } from "./lib/views.mjs";
 
 const talked = "Sort the plants by room";
 const quiet = "Let a neighbor water the plants";
@@ -48,15 +48,11 @@ function talkTools(tools) {
 
 // The demo plays the server, so nothing here starts an agent.
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, tabs, rows } = demo;
-  const { narrow, wide, fits, shot, openLine, openMore } = demo;
+  const { page, map, dialog, button, tabs, rows } = demo;
+  const { narrow, wide, fits, shot, openLine, openMore, visit } = demo;
   const { talk, row, offers, says, press, views } = talkTools(demo);
   const said = (text) =>
     page.locator(".toast").filter({ hasText: text }).waitFor();
-  const visit = async (project) => {
-    await page.goto("about:blank");
-    await page.goto(base + "/?demo#projects/" + project + "/tasks");
-  };
   const open = async (title) => {
     await rows.getByText(title).click();
     await dialog.getByRole("heading", { name: title }).waitFor();
@@ -69,7 +65,7 @@ await proveDemo(async (demo) => {
   };
 
   // The button opens the conversation, and Decisions has what the owner asked for.
-  await visit("plants");
+  await visit("projects/plants/tasks");
   await open(talked);
   const agents = await openLine("Agents");
   await says("Waits for a message");
@@ -160,7 +156,14 @@ await proveDemo(async (demo) => {
   await closed.getByText("Chief of Staff: works for Ducky").waitFor();
   assert(await focused(talk));
   assert.equal(await offers.count(), 0);
-  await later(talk.getByText("Waits for a message"), { within: 10_000 });
+  // Its agent read the task.
+  await wide();
+  await visit("projects/plants/tasks", "talk-waits");
+  await open(quiet);
+  await openLine("Agents");
+  await useTheme(page, "light");
+  await narrow();
+  await says("Waits for a message");
   await says(/ · Read the task$/);
   await says("Ducky cannot open this conversation from here.");
   assert(await fits(dialog));
@@ -184,7 +187,7 @@ await proveDemo(async (demo) => {
     await close();
   }
   // A project without a Chief of Staff has none either.
-  await visit("notes");
+  await visit("projects/notes/tasks");
   await open("Sync notes between devices");
   await openLine("Agents");
   assert.equal(await talk.count(), 0);

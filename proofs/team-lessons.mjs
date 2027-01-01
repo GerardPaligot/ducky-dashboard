@@ -7,7 +7,7 @@ import { noteIn } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 import { isFocused, press, teamOf, touchable } from "./lib/team.mjs";
-import { contrast, viewsOf } from "./lib/views.mjs";
+import { contrast, readable, viewsOf } from "./lib/views.mjs";
 
 const title = "A lesson for My team";
 const known = "Before you finish a change, try it once with an empty field.";
@@ -42,15 +42,8 @@ const parts = (demo) => {
   };
 };
 
-const readable = async (area) => {
-  for (const target of await area
-    .locator(
-      "p, h2, h3, legend, li, small, label, button:enabled:not([aria-disabled=true])",
-    )
-    .all())
-    if (await target.isVisible())
-      assert((await contrast(target)) >= 4.5, await target.innerText());
-};
+const texts =
+  "p, h2, h3, legend, li, small, label, button:enabled:not([aria-disabled=true])";
 
 // From Needs you to the bots of the team, with the keyboard only.
 const accepting = proveDemo(async (demo) => {
@@ -62,11 +55,11 @@ const accepting = proveDemo(async (demo) => {
   await press(need, { go: "Shift+Tab" });
   await inDialog("heading", title).waitFor();
   const from = inDialog("list", "Where it comes from").getByRole("listitem");
-  assert.equal(await from.count(), 2);
   await from
     .filter({ hasText: "poems" })
     .getByText(/without a title/)
     .waitFor();
+  assert.equal(await from.count(), 2);
   await inDialog("list", "Projects that would get it")
     .getByRole("listitem")
     .filter({ hasText: "songs" })
@@ -75,7 +68,7 @@ const accepting = proveDemo(async (demo) => {
   await dialog.getByText("No test proves that this lesson helps").waitFor();
   assert.equal(await text.inputValue(), known);
   await viewsOf(demo)("panel");
-  await readable(dialog);
+  await readable(dialog, texts);
 
   // Nothing that names a project goes to the others.
   await press(text, { use: "Control+a" });
@@ -102,7 +95,7 @@ const accepting = proveDemo(async (demo) => {
   await press(inDialog("checkbox", "Sage"), { use: "Space" });
   await dialog.getByText("Also add it to").scrollIntoViewIfNeeded();
   await viewsOf(demo)("form");
-  await readable(dialog.locator(".bot-lessons"));
+  await readable(dialog.locator(".bot-lessons"), texts);
   await press(inDialog("button", "Save bot"));
   await confirm("2 projects");
   await later(toast.getByText("Bot saved"));
@@ -153,7 +146,7 @@ const discussing = proveDemo(async (demo) => {
   await dialog.getByText("This teammate works now.").waitFor();
   assert.equal(await discuss.getAttribute("aria-disabled"), "true");
   assert(await inDialog("button", "Accept").isEnabled());
-  await readable(dialog);
+  await readable(dialog, texts);
   await viewsOf(demo)("discussed");
   // Closing the panel forgets the words, as before.
   await page.keyboard.press("Escape");
@@ -319,7 +312,7 @@ const reopening = prove(async (tools) => {
   await text.fill(" ");
   await dialog.getByText("Write the lesson first.").waitFor();
   assert(await inDialog("button", "Accept").isDisabled());
-  await readable(dialog);
+  await readable(dialog, texts);
   // The owner comes back to this window, and Ducky asks GitHub nothing.
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),

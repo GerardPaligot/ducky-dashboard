@@ -431,19 +431,27 @@ function measure(all = false): WorktreeSizes {
 
 let checks = 0;
 
+// A scene can have each check ready as soon as the merge is done.
+export const mergeCheck = { ready: false };
+
+function checked(merge: string) {
+  list = list.map((w): Worktree => {
+    if (!w.pulls?.includes(merge)) return w;
+    const ended = { ...w, pr: undefined, removable: !w.files };
+    return w.files
+      ? { ...ended, group: "risk" }
+      : { ...ended, group: "safe", reason: "pr-merged" };
+  });
+  changed();
+}
+
 // A merge does not wait for the check that follows it.
 export function checkAfter(merge: string) {
+  if (mergeCheck.ready) return checked(merge);
   checks++;
   setTimeout(() => {
     checks--;
-    list = list.map((w): Worktree => {
-      if (!w.pulls?.includes(merge)) return w;
-      const ended = { ...w, pr: undefined, removable: !w.files };
-      return w.files
-        ? { ...ended, group: "risk" }
-        : { ...ended, group: "safe", reason: "pr-merged" };
-    });
-    changed();
+    checked(merge);
   }, 1500);
 }
 
