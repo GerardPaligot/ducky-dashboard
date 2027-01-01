@@ -52,10 +52,10 @@ export const projects: Routes = (ducky) => {
     {
       method: "GET",
       path: "/api/projects/:id",
-      async answer({ params, query }) {
+      async answer({ device, params, query }) {
         const known = projects.list().find((p) => p.id === params.id);
         if (known) services.pace.opened(known.repository);
-        if (isNow(query)) services.pace.clicked();
+        if (isNow(query)) services.pace.clicked(!device);
         const found = await projectView(params.id).show(isNow(query));
         const { value } = found;
         return "status" in value ? value : shown(ducky.run, ducky.csrf, found);

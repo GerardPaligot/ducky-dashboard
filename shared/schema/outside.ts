@@ -24,6 +24,8 @@ export type Origin =
       digest: string;
       // The last change of the body.
       editedAt?: string;
+      // No command of an agent reads this task, so Ducky gives its text.
+      given?: true;
     };
 
 // The last text that the owner confirmed. One for each task.

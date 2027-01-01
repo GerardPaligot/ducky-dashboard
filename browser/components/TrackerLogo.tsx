@@ -1,3 +1,4 @@
+import { ListChecks } from "lucide-react";
 import { tasksIn } from "../../services/index.ts";
 import { type Tracker } from "../../shared/tasks.ts";
 import { Letter } from "./Letter.tsx";
@@ -15,6 +16,8 @@ export const TrackerLogo = ({ tracker }: { tracker: Tracker }) =>
       <circle cx="5.2" cy="17.9" r="5.2" />
       <circle cx="18.8" cy="17.9" r="5.2" />
     </svg>
+  ) : tasksIn({ tracker }).commands ? (
+    <ListChecks aria-hidden />
   ) : (
     <Letter of={tasksIn({ tracker }).label} />
   );

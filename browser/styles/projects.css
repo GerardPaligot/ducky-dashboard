@@ -284,3 +284,57 @@ h2.nothing {
   padding-top: 9px;
   border-top: 1px solid var(--stroke);
 }
+/* The commands of a task list. The hint of a field is under it. */
+.list-commands {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.project-form .list-commands > * {
+  min-width: 0;
+  margin: 0;
+}
+.project-form .list-commands > label:not(.rights),
+.list-commands [role="radiogroup"] > span {
+  margin-top: 12px;
+  font-weight: 560;
+}
+.list-commands textarea {
+  min-height: 58px;
+}
+.list-commands :is(textarea, pre) {
+  font-family: "Geist Mono Variable", monospace;
+  font-size: 12px;
+}
+.list-commands pre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--mid);
+}
+.list-commands [role="radiogroup"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.list-commands [role="radiogroup"] > span {
+  flex-basis: 100%;
+}
+.project-form .list-commands [role="radiogroup"] > label {
+  margin: 0;
+}
+.project-form .list-commands > button {
+  justify-self: start;
+  margin-top: 6px;
+}
+.project-form .list-commands > .rights {
+  align-items: start;
+  margin-top: 12px;
+}
+.tried {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tried ul {
+  padding-left: 18px;
+  list-style: disc;
+}

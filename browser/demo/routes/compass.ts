@@ -6,7 +6,12 @@ import {
   targetProblem,
   toDecide,
 } from "../../../shared/compass.ts";
-import { leakIn, learnerOf, noLearner } from "../../../shared/lessons.ts";
+import {
+  hiddenTitle,
+  leakIn,
+  learnerOf,
+  noLearner,
+} from "../../../shared/lessons.ts";
 import {
   compassPaths,
   type Compass,
@@ -167,7 +172,7 @@ function decide({
     compassKinds.find((k) => value[k].some((l) => l.id === lineId)) ??
     refuse(404, gone);
   const titles = read().tasks.flatMap((t) =>
-    tasksOf(t.id).private ? [t.title] : [],
+    tasksOf(t.id).private ? [hiddenTitle(t.id, t.title)] : [],
   );
   const leak = Object.values(fields ?? {})
     .flatMap((text) => leakIn(text, titles) ?? [])

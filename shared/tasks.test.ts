@@ -170,6 +170,9 @@ test("A new project starts with the service that the repositories of its owner u
     suggested([of("example/app", withoutList("/work/app"))]),
     "github",
   );
+  // Only the owner can say that a command reads the tasks.
+  const own = { tracker: "mylist", id: crypto.randomUUID() };
+  assert.equal(suggested([of("example/app", own)]), "github");
   // The folder can have the issues of its repository only once.
   assert.equal(suggested([of("example/web", github)], [github]), "asana");
 });

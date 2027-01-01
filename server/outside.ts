@@ -3,6 +3,7 @@
 import {
   confirmedPrompt,
   fromOutside,
+  givenPrompt,
   shownText,
   textLimit,
 } from "../shared/outside.ts";
@@ -49,6 +50,13 @@ export function createOutside({
     const origin: Origin = await services.readOrigin(taskId);
     return origin === "inside" || !fromOutside(origin) ? undefined : origin;
   }
+  // Also the text of a task that the agent cannot read itself.
+  async function readForAgent(taskId: string) {
+    const origin: Origin = await services.readOrigin(taskId);
+    return origin !== "inside" && (origin.given || fromOutside(origin))
+      ? origin
+      : undefined;
+  }
 
   // Undefined when the owner did not confirm exactly this text.
   function confirmedOf(
@@ -74,14 +82,14 @@ export function createOutside({
             taskId,
       );
 
-  // The confirmed text of each task from outside, for the agent. It throws when one of them
-  // has none.
+  // The confirmed text of each task from outside, for the agent, and the text of each other
+  // one that it cannot read itself. It throws when a task from outside has none.
   async function pass(about: About, agentId?: string) {
     if ("none" in about) return [];
     const found = await Promise.all(
       about.taskIds.map(async (taskId) => ({
         taskId,
-        origin: await read(taskId).catch(() => {
+        origin: await readForAgent(taskId).catch(() => {
           throw new NotStarted(
             "Ducky could not read who wrote this task. Nothing was started.",
             true,
@@ -91,10 +99,17 @@ export function createOutside({
     );
     return found.flatMap(({ origin, taskId }) => {
       if (!origin || (agentId && worksOn(agentId, taskId))) return [];
+      if (!fromOutside(origin)) {
+        const { body, digest, title } = origin;
+        const text = givenPrompt({ taskId, title, body });
+        return [{ taskId, digest, text, isOutside: false }];
+      }
       const confirmed = confirmedOf(taskId, origin);
       if (confirmed) {
         asked.delete(taskId);
-        return [confirmed];
+        const { digest } = confirmed;
+        const text = confirmedPrompt(confirmed);
+        return [{ taskId, digest, text, isOutside: true }];
       }
       const { author, title } = origin;
       const at = new Date().toISOString();
@@ -118,11 +133,16 @@ export function createOutside({
   ) {
     const first = await pass(about, agentId);
     return {
-      prompt: [prompt, ...first.map(confirmedPrompt)].join("\n"),
+      prompt: [prompt, ...first.map(({ text }) => text)].join("\n"),
       async ready() {
         await ready?.();
-        for (const { digest, taskId } of await pass(about, agentId))
-          if (!first.some((t) => t.taskId === taskId && t.digest === digest))
+        for (const { digest, isOutside, taskId } of await pass(about, agentId))
+          if (
+            isOutside &&
+            !first.some(
+              (t) => t.isOutside && t.taskId === taskId && t.digest === digest,
+            )
+          )
             throw new NotConfirmed(
               taskId,
               "The text of this task changed while the start waited. Nothing was started.",

@@ -59,13 +59,16 @@ function sweep(parent: string) {
   }
 }
 
+// The name of the variable, for a test of what a command gets.
+export const temporaryName = "TMPDIR";
+
 const parent = realpathSync(tmpdir());
 sweep(parent);
 // Ducky makes its own folders in here.
 export const temporary = mkdtempSync(
   join(parent, `ducky-tests-${process.pid}-`),
 );
-process.env.TMPDIR = temporary;
+process.env[temporaryName] = temporary;
 process.on("exit", () => remove(temporary));
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   process.on(signal, () => {

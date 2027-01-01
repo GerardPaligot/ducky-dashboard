@@ -66,6 +66,10 @@ On the page, a result is a card and a path of its own in [the screen of a task](
 
 `hold.since` has no value while the owner has to act, for a pause, and while other work on the task that has limits of its own keeps it open. An agent without a workflow has none, so the result asks the owner after 4 hours of its work. A corrected agent goes on with its code, so it has the days of a first step, and it never leads to a result that offers to complete the task. The first turn of the agent has the 14 days of [a workflow](workflows.md#every-wait-and-repeat-with-its-limit), or the 4 hours of [a step](roadmaps.md#the-run).
 
+**A list with commands**
+
+A service with `commands` has no `completes`, so no comment. `whyYours` always asks the owner there. After the click, `close` notes [the end of the task](own-lists.md#mark-as-done), and the command of the owner follows. `whyBusy` in `server/completions-busy.ts` holds both back for the same other work.
+
 **Known limits**
 
 - The key is not a sandbox. The agent runs with the rights of the owner, and only its prompt says that it must not close the issue itself.

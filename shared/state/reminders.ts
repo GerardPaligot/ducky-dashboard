@@ -57,6 +57,8 @@ export function reminderOf({ entry, reason }: QueueItem): string | undefined {
     case "Branch":
     case "Tool":
     case "Computer":
+    // The work of its task is already over.
+    case "End":
       return;
   }
 }

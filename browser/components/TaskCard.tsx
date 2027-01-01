@@ -50,6 +50,7 @@ import { TaskCleanup } from "./TaskCleanup.tsx";
 import { nobodyYet, PlannedAgent } from "./TaskPlans.tsx";
 import { ProofResult } from "./ProofList.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
+import { canMark, MarkDone } from "./TaskEnd.tsx";
 import { BlockedBy } from "./TaskState.tsx";
 import { EndRun } from "./TaskWorkflow.tsx";
 import { Reason, Status } from "./ui.tsx";
@@ -478,6 +479,7 @@ function StartCard(props: Of<"start"> & Props) {
             Start
           </button>
           {task && isWritten(task.id) && <WrittenDone id={task.id} />}
+          <MarkDone subject={props.subject} />
         </div>
       )}
       <Reason projectId={home}>{reason}</Reason>
@@ -570,6 +572,11 @@ function More({
             <small>The work leaves the lists. Its agent goes on.</small>
           </div>
         )}
+      {stage.now.kind !== "start" && canMark(subject) && (
+        <div>
+          <MarkDone subject={subject} />
+        </div>
+      )}
       {prs.map((pr) => (
         <PullReviews key={pr.url} {...props} pr={pr} />
       ))}

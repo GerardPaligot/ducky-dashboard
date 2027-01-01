@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { codeOf } from "../services/index.ts";
 import { compassKinds } from "../shared/compass.ts";
 import { resultItem } from "../shared/completions.ts";
-import { leakIn, sameWords } from "../shared/lessons.ts";
+import { leakIn, sameWords, type HiddenTitle } from "../shared/lessons.ts";
 import { pullAt } from "../shared/links.ts";
 import { roadmapItem } from "../shared/roadmaps.ts";
 import {
@@ -118,7 +118,7 @@ export function checkAnswer(
     refused: RefusedLine[];
     repository: string;
     // What nobody else may read.
-    titles: string[];
+    titles: HiddenTitle[];
   },
 ) {
   const sentAs = (kind: CompassKind): SentLine[] => answer[kind];

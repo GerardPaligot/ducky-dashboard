@@ -110,7 +110,7 @@ test("Each kind of item gets its own words, or no reminder", () => {
     ...(
       [
         ...["Task", "Lesson", "Compass", "Garden"],
-        ...["Branch", "Tool", "Computer"],
+        ...["Branch", "Tool", "Computer", "End"],
       ] as const
     ).map((kind): [QueueItem, undefined] => [
       item(kind as Entry["kind"], {}),

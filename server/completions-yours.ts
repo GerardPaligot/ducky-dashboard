@@ -16,6 +16,7 @@ import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 import { readTitles } from "./titles.ts";
 import { noCode } from "./turns.ts";
+import { type HiddenTitle } from "../shared/lessons.ts";
 
 export const callsSomebody =
   "The result has a mention or a command, which can call somebody or start a bot.";
@@ -43,8 +44,9 @@ export function createYours({
     const found = (why: string) => ({
       asks: `The check says that the result is complete: ${judged.reason} ${why}`,
     });
-    const { completes, name, own } = tasksOf(value.taskId);
+    const { commands, completes, name, own } = tasksOf(value.taskId);
     if (own) return found("Read it, then choose Done.");
+    if (commands) return found("Read it, then complete the task.");
     if (!completes)
       return found(
         `Ducky never writes in ${name}, so complete the task there.`,
@@ -69,7 +71,7 @@ export function createYours({
       return { wait: "Ducky could not read who wrote this task." };
     }
     const { result } = resultOf(value)!;
-    let titles: string[];
+    let titles: HiddenTitle[];
     try {
       titles = await readTitles(services, stores, recent, project);
     } catch {
