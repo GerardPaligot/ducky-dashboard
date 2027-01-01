@@ -310,6 +310,23 @@ test("An origin that is not on GitHub is never asked for a pull request", async 
   assert.deepEqual(l.commands, []);
 });
 
+test("Work that only the default branch of this computer has is not asked for again", async (t) => {
+  const w = await aloneWorld(t, {
+    remote: "git@code.example.com:team/app.git",
+  });
+  const l = await w.start();
+  l.change();
+  l.commit();
+  // The owner merged it by hand, and origin went on without it.
+  memory.reset(w.root, branchOf(l));
+  memory.commit(w.github, "Something else");
+  memory.fetch(w.root);
+  w.end(l.author);
+  await w.observe();
+  assert.equal(w.state.sent.length, 0);
+  assert.match(await noteOf(w), /no work to finish/);
+});
+
 test("An origin that began with another commit does not replace the folder", async (t) => {
   const w = await aloneWorld(t, {
     remote: "git@code.example.com:team/app.git",

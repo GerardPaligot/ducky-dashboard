@@ -9,7 +9,7 @@ await proveDemo(async (demo) => {
   const start = button("Start Implementer");
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
-  await button("Show all").click();
+  await map.getByRole("button", { name: "Show all", exact: true }).click();
   await card("Let people edit shortcuts")
     .getByText("Blocked by 1 task")
     .waitFor();

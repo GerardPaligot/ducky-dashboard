@@ -126,6 +126,11 @@ export const block = z.object({
   asked: z.object({ id: text, questions: z.array(text).min(1) }).optional(),
   // Its design cannot work and nobody changes it, so only the owner answers it.
   design: z.literal(true).optional(),
+  // Where its task waits, when the step does not say it. Only for work that has nothing to send
+  // when Ducky asks for its pull request. An older release drops this and the next one.
+  place: z.literal("open").optional(),
+  // How often it came back while its agent did nothing, and when it last did.
+  back: z.object({ times: z.int().positive(), at }).optional(),
   // What the final check read that sent the work back. Only at that step.
   commit: commitId.optional(),
   // The Chief of Staff said so, instead of an answer. An older release drops it.

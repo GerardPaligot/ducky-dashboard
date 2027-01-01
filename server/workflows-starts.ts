@@ -218,7 +218,8 @@ export function createStarts(
       if (full) return queue(full);
       if (late) return hold(late);
       const error = "error" in body ? body.error : "The start was refused.";
-      // Everything is on the code service, so the pull request may be opening by hand.
+      // The default branch, or the start of an early task, has all the work, so no pull request
+      // can open. Before a review in Ducky, the agent left no work.
       if (status === 409 && error === nothingToSend)
         return {
           ...wait(
@@ -227,6 +228,7 @@ export function createStarts(
             true,
           ),
           blocked: "code",
+          ...(step === "open" && { place: step }),
         };
       // It is missing once an origin was added again.
       if ([noDefaultBranch(), noDefaultBranch(false)].some((e) => e === error))
@@ -334,6 +336,7 @@ export function createStarts(
         {
           ...{ projectId: run.projectId, tool: orchestrator },
           ...{ branch, gate, stays, commits: step === "commit" },
+          start: run.early?.start,
         },
         (prompt) =>
           reporting(

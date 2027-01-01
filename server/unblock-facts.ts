@@ -1,11 +1,12 @@
 // What the facts and the decision of a workflow say about its blocked agent. `unblock.ts` acts
 // on it.
-import { longestSaid, placeOf, tailOf } from "../shared/blocked.ts";
+import { backText, longestSaid, placeOf, tailOf } from "../shared/blocked.ts";
 import {
   type Block,
   type BlockedStep,
   type BlockEvent,
 } from "../shared/schema/blocks.ts";
+import { type Publication } from "../shared/schema/publish.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { isAtWork } from "./turns.ts";
@@ -13,11 +14,12 @@ import { type Decision, type Facts, type Turn } from "./workflows-types.ts";
 
 // The code service, Git or the tool of the project did not say yet where the task is.
 export const isUnclear = (
-  { project, pull, unclear, work }: Facts,
+  { changes, findings, here, local, project, pull, unclear, work }: Facts,
   step: BlockedStep,
 ) =>
   !!project ||
-  [pull, unclear, work].includes("unread") ||
+  [pull, unclear, work, here, findings, changes].includes("unread") ||
+  [local?.behind, local?.ready, local?.tree].includes("unread") ||
   (typeof pull === "object" &&
     pull.state === "OPEN" &&
     (pull.conflicts === undefined || (step === "conflicts" && !pull.base)));
@@ -46,6 +48,41 @@ export const isTaken = (facts: Facts, block: Block, { agents }: Catalog) => {
 export type Sent = Extract<BlockEvent, { kind: "sent" }>;
 
 export type Pull = Extract<Facts["pull"], object>;
+
+export const restoredCopy =
+  "Ducky was restored from a copy, and cannot tell if this agent already got an answer.";
+
+// What the owner or the Chief of Staff says to one question of an agent.
+export const textFor = ({ answer }: Block, sent: Sent, i: number) =>
+  sent.by === "you"
+    ? // One text of the owner answers everything.
+      (sent.answers?.[i] ?? sent.text)
+    : answer!.answers[i].message;
+
+// Whether Ducky asked for what comes next since the agent was blocked. `sent` has the messages
+// that ask for the commit and for the pull request. One from before the block proves nothing.
+export const hasMoved = (
+  { at, back }: Pick<Block, "at" | "back">,
+  sent: (Pick<Publication, "createdAt"> | undefined)[],
+) =>
+  sent.some((p) => p && Date.parse(p.createdAt) > Date.parse(back?.at ?? at));
+
+// The same block once more, which now waits for the owner. What was answered stays.
+export function openAgain(
+  { later: _, ...block }: Block,
+  now: Pick<Block, "at" | "failed" | "place" | "updatedAt" | "why">,
+): Block {
+  const { at, failed, place, updatedAt, why } = now;
+  const times = (block.back?.times ?? 0) + 1;
+  return {
+    ...{ ...block, failed, place, updatedAt, why },
+    back: { times, at },
+    events: [
+      ...block.events.filter((e) => e.kind === "sent"),
+      { kind: "asked", at, reason: backText(times) },
+    ],
+  };
+}
 
 // What became of the blocked agent.
 export function turnAt(
@@ -81,7 +118,7 @@ export const noAnswerReason = (turn: Turn) =>
 // The step of the workflow that waits meanwhile.
 export const placeIn = (
   { next }: Run,
-  block: Pick<Block, "design" | "failed" | "step">,
+  block: Pick<Block, "design" | "failed" | "place" | "step">,
 ) => placeOf(block, !!next.local);
 
 // Something did not answer, or needs some time, so nothing is known about the block.

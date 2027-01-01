@@ -371,12 +371,13 @@ export const historyOf = ({
   at,
   events,
   nothingLeft,
+  place,
   said,
   step,
   why,
 }: Block) => ({
   at,
-  step: blockedNames[step],
+  step: blockedNames[place ?? step],
   why,
   agentSaid: said,
   chiefOfStaff: answer?.answers,
@@ -422,7 +423,10 @@ export async function describeBlock(
         reason: planned.reason,
         direction: planned.direction || undefined,
       },
-      blockedStep: { name: blockedNames[block.step], why: block.why },
+      blockedStep: {
+        name: blockedNames[block.place ?? block.step],
+        why: block.why,
+      },
       agentSaid: block.said,
       // It waits inside its turn.
       questions: block.asked?.questions,

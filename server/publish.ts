@@ -29,6 +29,7 @@ import {
   countBeyondAll,
   countHere,
 } from "./orchestrators/index.ts";
+import { pushedWork, type Pushed } from "./pushed.ts";
 import { NotStarted } from "./refusal.ts";
 import { type Projects, type Services } from "./services.ts";
 import {
@@ -197,7 +198,7 @@ export function examinerOf(git: Git) {
 // not be read is in neither.
 export async function readWork(
   services: Pick<Services, "branchNameOf" | "disk" | "git" | "readBranch"> &
-    Partial<Pick<Services, "writtenTasks">>,
+    Partial<Pick<Services, "readOutcomes" | "writtenTasks">>,
   projects: Projects,
   catalog: Catalog,
   rows: Agent[],
@@ -209,8 +210,15 @@ export async function readWork(
   }: {
     late?: LateIn;
     // For a request that is about to be sent. It must not block itself. With `stays`, it is
-    // about a commit, and the work stays on this Mac. With `commits`, it sends nothing.
-    sending?: { requestId: string; stays?: boolean; commits?: boolean };
+    // about a commit, and the work stays on this Mac. With `commits`, it sends nothing. With
+    // `from`, work that is already on the code service counts until it has a pull request: the
+    // commits there are those that the work started from, beside the default branch.
+    sending?: {
+      requestId: string;
+      stays?: boolean;
+      commits?: boolean;
+      from?: string[];
+    };
   },
 ) {
   const { git } = services;
@@ -289,10 +297,31 @@ export async function readWork(
             )
             .catch(() => undefined)
         : { pushed: true };
+    const from = stays ? undefined : sending?.from;
+    let pushed: Pushed | undefined;
     if (!changes && remote?.pushed) {
-      for (const agent of agents) sent.add(agent.id);
-      return;
+      if (from) {
+        const own = await countBeyondAll(git, path, head, [
+          base,
+          ...from,
+        ]).catch(() => undefined);
+        pushed = pushedWork(
+          own,
+          own
+            ? await services
+                .readOutcomes?.(repository, [branch], "fresh")
+                .get(branch)
+                ?.catch(() => undefined)
+            : undefined,
+        );
+      }
+      if (!pushed || pushed === "empty") {
+        for (const agent of agents) sent.add(agent.id);
+        return;
+      }
     }
+    const prNumber =
+      typeof pushed === "object" ? pushed.open : remote?.prNumber;
     // Nobody can ask for more than the commit there, and its workflow does.
     if (stays && !sending) return;
     const here = reviewedIn(sourceId, branch);
@@ -320,27 +349,29 @@ export async function readWork(
       repository,
       branch,
       remote: there,
-      asks: writer && !remote?.prNumber ? true : undefined,
+      asks: writer && !prNumber ? true : undefined,
       base: branchOf(base),
       ...(below && { below: { number: below.number, branch: below.branch } }),
       files,
-      prNumber: remote?.prNumber,
+      prNumber,
       ...{ taskId, partOf: part?.parentId },
       ...(here?.reviewed && { reviewed: here.reviewed }),
       draft: projects.prefersDraft(sourceId),
       blocked: seen.errors.length
         ? uncheckedTools(seen)
-        : !remote
+        : !remote || pushed === "unread"
           ? unreadBranch(repository)
-          : (whyBlocked(
-              ...([agent, path, catalog, assignments, publications] as const),
-              // The push changes nothing of what they read.
-              !changes && head === here?.readers?.commit
-                ? here.readers.agents
-                : undefined,
-            ) ??
-            here?.blocked ??
-            (sending?.commits ? undefined : here?.early)),
+          : pushed === "ended"
+            ? endedPull
+            : (whyBlocked(
+                ...([agent, path, catalog, assignments, publications] as const),
+                // The push changes nothing of what they read.
+                !changes && head === here?.readers?.commit
+                  ? here.readers.agents
+                  : undefined,
+              ) ??
+              here?.blocked ??
+              (sending?.commits ? undefined : here?.early)),
     });
   });
   return { unsent, sent };
@@ -352,6 +383,8 @@ export const nothingToSend = "This agent has no work to send." + nothing;
 
 const unreadBranch = (repository: string) =>
   `Ducky could not check the branch on ${codeName(repository)}.`;
+
+const endedPull = "The pull request of this branch ended.";
 
 const occupied = "Another agent is working in this worktree.";
 
@@ -381,6 +414,8 @@ export async function publish(
     stays?: boolean;
     // It asks for the commit only, and not for a pull request.
     commits?: boolean;
+    // Where the work started, when the default branch did not have that commit yet.
+    start?: string;
     gate: () => string | undefined;
   },
   // Completes the prompt just before the message. What it adds is only for the agent.
@@ -451,6 +486,7 @@ export async function publish(
         sending: {
           ...{ requestId, stays: workflow?.stays },
           commits: workflow?.commits,
+          from: workflow && (workflow.start ? [workflow.start] : []),
         },
       },
     );
@@ -464,9 +500,10 @@ export async function publish(
     if (unsent.blocked)
       throw new NotStarted(
         unsent.blocked + nothing,
-        [unreadBranch(unsent.repository), occupied, unread].includes(
-          unsent.blocked,
-        ),
+        [
+          ...[unreadBranch(unsent.repository), endedPull],
+          ...[occupied, unread],
+        ].includes(unsent.blocked),
       );
     if (
       workflow

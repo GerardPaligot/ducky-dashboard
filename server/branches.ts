@@ -1,7 +1,12 @@
 // The two names of a branch. On this Mac it keeps the one that Ducky gave it, so its launch,
 // its agents and its worktree are found as before. On the code service it can have the one that
 // the bot chose. Only this file translates between them.
-import { fillName, nameBlanks, whyNotName } from "../shared/branches.ts";
+import {
+  fillName,
+  nameBlanks,
+  whyNever,
+  whyNotName,
+} from "../shared/branches.ts";
 import { isOver as hasEnded } from "../shared/completions.ts";
 import { isLaunchBranch, launchBranch } from "../shared/launch.ts";
 import { numberOf, repositoryOf } from "../shared/links.ts";
@@ -15,7 +20,7 @@ import { hasCode } from "../shared/tasks.ts";
 import { type Context } from "./context.ts";
 import { type Git } from "./git.ts";
 import { hashOf, newKey } from "./leads.ts";
-import { branchOf } from "./orchestrators/index.ts";
+import { branchOf, countBeyondAll } from "./orchestrators/index.ts";
 import { titlesFor } from "./reviews.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
@@ -130,6 +135,48 @@ async function isOnTop(
   return !!shared && !!(await git.beyondRef(cwd, shared, base));
 }
 
+// The branch of origin where the bot already pushed this work, before it asked for a name. A
+// branch that somebody else can use is never the one.
+async function findPushed(
+  git: Git,
+  root: string,
+  {
+    base,
+    local,
+    origin,
+    others,
+    sent,
+    start,
+  }: {
+    base: string | null;
+    local: string;
+    origin: Map<string, string>;
+    // Those of the other tasks of this repository.
+    others: BranchName[];
+    sent: string;
+    // Where an early task started.
+    start?: string;
+  },
+): Promise<string | undefined> {
+  if (!base) return;
+  const taken = new Set(others.map(({ remote }) => remote?.toLowerCase()));
+  const free = [...origin].filter(
+    ([name]) =>
+      !taken.has(name.toLowerCase()) && !whyNever(name, branchOf(base)),
+  );
+  if (!free.length) return;
+  const head = await git.commitAt(root, "refs/heads/" + local);
+  const fits = free
+    .filter(([name, tip]) => name === sent || tip === head)
+    .sort(([a], [b]) => Number(b === sent) - Number(a === sent));
+  for (const [name, tip] of fits)
+    if (
+      (await has(git, root, local, tip)) &&
+      (await countBeyondAll(git, root, tip, [base, ...(start ? [start] : [])]))
+    )
+      return name;
+}
+
 // The owner gave the branch another name on the service, which its pull request keeps. When Git
 // cannot follow it, the work goes on and the next read tries again.
 export async function keepRenamed(
@@ -221,6 +268,12 @@ export async function receiveName(
       save({ usual: true });
       return usual(local);
     }
+    const others = branches
+      .list()
+      .filter(
+        (b) => b.repository.toLowerCase() === same && b.launch !== launch,
+      );
+
     if (record.remote) {
       const { pulls, remote } = record;
       const tip = origin.get(remote);
@@ -243,14 +296,22 @@ export async function receiveName(
       // Somebody made this branch since, so the next push must not go there.
       await git.unfollow(root, local);
       save({ remote: undefined });
-    } else await git.unfollow(root, local);
+    } else {
+      await git.unfollow(root, local);
+      const start = early?.start;
+      const pushed = await findPushed(git, root, {
+        ...{ base, local, origin, others, start, sent: sent.name },
+      });
+      if (pushed) {
+        await git.follow(root, local, pushed);
+        save({ remote: pushed });
+        return answered(pushed, `git push origin HEAD:refs/heads/${pushed}`);
+      }
+    }
 
     const reason = whyNotName(sent, {
       existing: [...origin.keys()],
-      reserved: branches
-        .list()
-        .filter((b) => b.repository.toLowerCase() === same)
-        .flatMap((b) => b.remote ?? []),
+      reserved: others.flatMap((b) => b.remote ?? []),
       fallback: branchOf(base ?? ""),
       titles,
       taskId: assignment.taskId,

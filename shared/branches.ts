@@ -29,7 +29,7 @@ export const fillName = (
     .replaceAll(nameBlanks.key, () => key);
 
 // No work has one of these names, beside the default branch and `longLived`.
-export const neverNamed = [
+const neverNamed = [
   ...["trunk", "dev", "development", "staging", "production", "release"],
   "head",
   ...codeServices().flatMap((s) => s.published ?? []),
@@ -66,6 +66,31 @@ const lettersOf = (name: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, "");
 
+type Refused = { why: string; instead: string };
+
+const no = (why: string, instead: string): Refused => ({ why, instead });
+
+// Why the branch of a task never has this name, also when it is there already. `fallback` is the
+// default branch.
+export function whyNever(name: string, fallback: string): Refused | undefined {
+  const lower = name.toLowerCase();
+  if (!isPlain(name) || name.length > longestName)
+    return no(
+      "The name is too long, or has a sign or a form that Ducky does not take.",
+      `Use at most ${longestName} letters, digits and the signs . _ - + # and /, in a form that Git accepts.`,
+    );
+  if (lower.startsWith(launchBranch("")))
+    return no(
+      "The name begins like the ones that Ducky gives.",
+      "Choose another beginning.",
+    );
+  if ([fallback.toLowerCase(), ...longLived, ...neverNamed].includes(lower))
+    return no(
+      "This is the name of a long-lived branch.",
+      "Choose one that describes the change.",
+    );
+}
+
 // Why a branch on the code service cannot have this name, and what the bot does instead. Neither
 // repeats the name.
 export function whyNotName(
@@ -83,27 +108,11 @@ export function whyNotName(
     // The names of the owner's bots.
     bots: string[];
   },
-): { why: string; instead: string } | undefined {
-  const no = (why: string, instead: string) => ({ why, instead });
+): Refused | undefined {
+  const never = whyNever(name, known.fallback);
+  if (never) return never;
   const lower = name.toLowerCase();
   const parts = lower.split("/");
-  if (!isPlain(name) || name.length > longestName)
-    return no(
-      "The name is too long, or has a sign or a form that Ducky does not take.",
-      `Use at most ${longestName} letters, digits and the signs . _ - + # and /, in a form that Git accepts.`,
-    );
-  if (lower.startsWith(launchBranch("")))
-    return no(
-      "The name begins like the ones that Ducky gives.",
-      "Choose another beginning.",
-    );
-  if (
-    [known.fallback.toLowerCase(), ...longLived, ...neverNamed].includes(lower)
-  )
-    return no(
-      "This is the name of a long-lived branch.",
-      "Choose one that describes the change.",
-    );
   const clash = (other: string) => {
     const taken = other.toLowerCase();
     return (

@@ -7,6 +7,7 @@ import {
   answerLimit,
   answerPrompt,
   blockState,
+  cameBack,
   fillLook,
   isOfOwner,
   longestSaid,
@@ -70,12 +71,16 @@ import { type createTalking } from "./talking.ts";
 import { hasFailed, isAtWork, stop, wait } from "./turns.ts";
 import {
   endOf,
+  hasMoved,
   isTaken,
   isUnread,
   isUnsure,
   noAnswerReason,
+  openAgain,
   placeIn,
+  restoredCopy,
   stillAsked,
+  textFor,
   turnAt,
   usableAnswer,
   why,
@@ -106,16 +111,6 @@ const now = () => new Date().toISOString();
 
 const isAtRest = (agent: Catalog["agents"][number]) =>
   !["running", "waiting"].includes(agent.status);
-
-const restoredCopy =
-  "Ducky was restored from a copy, and cannot tell if this agent already got an answer.";
-
-// What the owner or the Chief of Staff says to one question of an agent.
-const textFor = ({ answer }: Block, sent: Sent, i: number) =>
-  sent.by === "you"
-    ? // One text of the owner answers everything.
-      (sent.answers?.[i] ?? sent.text)
-    : answer!.answers[i].message;
 
 export function createUnblock(
   services: Services,
@@ -496,13 +491,16 @@ export function createUnblock(
     const place = placeIn(run, block);
     const { local, open } = run.next;
     const asked = local ?? open;
-    // The first step is done once Ducky asked for what comes next, or once there is work
-    // that the owner can send.
+    // The first step is done once Ducky asked for what comes next since then, or once there
+    // is work that the owner can send.
     if (
       block.step === "code" &&
       !("onlyYou" in decision && decision.onlyYou) &&
       (asked
-        ? projects.publication(asked.requestId)
+        ? hasMoved(
+            block,
+            [local, open].map((a) => a && projects.publication(a.requestId)),
+          )
         : facts.turns.code.kind === "done" && facts.work === "some")
     )
       return end({ how: "on" });
@@ -664,6 +662,17 @@ export function createUnblock(
         ? whyNotAgain(stores, run)
         : whyOwner(stores, run);
 
+  // A new block, or the last one when it came back while its agent did nothing.
+  function add(run: Run, block: Block) {
+    const told = [
+      ...projects.messagesTo(block.agentId),
+      ...projects.lastPublications().filter((p) => p.agentId === block.agentId),
+    ].map((message) => message.createdAt);
+    const last = cameBack(run, block, told);
+    if (last) changeBlock(stores, run.id, last, openAgain(last, block));
+    else addBlock(stores, run.id, block);
+  }
+
   // What the workflow shows instead of its own decision. Undefined when that one counts.
   return async function unblock(
     run: Run,
@@ -702,7 +711,7 @@ export function createUnblock(
       )
         return;
       const id = randomUUID();
-      addBlock(stores, run.id, {
+      add(run, {
         ...{ id, step, launch, agentId: agent.id },
         ...{ updatedAt: agent.updatedAt, at: now(), said: asked.text },
         why: "Its agent has a question, and waits inside its turn.",
@@ -734,6 +743,7 @@ export function createUnblock(
     if (!reads && !again && !onlyYou) return;
     const about = {
       ...(failed && { failed }),
+      ...("place" in decision && { place: decision.place }),
       // Only a design that cannot work leaves nobody else to answer.
       ...(onlyYou && { design: true as const }),
     };
@@ -770,7 +780,7 @@ export function createUnblock(
       text: againText(reason),
     };
     const id = randomUUID();
-    addBlock(stores, run.id, {
+    add(run, {
       ...{ id, step, launch, agentId: agent.id },
       ...{ updatedAt: agent.updatedAt, at: now(), said, why: reason },
       ...{ ...about, commit },
