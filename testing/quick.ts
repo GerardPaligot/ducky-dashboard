@@ -5,6 +5,7 @@ import net from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import timers from "node:timers";
 import waits from "node:timers/promises";
+import { promisify } from "node:util";
 
 // A quick test gives data to a function and looks at its answer. See "Quick tests and
 // service tests" in .agents/docs/quality.md.
@@ -31,8 +32,7 @@ export function keepQuick(file: string) {
       string | symbol,
       (...args: unknown[]) => unknown
     >;
-    for (const name of names) {
-      const start = all[name];
+    const guarded = (start: (typeof all)[string]) => {
       const instead = function (this: unknown, ...args: unknown[]) {
         const at: { stack?: string } = {};
         Error.captureStackTrace(at, instead);
@@ -42,12 +42,17 @@ export function keepQuick(file: string) {
         refused.add(message);
         throw Error(message);
       };
-      // Node keeps more on some of them, such as the promise of `setTimeout`.
-      all[name] = Object.defineProperties(
-        instead,
-        Object.getOwnPropertyDescriptors(start),
-      );
-    }
+      // Node keeps more on some of them, such as what `promisify` gives for `execFile`. It
+      // reaches the real one, so it is refused too.
+      const more: PropertyDescriptorMap & Record<symbol, PropertyDescriptor> =
+        Object.getOwnPropertyDescriptors(start);
+      const promised = (start as { [promisify.custom]?: typeof start })[
+        promisify.custom
+      ];
+      if (promised) more[promisify.custom] = { value: guarded(promised) };
+      return Object.defineProperties(instead, more);
+    };
+    for (const name of names) all[name] = guarded(all[name]);
   }
 
   // Another class would not reach the imports that exist. So a database that is made and

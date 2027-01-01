@@ -13,6 +13,8 @@ const cases = {
   "starts a program": {
     program: `execFileSync("true");`,
     "program-later": `await new Promise((done) => spawn("true").on("exit", done));`,
+    "program-promise": `await promisify(execFile)("true");`,
+    "program-shell": `await promisify(exec)("true");`,
   },
   "starts a service": {
     service: `const server = createServer();
@@ -27,6 +29,7 @@ const cases = {
   waits: {
     wait: `await new Promise((done) => setTimeout(done, 1));`,
     "wait-promise": `await sleep(1);`,
+    "wait-promisify": `await promisify(setTimeout)(1);`,
     "wait-blocks": `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);`,
     "wait-later": `await Atomics.waitAsync(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1).value;`,
     "wait-scheduler": `await scheduler.wait(1);`,
@@ -34,13 +37,14 @@ const cases = {
   },
 };
 const text = (code: string) => `import "../testing/setup.ts";
-  import { execFileSync, spawn } from "node:child_process";
+  import { exec, execFile, execFileSync, spawn } from "node:child_process";
   import { createSocket } from "node:dgram";
   import { createServer } from "node:http";
   import { Socket } from "node:net";
   import { DatabaseSync } from "node:sqlite";
   import { test } from "node:test";
   import { scheduler, setTimeout as sleep } from "node:timers/promises";
+  import { promisify } from "node:util";
   test("does it", async (t) => { ${code} });`;
 const all = Object.entries(cases).flatMap(([what, codes]) =>
   Object.entries(codes).map(([name, code]) => ({ what, name, code })),
