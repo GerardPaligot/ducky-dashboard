@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { Check, X } from "lucide-react";
+import { useId, useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import {
   lessonLimit,
@@ -47,7 +48,7 @@ function TeamLessonPanel({ id, team: teamId }: Props) {
       ) : !data ? (
         <p role="status">Ducky is reading the lesson…</p>
       ) : team && lesson ? (
-        <Decision {...{ lesson, shown: data, team }} />
+        <Decision {...{ lesson, projects: data.projects, team }} />
       ) : (
         <p>Nothing to decide any more.</p>
       )}
@@ -56,12 +57,12 @@ function TeamLessonPanel({ id, team: teamId }: Props) {
 }
 
 function Decision({
-  lesson: { again, from, id, marks: marked, text: known },
-  shown: { projects, why },
+  lesson: { again, from, id, marks: marked, text: known, why },
+  projects,
   team,
 }: {
   lesson: ShownTeamLessons["lessons"][number];
-  shown: ShownTeamLessons;
+  projects: ShownTeamLessons["projects"];
   team: NamedTeam;
 }) {
   const { data, finish, refresh, report } = useDucky();
@@ -86,6 +87,7 @@ function Decision({
     },
     onSettled: () => void refresh(),
   });
+  const noteId = useId();
   const said = text.trim();
   return (
     <fieldset className="team-lesson" disabled={change.isPending}>
@@ -98,11 +100,17 @@ function Decision({
         Lesson
         <textarea
           value={text}
+          aria-describedby={said ? undefined : noteId}
           maxLength={lessonLimit}
           // It is one line in the instructions of a bot.
           onChange={(e) => setText(e.target.value.replace(/\s*\n\s*/g, " "))}
         />
       </label>
+      {!said && (
+        <small id={noteId} className="waiting">
+          Write the lesson first.
+        </small>
+      )}
       <h3>Where it comes from</h3>
       <ul aria-label="Where it comes from">
         {from.map(({ project, text: rule }, i) => (
@@ -138,17 +146,19 @@ function Decision({
       )}
       <div className="flex justify-end gap-2">
         <button
-          className="secondary"
-          onClick={() => change.mutate({ type: "refuse", id })}
-        >
-          Refuse
-        </button>
-        <button
           className="primary"
           disabled={!bot || !said}
           onClick={() => change.mutate({ type: "accept", id, text: said })}
         >
+          <Check />
           Accept
+        </button>
+        <button
+          className="secondary"
+          onClick={() => change.mutate({ type: "refuse", id })}
+        >
+          <X />
+          Refuse
         </button>
       </div>
     </fieldset>

@@ -119,7 +119,7 @@ export function TeamLessons({ team }: { team: NamedTeam }) {
           </ul>
         )}
         {why.map((reason) => (
-          <p key={reason} className="line-content alone muted">
+          <p key={reason} className="line-content alone waiting">
             {reason}
           </p>
         ))}

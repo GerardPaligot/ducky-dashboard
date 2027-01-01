@@ -68,6 +68,8 @@ test("A lesson has nothing that only one project has", () => {
     ["Look at ./notes first.", "a path"],
     ["Look in src/parts/dates now.", "a path"],
     ["Look in (src/dates.ts:12).", "a path"],
+    ["Read server/routes again.", "a path"],
+    ["Read all of docs/, then go on.", "a path"],
     ["Update README.md, always.", "the name of a file"],
     ["Update “dates.ts”.", "the name of a file"],
     ["Run `check` first.", "code"],
@@ -80,6 +82,8 @@ test("A lesson has nothing that only one project has", () => {
       "the title of a task in Asana or Ducky",
     ],
     ["Check the text and/or the pictures, e.g. a map.", undefined],
+    ["Try it on/off, 24/7, in CI/CD and for each Client/Server.", undefined],
+    ["Write n/a when nothing is known.", undefined],
     // Three letters are also a normal word.
     ["Start the app, and read what it shows. Wait... then go on.", undefined],
     ["Take 2.5 seconds, i.e. a bit more.", undefined],

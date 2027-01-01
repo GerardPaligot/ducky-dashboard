@@ -76,6 +76,8 @@ export const shownTeamLessons = z.object({
         z.object({ projectId: z.uuid(), project: text, text: text.optional() }),
       ),
       marks: z.array(mark),
+      // What stops this one, or what Ducky could not check about it.
+      why: z.array(text),
     }),
   ),
   // Those that follow the team.

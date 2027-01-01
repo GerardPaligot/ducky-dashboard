@@ -22,6 +22,10 @@
   white-space: normal;
   text-align: left;
 }
+.team-lessons .row small,
+.team-lesson small {
+  font-size: 12px;
+}
 .team-lesson textarea {
   min-height: 58px;
   field-sizing: content;

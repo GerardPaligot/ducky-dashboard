@@ -341,9 +341,11 @@ export function createTeamLessons(
     const members = membersOf(team);
     const all = projectsIn(members);
     const why = new Set<string>();
+    const unread: string[] = [];
     const owners = await ownersOf(all).catch((error: unknown) => {
-      why.add((error as Error).message);
+      unread.push((error as Error).message);
     });
+    unread.forEach((reason) => why.add(reason));
     const followers = owners && withOwners(members, owners);
     for (const { account, owner } of owners?.values() ?? []) {
       const reach = reachOf(owner, account, followers!);
@@ -357,10 +359,10 @@ export function createTeamLessons(
       read.set(project.id, rules);
       return rules;
     };
-    async function fromOf(lesson: TeamLesson) {
+    async function fromOf(lesson: TeamLesson, note: (reason: string) => void) {
       const { sources } = lesson;
       const rules = await readRules(lesson, all, rulesOf).catch(() => {
-        why.add(
+        note(
           "Ducky could not check the rules behind a lesson, because Git did not answer.",
         );
         // Their last known words.
@@ -383,17 +385,21 @@ export function createTeamLessons(
         .filter((l) => l.state !== "proposed" || open.includes(l))
         .map(async (lesson): Promise<ShownTeamLessons["lessons"][number]> => {
           const { refusedWith: _, sources: __, ...rest } = lesson;
-          return {
-            ...rest,
-            from: lesson.state === "proposed" ? await fromOf(lesson) : [],
-            marks: followers
-              ? reachOf(
-                  lesson.owner,
-                  lesson.personal ? lesson.owner : "",
-                  followers,
-                ).marks
-              : [],
-          };
+          // The account of now, as Accept takes it.
+          const { account = lesson.personal ? lesson.owner : "" } =
+            [...(owners?.values() ?? [])].find(
+              (o) => o.owner === lesson.owner,
+            ) ?? {};
+          const reach = followers && reachOf(lesson.owner, account, followers);
+          const own = [...unread, ...(reach?.why ? [reach.why] : [])];
+          const from =
+            lesson.state === "proposed"
+              ? await fromOf(lesson, (reason) => {
+                  own.push(reason);
+                  why.add(reason);
+                })
+              : [];
+          return { ...rest, from, marks: reach?.marks ?? [], why: own };
         }),
     );
     return ok({

@@ -96,6 +96,7 @@ export const teamLessons: Route[] = [
               text: saved.words[rule],
             })),
             marks: reachOf(lesson.owner, lesson.owner, followers).marks,
+            why: [],
           })),
         projects: followers.map(({ name, sourceId }) => ({ name, sourceId })),
         why: [],

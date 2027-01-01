@@ -104,10 +104,18 @@ test("The rules of an organization stay in a team where all belong to it", async
       "Lessons from the repositories of example stay with example. Songs in this team belongs to another owner, or has none.",
     ),
   );
-  const [{ id }] = l.lessons();
+  const [{ id, ...lesson }] = l.lessons();
   const answer = await l.answers({ type: "accept", id, text: lessonWords });
   assert.equal(answer.status, 409);
   assert.match(answer.body.error, /stay with example/);
+  // The panel of a lesson has only what is about it.
+  const mineToo = { ...lesson, id: crypto.randomUUID(), owner: "github:me" };
+  l.save({ ...mineToo, personal: true });
+  const { lessons } = await l.shows();
+  assert.deepEqual(
+    lessons.map((s) => s.why),
+    [[answer.body.error], []],
+  );
 });
 
 test("A project without a code service has no owner, and that is no failure", async (t) => {
@@ -468,6 +476,7 @@ test("The page reads the rules only of a lesson that waits", async (t) => {
   memory.setDefault(l.poems.sourceId, "nothing");
   const waits = await l.shows();
   assert.match(waits.why.join(), /could not check the rules behind a lesson/);
+  assert.deepEqual(waits.lessons[0].why, waits.why);
   // It shows their last known words.
   assert.equal(waits.lessons[0].from[1].text, otherRule);
   l.save({ ...lesson, state: "accepted" });

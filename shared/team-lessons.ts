@@ -81,10 +81,22 @@ export function withOneMore(
 const link =
   /:\/\/|\bwww\.|[\p{L}\p{N}]\.(?:com|org|net|io|dev|app)(?![\p{L}\p{N}])/iu;
 
-const isPath = (word: string) =>
-  /^(?:\/|\.\.?\/|~\/)./.test(word) ||
-  (word.match(/\//g) ?? []).length > 1 ||
-  /\/.*\.[a-z][a-z0-9]{0,4}(?![a-z0-9])/i.test(word);
+// Two normal words with a slash between them. Another pair is a path, because nothing else
+// tells them apart, and the text can say "or".
+const pairs = new Set(
+  "and/or before/after client/server input/output left/right on/off open/close read/write request/response start/end start/stop true/false yes/no".split(
+    " ",
+  ),
+);
+
+// Also "n/a", "24/7" and "CI/CD".
+const isPair = (word: string) =>
+  pairs.has(word.toLowerCase()) ||
+  /^(?:\p{L}\/\p{L}+|\p{L}+\/\p{L}|[\p{Lu}\p{N}]+\/[\p{Lu}\p{N}]+)$/u.test(
+    word,
+  );
+
+const isPath = (word: string) => word.includes("/") && !isPair(word);
 
 // A word of two letters or more, a dot and a short ending. So "e.g." is none.
 const hasFile = (text: string) =>
@@ -104,6 +116,9 @@ export function leakInLesson(
   const leak = leakIn(text, titles);
   if (leak) return leak;
   if (link.test(text)) return "a link";
+  // Before a path, because a repository looks like one.
+  if (names.some((name) => name.trim().length >= 4 && hasWords(text, name)))
+    return "the name of a project or an owner";
   // Without the signs around each word.
   const words = text
     .split(/\s+/)
@@ -113,8 +128,6 @@ export function leakInLesson(
   if (text.includes("`")) return "code";
   if (/@\p{L}/u.test(text)) return "the name of an account";
   if (/#\d/.test(text)) return "the number of a task or a pull request";
-  if (names.some((name) => name.trim().length >= 4 && hasWords(text, name)))
-    return "the name of a project or an owner";
 }
 
 // The only form of an owner or of an account to compare or to save. The same login on two

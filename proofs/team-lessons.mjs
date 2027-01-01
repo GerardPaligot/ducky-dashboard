@@ -202,14 +202,15 @@ const copying = proveDemo(async (demo) => {
 
 // Outside the demo, which reads everything again after each change.
 const reopening = prove(async (tools) => {
-  const { base, page } = tools;
+  const { base, dialog, map, page } = tools;
   const { inDialog, need, text } = parts(tools);
   const team = "my-team";
   const id = crypto.randomUUID();
   const at = new Date().toISOString();
   const shown = {
     ...{ id, team, at, text: known, owner: "github:example" },
-    ...{ personal: true, state: "proposed", from: [], marks: [] },
+    ...{ personal: true, state: "proposed", from: [] },
+    ...{ marks: [], why: ["This one is about the lesson."] },
   };
   const overview = await answerOverview(page);
   const project = withServices({
@@ -225,6 +226,7 @@ const reopening = prove(async (tools) => {
       team: [{ id, team, at, name: "My team", projectIds: [project.id] }],
     },
   });
+  const other = "This one is about other projects.";
   let reads = 0;
   await page.route("**/api/lessons/team*", async (route) => {
     const request = route.request();
@@ -233,7 +235,7 @@ const reopening = prove(async (tools) => {
       return route.fulfill({ json: {} });
     }
     reads++;
-    const json = { lessons: [{ ...shown }], projects: [], why: [] };
+    const json = { lessons: [{ ...shown }], projects: [], why: [other] };
     // Longer than the panel needs to open.
     if (reads > 1) await new Promise((done) => setTimeout(done, 500));
     return route.fulfill({ json });
@@ -241,6 +243,13 @@ const reopening = prove(async (tools) => {
   await page.goto(base + "/");
   await need.click();
   await text.waitFor();
+  await dialog.getByText("This one is about the lesson.").waitFor();
+  assert.equal(await dialog.getByText(other).count(), 0);
+  // Without words, the panel says what is missing.
+  await text.fill(" ");
+  await dialog.getByText("Write the lesson first.").waitFor();
+  assert(await inDialog("button", "Accept").isDisabled());
+  await readable(dialog);
   // The owner comes back to this window, and Ducky asks GitHub nothing.
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
@@ -254,6 +263,11 @@ const reopening = prove(async (tools) => {
   await need.click();
   await text.waitFor();
   assert.equal(await text.inputValue(), words);
+  await page.goto(base + "/#teams/" + team);
+  await page.reload();
+  const reason = map.getByText(other);
+  await reason.waitFor();
+  assert((await contrast(reason)) >= 4.5);
 });
 
 await Promise.all([accepting, refusing, replacing, copying, reopening]);
