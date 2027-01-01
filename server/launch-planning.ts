@@ -13,6 +13,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { jobOf } from "./launch-request.ts";
 import { type Catalog, type Source } from "./orchestrators/index.ts";
+import { type Asked, type Spot } from "./reading.ts";
 import { type Projects, type Services } from "./services.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Designs } from "./storage/designs.ts";
@@ -120,6 +121,11 @@ export type Planning = {
   talk?: { title: string; place?: string };
   // Only to learn from the reviews of a project.
   learns?: true;
+  // Only for a look at a whole project: says where it starts, and runs the start there.
+  reading?: <T>(
+    asked: Omit<Asked, "commit">,
+    start: (spot: Spot) => Promise<T>,
+  ) => Promise<T>;
   // Only for an agent of a test on known bugs.
   tests?: true;
   // Only to write the rules that the owner accepted.

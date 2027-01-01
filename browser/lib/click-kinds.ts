@@ -39,6 +39,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type SplitRequest } from "../../shared/schema/splits.ts";
 import { type StandInRequest } from "../../shared/schema/stand-ins.ts";
 import { type StarRequest } from "../../shared/schema/stars.ts";
+import { type TaskEndRequest } from "../../shared/schema/task-ends.ts";
 import { type TalkStart } from "../../shared/schema/talks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type WorkflowRequest } from "../../shared/schema/workflows.ts";
@@ -56,6 +57,7 @@ import {
 import { withLesson } from "../../shared/state/lessons.ts";
 import { browser } from "./push.ts";
 import { learnEnd } from "./replace.ts";
+import { withEnd } from "../../shared/state/task-ends.ts";
 import { withDesigner, withWorkflow } from "../../shared/state/work.ts";
 import { ownRemoval, removalBody, type Removal } from "./worktrees.ts";
 
@@ -77,6 +79,7 @@ export type Requests = {
   result: CompletionRequest;
   roadmap: RoadmapRequest;
   split: SplitRequest;
+  taskEnd: TaskEndRequest;
   publish: PublishRequest;
   finished: FinishedRequest;
   written: { id: string };
@@ -294,6 +297,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
       );
     },
   },
+  taskEnd: { path: "/api/task-ends", apply: withEnd },
   publish: { path: "/api/publish", doubt: publishDoubt },
   finished: { path: "/api/finished" },
   written: { path: "/api/written/done" },

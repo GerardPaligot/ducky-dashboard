@@ -43,6 +43,8 @@ export { stacks } from "./stacks.ts";
 export { standIns } from "./stand-ins.ts";
 export { stars } from "./stars.ts";
 export { talks } from "./talks.ts";
+export { taskCommands } from "./task-commands.ts";
+export { taskEnds } from "./task-ends.ts";
 export { tasks } from "./tasks.ts";
 export { team } from "./team.ts";
 export { tools } from "./tools.ts";

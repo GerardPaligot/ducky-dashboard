@@ -8,6 +8,7 @@ import { compassNeed } from "./compass.ts";
 import { lessonNeed } from "./lessonsWork.ts";
 import { type SilentComputer } from "./missingTools.ts";
 import { splitNeed } from "./splits.ts";
+import { describeEnd } from "./task-ends.ts";
 import { ago, planStatus, roadmapNeed, type Entry } from "./work.ts";
 
 function sinceText(health: Health) {
@@ -47,6 +48,8 @@ export function detailOf(entry: Entry): string | undefined {
       return entry.value.detail;
     case "Split":
       return splitNeed(entry.value)?.detail;
+    case "End":
+      return describeEnd(entry.value).detail;
     case "Roadmap":
       return roadmapNeed(entry.value)?.detail;
     case "Agent":

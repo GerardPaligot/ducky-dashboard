@@ -5,6 +5,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorId } from "../../shared/schema/tools.ts";
 import { tasksIn } from "../../services/index.ts";
 import { ago } from "./data/basics.ts";
+import { skipped } from "./data/task-commands.ts";
 import { read } from "./state.ts";
 
 // What the server says about the services of a project.
@@ -33,6 +34,10 @@ export function servicesOf(
           {
             ...{ id: tasksIn(tasks.source).id, role: "tasks" as const },
             ...lastRead(tasks.pausedAt),
+            problem:
+              tasks.source.tracker === "mylist" && !tasks.pausedAt
+                ? `1 line was not understood. ${skipped.reasons[0]}`
+                : undefined,
           },
         ]
       : []),

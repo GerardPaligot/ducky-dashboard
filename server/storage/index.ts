@@ -30,6 +30,7 @@ import { openProgress } from "./progress.ts";
 import { openProjects } from "./projects.ts";
 import { openPulls } from "./pulls.ts";
 import { openQuotas } from "./quotas.ts";
+import { openReading } from "./reading.ts";
 import { openRemovals } from "./removals.ts";
 import { openResults } from "./results.ts";
 import { openRoadmaps } from "./roadmaps.ts";
@@ -39,6 +40,8 @@ import { openSplits } from "./splits.ts";
 import { openStandIns } from "./stand-ins.ts";
 import { openStars } from "./stars.ts";
 import { openTalks } from "./talks.ts";
+import { openTaskCommands } from "./task-commands.ts";
+import { openTaskEnds } from "./task-ends.ts";
 import { openTeam } from "./team.ts";
 import { openToolList } from "./tool-list.ts";
 import { openTools } from "./tools.ts";
@@ -82,6 +85,7 @@ export function openStores(dbPath?: string) {
     projects: openProjects(path),
     pulls: openPulls(path),
     quotas: openQuotas(path),
+    reading: openReading(path),
     removals: openRemovals(path),
     results: openResults(path),
     roadmaps: openRoadmaps(path),
@@ -91,6 +95,8 @@ export function openStores(dbPath?: string) {
     standIns: openStandIns(path),
     stars: openStars(path),
     talks: openTalks(path),
+    taskCommands: openTaskCommands(path),
+    taskEnds: openTaskEnds(path),
     team: openTeam(path),
     toolList: openToolList(path),
     tools: openTools(path),

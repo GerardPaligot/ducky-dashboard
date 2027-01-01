@@ -17,6 +17,7 @@ import { runsOn } from "./located.ts";
 import { findLinked } from "./linked.ts";
 import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { createWriting, type Item, type Writing } from "./proposals-writing.ts";
+import { type Reading } from "./reading.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { type Held } from "./slots.ts";
@@ -39,6 +40,7 @@ export type Proposing = {
     catalog: Catalog,
   ) => Promise<Snapshot>;
   address: () => string;
+  reading: Reading;
 };
 
 // Until when an agent that answered read the merged pull requests. Never the time of now,
@@ -66,12 +68,14 @@ export const requestFor = (
 
 // Starts one agent that only Ducky starts, with a key that opens only its own address.
 export async function startAlone(
-  { address, directory, projectSnapshot, services, stores }: Proposing,
+  { address, directory, projectSnapshot, reading, services, stores }: Proposing,
   request: LaunchRequest,
   project: DuckyProject,
   catalog: Catalog,
   planning: Pick<Planning, "askedAt" | "gate" | "planned" | "readyAt">,
   fill: (prompt: string, address: string, key: string) => string,
+  // What it reads, for one that can use the reading folder.
+  commit?: string,
 ): Promise<Answer> {
   const { bots, checks, designs, projects, workflows } = stores;
   const placed = { ...request, ...runsOn(projects, project) };
@@ -84,6 +88,9 @@ export async function startAlone(
   };
   const complete: Planning = {
     ...{ ...planning, learns: true, approvedBot: true },
+    reading: commit
+      ? (asked, start) => reading.use({ ...asked, commit }, start)
+      : undefined,
     fill(prompt) {
       const key = newKey();
       checks.saveKey(request.requestId, hashOf(key));
@@ -123,6 +130,7 @@ export async function startMarked(
   catalog: Catalog,
   {
     begins,
+    commit,
     fill,
     gives,
     queued,
@@ -131,6 +139,8 @@ export async function startMarked(
     begins: () => boolean;
     // Nothing started, so it waits again.
     gives: () => void;
+    // What it reads, for one that can use the reading folder.
+    commit?: string;
     fill: (prompt: string, address: string, key: string) => string;
     // Only for one that starts without a click.
     queued?: {
@@ -156,6 +166,7 @@ export async function startMarked(
   try {
     const answer = await startAlone(
       ...([deps, request, project, catalog, planning, fill] as const),
+      commit,
     );
     return held ?? answer;
   } finally {
@@ -179,13 +190,15 @@ type Kind<T extends Item, Refused extends { id: string }> = Writing<
   botOf: (bots: Bot[] | undefined, sourceId: string) => Bot | undefined;
   // Completes the prompt just before the start.
   fill: (prompt: string, address: string, key: string, value: T) => string;
+  // The commit that its answer is checked against. Without one, the latest.
+  commitOf?: (begins: Partial<Omit<T, "id">>) => string | undefined;
 };
 
 export function createProposals<
   T extends Item & { state: ProposalState<Refused> },
   Refused extends { id: string },
 >(deps: Proposing, kind: Kind<T, Refused>) {
-  const { directory, stores, turnOf } = deps;
+  const { directory, reading, stores, turnOf } = deps;
   const { bots, checks, projects } = stores;
   const { store, texts } = kind;
   const writing = createWriting(deps, kind);
@@ -218,6 +231,7 @@ export function createProposals<
     const { id, state } = value;
     starting.add(id);
     try {
+      const commit = kind.commitOf?.(begins) ?? (await reading.latest(project));
       return await startMarked(
         ...([deps, requestOf(id, project.id, bot), project, catalog] as const),
         {
@@ -227,6 +241,7 @@ export function createProposals<
               ...stateOf({ kind: "working" }),
             }),
           gives: () => void store.change(id, ["working"], stateOf(state)),
+          commit,
           fill: (prompt, address, key) =>
             kind.fill(prompt, address, key, value),
           queued: queued && {

@@ -31,6 +31,10 @@ Otherwise the search is refused, and the form asks the owner through `/api/task-
 
 The prompts of `services/asana/index.ts` follow the way. With a skill, their text must stay the same, because agents and stored launches have it.
 
+## A list of the owner
+
+[Two commands of the owner](own-lists.md) can give the tasks. Then `source` has only the ID of the list, and its commands are in their own table. Only the page on the computer of Ducky can choose such a list, also for a project that has another one.
+
 ## A change
 
 `changeServices` in `server/project-services.ts` makes every check before the first change, and again after the last wait.

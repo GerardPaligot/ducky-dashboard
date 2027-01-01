@@ -1,3 +1,5 @@
+import { endOf } from "./task-ends.ts";
+import { unknownBlocks } from "../../shared/tasks.ts";
 import { agentProblem, toolProblem } from "./computers.ts";
 import { askingBlock } from "../blocked.ts";
 import { describeCompletion } from "../completions.ts";
@@ -237,9 +239,12 @@ export function wordsOf(now: Now, subject: Subject, need?: Need): Words {
         : {
             label: "Open",
             tone: "idle",
-            text: subject.task?.relations
-              ? "Ducky cannot tell if somebody already works on it."
-              : "Ducky could not read which tasks block it.",
+            text: endOf(subject.taskId, subject.overview)
+              ? "Its work is over. Only your list still has it open."
+              : subject.task?.relations
+                ? "Ducky cannot tell if somebody already works on it."
+                : ((subject.task && unknownBlocks(subject.task)) ??
+                  "Ducky could not read which tasks block it."),
           };
   }
 }

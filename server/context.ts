@@ -71,6 +71,7 @@ import { createChanges, share } from "./refresh.ts";
 import { waits } from "./sources/cache.ts";
 import { keepPages, pageText } from "./pages.ts";
 import { showRuns } from "./shown-runs.ts";
+import { createReading } from "./reading.ts";
 import { createRefreshLog, timed, timedCalls } from "./refresh-log.ts";
 import { historyFor } from "../shared/history.ts";
 import { createRemover } from "./removals.ts";
@@ -90,13 +91,15 @@ import { setHarnesses } from "../shared/harness.ts";
 import { createToolsOf } from "./tools-in-use.ts";
 import { createToolReader } from "./tools.ts";
 import {
+  recordsIn,
   touchNames,
   touchOf,
   touching,
-  type Records,
   type Touch,
 } from "./touched.ts";
 import { createLeaving, isGoingOn } from "./leaving.ts";
+import { createTaskCommands } from "./task-commands.ts";
+import { createTaskEnds } from "./task-ends.ts";
 import { createUnclear } from "./unclear.ts";
 import { createChecks } from "./computers/check.ts";
 import { createClones } from "./computers/clone.ts";
@@ -225,6 +228,7 @@ export function createContext(
   services.restoreAnswers(answers.list());
   services.gate.follow(projects.list());
   services.followWritten(stores.written);
+  const listEngine = createTaskCommands(services, stores);
   const { elsewhere, isUsed, wasUsed } = usedTools(given, stores);
   const quotaReader = createQuotas(services, stores.quotas, isUsed);
   services.tools = createToolReader(
@@ -434,6 +438,7 @@ export function createContext(
   );
   const proposing = {
     ...{ services, stores, turnOf: workflowEngine.turnOf, directory, address },
+    reading: createReading({ services, stores, directory: everyTool }),
     projectSnapshot: (project: DuckyProject, catalog: Catalog) =>
       snapshots.projectSnapshot(project, catalog),
   };
@@ -462,6 +467,10 @@ export function createContext(
   });
   const ownEvents = createOwnEvents({ services, stores });
   const changes = createChanges();
+  const endEngine = createTaskEnds({
+    ...{ directory, services, stores, recent: () => overview.recent() },
+    moved: () => changes.add({ kind: "ducky" }),
+  });
   // What the last catalog of the pages said.
   let lastView: Awaited<ReturnType<typeof view>> | undefined;
   const keptView = async (again?: (root: string) => boolean) =>
@@ -560,27 +569,7 @@ export function createContext(
     (sourceId) => listWorktrees(cleanup, sourceId),
     { sizes: computers && createSizes(measureWith(computers.run)) },
   );
-  const records: Records = {
-    projects: () => projects.list(),
-    projectOf: (id) =>
-      projects.assignment(id)?.projectId ??
-      [
-        workflows.runs(),
-        designs.latest(),
-        plans.list(),
-        roadmaps.list(),
-        splits.list(),
-        stores.lessons.list(),
-        stores.compass.proposals.list(),
-        stores.compass.tests.list(),
-        stores.garden.looks.list(),
-        stores.garden.cleanups.list(),
-        stores.ownBots.questions.open(),
-        stores.ownBots.starts.open(),
-      ]
-        .flatMap((list): { id?: string; projectId?: string }[] => list)
-        .find((record) => record.id === id)?.projectId,
-  };
+  const records = recordsIn(stores);
   const worktreeRemover = createRemover(
     stores.removals,
     worktreeCheck,
@@ -679,9 +668,8 @@ export function createContext(
     roadmapEngine,
     splitEngine,
     ...{ lessonEngine, choiceEngine, compassEngine, bugTestEngine },
-    ...{ correctionEngine, gardenEngine },
+    ...{ correctionEngine, endEngine, gardenEngine, listEngine, quotaReader },
     ...{ ownEvents, ownQuestions, ownStarts },
-    quotaReader,
     slots,
     address,
     findBlock: (key: string) => findBlock(stores, key),
@@ -718,6 +706,7 @@ export function createContext(
     // Waits for the comparisons of pull requests that run.
     compared: overlaps.idle,
     close() {
+      endEngine.close();
       for (const view of [overview, ...views.values()]) view.close();
       pages.flush();
       worktreeCheck.close();

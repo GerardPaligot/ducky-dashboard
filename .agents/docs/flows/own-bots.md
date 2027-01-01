@@ -33,4 +33,4 @@ The owner writes what a bot does and when it starts. The Chief of Staff only say
 
 ## An older release
 
-The kind and the three uses raise the format of the database to 38. A restore of an older copy keeps the tables of now, except `ownDefaults`, so no event starts a bot twice.
+The kind and the three uses raise the format of the database to 39. A restore of an older copy keeps the tables of now, except `ownDefaults`, so no event starts a bot twice.

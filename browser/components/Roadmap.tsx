@@ -6,7 +6,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isOver } from "../../shared/roadmaps.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import {
@@ -43,9 +43,9 @@ import {
   planTitle,
   stacksIn,
   revisedBy,
-  roadmapsOf,
   type Names,
 } from "../../shared/state/steps.ts";
+import { losersOf, planLines } from "../../shared/state/plans-between.ts";
 import { scaleOf } from "../../shared/state/step-time.ts";
 import {
   age,
@@ -57,26 +57,54 @@ import {
 import { ClickNote, ClickState } from "./ClickNotes.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { MergeButton } from "./Merge.tsx";
+import { FilesLine, Losers } from "./PlanNotes.tsx";
+import { PlanLines } from "./PlanLines.tsx";
 import { PlanProgress } from "./PlanProgress.tsx";
 import { GoesOn } from "./Quotas.tsx";
-import { RetryOrLeave, Said, StepReasons } from "./PlanStep.tsx";
+import { GoOnOrLeave, RetryOrLeave, Said, StepReasons } from "./PlanStep.tsx";
 import { RowTime } from "./StepTime.tsx";
 import { TaskAgents } from "./TaskAgents.tsx";
 import { TaskColumns, TaskPulls, TaskRow } from "./TaskRow.tsx";
 import { ActButton, Reason, Status } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
-// The plans of the Chief of Staff for a project.
-export function Roadmaps({ project }: { project: DuckyProject }) {
-  const { data } = useDucky();
-  const focus = useKeptFocus<HTMLDivElement>(".roadmap");
-  const roadmaps = roadmapsOf(project.id, data);
-  if (!roadmaps.length) return null;
+// The plans of the Chief of Staff for a project. Another project has other lines.
+export const Roadmaps = ({ project }: { project: DuckyProject }) => (
+  <Plans key={project.id} project={project} />
+);
+
+function Plans({ project }: { project: DuckyProject }) {
+  const { data, spot } = useDucky();
+  const focus = useKeptFocus<HTMLDivElement>(".roadmap, .plan-line");
+  const lines = planLines(project.id, data);
+  // Later, only the owner closes one or opens another.
+  const [opened, setOpened] = useState(() =>
+    lines.length === 1 || lines[0]?.needsYou ? lines[0].topic : undefined,
+  );
+  const asked = lines.find((l) => l.plans.some((r) => r.id === spot))?.topic;
+  if (asked && asked !== opened) setOpened(asked);
+  const [first] = lines;
+  // The one that is alone counts as open, also once there is another.
+  if (lines.length === 1 && opened !== first.topic) setOpened(first.topic);
+  if (!first) return null;
+  const card = (roadmap: ShownRoadmap) => (
+    <Roadmap key={roadmap.id} roadmap={roadmap} />
+  );
   return (
     <div {...focus}>
-      {roadmaps.map((roadmap) => (
-        <Roadmap key={roadmap.id} roadmap={roadmap} />
-      ))}
+      {lines.length === 1 ? (
+        first.plans.map(card)
+      ) : (
+        <PlanLines
+          lines={lines}
+          opened={opened}
+          choose={({ topic }) =>
+            setOpened(topic === opened ? undefined : topic)
+          }
+        >
+          {({ plans }) => plans.map(card)}
+        </PlanLines>
+      )}
     </div>
   );
 }
@@ -116,8 +144,11 @@ function Roadmap({ roadmap }: Shown) {
   const over = steps.filter((s) => isOver(s.state));
   return (
     <section className="roadmap" aria-label={title} tabIndex={-1} ref={card}>
-      <h2>
+      <h2 className="flex-wrap">
         {title}
+        {(state.kind === "running" || state.kind === "proposed") && (
+          <RenamePlan id={id} />
+        )}
         <ClickState on={onRoadmap(id)}>
           <Status tone={tone}>
             <StateText roadmap={roadmap} />
@@ -141,12 +172,28 @@ function Roadmap({ roadmap }: Shown) {
         )}
         {over.length < steps.length && list(false)}
         {message && <Message message={message} asked={state.kind} />}
+        {state.kind === "proposed" && <Notes roadmap={roadmap} />}
         <div className="roadmap-actions">
           {/* A second Enter must not reach the button that takes the same place. */}
           <Decisions key={state.kind} roadmap={roadmap} names={names} />
         </div>
       </div>
     </section>
+  );
+}
+
+function RenamePlan({ id }: { id: string }) {
+  const { show } = useDucky();
+  const { off } = useRoadmapChange(id);
+  return (
+    <ActButton
+      className="textbtn plan-rename"
+      {...{ off, title: off ?? "Rename the plan" }}
+      aria-label="Rename the plan"
+      onClick={() => show({ kind: "renameRoadmap", id })}
+    >
+      <Pencil />
+    </ActButton>
   );
 }
 
@@ -245,6 +292,17 @@ function Intro({
     case "done":
       return <p>Every step is done or left out.</p>;
   }
+}
+
+// What the approval means for the other work of the project.
+function Notes({ roadmap }: Shown) {
+  const { data } = useDucky();
+  return (
+    <div className="roadmap-notes">
+      <FilesLine plan={roadmap} />
+      <Losers list={losersOf(roadmap, data)} />
+    </div>
+  );
 }
 
 // The agents that go on after a stop. The rows lead to them.
@@ -384,6 +442,8 @@ function StepAction({
       );
     case "retry":
       return <RetryOrLeave plan={roadmap} step={step} />;
+    case "lost":
+      return <GoOnOrLeave plan={roadmap} step={step} />;
   }
 }
 

@@ -18,6 +18,7 @@ export function heldBy(
     | "outside"
     | "prs"
     | "splits"
+    | "taskEnds"
     | "tasks"
     | "workflows"
   >,
@@ -34,6 +35,7 @@ export function heldBy(
     ...(overview.designs ?? []).map((design) => design.taskId),
     ...(overview.completions ?? []).map((ended) => ended.taskId),
     ...(overview.splits ?? []).filter(isOpenSplit).map((s) => s.taskId),
+    ...(overview.taskEnds ?? []).map((end) => end.taskId),
     ...(overview.outside?.asked ?? []).map((asked) => asked.taskId),
   ]);
   const about = tasks.filter(

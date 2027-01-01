@@ -1,52 +1,36 @@
 import { type DatabaseSync } from "node:sqlite";
-import { ownStart, type OwnStart } from "../../shared/schema/own-bots.ts";
-import { ownBots, raiseFormat } from "./format.ts";
-import { has, insert, recordOf } from "./starts-rows.ts";
+import { type TaskEndState } from "../../shared/schema/task-ends.ts";
+import { has, insert } from "./starts-rows.ts";
 
-// Without `ownDefaults`, which only the first start of an installation writes.
-const tables = [
-  ...["projectEvents", "eventStates", "ownCursors", "ownQuestions"],
-  ...["ownStarts", "ownUsed", "ownPauses"],
-];
-
-// The bots of the owner read each event once, so what they read and started since the copy
-// takes the place of what the copy says. Gives the launches that this names.
-export function takeOwnBots(db: DatabaseSync, theirs: DatabaseSync) {
-  // An older release never made these tables, and does not get them.
-  if (tables.some((table) => !has(db, table) || !has(theirs, table))) return [];
-  for (const table of tables) {
-    db.exec(`DELETE FROM ${table}`);
+// The commands of the owner after a return to an older database. A command can have changed
+// or run since, so nothing runs before the owner looked.
+export function holdOwn(db: DatabaseSync, theirs?: DatabaseSync) {
+  if (has(db, "taskCommands")) {
+    const same =
+      theirs && has(theirs, "taskCommands")
+        ? theirs
+            .prepare("SELECT record FROM taskCommands")
+            .all()
+            .map(({ record }) => record)
+        : [];
+    db.prepare(
+      `UPDATE taskCommands SET record=json_remove(record, '$.confirmedAt')
+        WHERE record NOT IN (SELECT value FROM json_each(?))`,
+    ).run(JSON.stringify(same));
+  }
+  if (!has(db, "taskEnds")) return;
+  const unknown: TaskEndState = {
+    ...{ kind: "unknown", at: new Date().toISOString() },
+    reason: "Ducky was restored from a copy. Look at the task first.",
+  };
+  db.prepare(
+    `UPDATE taskEnds SET record=json_set(record, '$.state', json(?))
+      WHERE record ->> '$.state.kind' IN ('wanted', 'running')`,
+  ).run(JSON.stringify(unknown));
+  // The replaced database knows what ran since.
+  if (theirs && has(theirs, "taskEnds"))
     for (const row of theirs
-      .prepare(`SELECT * FROM ${table} ORDER BY rowid`)
+      .prepare("SELECT * FROM taskEnds ORDER BY rowid")
       .all())
-      insert(db, table, row);
-  }
-  // The number of a deleted event is never used again, because a cursor can be there.
-  const last = theirs
-    .prepare("SELECT seq FROM sqlite_sequence WHERE name='projectEvents'")
-    .get();
-  if (last) {
-    db.exec("DELETE FROM sqlite_sequence WHERE name='projectEvents'");
-    db.prepare("INSERT INTO sqlite_sequence VALUES ('projectEvents',?)").run(
-      last.seq,
-    );
-  }
-  const launches = ["ownQuestions", "ownStarts"].flatMap((table) =>
-    db
-      .prepare(`SELECT id FROM ${table}`)
-      .all()
-      .map((row) => String(row.id)),
-  );
-  if (launches.length) raiseFormat(db, ownBots);
-  return launches;
+      insert(db, "taskEnds", row, "OR REPLACE");
 }
-
-export const plannedOwn = (db: DatabaseSync): OwnStart[] =>
-  !has(db, "ownStarts")
-    ? []
-    : db
-        .prepare(
-          "SELECT record FROM ownStarts WHERE record ->> '$.state.kind' <> 'over'",
-        )
-        .all()
-        .map((row) => ownStart.parse(recordOf(row)));

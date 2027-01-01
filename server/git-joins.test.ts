@@ -349,6 +349,64 @@ both(
   (found) => assert.ok("failed" in found.refused && found.stays),
 );
 
+both(
+  "A worktree goes to a commit without a branch, and never over a file",
+  async (side) => {
+    const { git } = side;
+    const { root, main, at } = tasks(side);
+    const [tree, other] = ["tree", "other"].map(at);
+    side.write(other, { "one.txt": "1\n", new: "n\n" });
+    side.add(other);
+    side.commit(other);
+    // The rules ignore this file, and this commit has it all the same.
+    side.write(other, { ".gitignore": "/build/\n", "secret.env": "theirs\n" });
+    side.add(other);
+    side.write(other, { ".gitignore": "*.log\n/build/\nsecret.env\n" });
+    side.add(other);
+    const next = side.commit(other);
+    const state = async () => ({
+      at: side.id(tree),
+      on: side.branchOf(tree),
+      left: await git.uncommittedFiles(tree),
+    });
+    const refused: unknown[] = [];
+    for (const [name, text] of [
+      ["one.txt", "mine\n"],
+      ["new", "mine\n"],
+      ["secret.env", "mine\n"],
+    ]) {
+      side.write(tree, { [name]: text });
+      refused.push(await outcome(() => git.detachAt(tree, next)));
+      refused.push(await state());
+      refused.push(readFileSync(join(tree, name), "utf8"));
+      side.write(tree, { [name]: name === "one.txt" ? "one\ntwo\n" : null });
+    }
+    // One that is not in the way stays.
+    side.write(tree, { "own.log": "mine\n" });
+    await git.detachAt(tree, next);
+    return {
+      ...{ refused, moved: await state() },
+      own: readFileSync(join(tree, "own.log"), "utf8"),
+      there: readFileSync(join(tree, "secret.env"), "utf8"),
+      branch: side.id(root, "tree") === main,
+      unknown: await outcome(() => git.detachAt(tree, "f".repeat(40))),
+      again: await outcome(() => git.detachAt(tree, next)),
+    };
+  },
+  (found) => {
+    // Three times: why it was refused, where the worktree still is, and its file.
+    for (let i = 0; i < 9; i += 3) {
+      const [why, still, text] = found.refused.slice(i, i + 3);
+      assert.ok("failed" in why && still.on === "tree", JSON.stringify(why));
+      assert.equal(text, "mine\n");
+    }
+    assert.deepEqual([found.moved.on, found.moved.left], ["", []]);
+    assert.deepEqual([found.own, found.there], ["mine\n", "theirs\n"]);
+    assert.ok(found.branch && "failed" in found.unknown);
+    assert.ok(!("failed" in found.again));
+  },
+);
+
 // The solution of a conflict is only in the merge commit.
 test("A replay would lose the solution of a merge commit, so Ducky refuses it", async () => {
   const work = landed("merge", "review\n");

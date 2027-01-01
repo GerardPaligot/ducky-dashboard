@@ -220,11 +220,11 @@ To take a project out of Ducky, choose **⋯** on its card, then **Remove from D
 
 A project says which services it uses, and Ducky reads only those. Each one is optional. Only a Git folder is needed. Two projects with the same repository or task list share one read.
 
-| Service    | What it can be                            | Can be paused |
-| ---------- | ----------------------------------------- | ------------- |
-| **Agents** | Paseo, Orca, both, or none                | No            |
-| **Tasks**  | GitHub Issues, Asana, or none             | Yes           |
-| **Code**   | GitHub, from the folder's origin, or none | Yes           |
+| Service    | What it can be                               | Can be paused |
+| ---------- | -------------------------------------------- | ------------- |
+| **Agents** | Paseo, Orca, both, or none                   | No            |
+| **Tasks**  | GitHub Issues, Asana, your own list, or none | Yes           |
+| **Code**   | GitHub, from the folder's origin, or none    | Yes           |
 
 ### See how the services are
 
@@ -238,12 +238,90 @@ The page of a project has its services at the right. Each one says when Ducky re
 2. Choose **Change** on a line.
 3. Choose **Save**. Ducky checks everything first. If something cannot be used, the form says why and nothing is saved.
 
-This works from your Mac and from a paired device.
+This works from your Mac and from a paired device. Only the page on the computer of Ducky can choose [your own list](#use-your-own-task-list).
 
 - **Another task list.** The bots, the workflow, the conversations, the history, and the worktrees stay. An agent that worked on a task of the old list stays on the page, with the link to its task. The list cannot change while a plan, a planned agent, a design, or a workflow of the project still needs it. The form names what must end first. Work that [you wrote yourself](#write-the-work-yourself) needs no list, so it goes on.
 - **An agent tool that you add.** Ducky adds the folder to this tool.
 - **An agent tool that you remove.** Its agents stay on the page until they end, and nothing new starts there. A bot or a planned agent that uses this tool says so and waits until you choose another one. If the project works in the main checkout, Ducky opens it in the tool that stays. If it works in a worktree, a tool cannot leave while it is the only one that has this worktree.
 - **Code.** The work in progress ends in the way that it started, and only the next work changes. You cannot choose **None** while a plan, a planned agent, a design or a workflow of the project still needs its pull request. The form names what must end first. An agent without a workflow keeps its commits in its worktree. To open its pull request, choose **GitHub** again. **Code** is one choice for the whole folder, so its other projects change too.
+
+### Use your own task list
+
+Your tasks can be anywhere: in a file, in another service, or in a program of yours. You give Ducky one command that lists them. A second command can mark a task as done. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/kites), which runs no command.
+
+1. In **Add project** or in the [services of the project](#change-the-services), open **Tasks** and choose **My own list**. This works only on the computer of Ducky, never on a paired device.
+2. Give the list a name. In **List the tasks**, write the command. In **Mark as done**, write the second one, or leave it empty.
+3. Say who can write in the list. With **Other people too**, you [read each text and confirm it](#a-task-from-outside) before an agent gets it.
+4. Read the commands and tick the box. They run on this computer with your rights, also when you are not there. After each change of a command, tick it again.
+5. Choose **Try it**. Ducky runs the first command once and shows the number of tasks, the first five, and each line that it does not understand. It saves nothing.
+6. Choose **Save**, or **Add** for a new project.
+
+#### Write the commands
+
+**With a bot.** Choose **Copy a text for a bot that writes them**, and give the text to a bot. It has all the rules below. Read what the bot wrote before you use it.
+
+**With an example.** Two programs are in the folder [`docs/examples`](examples): `markdown-list.mjs` for a list in a Markdown file, and `github-issues.sh` for the issues with a label. If a repository has an example, read it and copy it yourself. Ducky never takes commands from a repository. For example, after you copied the first one to `~/bin`:
+
+```sh
+node ~/bin/markdown-list.mjs ~/lists/work.md list
+node ~/bin/markdown-list.mjs ~/lists/work.md done "$1"
+```
+
+The first command prints one JSON object on each line, and nothing else:
+
+```json
+{
+  "id": "12",
+  "title": "Fix the total",
+  "text": "The total is wrong.",
+  "state": "open",
+  "url": "https://example.com/12",
+  "labels": ["bug"],
+  "assignee": "Sam",
+  "blockedBy": ["9"],
+  "changedAt": "2026-01-31T09:00:00Z"
+}
+```
+
+| Field       | What it is                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | Needed, and always the same for one task. Letters, numbers and `- _ . / # :`, at most 128. It cannot start with `-`, `.` or `/`       |
+| `title`     | Needed. One line of at most 500 characters                                                                                            |
+| `text`      | At most 19,000 characters                                                                                                             |
+| `state`     | `open` or `done`. Without it, the task is open                                                                                        |
+| `url`       | Begins with `https://` or `http://`                                                                                                   |
+| `labels`    | At most 20 texts                                                                                                                      |
+| `assignee`  | A name                                                                                                                                |
+| `blockedBy` | The IDs of the tasks that must be done first, or `[]`. Without it, Ducky does not know what blocks the task, so it is never **Ready** |
+| `changedAt` | A date with a time zone, such as `2026-01-31T09:00:00Z`                                                                               |
+
+- Both commands run with `/bin/sh` in your home folder. They have 20 seconds. Then Ducky stops them and all that they started.
+- The list has at most 1,000 tasks and 2 MB.
+- Keep a done task in the list as `done` while a `blockedBy` names it, or leave it out of `blockedBy`. If a blocker is not in the list, Ducky does not know if it is done, and the task is not **Ready**.
+- The exit code 0 means that it worked. After another one, Ducky shows the last line that the command wrote to stderr. Never write a secret there.
+- `$1` is the ID of the task. Write it as `"$1"`.
+- Ducky gives the commands none of its keys and few variables. A program that needs a token reads it itself.
+- **Keep the program outside every project.** Ducky refuses a command that names a file of a project, because a bot or a pull request can change it. Ducky cannot see which files your program opens itself.
+
+#### When Ducky reads the list
+
+Ducky runs the first command every 5 minutes at most, also after a failure. **Refresh** on the computer of Ducky runs it at once. If it fails, the last list stays, with its age and the reason. A line that Ducky does not understand is skipped, and the services of the project say its number. A task that leaves your list is not done for Ducky.
+
+An agent cannot read your list, so it gets the text of the task with its instructions.
+
+#### Mark a task as done
+
+When the work on a task is over, Ducky runs the second command for it, once. This is after the merge of its workflow, after you complete its result, or after you choose **Mark as done** on the task. It waits while other work is on the task. A pull request that only names the task starts nothing.
+
+Before that, Ducky looks in its last list, which can be 5 minutes old. If the task is done there, nothing runs. If you closed the task after that list, the command still runs. If the task is not there and a line was not understood, Ducky waits. If the command does not work, the task is in **Needs you**:
+
+- **Mark as done failed**, with the reason. Choose **Try again**, or close the task in your list and choose **I closed it**.
+- **Ducky does not know if Mark as done worked**, for example after 20 seconds without an end. Look at the task first. **Try again** asks you before it runs the command once more.
+- **Close the task in your list**, when you gave no second command.
+
+Ducky never runs the command again by itself. When your list says that the task is done, the item goes away. A paired device shows these items without the buttons.
+
+After you [restore the database](#restore-the-database) or return to an older version, Ducky runs no command until you confirm them again in the services of the project.
 
 ### Use a project without GitHub
 
@@ -1642,6 +1720,7 @@ Otherwise the task shows **Result ready**, and you choose **Complete the task** 
 - Ducky writes the result in one comment on the issue, marked as written by a robot. If the agent already wrote it there, Ducky adds only what you write yourself. If that comment is not there or is not from your account, Ducky writes the result itself. If you chose **Complete the task** with an empty comment, Ducky tells you first instead. You can change the comment before you choose **Complete the task**. An empty comment writes nothing.
 - Before Ducky writes a result by itself, it asks you if there is a mention in it, such as `@name`, or a line that starts with `/`. Such a text can call somebody or start a bot.
 - Ducky refuses a comment that has a secret, a path of your Mac or the title of an Asana task or of work that [you wrote](#write-the-work-yourself). It cannot find a private fact that is written in other words, so read the comment in a public repository.
+- **Your own list has no comment.** You always complete the task yourself, and Ducky then [marks it as done](#mark-a-task-as-done) there.
 - **Ducky never writes to Asana.** The task shows **Result ready** with a link, and you complete it there.
 - **Stop**, on the task, stops the check and the end. **Start planned agents** holds them too.
 
@@ -2015,7 +2094,7 @@ An answer in these conversations is not in **Needs you** and sends no notificati
 
 ## Let a Chief of Staff propose a plan
 
-A Chief of Staff is a teammate that knows the state of a project. Ask it what to do next, and it proposes a plan: which tasks, by which teammate, in which order and why. You approve the plan once. Ducky then starts every step. You merge, unless you [let Ducky merge](#let-ducky-merge) in this project. Try it in the demo, with [a plan to approve](http://127.0.0.1:4179/?demo#projects/browser/tasks), [one that runs](http://127.0.0.1:4179/?demo#projects/plants/tasks) and [one with a step that needs you](http://127.0.0.1:4179/?demo#projects/recipes/tasks).
+A Chief of Staff is a teammate that knows the state of a project. Ask it what to do next, and it proposes a plan: which tasks, by which teammate, in which order and why. You approve the plan once. Ducky then starts every step. You merge, unless you [let Ducky merge](#let-ducky-merge) in this project. Try it in the demo, with [a plan to approve](http://127.0.0.1:4179/?demo#projects/browser/tasks), [one that runs](http://127.0.0.1:4179/?demo#projects/plants/tasks) and [several at the same time](http://127.0.0.1:4179/?demo#projects/recipes/tasks).
 
 ### Create the Chief of Staff
 
@@ -2024,7 +2103,7 @@ A Chief of Staff is a teammate that knows the state of a project. Ask it what to
 
 A project has at most one conversation of this kind. The key ends when you unlink or replace the conversation.
 
-With its key, the Chief of Staff reads what Ducky knows about the project: its tasks and what blocks them, its teammates, agents, pull requests, workflows and plans. For a step of the plan that needs you, it also reads the last answer of the agent, also when [**Who answers a blocked agent?**](#let-the-chief-of-staff-answer-a-blocked-agent) is **You**. It reads what happened each time that an agent was blocked too. It also reads when Ducky read each source, and what is missing. In this conversation, it can then send a plan, and nothing else. It does not create tasks. Ask the [Assistant](#start-with-an-assistant) for that.
+With its key, the Chief of Staff reads what Ducky knows about the project: its tasks and what blocks them, its teammates, agents, pull requests, workflows and plans. For a step of a plan that needs you, it also reads the last answer of the agent, also when [**Who answers a blocked agent?**](#let-the-chief-of-staff-answer-a-blocked-agent) is **You**. It reads what happened each time that an agent was blocked too. It also reads when Ducky read each source, and what is missing. In this conversation, it can then send a plan, and nothing else. It does not create tasks. Ask the [Assistant](#start-with-an-assistant) for that.
 
 ### An example, from the question to the last merge
 
@@ -2055,7 +2134,7 @@ The card of the full plan is at the top of the tab **Tasks** of the project. A p
 - **Refuse** starts nothing. The Chief of Staff can read the reason that you write.
 - If a task, a teammate or the workflow changed since the proposal, the card says so. Ducky refuses an approval of the older version, so you see the new one first.
 - Two clicks, or two devices, never start a step twice.
-- Each project has its own plan, and one that runs never prevents you from approving the plan of another project. Their steps share the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). A project has one running plan at a time.
+- Each project has its own plan, and one that runs never prevents you from approving the plan of another project. Their steps share the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). A project can also have [several plans](#run-several-plans-at-the-same-time).
 
 #### What a step can wait for
 
@@ -2076,6 +2155,27 @@ You cannot choose it everywhere. A choice that is off says why when you point at
 - A step that started this way is itself waited for until its merge. So three tasks in a row do not all start early.
 
 If the code of two steps conflicts, or if the other step needs you, the step waits and says why.
+
+### Run several plans at the same time
+
+A project can have up to five plans, one for each topic, such as **Speed** and **Search**. This counts the plans that run and the new ones that wait for you. You approve, change, stop and dismiss each one alone.
+
+- **A new plan or a new version?** Ask for a new plan for a separate topic. Ask for a change of the plan that runs for more work on the same topic. The Chief of Staff knows both, and the card says **New version of the plan** for a change. A new version changes only the steps that did not start.
+- **On the page**, the tab **Tasks** has one line for each plan, with its name, how many steps are done and its state. The first one that needs you is open. Select a line to open it. The tab **Overview** has the same lines. With one plan, you see only its card.
+- **The name** comes from the Chief of Staff. The pencil next to the title of a plan changes it. You can do this while the plan runs, or before you approve it.
+- **A task is in one plan only.** If two plans that wait for you have the same task, you can approve one of them. Ducky refuses the other one and names the plan that has the task.
+- **The agents are shared.** The steps of all plans are in one queue for the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). The step that waited longest starts first. A plan that needs you does not hold back the others, except the steps that wait for it.
+
+A step can wait for a step of another plan that runs. Its row then names both, such as **After “Show the steps in large letters” (Speed) is merged**. **Change** adds or removes such a wait, with **Wait for another plan**.
+
+If you stop the other plan, leave out that step, or approve a version without it, the wait can never end. The step then needs you at once, and you choose:
+
+- **Go on without it**: the step starts once the rest that it waits for is done.
+- **Leave out**: the step is given up.
+
+Ducky names these steps before you stop a plan, leave out a step or approve a new version. A step whose wait already ended is not affected.
+
+A plan to approve can say **May change the same files as** another task. Open it to see which steps. This compares a guess of the Chief of Staff with the other plans and with what the running agents changed. It never prevents an approval. The card also says which steps have no guess, and if Ducky could not read all the running work.
 
 ### Follow a plan, or stop it
 
@@ -2099,7 +2199,7 @@ A step also needs you if its agent does not end in 4 hours, or if Ducky cannot c
 
 The steps that are over are in one line at the top, such as **12 steps done**. Select it to see their rows. A step keeps its number, and one that needs you is never in this line.
 
-Below the plan, **Not in the plan** lists the other tasks of the project. A task of the plan is not in this list before its step is over. When the plan is finished or stopped, the list has all the tasks again.
+Below the plans, **Not in a plan** lists the other tasks of the project. A task of a plan is not in this list before its step is over. When a plan is finished or stopped, its tasks are in the list again.
 
 - The steps follow the rules of [planned agents](#plan-an-agent-for-later). A step also waits, and says so, when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). **Start planned agents** also pauses the plan. If GitHub, Asana, Paseo or Orca does not answer, the plan waits.
 - A step that waits stops after 14 days, and then needs you. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, but the time that it waits for a place does. These 14 days start again each time a step of its plan is over, so a long plan can take more time.
@@ -2421,7 +2521,9 @@ You lose what changed in Ducky since that copy, such as project links and paired
 
 ### Workflows and planned agents after a return or a restore
 
-A failed update, a return to the previous version and a restore can all replace the database with an older copy. If they keep the current database, nothing changes for your workflows and planned agents.
+A failed update, a return to the previous version and a restore can all replace the database with an older copy. If they keep the current database, nothing changes for your workflows.
+
+If a plan runs when Ducky goes back to another version, also after a failed update, Ducky turns **Start planned agents** off. **Agents** says why. Check your plans, then turn it on again. A version from before [several plans](#run-several-plans-at-the-same-time) knows only one plan for each project. A return to it removes the plans that wait for your approval, and stops each step that waited for another plan. The plans that run stay, but a new version from the Chief of Staff changes only the first one.
 
 With a copy, Ducky first compares it with the database that it replaces. That one knows every step that Ducky asked for, so no step starts twice:
 
@@ -2806,6 +2908,7 @@ When you have to decide, **Needs you** has one line about the rules, such as **4
 - Change the text if you want other words. **Accept** and **Refuse** save it. If you change it later, choose **Save the text**. Until then, this tab of the browser keeps your words, also after a reload or when you close the panel, and **Apply** waits.
 - Ducky refuses a text with a secret, a path of your Mac, an email address, or a link, an ID or the title of a task in Asana, or the title of work that [you wrote](#write-the-work-yourself), because the pull request shows it to everybody who can read the repository. It knows only the common shapes of a secret, so read the text too. If the tasks of the project are in Asana and Asana does not answer, Ducky takes no new words until it does.
 - The cross only closes the panel. The proposals and your answers stay, and **Needs you** opens the panel again.
+- **Discuss** asks an Assistant about one rule before you decide. The form shows the whole message, and your question is optional. The message goes to the open conversation of the Assistant, or starts one, and then you are back in the panel. It has the text of the proposal, and never a comment or a link. It decides nothing: only your **Accept** or **Refuse** does. The button is off while no Assistant can get a message, and the line below says why.
 - The button **Close**, below the rules, drops the proposals and applies nothing. You cannot undo it, and the next agent does not read these pull requests again. The rules that you refused stay refused.
 
 **A refused rule can come back.** Ducky keeps it, with its comments and corrections. The next agents add the new ones about it. When there are twice as many as when you refused it, or a new correction with **Never again**, you see it once more, and the panel says so. A removal that you refused never comes back, except for a rule that Ducky [follows](#see-if-a-rule-worked).
@@ -2873,6 +2976,7 @@ If the agent ends without an answer, **Needs you** says **The look stopped**, wi
 - **Accept** opens the form of a start. Choose who does the cleanup, and read the prompt. Each cleanup has its own pull request. **Only you merge it**, also where the [Chief of Staff lets Ducky merge](#let-ducky-merge).
 - **Refuse** keeps it away. A second click takes it back, and **Accept** does too, until a newer look starts. A refused cleanup comes back only when it has twice as many places, or 200.
 - Change **What to do** or the rule if you want other words, then choose **Save the text**. **Accept** waits until then. Ducky refuses a [text that must not be public](#decide-about-each-rule), as for a rule.
+- **Discuss** asks an Assistant about this cleanup before you decide, [as for a rule](#decide-about-each-rule). Ducky sends the text that it saved, so save your own words first.
 - A cleanup can also remove a text that something enforces already. The panel names what does it, and what it said when the agent broke the rule in a temporary copy.
 
 If the agent of an accepted cleanup stops before its pull request, the line **Cleanups** offers **Show it again** and **Leave it**.
@@ -2930,7 +3034,7 @@ The project needs an [Assistant](#create-the-bots-of-a-project). In the tab **Wo
 - For a goal, the agent runs its command once and shows what it printed. If that does not work, the goal says **Not measured** and the smallest next step.
 - Only you choose a target. A goal with a number needs one before you can accept it.
 
-Choose **Accept** or **Refuse** for each line. **Change** opens its text, and the arrows move it. **Apply** starts an agent that writes the exact text in one pull request. **Only you merge a pull request that touches these files**, also where [Ducky merges the others](#let-ducky-merge). A refused line does not come back in the same words.
+Choose **Accept** or **Refuse** for each line. **Change** opens its text, and the arrows move it. **Discuss** asks an Assistant about it before you decide, [as for a rule](#decide-about-each-rule). **Apply** starts an agent that writes the exact text in one pull request. **Only you merge a pull request that touches these files**, also where [Ducky merges the others](#let-ducky-merge). A refused line does not come back in the same words.
 
 No new proposal starts until a pull request has the accepted lines. If the agent stops before that, or if you close its pull request without a merge, choose **Show the proposals again** or **Close**.
 
@@ -2993,7 +3097,7 @@ A worktree is a copy of a project where an agent works. Open **Worktrees** to ch
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Ready to clean** | All its work is on GitHub, or in the default branch for a project [without GitHub](#use-a-project-without-github), no agent is running, and its task or pull request is finished or nobody worked there for seven days                            |
 | **Needs a look**   | Its work is finished or had no activity for seven days, but some files are not committed or some commits are not on GitHub, or not in the default branch for a project without GitHub. Or Ducky could not check everything. Or its folder is gone |
-| **In use**         | An agent is running or waiting there, there was activity in the last seven days, its task or pull request is open, Ducky never removes it, such as the main checkout, or you chose to keep it                                                     |
+| **In use**         | An agent is running or waiting there, there was activity in the last seven days, its task or pull request is open, Ducky never removes it, such as the main checkout, it is the [reading folder](#the-reading-folder), or you chose to keep it    |
 
 **Needs a look** and **In use** are closed when you open the page. Click one to open it. Each row has the title of its task, or else of its pull request, its agent or its branch. Below, it says why the worktree is in this section and what you can do. **Details** has the path, the branch, the commit, the files, the agents and the pull request.
 
@@ -3024,7 +3128,7 @@ If the project has no worktree to remove for this task or pull request, because 
 
 How Ducky decides:
 
-- The work of a worktree is finished when its task is complete, or when its pull request is merged or closed. This includes the worktrees of the reviewers and fixers. A worktree with several tasks waits until all of them are complete, and an open pull request always keeps it. A commit that is newer than the merge is new work, so that pull request does not count. When Ducky cannot read a task, it keeps the worktree. When it knows no task and no pull request, the worktree is ready to clean after seven days without activity. Before that, you can [select it yourself](#clean-a-worktree-that-you-used-lately).
+- The work of a worktree is finished when its task is complete, or when its pull request is merged or closed. This includes the worktrees of the reviewers and fixers. A worktree with several tasks waits until all of them are complete, and an open pull request always keeps it. A commit that is newer than the merge is new work, so that pull request does not count. When Ducky cannot read a task, it keeps the worktree. When it knows no task and no pull request, the worktree is ready to clean after seven days without activity. Before that, you can [select it yourself](#clean-a-worktree-that-you-used-lately). When only an agent that [looked at the project](#the-reading-folder) worked there, it is finished as soon as this look is over.
 - Activity is the last commit or checkout, the last change of an uncommitted file, or the last update of an agent. Commits count as published when a branch on GitHub or an open pull request has them, or when a merged pull request ended on the same commit. In a project [without GitHub](#use-a-project-without-github), only the commits that the default branch has count, on this Mac or on the origin of the folder.
 - Ducky also looks for work that no file shows. Commits that are only in `git reflog` or in a submodule count as commits that are not on GitHub. A worktree with an unfinished rebase or merge needs a look.
 - Paseo or Orca removes the worktrees that it manages, and also closes their agents and terminals. Paseo may run the teardown commands of the project. Git removes the others. Ducky never forces a removal.
@@ -3034,7 +3138,7 @@ How Ducky decides:
 
 ### Clean a worktree that you used lately
 
-You do not have to wait for seven days when a worktree has nothing to lose. Under **In use**, its row says "Nothing to lose, but used in the last 7 days", with the date of the last use, and it has a checkbox. The other rows of **In use** have none.
+You do not have to wait for seven days when a worktree has nothing to lose. Under **In use**, its row says "Nothing to lose, but used in the last 7 days", with the date of the last use, and it has a checkbox. The [reading folder](#the-reading-folder) has one too. The other rows of **In use** have none.
 
 A row has this checkbox when all of these are true:
 
@@ -3045,6 +3149,16 @@ A row has this checkbox when all of these are true:
 - You did not choose to keep it, and Ducky can remove it.
 
 You select these worktrees one by one. **Select all**, the number on the home page and the offer after a merge never take them. The bar at the bottom says how many of the selected ones come from **In use**. Ducky checks all these conditions again just before the removal. If one changed, the worktree stays and its row says why. The branch stays, as for the others.
+
+### The reading folder
+
+Three agents read a whole project and only propose: the one that [learns from the reviews](#learn-from-the-reviews), the [Gardener](#let-a-gardener-find-what-to-clean) and the one that proposes the [principles and goals](#principles-and-goals). They share one worktree, the **Reading folder**, so each look does not leave a worktree behind. Two looks at the same commit can read there at the same time. The project has one for each tool, Paseo or Orca, on the computer where the agents work.
+
+- Before each look, Ducky gets the latest code from the default branch and moves the folder to it. The folder has no branch. Your main folder does not move.
+- Ducky moves it only when it has nothing to lose. With a changed file, or a commit that is nowhere else, Ducky leaves it as it is and makes a new one for this look. The old one is then a worktree like the others.
+- When another look reads there at another commit, or when somebody else works there, the new look gets a worktree of its own. That one is **Ready to clean** as soon as its look is over, without the seven days.
+- When Git, a tool or the computer does not answer, no look starts. The page says why after a click. A look that starts by itself waits and tries again.
+- It is under **In use**. **Select all** and the number on the home page leave it out. You can select it yourself and remove it when no agent works there. The next look makes another one.
 
 ### Clean up one project
 

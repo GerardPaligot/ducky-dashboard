@@ -119,7 +119,8 @@ async function start(t: TestContext) {
   return { send, token, pair, routes };
 }
 
-const macOnly = /on your Mac\.$/;
+const macOnly =
+  /on your Mac\.$|^Only the page on the computer of Ducky can use these commands\.$/;
 const noToken = "Refresh the dashboard and try again.";
 
 test("A device that is not paired gets 401 from every route, except pairing", async (t) => {
@@ -358,6 +359,10 @@ test("Only these routes have rules of their own", async (t) => {
       "GET /api/talk/answers/:agent": "talk",
       "POST /api/talk": "talk",
       "POST /api/stand-ins": "mac",
+      "GET /api/task-commands": "mac",
+      "POST /api/task-commands": "mac",
+      "POST /api/task-commands/try": "mac",
+      "POST /api/task-ends": "mac",
       "POST /api/update/repository": "mac",
       "POST /api/workflows/folder": "mac",
       "POST /api/pair": "newcomer",

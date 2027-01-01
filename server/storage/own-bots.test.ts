@@ -103,12 +103,12 @@ test("A bot with a job of the owner needs a newer release, and survives a restar
     db.close();
     return found;
   };
-  assert.ok(format() < 38);
+  assert.ok(format() < 39);
   await o.save(reader, {
     ...{ when: "A new task comes in.", on: "task", writes: true },
     ...{ asks: true, perDay: 3 },
   });
-  assert.equal(format(), 38);
+  assert.equal(format(), 39);
   await o.w.restart();
   const saved = (await o.w.read()).bots!.find((b) => b.id === reader)!;
   assert.equal(saved.job!.perDay, 3);

@@ -1,7 +1,13 @@
 // What the agent that learns says about the rules that Ducky follows, and the changes of
 // these rules that it proposes. Ducky checks both, and adds what it knows itself.
 import { enoughToTell, isAsBefore, seenIn } from "../shared/learned-rules.ts";
-import { leakIn, merged, neededFor, plainOf } from "../shared/lessons.ts";
+import {
+  type HiddenTitle,
+  leakIn,
+  merged,
+  neededFor,
+  plainOf,
+} from "../shared/lessons.ts";
 import {
   mostRules,
   type FollowedRule,
@@ -68,7 +74,7 @@ export async function readFollowed(
   rows: Followed[],
   cite: (at: string, ids?: CommentId[]) => LessonComment[],
   find: () => ReturnType<typeof findIn>,
-  titles: string[],
+  titles: HiddenTitle[],
   add: Note,
 ): Promise<Said[]> {
   const live = rows.filter((r) => !r.end);

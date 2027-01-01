@@ -26,6 +26,7 @@ import { saved, type SavedChat } from "../data/chats.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, changed, read } from "../state.ts";
 import { projectOf } from "./projects.ts";
+import { withOwnLists } from "../../../shared/tasks.ts";
 
 let current = saved;
 
@@ -69,7 +70,7 @@ function stateOf(
 
 function start(request: ChatStart, project: DuckyProject): SavedChat {
   const { id, bot, orchestrator, provider, model, reasoning } = request;
-  const { bots = [] } = read();
+  const { bots = [], projects = [] } = read();
   const teammate = bots.find((b) => b.id === bot.id)!;
   const job = talkOf(teammate);
   if (!job)
@@ -90,7 +91,9 @@ function start(request: ChatStart, project: DuckyProject): SavedChat {
       "Another teammate leads the work of this project. Unlink its conversation first.",
     );
   const allowed = canCreateIssues(project, teammate);
-  if (request.prompt !== chatPrompt(project, request, allowed, job))
+  // As the page has it.
+  const shown = withOwnLists(projects).find((p) => p.id === project.id)!;
+  if (request.prompt !== chatPrompt(shown, request, allowed, job))
     throw new Refusal(409, "The prompt changed. Check it, then start again.");
   const agent: Agent = {
     id: "demo-" + id,

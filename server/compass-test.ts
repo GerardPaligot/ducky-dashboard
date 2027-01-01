@@ -2,7 +2,7 @@
 // aside, another one answers them from the principles only, and Ducky compares.
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { hasCode } from "../shared/tasks.ts";
+import { hasCode, meetsOwnLists } from "../shared/tasks.ts";
 import {
   compassLimits,
   casesAnswer,
@@ -24,7 +24,12 @@ import {
   testerMethod,
   writerMethod,
 } from "../shared/compass.ts";
-import { leakIn, learnerOf, sameWords } from "../shared/lessons.ts";
+import {
+  leakIn,
+  learnerOf,
+  sameWords,
+  type HiddenTitle,
+} from "../shared/lessons.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type ChoiceEngine } from "./choices.ts";
@@ -151,7 +156,7 @@ export function createCompassTest(
     titlesOf,
   }: {
     filesOf: (project: DuckyProject) => Promise<ProjectFiles | undefined>;
-    titlesOf: (project: DuckyProject) => Promise<string[]>;
+    titlesOf: (project: DuckyProject) => Promise<HiddenTitle[]>;
   },
 ) {
   const { directory, stores, turnOf } = deps;
@@ -197,7 +202,8 @@ export function createCompassTest(
           askedAt: now(),
           gate: () => (working(launch) ? undefined : "It was cancelled."),
         },
-        (prompt, address, key) => prompt + "\n" + method(address, key),
+        (prompt, address, key) =>
+          prompt + "\n" + method(address, key, meetsOwnLists(project)),
       );
     } finally {
       starting.delete(test.id);

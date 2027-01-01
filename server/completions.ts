@@ -89,8 +89,10 @@ import {
   type Turn,
 } from "./workflows-types.ts";
 import { alone } from "./worktrees.ts";
+import { noteEnd } from "./task-ends-note.ts";
 import { describeEnd, endedSplit } from "./splits-end.ts";
 import { rootAt } from "./located.ts";
+import { type HiddenTitle } from "../shared/lessons.ts";
 
 type Keys = Pick<Stores, "completions" | "checks">;
 
@@ -697,7 +699,11 @@ export function createCompletions(
     comment?: string,
   ) {
     const done = note(value, { kind: "completed", at: now(), by, comment });
-    if (done) endRun(value.id);
+    if (done) {
+      endRun(value.id);
+      const { id, projectId, taskId, title } = value;
+      if (by !== "elsewhere") noteEnd(stores, { id, projectId, taskId, title });
+    }
     return done;
   }
 
@@ -723,6 +729,8 @@ export function createCompletions(
     checkedAt: number,
   ) {
     const { events, id, taskId } = value;
+    // Mark as done follows, with the command of the owner. Nothing is written there.
+    if (tasksOf(taskId).commands) return void complete(value, "you");
     const decided = events.findLastIndex(
       (e) => e.kind === "approved" || e.kind === "judged",
     );
@@ -1119,7 +1127,7 @@ export function createCompletions(
         if (request.type === "complete") {
           const project = projects.list().find((p) => p.id === value.projectId);
           if (!project) return changed();
-          let titles: string[] = [];
+          let titles: HiddenTitle[] = [];
           try {
             titles = await readTitles(services, stores, recent, project);
           } catch {

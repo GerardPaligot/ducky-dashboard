@@ -27,6 +27,7 @@ import { pathsIn } from "./reports.ts";
 import { filesAt, titlesFor } from "./reviews.ts";
 import { type Stores } from "./storage/index.ts";
 import { rooted } from "./located.ts";
+import { type HiddenTitle } from "../shared/lessons.ts";
 
 export const nameIn = ({ bots }: Pick<Stores, "bots">, id?: string) =>
   bots.list().find((b) => b.id === id)?.name ?? "The agent without a bot";
@@ -116,7 +117,7 @@ type Facts = {
   ci: ListFacts["ci"];
   commit: string;
   files: string[];
-  titles: string[];
+  titles: HiddenTitle[];
 };
 
 // What the tools say about a list that a Chief of Staff sent. Undefined when Ducky cannot read

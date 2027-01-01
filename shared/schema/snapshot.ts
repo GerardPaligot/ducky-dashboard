@@ -37,6 +37,7 @@ import {
 import { pointsLeft } from "./points.ts";
 import { publication } from "./publish.ts";
 import { pr } from "./pulls.ts";
+import { shownTaskEnd } from "./task-ends.ts";
 import { task } from "./tasks.ts";
 import { following, team } from "./team.ts";
 import { shownSplit } from "./splits.ts";
@@ -181,6 +182,8 @@ export const snapshot = z.object({
     .optional(),
   // The last one of each task. Only the overview has them.
   talks: z.array(shownTalk).optional(),
+  // Those that are not over. Only the overview has them.
+  taskEnds: z.array(shownTaskEnd).optional(),
   // The open tasks of the owner in each list of a linked project. One that this
   // refresh could not read completely is missing.
   taskLists: z.record(text, z.array(text)).optional(),

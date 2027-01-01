@@ -12,6 +12,7 @@ import { garden, goalsText, many, principlesText } from "./compass.fixture.ts";
 import { checking, keyOf } from "./final.fixture.ts";
 import { cleanup, gardener } from "./garden.fixture.ts";
 import { type Read } from "./sources/run.ts";
+import { openTaskCommands } from "./storage/task-commands.ts";
 import {
   thread,
   uuid,
@@ -211,6 +212,12 @@ export async function inWork(t: TestContext): Promise<Scene> {
   w.services.shared = true;
   const about = "?project=" + w.project.id;
   const task = encodeURIComponent(w.request.taskId!);
+  // A list of the owner, whose commands only the page here reads.
+  const lists = openTaskCommands(w.dbPath);
+  const { id } = lists.save({
+    ...{ name: "List", list: "list", writers: "me", confirmed: true },
+  })!;
+  lists.close();
   return {
     w,
     asked: [
@@ -220,6 +227,7 @@ export async function inWork(t: TestContext): Promise<Scene> {
       ["/api/needs", "/api/needs" + about],
       ["/api/work", "/api/work"],
       ["/api/work/:task", "/api/work/" + task],
+      ["/api/task-commands", "/api/task-commands?id=" + id],
     ],
   };
 }

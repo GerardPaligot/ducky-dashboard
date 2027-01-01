@@ -77,7 +77,9 @@ test("Nothing starts without a Gardener, without the merges or without the defau
   g.state.githubDown = false;
   const { defaultBranch } = g.services.git;
   g.services.git.defaultBranch = async () => null;
-  assert.match((await g.look()).body.error, /default branch/);
+  const lost = await g.look();
+  assert.equal(lost.status, 502);
+  assert.match(lost.body.error, /Set origin\/HEAD/);
   g.services.git.defaultBranch = defaultBranch;
   await g.post("bots", { type: "delete", id: cleaner });
   assert.match((await g.look()).body.error, /no Gardener/);
