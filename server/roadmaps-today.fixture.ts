@@ -41,7 +41,11 @@ export async function today(l: LeadWorld) {
   accepted(
     await l.propose(
       Array.from({ length: 30 }, (_, i) =>
-        step(i + 1, i >= 13 ? { after: after("step-" + (i - 3)) } : {}),
+        // Steps 11 to 13 wait for the first one, or they could take a place of the first ten.
+        step(
+          i + 1,
+          i >= 10 ? { after: after("step-" + (i < 13 ? 1 : i - 3)) } : {},
+        ),
       ),
     ),
   );
