@@ -92,6 +92,10 @@ export function openProjects(path: At) {
   const selected = db.kept("SELECT id FROM selection ORDER BY id", (rows) =>
     rows.map((row) => z.string().parse(row.id)),
   );
+  const preferred = db.kept(
+    "SELECT account FROM accountDefaults WHERE sourceId=? AND orchestrator=? AND provider=?",
+    (rows) => rows.map((row) => z.string().parse(row.account)),
+  );
   const parsedPublication = createParsed(publication);
   const lastPublished = db.kept(
     `SELECT requestId, record FROM publications WHERE rowid IN (SELECT max(rowid) FROM publications GROUP BY agentId)`,
@@ -422,12 +426,7 @@ export function openProjects(path: At) {
       sourceId: string,
       { orchestrator, provider }: Omit<AccountDefault, "sourceId" | "account">,
     ) {
-      const row = db
-        .prepare(
-          "SELECT account FROM accountDefaults WHERE sourceId=? AND orchestrator=? AND provider=?",
-        )
-        .get(sourceId, orchestrator, provider);
-      return row && z.string().parse(row.account);
+      return preferred(sourceId, orchestrator, provider)[0];
     },
     preferAccount(value: AccountDefault) {
       const { sourceId, orchestrator, provider, account } = value;

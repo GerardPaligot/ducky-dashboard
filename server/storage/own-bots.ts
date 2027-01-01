@@ -1,3 +1,4 @@
+import { createRows } from "./parsed.ts";
 import { openDatabase, type At } from "./database.ts";
 import { z } from "zod";
 import {
@@ -98,6 +99,10 @@ export function openOwnBots(path: At) {
   const pauses = db.kept("SELECT botId FROM ownPauses ORDER BY rowid", (rows) =>
     rows.map((row) => String(row.botId)),
   );
+  const subjects = db.kept(
+    "SELECT json_array(projectId, subject) AS id, subject, state, turn, day FROM eventStates WHERE projectId=?",
+    createRows(stateRow),
+  );
   const toQuestion = (row: Record<string, unknown>) =>
     ownQuestion.parse(recordOf(row));
   const toStart = (row: Record<string, unknown>) =>
@@ -145,15 +150,7 @@ export function openOwnBots(path: At) {
     },
     asks: () => asks()[0] ?? false,
     states: (projectId: string): Map<string, EventState> =>
-      new Map(
-        db
-          .prepare(
-            "SELECT subject, state, turn, day FROM eventStates WHERE projectId=?",
-          )
-          .all(projectId)
-          .map((row) => stateRow.parse(row))
-          .map((state) => [state.subject, state]),
-      ),
+      new Map(subjects(projectId).map((state) => [state.subject, state])),
     // The new states with their events, all of them or none. `seen` did not change.
     note(projectId: string, changes: Change[], seen: string[], now: number) {
       if (!changes.length && !seen.length) return;

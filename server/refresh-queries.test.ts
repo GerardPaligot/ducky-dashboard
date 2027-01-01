@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { folder } from "../testing/folder.ts";
 import { createContext } from "./context.ts";
+import { createDucky } from "./server.ts";
 import { withOpenWork } from "./open-work.fixture.ts";
 import { historyReads, historyWorld } from "./history.fixture.ts";
 import { watchQueries } from "./queries.fixture.ts";
@@ -36,6 +37,32 @@ test("Neither refresh reads a list again that nothing changed", async (t) => {
       await view.next();
       assert.deepEqual(queries.problems(), []);
     }
+});
+
+test("The minute check reads no list again that nothing changed", async (t) => {
+  const queries = watchQueries(t);
+  const at = folder("queries");
+  const made = withOpenWork(historyWorld(at, memory));
+  const answer = historyReads(1, 6);
+  const { observe, local } = createDucky({
+    ...fakeServices,
+    ...createSources((command, args, heard) =>
+      Promise.resolve(answer(command, args, heard)),
+    ),
+    ...{ dbPath: made.dbPath, home: at },
+    orchestrators: [made.tool()],
+  });
+  t.after(() => local.close());
+  for (const _ of [1, 2, 3]) {
+    queries.start();
+    await observe();
+    // A check with news refreshes the work twice, and each refresh asks for the
+    // completions with its own time.
+    assert.deepEqual(
+      queries.problems().filter((p) => !p.startsWith("The list completions ")),
+      [],
+    );
+  }
 });
 
 test("The check names a list that is read again", (t) => {

@@ -14,6 +14,10 @@ export function openMerges(path: At) {
     ) STRICT;
   `);
   const read = db.prepare("SELECT method FROM merges WHERE repository=?");
+  const askedAt = db.kept(
+    "SELECT at FROM mergeTimes WHERE repository=?",
+    (rows) => rows.map((row) => z.string().parse(row.at)),
+  );
   return {
     lastMethod: (repository: string): MergeMethod | undefined =>
       mergeMethod.safeParse(read.get(repository.toLowerCase())?.method).data,
@@ -29,12 +33,8 @@ export function openMerges(path: At) {
         new Date().toISOString(),
       );
     },
-    lastAt(repository: string): string | undefined {
-      const row = db
-        .prepare("SELECT at FROM mergeTimes WHERE repository=?")
-        .get(repository.toLowerCase());
-      return row && z.string().parse(row.at);
-    },
+    lastAt: (repository: string): string | undefined =>
+      askedAt(repository.toLowerCase())[0],
     close: () => db.close(),
   };
 }

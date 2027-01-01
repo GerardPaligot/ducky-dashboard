@@ -9,9 +9,6 @@ import {
 import { isOver, topicOf } from "../../shared/roadmaps.ts";
 import { raiseForLaunch, raiseForWaits } from "./format.ts";
 
-const toRoadmap = (row: Record<string, unknown>) =>
-  roadmap.parse(JSON.parse(z.string().parse(row.record)));
-
 const isAnswer = ({ state }: Roadmap) =>
   state.kind === "proposed" || state.kind === "refused";
 
@@ -25,6 +22,7 @@ export function openRoadmaps(path: At) {
     `SELECT id, record FROM roadmaps WHERE ?1 IS NULL OR json_extract(record, '$.projectId') = ?1 ORDER BY rowid`,
     toRecords,
   );
+  const one = db.kept("SELECT id, record FROM roadmaps WHERE id=?", toRecords);
   db.exec(`
     CREATE TABLE IF NOT EXISTS roadmaps (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
@@ -36,10 +34,7 @@ export function openRoadmaps(path: At) {
   // Of every project, or of one. It reads each record whole, so ask for one where that is
   // enough.
   const list = (projectId?: string): Roadmap[] => keptList(projectId ?? null);
-  const get = (id: string): Roadmap | undefined => {
-    const row = db.prepare("SELECT record FROM roadmaps WHERE id=?").get(id);
-    return row && toRoadmap(row);
-  };
+  const get = (id: string): Roadmap | undefined => one(id)[0];
   const remove = (id: string) =>
     db.prepare("DELETE FROM roadmaps WHERE id=?").run(id);
   function raise({ steps }: Roadmap) {
