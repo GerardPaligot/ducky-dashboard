@@ -45,6 +45,9 @@ export const duckyProject = z.object({
   tasks: taskSource,
   // `repository` and `tasks` above are short names for what is here.
   services: projectServices,
+  // This project, or another one of its repository or folder, has a list that commands of
+  // the owner read. So its agents can meet such a task, and their rules name these lists.
+  ownLists: z.literal(true).optional(),
 });
 
 export type DuckyProject = z.infer<typeof duckyProject>;

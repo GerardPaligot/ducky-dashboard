@@ -101,8 +101,8 @@ test("A task goes from its start to its merge in a service that Ducky does not k
 
 test("The form offers the tasks of the service that has the repository", () => {
   const offered = (name: string) => listServices(name).map((s) => s.tracker);
-  assert.deepEqual(offered(repository), ["sample", "asana"]);
-  assert.deepEqual(offered("example/app"), ["github", "asana"]);
+  assert.deepEqual(offered(repository), ["sample", "asana", "mylist"]);
+  assert.deepEqual(offered("example/app"), ["github", "asana", "mylist"]);
   assert.equal(suggestedTracker(repository, [], []), "sample");
   assert.equal(
     suggestedTracker(repository, [{ tracker: "sample" }], []),

@@ -1,6 +1,6 @@
 import { type Pretend } from "../server/computers/pretend.fixture.ts";
 import { type Orchestrator } from "../server/orchestrators/index.ts";
-import { type Home } from "../server/sources/roles.ts";
+import { type Home, type Tools } from "../server/sources/roles.ts";
 import { type Read } from "../server/sources/run.ts";
 
 // What the tests of a contract need to know of one service. `services/<folder>/cases.fixture.ts`
@@ -15,10 +15,15 @@ export interface Cases {
 export interface TasksCase {
   home: Home;
   id: string;
+  // How a text links it.
   url: string;
+  // The address that the task shows, when that is another one.
+  page?: string;
   // No task has this ID.
   missing: string;
   read: Read;
+  // What the service needs beside its command, new for each test.
+  tools?: () => Partial<Tools>;
 }
 
 // An open pull request of the owner.

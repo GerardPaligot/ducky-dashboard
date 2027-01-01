@@ -6,6 +6,7 @@ import {
 } from "../shared/schema/workflows.ts";
 import { refuse } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
+import { noteEnd } from "./task-ends-note.ts";
 import { type Next } from "./workflows-types.ts";
 
 // Since when this step waits for a place, and what held it back.
@@ -42,9 +43,15 @@ export const listed = (files: string[]) => {
 // How long the facts can be trusted. The Mac can also sleep before the start.
 export const fresh = 60_000;
 
-// The owner wrote this task in Ducky, so nothing else completes it.
-export const endTask = (stores: Stores, { taskId }: Run) => {
-  if (taskId && isWritten(taskId)) stores.written.finish(taskId);
+// What the owner wrote in Ducky is completed by nothing else. A task that a command of the
+// owner marks as done waits for it from now on.
+export const endTask = (
+  stores: Pick<Stores, "projects" | "taskEnds" | "written">,
+  { id, projectId, taskId, title }: Run,
+) => {
+  if (!taskId) return;
+  if (isWritten(taskId)) stores.written.finish(taskId);
+  noteEnd(stores, { id, projectId, taskId, title });
 };
 
 export const changed = () =>

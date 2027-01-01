@@ -36,7 +36,7 @@ Two files of the repository say how the owner chooses and what success is. In th
 
 ## From a click to a pull request
 
-1. `propose` asks GitHub for the ended pull requests, collects, keeps some aside, then starts `compass-finder` with the settings of the Assistant. Without an answer of GitHub, nothing starts.
+1. `propose` asks GitHub for the ended pull requests, collects, keeps some aside, gets the latest commit, then starts `compass-finder` with the settings of the Assistant, in the [reading folder](garden.md#where-a-look-reads) at this commit. The files of the proposal come from the same commit. Without an answer of GitHub, nothing starts.
 2. The agent reads and sends with its key at `/api/compass/agent`. `principlesFrom` says which decisions can prove a principle: `all` from five decisions and named comments of the owner together (`describe` counts only the decisions), `answers` when there are fewer and the owner answered a question, `none` otherwise.
 3. Ducky refuses a source that it did not give, a number without what the command printed, a target, a refused line in the same words, and what `leakIn` finds. A comment counts only from somebody who can write in the repository (`trustedRoles`), because everybody can comment on a public one.
 4. The owner accepts, changes, refuses, moves and answers. `compassProblem` says why **Apply** waits.

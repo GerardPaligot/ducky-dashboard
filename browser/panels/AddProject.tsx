@@ -23,6 +23,8 @@ import { type TeamRequest } from "../../shared/schema/team.ts";
 // What the form sends: the project, then how it follows a team.
 export type Adding = {
   request: object;
+  // Saves what the project needs first, and gives what the request says of it.
+  before?: () => Promise<object>;
   follow?: {
     request: Extract<TeamRequest, { type: "follow" }>;
     // What the form showed.
@@ -83,8 +85,11 @@ function AddProject({ folder }: Props) {
   }
   const mutation = useMutation<DuckyProject | undefined, Error, Adding>({
     mutationKey: holding("add-project"),
-    async mutationFn({ request, follow }) {
-      const { project } = await send("/api/projects", request);
+    async mutationFn({ before, request, follow }) {
+      const { project } = await send("/api/projects", {
+        ...request,
+        ...(await before?.()),
+      });
       if (!follow) return project;
       const confirm = await sendTeam({
         ...follow.request,

@@ -12,6 +12,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { counted } from "../../shared/state/stage-line.ts";
 import { ago, projectProblem } from "../../shared/state/work.ts";
+import { Discuss } from "./Discuss.tsx";
 import { ChangedRule, CommentLinks, Reasons } from "./RuleParts.tsx";
 import { Reason, Status } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
@@ -340,6 +341,10 @@ function Rule({
           <X />
           Refuse
         </button>
+        <Discuss
+          name={`rule ${number}`}
+          about={{ kind: "rule", value: rule }}
+        />
       </div>
       <Failed failed={failed} />
     </li>

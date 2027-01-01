@@ -135,6 +135,7 @@ const looking: Record<string, number> = Object.fromEntries(
   components/Compass.tsx 11
   components/DesignReview.tsx 17
   components/DesignSteps.tsx 1
+  components/Discuss.tsx 1
   components/EarlyPull.tsx 1
   components/ExistingAgent.tsx 1
   components/FinalChecks.tsx 1
@@ -164,9 +165,11 @@ const looking: Record<string, number> = Object.fromEntries(
   components/Talk.tsx 2
   components/TaskAgents.tsx 1
   components/TaskCard.tsx 5
+  components/TaskEnd.tsx 2
   components/TaskLines.tsx 3
   components/TaskPlans.tsx 9
   components/TaskWorkflow.tsx 7
+  components/ToAssistant.tsx 1
   components/ui.tsx 1
   components/useBugTests.ts 1
   components/Version.tsx 1
@@ -195,7 +198,6 @@ const looking: Record<string, number> = Object.fromEntries(
   panels/Details.tsx 1
   panels/EditRoadmap.tsx 1
   panels/Garden.tsx 5
-  panels/Idea.tsx 1
   panels/RenameRoadmap.tsx 2
 `
     .trim()

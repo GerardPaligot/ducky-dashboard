@@ -16,6 +16,9 @@ import { type Stores } from "./storage/index.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { noCode } from "./turns.ts";
 
+// What ends: a result, or the end of a task that Ducky marks as done.
+type Work = Pick<Completion, "id" | "projectId" | "taskId">;
+
 // `yours` when it has no limit: the owner has to act or paused it, or the other work has a limit
 // of its own.
 type Busy = { hold: { note: string; busy?: true }; yours: boolean };
@@ -36,7 +39,7 @@ export function createBusy({
   const { plans, projects, roadmaps, splits, workflows } = stores;
 
   // The other launches for the same task.
-  const others = ({ id, projectId, taskId }: Completion) =>
+  const others = ({ id, projectId, taskId }: Work) =>
     projects
       .allAssignments()
       .filter(
@@ -52,7 +55,7 @@ export function createBusy({
 
   // What else is planned or works on the task, so that it stays open.
   async function whyBusy(
-    value: Completion,
+    value: Work,
     project: DuckyProject,
     catalog: Catalog,
   ): Promise<Busy | undefined> {

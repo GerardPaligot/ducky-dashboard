@@ -122,6 +122,12 @@ const splits: WordsOf<Requests["split"]> = {
   leave: words("Leaving it out…", "Left out", "It was not left out"),
 };
 
+const ends: WordsOf<Requests["taskEnd"]> = {
+  mark: words("Saving…", "Marked soon", "The task was not marked as done"),
+  try: words("Saving…", "Runs again soon", "Your command did not run"),
+  closed: words("Saving…", "Closed", "Nothing was changed"),
+};
+
 const chats: WordsOf<Requests["chat"]> = {
   start: talking,
   ask: words("Sending…", "Sent", "Your message was not sent"),
@@ -143,6 +149,7 @@ const all: { [Kind in ClickKind]: (request: Requests[Kind]) => Words } = {
   result: ({ type }) => results[type],
   roadmap: ({ type }) => roadmaps[type],
   split: ({ type }) => splits[type],
+  taskEnd: ({ type }) => ends[type],
   publish: () => sending,
   finished: ({ finished }) =>
     finished

@@ -551,9 +551,9 @@ await proveDemo(async (demo) => {
   };
   const names = () => map.locator(".worktree b").allInnerTexts();
   await enter("Browser");
-  await map.getByText("Select all 2").waitFor();
+  await map.getByText("Select all 3").waitFor();
   const android = await names();
-  assert.equal(android.length, 14);
+  assert.equal(android.length, 16);
   await shot("tab-dark");
   // The name of the project is on no row, so it does not match all of them.
   const filter = map
@@ -561,7 +561,7 @@ await proveDemo(async (demo) => {
     .getByRole("searchbox");
   for (const [text, count] of [
     ["tab-colors", 1],
-    ["ready to clean", 2],
+    ["ready to clean", 3],
     ["show progress", 1],
     ["#8431", 1],
     ["/work/old", 2],
@@ -573,14 +573,14 @@ await proveDemo(async (demo) => {
   await filter.clear();
   await heading("In use").click();
   await button("Stop keeping · try/reader-mode").click();
-  await map.getByText("Select all 3").click();
+  await map.getByText("Select all 4").click();
   await narrow();
   assert(await fits(map));
   await shot("tab-mobile");
   await wide();
   await button("Clear").click();
   await button("Keep · try/reader-mode").click();
-  await map.getByText("Select all 2").waitFor();
+  await map.getByText("Select all 3").waitFor();
   await page.getByText("Demo · Kept. Find it under In use.").waitFor();
 
   await enter("notes");
@@ -628,6 +628,6 @@ await proveDemo(async (demo) => {
   assert.deepEqual(await agentsIn("recipes-43-review-2"), ["#33 · Stopwatch"]);
   await shot("reviewers-light");
   await enter("Browser");
-  await map.getByText("Select all 2").waitFor();
+  await map.getByText("Select all 3").waitFor();
   assert.deepEqual(await names(), android);
 });

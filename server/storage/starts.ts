@@ -46,6 +46,7 @@ import { setPaused } from "./plans.ts";
 import { readSplit, splitLaunches } from "./splits.ts";
 import { takeBranches } from "./starts-branches.ts";
 import { takeLocal, takeLocalIds } from "./starts-local.ts";
+import { holdOwn } from "./starts-own.ts";
 import { has, insert, liveRuns, recordOf, type Row } from "./starts-rows.ts";
 
 // The launches and the messages. They are the only proof that a step started.
@@ -488,6 +489,7 @@ function settleRight(
 // workflow, because it can be from before the copy.
 function holdAnswers(db: DatabaseSync, theirs?: DatabaseSync) {
   settleRights(db, theirs);
+  holdOwn(db, theirs);
   holdCompletions(db);
   for (const { id, next, unsure = [] } of liveRuns(db)) {
     db.prepare(
@@ -749,6 +751,7 @@ export function settleStarts(copy: string, replaced: string, tried: boolean) {
     () => {
       pause(db);
       settleRights(db);
+      holdOwn(db);
     },
   ];
   try {

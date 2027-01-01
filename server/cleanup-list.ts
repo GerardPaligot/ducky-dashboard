@@ -1,6 +1,8 @@
 import { folderRepository } from "../services/none/index.ts";
 import { codeName, toolOf } from "../services/index.ts";
-import { isLaunchBranch } from "../shared/launch.ts";
+import { gardenerOf } from "../shared/garden.ts";
+import { isLaunchBranch, isNumbered } from "../shared/launch.ts";
+import { learnerOf } from "../shared/lessons.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
@@ -32,6 +34,7 @@ import { computerOf, type ComputerId } from "../shared/places.ts";
 import { expandHome } from "./config.ts";
 import { type Context } from "./context.ts";
 import { decisionOn, undecided } from "./decisions.ts";
+import { rootAt } from "./located.ts";
 import { toolNames } from "./messages.ts";
 import { defaultBranch, real, type Catalog } from "./orchestrators/index.ts";
 import { readOwners, type Linked, type Owners } from "./owners.ts";
@@ -44,14 +47,19 @@ import { busy } from "./worktrees.ts";
 // What a cleanup needs from the context.
 export type Ducky = Pick<
   Context,
+  | "bots"
   | "branches"
+  | "compass"
   | "designs"
   | "directory"
+  | "garden"
   | "kept"
+  | "lessons"
   | "linkedAgents"
   | "plans"
   | "progress"
   | "projects"
+  | "reading"
   | "roadmaps"
   | "splits"
   | "services"
@@ -80,6 +88,7 @@ interface Check {
   publications: Publication[];
   linked: Set<string>;
   designAt: DesignAt;
+  isReading: (row: Row) => boolean;
   // Every worktree and workspace that exists, to find one inside another.
   folders: string[];
   // Projects whose worktrees Git could not list. One can be inside another.
@@ -137,6 +146,30 @@ export const workspacesOf = (projects: Ducky["projects"]) =>
     ...projects.all().map((p) => p.workspaceId),
     ...projects.checkouts().flatMap((c) => [c.root, c.workspaceId]),
   ]);
+
+// Where the looks at a whole project read, as long as a bot starts them with that tool.
+function readingIn({ bots, projects, reading }: Ducky) {
+  const team = bots.list();
+  const used = reading
+    .list()
+    .filter(({ root, tool }) =>
+      projects
+        .list()
+        .some(
+          (project) =>
+            rootAt(projects, project) === root &&
+            [learnerOf, gardenerOf].some(
+              (botOf) =>
+                botOf(team, project.sourceId)?.settings.orchestrator === tool,
+            ),
+        ),
+    );
+  return ({ branch, id }: Row) =>
+    used.some(
+      (folder) =>
+        folder.path === id && (!branch || isNumbered(folder.branch, branch)),
+    );
+}
 
 // The agents that work in a worktree, or in a folder inside it.
 export async function findAgents({ agents, disk }: Catalog) {
@@ -233,6 +266,7 @@ async function checkRepository(
             : undefined,
       running: busy(catalog, id, assignments, context.publications),
       design: context.designAt(row),
+      reading: context.isReading(row) || undefined,
       agents: agentsOf(id),
       submodules: false,
       hidden: 0,
@@ -411,6 +445,7 @@ export async function check(
     publications: projects.publications(),
     linked: workspacesOf(projects),
     designAt: await openPlaces(ducky.services.disk, ducky),
+    isReading: readingIn(ducky),
     folders,
     unlisted,
   };
