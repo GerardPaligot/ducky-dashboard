@@ -6,6 +6,7 @@ import { repositoryOf } from "../../shared/links.ts";
 import { openSettings, type OpenSettings } from "../storage/settings.ts";
 import { createLimits } from "./limits.ts";
 import { type FailureLog } from "./problems.ts";
+import { checkRead } from "../refreshes.ts";
 import { Withheld, type CodeReads, type Home, type Kept } from "./roles.ts";
 import { type Read } from "./run.ts";
 import { createOverview } from "./sources-overview.ts";
@@ -108,6 +109,7 @@ export function createSources(
       .map((kept) => [kept.name, kept]),
   );
   async function readReviewRequests() {
+    checkRead("review requests");
     const answers = await Promise.all(
       services.map(({ folder, name }) =>
         made

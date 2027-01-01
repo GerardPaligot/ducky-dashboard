@@ -1,4 +1,5 @@
 import { folder } from "../testing/folder.ts";
+import { withLists } from "./lists.fixture.ts";
 import { fakeServices, usualTools, singlyOf } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -538,6 +539,7 @@ export async function world(
     },
     ...home.reads,
   };
+  Object.assign(services, withLists(services));
 
   async function serve() {
     const { local, noted, observe } = createDucky(

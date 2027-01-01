@@ -80,6 +80,7 @@ import { findSplit, giveSplitKey, noteOfSplit } from "./splits-answers.ts";
 import { createSlots } from "./slots.ts";
 import { createSizes, measureWith } from "./sizes.ts";
 import { createReviewRequests } from "./review-requests.ts";
+import { sharedWhile } from "./shared-while.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { createKnown } from "./known.ts";
 import { createViews } from "./views.ts";
@@ -561,8 +562,15 @@ export function createContext(
   // The owner can start an agent in any tool, and its worktree must stay.
   const cleanup = { ...stores, ...agents, services, directory: everyTool };
   const { computers } = services;
+  const inventories = sharedWhile(everyTool, () => changes.count());
   const worktreeCheck = createWorktreeCheck(
-    (sourceId) => listWorktrees(cleanup, sourceId),
+    // The checks of single projects run side by side, as the page asks for them.
+    (sourceId) =>
+      sourceId
+        ? inventories((directory) =>
+            listWorktrees({ ...cleanup, directory }, sourceId),
+          )
+        : listWorktrees(cleanup),
     { sizes: computers && createSizes(measureWith(computers.run)) },
   );
   const records = recordsIn(stores);

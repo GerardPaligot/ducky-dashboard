@@ -249,11 +249,8 @@ export function openProjects(path: string) {
         .all()
         .map(toLaunch);
     },
-    // These launches, the latest first. It parses no other one.
-    assignmentsOf(requestIds: string[]): Assignment[] {
-      return this.launchesOf([], requestIds);
-    },
-    // The launches of these agents, and these launches, the latest first.
+    // The launches of these agents, and these launches, the latest first. It parses no
+    // other one.
     launchesOf(agentIds: string[], requestIds: string[]): Assignment[] {
       return db
         .prepare(

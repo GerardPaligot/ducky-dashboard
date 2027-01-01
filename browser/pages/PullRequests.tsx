@@ -1,7 +1,10 @@
+import { Fragment } from "react";
 import { useKeptFocus } from "../components/useKeptFocus.ts";
 import { usesCode } from "../lib/services.ts";
 import { CircleCheck, GitPullRequest } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
+import { Refused } from "../lib/connection.ts";
+import { since } from "../../shared/state/work.ts";
 import { ClickNote, ClickState } from "../components/ClickNotes.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import {
@@ -164,7 +167,22 @@ function PullRequests({ list }: { list: PR[] }) {
   const { data, filter, open } = useDucky();
   const { query, matches } = filter;
   const answers = useProjectPulls(data.projects, true);
-  const problems = new Set(answers.flatMap((a) => a.data?.problem ?? []));
+  const waiting = answers.some((a) => !a.data && !a.failed);
+  const unread = waiting || answers.some((a) => a.failed);
+  const shown = list.filter((p) =>
+    query === approvedFilter
+      ? isApproved(p)
+      : matches(
+          label(prEntry(p), data) +
+            " " +
+            p.title +
+            " " +
+            (p.ci ?? "") +
+            " " +
+            reviewLabel[p.review],
+        ),
+  );
+  const asked = data.reviews;
   // A pull request that is merged leaves the list with its button.
   const focus = useKeptFocus<HTMLDivElement>(".panel");
   return (
@@ -178,29 +196,43 @@ function PullRequests({ list }: { list: PR[] }) {
           ...{ readAt: data?.readAt, waiting: !data },
         }))}
       />
-      {[...problems].map((problem) => (
-        <p className="warning" key={problem}>
-          {problem}
-        </p>
-      ))}
-      <div className="panel" tabIndex={-1}>
-        <StackedPulls
-          data={data}
-          list={list.filter((p) =>
-            query === approvedFilter
-              ? isApproved(p)
-              : matches(
-                  label(prEntry(p), data) +
-                    " " +
-                    p.title +
-                    " " +
-                    (p.ci ?? "") +
-                    " " +
-                    reviewLabel[p.review],
-                ),
+      {answers.map(({ project, data, failed, error, retry }) => (
+        <Fragment key={project.id}>
+          {failed && (
+            <div className="warning" role="alert">
+              {project.name} · Cannot read its pull requests.{" "}
+              {error instanceof Refused
+                ? error.message
+                : "Ducky did not answer."}{" "}
+              <button onClick={retry}>Retry</button>
+            </div>
           )}
-          open={open}
-        />
+          {data?.problem && (
+            <p className="warning">
+              {project.name} · {data.problem}
+            </p>
+          )}
+        </Fragment>
+      ))}
+      {asked?.problem && (
+        <p className="warning">
+          Review requests · {asked.problem}{" "}
+          {asked.readAt &&
+            `Ducky shows those that it read ${since(asked.readAt)}.`}
+        </p>
+      )}
+      {asked?.more && (
+        <p className="muted">
+          More than 100 pull requests ask for your review. Ducky shows the 100
+          updated last.
+        </p>
+      )}
+      <div className="panel" tabIndex={-1}>
+        {shown.length || !unread ? (
+          <StackedPulls data={data} list={shown} open={open} />
+        ) : (
+          waiting && <Empty>Reading pull requests…</Empty>
+        )}
       </div>
     </div>
   );

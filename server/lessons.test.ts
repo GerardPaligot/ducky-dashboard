@@ -155,12 +155,27 @@ test("Ducky says what it cannot read, and the owner sees nothing of it", async (
 
 test("A rule never has something private, from the agent or from the owner", async (t) => {
   const l = await start(t);
-  const { readProjectSources } = l.w.services;
-  l.w.services.readProjectSources = async (...asked) => {
-    const found = await readProjectSources(...asked);
-    const hidden = { id: "1234567890123", title: "A sample hidden plan" };
-    return { ...found, tasks: [...found.tasks, { ...hidden, url: "" }] };
-  };
+  const { readProjectSources, readSources } = l.w.services;
+  const hidden = { id: "1234567890123", title: "A sample hidden plan" };
+  // One of the owner's, so that Ducky keeps it with the list of the project.
+  const withHidden = <
+    Found extends Awaited<ReturnType<typeof readProjectSources>>,
+  >(
+    found: Found,
+  ) => ({
+    ...found,
+    tasks: [...found.tasks, { ...hidden, url: "" }],
+    taskLists: Object.fromEntries(
+      Object.entries(found.taskLists ?? {}).map(([key, ids]) => [
+        key,
+        [...ids, hidden.id],
+      ]),
+    ),
+  });
+  l.w.services.readProjectSources = async (...asked) =>
+    withHidden(await readProjectSources(...asked));
+  l.w.services.readSources = async (...asked) =>
+    withHidden(await readSources(...asked));
   await l.learn();
   // Its page was read, so Ducky keeps its list.
   await l.w.get("projects/" + l.w.project.id);

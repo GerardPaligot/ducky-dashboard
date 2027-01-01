@@ -66,7 +66,7 @@ import { showCompletions } from "./completions-shown.ts";
 import { showGoals } from "./goals.ts";
 import { type Talks } from "./talks.ts";
 import { homeOf, rootAt } from "./located.ts";
-import { repairingNow, saveList } from "./lists.ts";
+import { repairingNow, saveOwned } from "./lists.ts";
 import { listKey } from "../shared/tasks.ts";
 import { waitingForCode } from "./scopes.ts";
 import { createProjectSnapshot } from "./project-snapshot.ts";
@@ -301,13 +301,12 @@ export function createSnapshots(
     ]);
     data.tasks = latest.tasks(data.tasks);
     for (const project of visible) {
-      const listed = data.taskLists?.[listKey(project)];
-      if (listed && !project.services.tasks.pausedAt)
-        saveList(
-          stores,
-          project.id,
-          data.tasks.filter((t) => listed.includes(t.id)),
-        );
+      const key = listKey(project);
+      const readAt = data.states?.tasks.get(key.toLowerCase())?.readAt;
+      saveOwned(
+        ...([stores, project, data.tasks, data.taskLists?.[key]] as const),
+        readAt ? Date.parse(readAt) : undefined,
+      );
     }
     const wanted = new Map(
       rows.flatMap((a) =>

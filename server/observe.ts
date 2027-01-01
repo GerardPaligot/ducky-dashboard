@@ -9,7 +9,10 @@ import { why } from "./refreshes.ts";
 import { waits } from "./sources/cache.ts";
 
 // Finds what changed since the last time, and tells the paired devices.
-export async function observe(ducky: Context) {
+export const observe = (ducky: Context) =>
+  why.run({ kind: "decision" }, () => check(ducky));
+
+async function check(ducky: Context) {
   const {
     activity,
     approvalEngine,
@@ -74,11 +77,10 @@ export async function observe(ducky: Context) {
         ]),
     );
   // The engines go over their records, and `readProject` names the project of each read.
-  const decides = <T>(run: () => T) => why.run({ kind: "decision" }, run);
   ducky.readProject.newCheck();
   const listed = ducky.listedOnce();
   const known = started();
-  await decides(async () => {
+  await (async () => {
     // Before any start, which can depend on it.
     await Promise.all([quotaReader.ready(), services.tools?.ready()]);
     // These can start something, so they wait longer for a slow computer.
@@ -143,7 +145,7 @@ export async function observe(ducky: Context) {
       .catch(() =>
         process.stderr.write("Ducky could not check the principles.\n"),
       );
-  });
+  })();
   // They can wait for days, and pages keep their result meanwhile.
   const now = started();
   const changed = [...now, ...known].filter(

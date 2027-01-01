@@ -3,12 +3,12 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
-import { tasksIn } from "../services/index.ts";
 import { type Agents, type Starts } from "./agents.ts";
 import { connect, localReferences } from "./connections.ts";
 import { type Latest } from "./latest.ts";
 import { rootAt } from "./located.ts";
-import { saveList } from "./lists.ts";
+import { listKey } from "../shared/tasks.ts";
+import { saveOwned } from "./lists.ts";
 import { seenBy } from "./linked.ts";
 import { toolErrors } from "./messages.ts";
 import {
@@ -123,19 +123,18 @@ export function createProjectSnapshot(
       rows.filter((a) => !a.launchId),
       isTask,
     );
-    const data = await services.readProjectSources(
+    const { taskLists, listedAt, ...data } = await services.readProjectSources(
       project.tasks,
       project.repository,
       taskIds,
       hints,
       older,
     );
-    // A list that failed or is paused is not the latest one.
-    if (
-      !data.errors[tasksIn(project.tasks).errors] &&
-      !project.services.tasks.pausedAt
-    )
-      saveList(stores, project.id, data.tasks);
+    saveOwned(
+      ...([stores, project, data.tasks] as const),
+      taskLists?.[listKey(project)],
+      listedAt,
+    );
     const result = {
       ...data,
       tasks: latest.tasks(data.tasks),

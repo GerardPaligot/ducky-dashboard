@@ -126,7 +126,10 @@ export function App() {
   // What the history is read for.
   const opened =
     (overlay?.kind === "inspect" && historyKey(overlay.entry)) || taskId;
-  const { live, ...snapshots } = useSnapshots(projectId, taskId, opened);
+  const listsPulls = page === "Pull requests" || page === "Reviews";
+  const { live, ...snapshots } = useSnapshots(
+    ...([projectId, taskId, opened, listsPulls] as const),
+  );
   const { data, detail, project, refresh, tasks } = snapshots;
   const clicked = useClicks();
   const needs = useMemo(() => needsIn(data), [live.data, clicked]);

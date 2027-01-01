@@ -44,7 +44,13 @@ import {
   toolEntries,
 } from "../../shared/state/missingTools.ts";
 import { learn, receive, withLatest } from "./replace.ts";
-import { useKnown, useProjectPulls, withKnown, withPulls } from "./known.ts";
+import {
+  askAnew,
+  useKnown,
+  useProjectPulls,
+  withKnown,
+  withPulls,
+} from "./known.ts";
 
 const empty: Snapshot = {
   agents: [],
@@ -136,6 +142,8 @@ export function useSnapshots(
   taskId?: string,
   // What the open panel is about, when it is not the task of the address.
   opened = taskId,
+  // The page lists pull requests.
+  listing = false,
 ) {
   const live = useQuery<Snapshot>({
     queryKey: ["snapshot"],
@@ -173,7 +181,10 @@ export function useSnapshots(
   );
   // A list of a project can be older than a merge, so it goes through the same check.
   const data = withLatest(
-    withPulls(overview, useProjectPulls(overview.projects, false)),
+    withPulls(
+      ...([overview, useProjectPulls(overview.projects, false)] as const),
+      listing,
+    ),
   );
   // A finished workflow is short until its history is here.
   const reading = !!opened && older.isPending;
@@ -383,9 +394,13 @@ export function useSnapshots(
     // Reads what is on screen now, also when the page changed during a request.
     refresh: async (again = false) => {
       now = again;
-      const reads = ["snapshot", "project", "pulls"].map((name) =>
-        client.refetchQueries({ queryKey: [name], type: "active" }),
-      );
+      let reads: Promise<unknown>[] = [];
+      const ask = () =>
+        (reads = ["snapshot", "project", "pulls"].map((name) =>
+          client.refetchQueries({ queryKey: [name], type: "active" }),
+        ));
+      if (again) askAnew(ask);
+      else ask();
       now = false;
       await Promise.all(reads);
     },

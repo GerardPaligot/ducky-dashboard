@@ -15,7 +15,7 @@ import { unconfirmed } from "./messages.ts";
 import { observe } from "./observe.ts";
 import { NotConfirmed } from "./orchestrators/guarded.ts";
 import { Refusal } from "./refusal.ts";
-import { why } from "./refreshes.ts";
+import { refreshes, why } from "./refreshes.ts";
 import { partOf } from "./ranges.ts";
 import { refuse, type Answer, type Call, type Picture } from "./route.ts";
 import * as features from "./routes/index.ts";
@@ -214,7 +214,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
   );
   let timer: NodeJS.Timeout | undefined;
   // Runs without an open page, so that a phone hears about changes.
-  function watch(seconds = 60) {
+  function watch(seconds: number = refreshes.work.without) {
     services.computers?.follow();
     ducky.reviewRequests.start();
     ducky.endEngine.follow();

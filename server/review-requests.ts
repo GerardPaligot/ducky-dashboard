@@ -3,10 +3,11 @@
 import { repositoryOf } from "../shared/links.ts";
 import { hasCode } from "../shared/tasks.ts";
 import { type PR } from "../shared/schema/pulls.ts";
+import { refreshes, why } from "./refreshes.ts";
 import { type Projects, type Services } from "./services.ts";
 
-const every = 60_000;
-const whileSaving = 120_000;
+const every = refreshes.reviews.withPage * 1000;
+const whileSaving = 2 * every;
 
 export function createReviewRequests(
   services: Pick<Services, "readReviewRequests" | "limits">,
@@ -33,7 +34,9 @@ export function createReviewRequests(
     // A timer can ring a little early.
     if (level !== "reserve" && Date.now() - askedAt > wait - 1000) {
       askedAt = Date.now();
-      reading = read().finally(() => (reading = undefined));
+      reading = why
+        .run({ kind: "refresh", name: "reviews" }, read)
+        .finally(() => (reading = undefined));
     }
     return reading ?? Promise.resolve();
   }

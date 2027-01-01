@@ -5,7 +5,7 @@ export function Unanswered({ answers }: { answers: (Snapshot | undefined)[] }) {
   const names = new Set(answers.flatMap((a) => a?.refresh?.unanswered ?? []));
   if (!names.size) return null;
   return (
-    <p className="muted" role="status">
+    <p className="warning" role="status">
       No answer in time from {[...names].join(", ")}. Ducky shows what it had.
     </p>
   );

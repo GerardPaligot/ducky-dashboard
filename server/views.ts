@@ -13,7 +13,7 @@ import { projectAnswer } from "./project-answer.ts";
 import { createRefreshLog } from "./refresh-log.ts";
 import { type Click } from "./refreshes.ts";
 import { share, type Changes } from "./refresh.ts";
-import { why } from "./refreshes.ts";
+import { refreshes, why } from "./refreshes.ts";
 import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { type createSnapshots } from "./snapshots.ts";
@@ -147,6 +147,7 @@ export function createViews({
           ),
         changes,
         {
+          every: refreshes.project.withPage,
           kept: services.shared && known,
           lasts: (value) => !("status" in value),
           concerns: touching(id),

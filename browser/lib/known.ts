@@ -33,16 +33,43 @@ export type PullsOfProject = {
   project: LinkedProject;
   data?: ProjectPulls;
   failed: boolean;
+  error?: Error | null;
+  retry?: () => void;
 };
+
+// Set while a click on Refresh asks, so that Ducky reads again.
+let anew = false;
+
+export function askAnew(ask: () => void) {
+  anew = true;
+  ask();
+  anew = false;
+}
 
 const pullsQuery = (id: string) => ({
   queryKey: ["pulls", id],
   retry: false,
-  queryFn: () =>
-    inTurn(() =>
-      read(`/api/projects/${encodeURIComponent(id)}/pulls`, projectPulls),
-    ),
+  queryFn: () => {
+    const path = `/api/projects/${encodeURIComponent(id)}/pulls`;
+    const address = path + (anew ? "?now" : "");
+    return inTurn(() => read(address, projectPulls));
+  },
 });
+
+// An older list comes at once, while Ducky reads the new one. The page then asks a few
+// times for it.
+const old = 2 * 60_000;
+
+export const askAgain = (data?: ProjectPulls, answers = 0) =>
+  !!data?.readAt &&
+  !data.problem &&
+  answers < 4 &&
+  Date.now() - Date.parse(data.readAt) > old
+    ? 3000
+    : false;
+
+// Those that a notification named, which the page keeps outside the lists.
+const named = new Set<string>();
 
 // With `enabled`, it asks each project. Without, it gives what a page already asked.
 export function useProjectPulls(
@@ -56,12 +83,19 @@ export function useProjectPulls(
       enabled,
       networkMode: "always" as const,
       refetchOnWindowFocus: false,
+      refetchInterval: ({
+        state,
+      }: {
+        state: { data?: ProjectPulls; dataUpdateCount: number };
+      }) => enabled && askAgain(state.data, state.dataUpdateCount),
     })),
   });
   return asked.map((project, i) => ({
     project,
     data: answers[i].data,
     failed: answers[i].isError,
+    error: answers[i].error,
+    retry: () => void answers[i].refetch(),
   }));
 }
 
@@ -78,15 +112,24 @@ export async function readNamedPull(
   if (!project) return;
   // In the cache of the lists, so that the dialog finds it in the data of the page.
   const { prs } = await client.fetchQuery(pullsQuery(project.id));
-  return prs.find((p) => p.number === Number(number));
+  const found = prs.find((p) => p.number === Number(number));
+  if (found) named.add(found.url);
+  return found;
 }
 
-export function withPulls(data: Snapshot, answers: PullsOfProject[]): Snapshot {
+// With `listing`, on a page of the lists. Elsewhere nothing renews them, and an old one
+// would count a review that was given, so only a named one stays.
+export function withPulls(
+  data: Snapshot,
+  answers: PullsOfProject[],
+  listing: boolean,
+): Snapshot {
+  const prs = answers.flatMap((a) => a.data?.prs ?? []);
   return {
     ...data,
     prs: added(
       data.prs,
-      answers.flatMap((a) => a.data?.prs ?? []),
+      listing ? prs : prs.filter((p) => named.has(p.url)),
       (p) => p.url,
     ),
   };

@@ -3,6 +3,7 @@
 import { type Assignment } from "../shared/schema/launch.ts";
 import { z } from "zod";
 import { health, type Health } from "../shared/schema/health.ts";
+import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { task, type Task } from "../shared/schema/tasks.ts";
 import { listKey } from "../shared/tasks.ts";
@@ -33,7 +34,23 @@ export const saveList = (
   { pages }: Pick<Stores, "pages">,
   projectId: string,
   list: Task[],
-) => pages.saveList(projectId, JSON.stringify(list), Date.now());
+  at = Date.now(),
+) => pages.saveList(projectId, JSON.stringify(list), at);
+
+// The open tasks of the owner, from a list that was read in full, with the time of that
+// read. Each read of the list of a project saves it here, so the list means one thing.
+export function saveOwned(
+  stores: Pick<Stores, "pages">,
+  { id, services }: LinkedProject,
+  tasks: Task[],
+  owned: string[] | undefined,
+  at: number | undefined,
+) {
+  if (!owned || services.tasks.pausedAt) return;
+  const ids = new Set(owned);
+  const list = tasks.filter((t) => ids.has(t.id) && !t.completed);
+  saveList(stores, id, list, at);
+}
 
 // Once, so that Up next works right after an update: the saved overview has the lists.
 export function fillLists(

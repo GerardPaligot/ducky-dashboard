@@ -3070,7 +3070,7 @@ Ducky also brings you to these worktrees when there is something to clean:
 
 If the project has no worktree to remove for this task or pull request, because they are in another folder, the button also opens the page **Worktrees**.
 
-**Show all** shows the full list: all the worktrees of the project in its tab **Code**, or those of every project on the page. **Back** returns to the screen where you chose **Remove its worktrees**. For the line on the home page, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
+**Show all** shows the full list: all the worktrees of the project in its tab **Code**, or those of every project on the page. **Back** returns to the screen where you chose **Remove its worktrees**. The line on the home page shows the last check and starts none. Ducky checks a project when you open or refresh its list, and again after a merge, a completed task, a removal, or when its computer connects.
 
 - **Keep** moves a worktree to **In use**, so **Select all** and the numbers leave it out. It changes nothing in Git, Paseo or Orca. Ducky remembers it after a restart and on your other devices. **Stop keeping** puts the worktree back in its section.
 - A new check keeps your selection. A worktree that changed, for example because an agent started there, leaves it, and the page says so.

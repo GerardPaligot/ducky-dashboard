@@ -1,8 +1,5 @@
-import { type Click } from "./refreshes.ts";
+import { refreshes, type Click } from "./refreshes.ts";
 import { everything, union, type Touch } from "./touched.ts";
-
-// The wait between two refreshes while a page is open.
-const pause = 14_000;
 
 // A page asks more often than this. Without one, only the check of each minute runs.
 const pageOpen = 40_000;
@@ -116,7 +113,10 @@ export function share<T>(
     saved,
     // Told of each full refresh that a page can be shown.
     refreshed,
+    every = refreshes.work.withPage,
   }: {
+    // The seconds between two refreshes while a page is open.
+    every?: number;
     kept?: boolean;
     lasts?: (value: T) => boolean;
     text?: (value: T) => string;
@@ -125,6 +125,8 @@ export function share<T>(
     refreshed?: (json: () => string) => void;
   } = {},
 ) {
+  // A page that asks a little early still starts one.
+  const pause = (every - 1) * 1000;
   // What a page is shown.
   let done: Result<T> | undefined;
   // The last full refresh. A decision only gets this one.

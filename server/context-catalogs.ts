@@ -9,7 +9,7 @@ import { findLinked } from "./linked.ts";
 import { rootsOf } from "./located.ts";
 import { type Catalog, type Scoped } from "./orchestrators/index.ts";
 import { share } from "./refresh.ts";
-import { why } from "./refreshes.ts";
+import { why, type Why } from "./refreshes.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
 import { type Touch } from "./touched.ts";
@@ -110,13 +110,22 @@ export function createCatalogs<Catalogued extends Catalog>({
     return "status" in project ? project : { catalog, project };
   }
   // The list of one project, for a page that lists pull requests.
-  async function projectPullsOf(id: string): Promise<ProjectPulls | undefined> {
+  async function projectPullsOf(
+    id: string,
+    now = false,
+  ): Promise<ProjectPulls | undefined> {
     const project = projects.list().find((p) => p.id === id);
     if (!project) return;
     if (!hasCode(project)) return { prs: [] };
     services.pace.opened(project.repository);
     let problem: string | undefined;
-    const found = await why.run({ kind: "click", projectId: id }, () =>
+    const reason: Why = now
+      ? {
+          ...{ kind: "refresh", name: "project", projectId: id },
+          ...{ since: Date.now(), unanswered: new Set<string>() },
+        }
+      : { kind: "click", projectId: id };
+    const found = await why.run(reason, () =>
       services.readProjectPulls(project.repository, (text) => (problem = text)),
     );
     const readAt = services.pullsReadAt(project.repository);
