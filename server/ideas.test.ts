@@ -340,7 +340,7 @@ test("The principles of the project reach the agent of an idea, when it has some
   };
   const without = await start();
   assert.match(without, /Without a file there, say that Ducky found none/);
-  assert.doesNotMatch(without, /git show/);
+  assert.doesNotMatch(without, /git show '/);
   g.files({ "docs/principles.md": principlesText });
   assert.match(await start(), /git show '\w+:docs\/principles\.md'/);
 });

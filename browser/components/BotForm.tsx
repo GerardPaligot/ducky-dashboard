@@ -22,7 +22,7 @@ import {
   longestOf,
 } from "../../shared/follow-sync.ts";
 import { nameLimit, type Bot } from "../../shared/schema/bots.ts";
-import { instructionLimit } from "../../shared/schema/launch.ts";
+import { formatLimit, instructionLimit } from "../../shared/schema/launch.ts";
 import {
   canReview,
   kindOf,
@@ -229,12 +229,15 @@ export function BotForm({
     },
     project.repository,
   );
+  const over = drawn.length - formatLimit;
   const wrongFormat =
     drawing &&
     (!drawn
       ? "Write a format, or use the default one."
-      : excess > 0 &&
-        `The prompt of a design is ${excess} ${excess === 1 ? "character" : "characters"} too long. Shorten the format or the instructions.`);
+      : over > 0
+        ? `The format is ${over} ${over === 1 ? "character" : "characters"} too long. Shorten it.`
+        : excess > 0 &&
+          `The prompt of a design is ${excess} ${excess === 1 ? "character" : "characters"} too long. Shorten the format or the instructions.`);
   function edit(part: Partial<Look>) {
     setLook({ ...look, ...part });
     setTouched({ ...touched, ...part });

@@ -57,7 +57,7 @@ test("Work that needs no commit has a new check of the same commit", async (t) =
   // The permission is in the prompt that the owner approved, not in what the check says.
   assert.match(
     w.state.sent[0].prompt,
-    /that no new commit is expected, it is also permission to change the title/,
+    /that no new commit is expected, do this update without a push\. It is then also permission to change the title/,
   );
   await w.observe();
   assert.equal(checkers(w).length, 1);

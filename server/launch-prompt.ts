@@ -1,6 +1,7 @@
 import { launchPrompt, unreadCommenter } from "../shared/launch.ts";
 import { withoutSkill } from "../shared/launch-methods.ts";
 import { reviewedHere } from "../shared/local.ts";
+import { asBefore } from "../shared/project-first.ts";
 import { canPost } from "../shared/schema/profiles.ts";
 import { codeName } from "../services/index.ts";
 import { showRun } from "../shared/workflows-runs.ts";
@@ -8,6 +9,13 @@ import { changed, checkFindings, toSend } from "./findings.ts";
 import { error, type Launching } from "./launch-planning.ts";
 import { type Subject } from "./launch-subject.ts";
 import { explain } from "./sources/problems.ts";
+
+// The prompt as an owner could approve it before the project came first, and before a builder
+// with a design had its skill.
+const olderForms = (expected: string) => {
+  const before = asBefore(expected);
+  return [before, withoutSkill(before)];
+};
 
 // Compares the approved prompt with the one that the page would show now.
 export async function checkPrompt(
@@ -76,8 +84,7 @@ export async function checkPrompt(
     !planning.split &&
     !planning.own &&
     !planning.asApproved &&
-    // Approved before a builder with a design had its skill.
-    !(planning.approvedSteps && withoutSkill(expected) === prompt)
+    !(planning.approvedSteps && olderForms(expected).includes(prompt))
   )
     return error(
       409,

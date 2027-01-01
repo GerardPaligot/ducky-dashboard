@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { folderRepository, workId } from "../services/none/index.ts";
 import { launchPrompt } from "./launch.ts";
 import { withoutSkill } from "./launch-methods.ts";
+import { asBefore } from "./project-first.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { kinds, kindFor } from "./schema/kinds.ts";
 import { canPost, type ProfileId } from "./schema/profiles.ts";
@@ -62,7 +63,7 @@ test("A builder with a design leaves out what its skill does for a pull request"
     assert.doesNotMatch(prompt, /open the pull request/, use);
     // As a start from before the skill has it.
     assert.doesNotMatch(
-      withoutSkill(prompt),
+      withoutSkill(asBefore(prompt)),
       /^\$|the skill|Leave out those/,
       use,
     );

@@ -412,7 +412,10 @@ test("A format that is too long for the prompt is refused, also in one project o
     ...[bot(5, teamId, "Planner", "architect"), bot(15, app, "P", "architect")],
   );
   const start = followed(places);
-  const own = { ...named(start, app, "Planner"), format: "a".repeat(8000) };
+  const own = {
+    ...named(start, app, "Planner"),
+    format: "a".repeat(14_000),
+  };
   refused({ type: "here", edit: save(own) }, start, /too long for app/);
   const { id: from } = theirs(start, id(5));
   refused(all(save({ ...own, id: from, sourceId: teamId })), start, /too long/);

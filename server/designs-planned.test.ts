@@ -26,6 +26,7 @@ import { test, type TestContext } from "node:test";
 import { approvePath } from "../shared/approval.ts";
 import { cannotWork, fileBlank } from "../shared/designs.ts";
 import { withoutSkill } from "../shared/launch-methods.ts";
+import { asBefore } from "../shared/project-first.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 
 // A start of the form with a design, that waits for another agent.
@@ -75,7 +76,7 @@ test("A planned start with a design starts its designer, then its builder once",
 test("A planned start from before the update keeps its prompt without the skill, and starts", async (t) => {
   const s = await studio(t);
   const { build } = await planned(s);
-  const older = withoutSkill(build.prompt);
+  const older = withoutSkill(asBefore(build.prompt));
   assert.match(older, /^Build the approved design/);
   s.sql("UPDATE plans SET record=json_set(record,'$.request.prompt',?)", older);
   s.end("earlier");
@@ -92,11 +93,56 @@ test("A planned start from before the update keeps its prompt without the skill,
   );
 });
 
-test("Only a missing skill is accepted, and only in a start that was approved before", async (t) => {
+test("A planned start from before the project came first keeps its exact prompt", async (t) => {
+  const s = await studio(t);
+  const { build } = await planned(s);
+  const older = asBefore(build.prompt);
+  assert.notEqual(older, build.prompt);
+  assert.match(older, /^\$workbench:build Build the approved design/);
+  s.sql("UPDATE plans SET record=json_set(record,'$.request.prompt',?)", older);
+  s.end("earlier");
+  await s.observe();
+  await s.observe();
+  s.write(text());
+  s.rest();
+  await s.observe();
+  assert.equal((await s.approve()).status, 200);
+  assert.equal(
+    unfilled(s.builds()[0].prompt),
+    older.replaceAll(fileBlank, file),
+  );
+});
+
+test("A planned start without a design keeps its exact prompt from before too", async (t) => {
+  const s = await studio(t);
+  await withWorkbench(s);
+  const { build } = s.form({}, { design: undefined });
+  await s.plan("earlier", build);
+  const older = asBefore(build.prompt);
+  s.sql("UPDATE plans SET record=json_set(record,'$.request.prompt',?)", older);
+  s.end("earlier");
+  await s.observe();
+  await s.observe();
+  assert.equal(unfilled(s.state.started[0].prompt), older);
+});
+
+test("Without an approval from before, a prompt of before is refused", async (t) => {
   const s = await studio(t);
   await withWorkbench(s);
   const { request, build } = s.form();
-  const older = withoutSkill(build.prompt);
+  const answer = await s.send({
+    ...{ type: "start", request },
+    build: { ...build, prompt: asBefore(build.prompt) },
+  });
+  refused(answer, 409, /prompt would now be different/);
+  assert.deepEqual(startedIn(s), []);
+});
+
+test("No other difference is accepted, and an older prompt only in a start that was approved before", async (t) => {
+  const s = await studio(t);
+  await withWorkbench(s);
+  const { request, build } = s.form();
+  const older = withoutSkill(asBefore(build.prompt));
   const answer = await s.send({
     ...{ type: "start", request },
     build: { ...build, prompt: older },
@@ -236,15 +282,15 @@ test("A step starts with a design, and what waits for it waits for its code", as
   assert.equal(launched(l).length, 2);
 });
 
-test("A step that was approved before the update keeps its prompt without the skill, and starts", async (t) => {
+// Approves a plan, as it was with this older prompt, and gives what its builder got.
+async function builtAs(t: TestContext, olderOf: (prompt: string) => string) {
   const l = await plans(t);
   await l.propose([step(1)]);
   const { id } = (await l.proposed())!;
   const { prompts } = (await l.w.get(`roadmaps/${id}/prompts`)).body.steps[0];
   await l.ok("plans", { type: "pause", paused: true });
   assert.equal((await l.approve()).status, 200);
-  const older = withoutSkill(prompts[1].prompt);
-  assert.match(older, /^Build the approved design/);
+  const older = olderOf(prompts[1].prompt);
   l.w.sql(
     "UPDATE roadmaps SET record=json_set(record,'$.steps[0].launch.prompt',?)",
     older,
@@ -255,10 +301,20 @@ test("A step that was approved before the update keeps its prompt without the sk
   await l.write(1);
   await l.approveDesign();
   const { path } = await l.designOf(1);
-  assert.equal(
-    unfilled(l.w.state.started.at(-1)!.prompt),
-    older.replaceAll(fileBlank, path),
-  );
+  const got = unfilled(l.w.state.started.at(-1)!.prompt);
+  assert.equal(got, older.replaceAll(fileBlank, path));
+  return older;
+}
+
+test("A step that was approved before the update keeps its prompt without the skill, and starts", async (t) => {
+  const older = await builtAs(t, (now) => withoutSkill(asBefore(now)));
+  assert.match(older, /^Build the approved design/);
+});
+
+test("A step that was approved before the project came first keeps its exact prompt", async (t) => {
+  const older = await builtAs(t, asBefore);
+  assert.match(older, /^\$workbench:build Build the approved design/);
+  assert.doesNotMatch(older, /How you work comes from/);
 });
 
 test("A plan whose designer started cannot be cancelled", async (t) => {

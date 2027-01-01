@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { id, resourceId, text } from "./basics.ts";
+import { promptLimit } from "./launch.ts";
 
 // The work of an agent that the code service does not have.
 export const unsent = z.object({
@@ -37,7 +38,7 @@ export const publishRequest = z.strictObject({
   agentId: id,
   updatedAt: text.min(1).max(64),
   draft: z.boolean(),
-  prompt: text.min(1).max(8192),
+  prompt: text.min(1).max(promptLimit.project),
 });
 
 export type PublishRequest = z.infer<typeof publishRequest>;

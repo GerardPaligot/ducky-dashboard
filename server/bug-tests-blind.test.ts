@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { projectFirst } from "../shared/project-first.ts";
 import { approvedAs } from "../shared/architecture.ts";
 import { canBeFork, comparisonPath } from "../shared/bug-tests.ts";
 import { kindRules } from "../shared/finding-kinds.ts";
@@ -87,7 +88,11 @@ test("The prompts of two versions differ only in their instructions", async (t) 
     );
   }
   for (const { prompt } of [first, second])
-    assert.equal(/known bug|version/i.test(prompt), false);
+    // That text speaks of the version of an instruction.
+    assert.equal(
+      /known bug|version/i.test(prompt.replace(projectFirst, "")),
+      false,
+    );
 });
 
 test("The prompt is the one of a review in Ducky, and one more sentence", async (t) => {

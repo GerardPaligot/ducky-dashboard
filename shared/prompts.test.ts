@@ -7,6 +7,7 @@ import { runNothing } from "./final.ts";
 import { earlier } from "../server/storage/harnesses.ts";
 import { setHarnesses, skillIn } from "./harness.ts";
 import { buildSteps } from "./methods/build.ts";
+import { asBefore } from "./project-first.ts";
 import { promptLimit } from "./schema/launch.ts";
 import { teamId } from "./schema/team.ts";
 import { folderRepository } from "../services/none/index.ts";
@@ -115,10 +116,13 @@ const owning = {
   "start-chooser": "61ee0c3da6508d91",
 };
 
+// Without what the order of the project added since.
+const asItWas = ([name, text]: [string, string]) => [name, asBefore(text)];
+
 test("The prompt of each use stays as the owner knows it", () => {
   const uses: Record<string, unknown[]> = {};
   for (const message of messages())
-    (uses[message[0].split(",")[0]] ??= []).push(message);
+    (uses[message[0].split(",")[0]] ??= []).push(asItWas(message));
   const digests = Object.fromEntries(
     Object.entries(uses).map(([use, texts]) => [
       use,
@@ -153,10 +157,14 @@ test("Every message stays the same for each kind of task list", () => {
       lists.map((list) => [
         list.name,
         digest(
-          [...messages(list), ...rareMessages(list)].filter(
-            ([name]) =>
-              !(name.split(",")[0] in { ...choosing, ...splitting, ...owning }),
-          ),
+          [...messages(list), ...rareMessages(list)]
+            .filter(
+              ([name]) =>
+                !(
+                  name.split(",")[0] in { ...choosing, ...splitting, ...owning }
+                ),
+            )
+            .map(asItWas),
         ),
       ]),
     ),
@@ -172,8 +180,8 @@ test("Every message stays the same for Claude and for Codex", () => {
   const forCodex = [...messages(lists[0], "codex")].filter(
     ([name]) => !(name.split(",")[0] in owning),
   );
-  assert.equal(digest(known), "6d513605ec2bacad");
-  assert.equal(digest(forCodex), "07729c775ffda484");
+  assert.equal(digest(known.map(asItWas)), "6d513605ec2bacad");
+  assert.equal(digest(forCodex.map(asItWas)), "07729c775ffda484");
 });
 
 // The same for each use that starts with a skill, for both tools that have skills, with and
@@ -188,12 +196,12 @@ test("The uses with a skill keep their messages for both tools", () => {
         /^(auto|architect|challenger|perf-improver), /.test(name),
       );
       const where = `${provider}, ${repository === "example/app" ? "code" : "no code"}`;
-      digests[where] = digest(all);
+      digests[where] = digest(all.map(asItWas));
       const designs = all.filter(([name]) =>
         /^(auto|perf-improver), (follow|without)$/.test(name),
       );
       assert.equal(designs.length, 4);
-      digests[where + ", designs"] = digest(designs);
+      digests[where + ", designs"] = digest(designs.map(asItWas));
     }
   assert.deepEqual(digests, {
     "claude, code": "25439e0ce987d57e",
@@ -279,7 +287,9 @@ test("The uses without a skill keep the instructions of Ducky", (t) => {
   const all = messages();
   const digests: Record<string, string> = {};
   for (const use of ["architect", "auto", "challenger", "perf-improver"])
-    digests[use] = digest([...all].filter(([n]) => n.startsWith(use + ",")));
+    digests[use] = digest(
+      [...all].filter(([n]) => n.startsWith(use + ",")).map(asItWas),
+    );
   assert.deepEqual(digests, {
     architect: "3fd5046e70e7ba05",
     auto: "15e2efd1836daa3b",
@@ -296,7 +306,8 @@ test("The uses without a skill keep the instructions of Ducky", (t) => {
     assert.equal(skillIn(text), undefined, name);
     const [use, place] = name.split(", ");
     // The rules of a bot of the owner name the skills of its project.
-    if (use !== "own-writer") assert.doesNotMatch(text, /\bskill\b/, name);
+    if (use !== "own-writer")
+      assert.doesNotMatch(asBefore(text), /\bskill\b/, name);
     assert.equal(
       text.includes(buildSteps()),
       ["auto", "own-writer"].includes(use) && place !== "follow",

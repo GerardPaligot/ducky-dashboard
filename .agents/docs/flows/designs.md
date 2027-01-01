@@ -23,7 +23,7 @@ A task can start with a design. A bot writes it, the owner or the Chief of Staff
 
 A builder whose use is `auto` or `perf-improver` starts with the [harness](launch.md#the-harness) of its project, with or without a design. A skill can have its own steps for a design, for several versions and for other agents, so `designFirst` in `shared/designs.ts` takes the name of the skill and says that the rules of the design come first. A new version of the design is a message to the same agent, without the skill.
 
-A planned start or a step that was approved before this rule has a prompt without the skill. `withoutSkill` in `shared/launch-methods.ts` makes that prompt again, so `server/launch-prompt.ts` accepts it and still sees every other change. A design that was open then keeps this prompt too, so its builder starts without the skill. A start without a design gets today's prompt.
+A planned start or a step that was approved before this rule has a prompt without the skill. `olderForms` in `server/launch-prompt.ts` makes the older prompts again, and accepts two: the one from before [the project came first](project-first.md), with `asBefore`, and the same without the skill, with `withoutSkill` of `shared/launch-methods.ts`. It still sees every other change. A design that was open then keeps this prompt too, so its builder starts without the skill. A start without a design gets today's prompt.
 
 ## Without a click
 

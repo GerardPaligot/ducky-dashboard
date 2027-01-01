@@ -9,6 +9,7 @@ import {
 import { ideaMethod } from "./ideas.ts";
 import { commentRule } from "./outside.ts";
 import { computerOf, hereIn } from "./places.ts";
+import { projectFirst } from "./project-first.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type ChatStart } from "./schema/chats.ts";
 import { hasUse } from "./schema/kinds.ts";
@@ -171,6 +172,7 @@ export const chatPrompt = (
   [
     profileOf(job).description,
     job === leadJob ? leadRules(project) : chatRules(project, createsIssues),
+    projectFirst,
     bot.instructions.trim(),
     instructions.trim() ||
       "There is no question yet. Say in one sentence that you are ready, then wait.",
