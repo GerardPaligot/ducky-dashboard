@@ -47,6 +47,22 @@ test("only an open question that asked in its own check gives its advice", () =>
   assert.equal(advice(check(), { pull: undefined }), undefined);
 });
 
+test("only advice that sends the work back can go out, for some reasons", () => {
+  type Work = Parameters<typeof finalAdvice>[0];
+  const advice = (more: object) =>
+    finalAdvice({
+      ...{ state: { kind: "ready" }, taskId: "42", pull: { number: 7 } },
+      checks: [check({ answer: { ...answer, ...more } })],
+    } as Work);
+  for (const because of ["scope", "loss", "access"])
+    assert.equal(advice({ because }), "Keep the old rows.", because);
+  for (const because of ["cost", "injection"])
+    assert.equal(advice({ because }), undefined, because);
+  assert.equal(advice({ recommend: { do: "merge" } }), undefined);
+  assert.equal(advice({ recommend: undefined }), undefined);
+  assert.equal(advice({ kind: "back" }), undefined);
+});
+
 test("a message counts as the one of the task only when it went out", () => {
   const none = { ofWork: () => undefined };
   const went = (...events: CheckEvent[]) =>
