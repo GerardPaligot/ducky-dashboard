@@ -109,13 +109,19 @@ test("The rules of an organization stay in a team where all belong to it", async
   assert.equal(answer.status, 409);
   assert.match(answer.body.error, /stay with example/);
   // The panel of a lesson has only what is about it.
-  const mineToo = { ...lesson, id: crypto.randomUUID(), owner: "github:me" };
-  l.save({ ...mineToo, personal: true });
-  const { lessons } = await l.shows();
-  assert.deepEqual(
-    lessons.map((s) => s.why),
-    [[answer.body.error], []],
-  );
+  // The account of now counts, and the saved one for an owner that no repository has any more.
+  const mineToo = { ...lesson, id: crypto.randomUUID() };
+  for (const [owner, personal] of [
+    ["github:me", false],
+    ["github:gone", true],
+  ] as const) {
+    l.save({ ...mineToo, owner, personal });
+    const { lessons } = await l.shows();
+    assert.deepEqual(
+      lessons.map((s) => s.why),
+      [[answer.body.error], []],
+    );
+  }
 });
 
 test("A project without a code service has no owner, and that is no failure", async (t) => {
@@ -145,7 +151,8 @@ test("Without the owner of one repository, nothing leaves, and the project still
   l.owners.set(repository, Error("private"));
   await l.learn();
   assert.equal(await reads(l), undefined);
-  const { why } = await l.shows();
+  const { lessons, why } = await l.shows();
+  assert.deepEqual(lessons[0].why, why);
   assert.match(why.join(), /^Ducky could not read who owns example\/songs\./);
   assert.ok(!why.join().includes("private"));
   const answer = await l.answers({ type: "accept", id, text: "New words." });
