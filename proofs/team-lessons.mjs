@@ -55,11 +55,11 @@ const accepting = proveDemo(async (demo) => {
   await press(need, { go: "Shift+Tab" });
   await inDialog("heading", title).waitFor();
   const from = inDialog("list", "Where it comes from").getByRole("listitem");
-  assert.equal(await from.count(), 2);
   await from
     .filter({ hasText: "poems" })
     .getByText(/without a title/)
     .waitFor();
+  assert.equal(await from.count(), 2);
   await inDialog("list", "Projects that would get it")
     .getByRole("listitem")
     .filter({ hasText: "songs" })
