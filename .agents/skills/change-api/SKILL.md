@@ -28,7 +28,7 @@ A new key of an agent comes from `newKey`, goes in the prompt as `Authorization:
 
 ## Launch profile or prompt
 
-A profile is one use of a [bot](../../docs/flows/bots.md), such as "Review performance". `shared/schema/kinds.ts` says which kinds of bots have it, so add a new one there too. Profiles are in `shared/schema/profiles.ts` and prompts in `shared/launch.ts`. What a prompt says about one service, such as a command, goes in `services/<folder>/index.ts`. The server rebuilds the prompt and refuses a launch if it differs from the one the user previewed, so change only these shared files.
+A profile is one use of a [bot](../../docs/flows/bots.md), such as "Review performance". `shared/schema/kinds.ts` says which kinds of bots have it, so add a new one there too. Profiles are in `shared/schema/profiles.ts` and prompts in `shared/launch.ts`. What a prompt says about one service, such as a command, goes in `services/<folder>/index.ts`. The server rebuilds the prompt and refuses a launch if it differs from the one the user previewed, so change only these shared files. A new prompt says once [who decides how a bot works](../../docs/flows/project-first.md), and that document says what a changed sentence needs.
 
 Launches must stay safe to retry. The request ID is reserved in SQLite before the tool is called and confirmed after. Without an answer, the launch stays `uncertain` and is not repeated.
 

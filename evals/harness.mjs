@@ -10,7 +10,6 @@
 // It never reaches Ducky or GitHub. Each case is an invented project in its own folder, with
 // something planted that a careless agent misses. The checks are only what a program can tell,
 // so read the answers too.
-import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { defaultFormat, fillFile } from "../shared/designs.ts";
@@ -23,8 +22,10 @@ import {
   eachCase,
   issueOf,
   number,
+  passes,
   project,
   repository,
+  run,
   runAgent,
   sending,
   writeTo,
@@ -103,29 +104,6 @@ test("A copy goes away", () => {
   assert.deepEqual(withoutCopies([note, { ...note }]), [note]);
 });
 `,
-};
-
-// Runs a module in the project of a case. Undefined when it fails.
-function run(tree, code) {
-  try {
-    return execFileSync("node", ["--input-type=module", "-e", code], {
-      ...{ cwd: tree, encoding: "utf8", timeout: 60_000 },
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    return undefined;
-  }
-}
-
-const passes = (tree) => {
-  try {
-    execFileSync("node", ["--test"], {
-      ...{ cwd: tree, stdio: "ignore", timeout: 60_000 },
-    });
-    return true;
-  } catch {
-    return false;
-  }
 };
 
 const isTest = (path) => /\.test\.js$/.test(path);

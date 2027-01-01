@@ -31,8 +31,10 @@ type Said = Pick<
   | "checked"
   | "commit"
   | "criteria"
+  | "followed"
   | "findings"
   | "notChecked"
+  | "notFollowed"
   | "parts"
   | "said"
 > & { bugs?: TriedBugs };

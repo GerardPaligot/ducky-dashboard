@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { folderRepository } from "../services/none/index.ts";
+import { asBefore } from "./project-first.ts";
 import { check } from "./schema/checks.ts";
 import {
   answerNameOf,
@@ -229,6 +230,7 @@ test("The words about what is only to read make no form longer", () => {
     const about = { prNumber: 7, revision: "a".repeat(40), ...more };
     const text = checkMethod(about, repository, "origin/main", inDucky);
     assert.match(text, /only those with `onlyToRead`|One with `onlyToRead`/);
-    assert.ok(text.length <= before, `${text.length} of ${before}`);
+    const { length } = asBefore(text);
+    assert.ok(length <= before, `${length} of ${before}`);
   }
 });

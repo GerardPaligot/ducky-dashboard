@@ -14,7 +14,7 @@ const files = {
 test("A bot reads the files of the default branch, whatever a branch has", async (t) => {
   const g = await garden(t);
   const first = await g.launch(g.approved());
-  assert.doesNotMatch(g.state.started.at(-1)!.prompt, /git show/);
+  assert.doesNotMatch(g.state.started.at(-1)!.prompt, /git show '/);
   assert.equal(first.prompt.includes("principles.md"), false);
   // Only this checkout has them.
   mkdirSync(join(g.root, "docs"), { recursive: true });
@@ -41,7 +41,7 @@ test("A read that fails holds no agent back", async (t) => {
   t.after(() => (g.services.git.textAt = textAt));
   await g.launch(g.approved());
   const { prompt } = g.state.started.at(-1)!;
-  assert.doesNotMatch(prompt, /git show/);
+  assert.doesNotMatch(prompt, /git show '/);
   assert.equal((await g.view()).files.goals.state, "unreadable");
 });
 

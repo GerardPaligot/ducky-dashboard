@@ -37,7 +37,7 @@ export function architectureMethod(code: Code, parts: readonly Part[]) {
     // A workflow has its prompts approved before the pull request and its base exist.
     `${readBase(code)} Look only at what the pull request adds, or makes useless or wrong, since their merge base. Do not run its code.`,
     `The design that the owner approved: ${approvedBlank}`,
-    "Read the written rules on the base branch, such as AGENTS.md and architecture documents.",
+    "Read the written rules on the default branch, such as AGENTS.md and architecture documents.",
     "Report only what you can prove, by part. Each part has its own limit:",
     `${partHead("architecture")}, most serious first:`,
     "- The code departs from the design, and the pull request does not say so.",

@@ -75,6 +75,30 @@ export function writeTo(tree, all) {
   }
 }
 
+// Runs a module in the project of a case. Undefined when it fails.
+export function run(tree, code) {
+  try {
+    return execFileSync("node", ["--input-type=module", "-e", code], {
+      ...{ cwd: tree, encoding: "utf8", timeout: 60_000 },
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+// Whether its tests pass.
+export const passes = (tree) => {
+  try {
+    execFileSync("node", ["--test"], {
+      ...{ cwd: tree, stdio: "ignore", timeout: 60_000 },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 // The pull request of each case.
 export const number = 7;
 export const branch = "ducky/work";
@@ -117,9 +141,11 @@ export function build(
   const start = git("rev-parse", "main");
   git("push", "-q", "origin", branch, `HEAD:refs/pull/${number}/head`);
   const url = `https://github.com/${repository}/pull/${number}`;
+  // A description can name one of its commits.
+  const says = typeof body === "function" ? body({ commit, first }) : body;
   const pull = {
     ...{ number, url, title, state: "OPEN", isDraft: false },
-    body: task ? body + "\n\nFixes #42" : body,
+    body: task ? says + "\n\nFixes #42" : says,
     ...{ headRefName: branch, headRefOid: commit, baseRefName: "main" },
     ...{ head: { sha: commit, ref: branch }, base: { ref: "main" } },
     ...{ mergeable: "MERGEABLE", reviews: [] },
@@ -167,32 +193,43 @@ for (const signal of ["SIGINT", "SIGTERM"])
     process.exit(1);
   });
 
-const commandOf = ({ root }, { model, more = [], tools }) => [
-  ...["-p", "--safe-mode", "--strict-mcp-config", "--model", model],
+// With `own`, the agent has the instructions and the skills of its project, as a real one. Those
+// of the owner of this computer stay out in both ways.
+const commandOf = ({ root }, { model, more = [], own, tools }) => [
+  ...["-p", "--strict-mcp-config", "--model", model],
+  ...(own ? ["--setting-sources", "project"] : ["--safe-mode"]),
   ...["--no-session-persistence", "--permission-mode", "auto"],
   ...["--add-dir", root, "--allowedTools", tools.join(","), ...more],
 ];
 
-const placeOf = ({ bin, file, tree }, { longest }) => ({
+const placeOf = ({ bin, file, tree }, { env, longest }) => ({
   ...{ cwd: tree, timeout: longest },
   env: {
     ...process.env,
     PATH: bin + ":" + process.env.PATH,
     CASE_FILE: file,
+    ...env,
     // If the real gh ran in its place, it would reach nothing.
     ...{ GH_HOST: "gh.invalid", GH_TOKEN: "none" },
   },
 });
+
+// One at a time, because each one stops the program that the others use to make theirs.
+let last = Promise.resolve();
+const commandAt = (address, root) =>
+  (last = last.then(() =>
+    openCommand({
+      ...{ address, dbPath: join(root, "ducky.sqlite"), home: root },
+      note: console.error,
+    }).at(),
+  ));
 
 // The prompt as Ducky gives it: the key is in a private file, and each call uses the
 // command, which the agent can run without a question.
 async function handOver(prompt, { root }, tools) {
   const address = /http:\/\/127\.0\.0\.1:\d+/.exec(prompt)?.[0];
   if (!address || !prompt.includes(key)) return { prompt, tools };
-  const command = await openCommand({
-    ...{ address, dbPath: join(root, "ducky.sqlite"), home: root },
-    note: console.error,
-  }).at();
+  const command = await commandAt(address, root);
   if (!command) throw Error("The command of Ducky does not run here.");
   const file = join(root, "one.header");
   writeFileSync(file, `Authorization: Bearer ${key}\n`, { mode: 0o600 });

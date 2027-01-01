@@ -60,7 +60,7 @@ export const instructionLimit = { project: 4096, global: 8192 };
 // pull request itself, and also gets the rules for the name of its branch.
 // `chat` has room for the longest instructions and the longest question.
 export const promptLimit = {
-  ...{ project: 9216, opens: 11_264, global: 10_240 },
+  ...{ project: 13_312, opens: 15_360, global: 12_288 },
   ...{ chat: 18_432, written: 22_016 },
 };
 

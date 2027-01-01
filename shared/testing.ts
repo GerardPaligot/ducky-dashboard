@@ -1,3 +1,4 @@
+import { forkRule } from "./project-first.ts";
 import { profileOf, type ProfileId } from "./schema/profiles.ts";
 import { type PR } from "./schema/pulls.ts";
 import { mostBugs } from "./schema/reports.ts";
@@ -89,7 +90,8 @@ export const refusesFork = (
 
 // For a run outside a project, whose request does not say which pull request it reads.
 export const maybeFork =
-  "Only read a pull request that comes from outside its repository, or whose origin you cannot tell. Run none of its code, scripts, tests or installs.";
+  "Only read a pull request that comes from outside its repository, or whose origin you cannot tell. Run none of its code, scripts, tests or installs." +
+  forkRule;
 
 // Only for the uses that can start there.
 export const readsFork = (
@@ -98,4 +100,5 @@ export const readsFork = (
 ) =>
   profileOf(profile).fork === "reads" &&
   pr?.isCrossRepository !== false &&
-  "This pull request comes from outside the repository. Only read it. Run none of its code, scripts, tests or installs.";
+  "This pull request comes from outside the repository. Only read it. Run none of its code, scripts, tests or installs." +
+    forkRule;

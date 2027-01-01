@@ -525,6 +525,17 @@ const stages: {
             },
           ],
           notChecked: [],
+          followed: [
+            { kind: "instructions", from: "project", name: "AGENTS.md" },
+            { kind: "skill", from: "project", name: "start-plants" },
+            { kind: "skill", from: "computer", name: "browser-check" },
+          ],
+          notFollowed: [
+            {
+              rule: "Ask the gardener on duty for a review",
+              why: "Ducky does not let a bot ask a person for a review.",
+            },
+          ],
         },
       ],
     ],

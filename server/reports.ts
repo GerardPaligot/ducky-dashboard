@@ -252,7 +252,8 @@ export async function describeReports(
       const who = { bot: nameIn(ducky, by), does: profileOf(use).use };
       if (!found) return { ...who, report: "No report" as const };
       const { bugs, checked, commit, findings, goals } = found;
-      const { notChecked, parts, principles, said } = found;
+      const { followed, notChecked, notFollowed } = found;
+      const { parts, principles, said } = found;
       const tests = found.tests && reportLabel(found);
       return {
         ...who,
@@ -260,7 +261,7 @@ export async function describeReports(
           ...{ commit, ofThisCommit: head && commit === head },
           ...(await commitsAfter(commit)),
           ...{ checked, notChecked, findings, said, tests, bugs },
-          ...{ parts, principles, goals },
+          ...{ parts, principles, goals, followed, notFollowed },
         },
       };
     }),
@@ -353,6 +354,7 @@ export async function problemsIn(
   const bugs = bugsOf(work, report);
   const { checked, commit, criteria = [], findings, notChecked } = report;
   const { goals = [], parts, principles = [] } = report;
+  const { followed = [], notFollowed = [] } = report;
   const said = Array.isArray(findings) ? findings : [];
   const texts = [
     ...checked.flatMap(({ how, result, what }, i) =>
@@ -384,6 +386,14 @@ export async function problemsIn(
       ...{ at: `report.parts.${i}.checked`, text },
     })),
     ...principles.map((text, i) => ({ at: `report.principles.${i}`, text })),
+    ...followed.map(({ name: text }, i) => ({
+      ...{ at: `report.followed.${i}.name`, text },
+    })),
+    ...notFollowed.flatMap(({ rule, why }, i) =>
+      Object.entries({ rule, why }).map(([name, text]) => ({
+        ...{ at: `report.notFollowed.${i}.${name}`, text },
+      })),
+    ),
     ...goals.flatMap(({ goal, unit, why = "" }, i) =>
       Object.entries({ goal, unit, why }).map(([name, text]) => ({
         ...{ at: `report.goals.${i}.${name}`, text },

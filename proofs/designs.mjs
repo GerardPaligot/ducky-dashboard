@@ -484,7 +484,7 @@ await proveDemo(async (demo) => {
   assert(await focused(button("Create a bot")));
   await button("Create a bot").click();
   // It fits alone, but not with a long direction.
-  await format.fill("Write one page.\n" + "Say it once more. ".repeat(230));
+  await format.fill("Write one page.\n" + "Say it once more. ".repeat(400));
   await button("Create bot").click();
   await line.waitFor();
   assert(await focused(toggle));
@@ -540,7 +540,7 @@ await proveDemo(async (demo) => {
   await button("Change").click();
   assert.match(await format.inputValue(), /^Write one page\./);
   await format.fill("Say it once more. ".repeat(500));
-  await dialog.getByText(/The prompt of a design is \d+ characters/).waitFor();
+  await dialog.getByText(/The format is \d+ characters too long/).waitFor();
   assert(await button("Save bot").isDisabled());
   await views("format-too-long");
   await format.fill(" ");

@@ -220,6 +220,14 @@ test("Ducky refuses a report that it cannot keep, and says what to correct", asy
       { notChecked: [{ what: "All", why: "In /Users/somebody/app" }] },
       "report.notChecked.0.why",
     ],
+    [
+      { followed: [{ kind: "skill", from: "computer", name: secret }] },
+      "report.followed.0.name",
+    ],
+    [
+      { notFollowed: [{ rule: "All", why: "In /Users/somebody/app" }] },
+      "report.notFollowed.0.why",
+    ],
     [{ checked: [] }, undefined],
     [{ checked: Array(20).fill({ ...checked, how: "x".repeat(299) }) }, ""],
   ];
@@ -537,6 +545,15 @@ test("A reviewer with an older prompt can still say only how many", async (t) =>
   assert.equal((await w.run()).reports!.at(-1)!.findings, 3);
 });
 
+// What a bot says about the rules of its project.
+const rulesOf: Pick<SentReport, "followed" | "notFollowed"> = {
+  followed: [
+    { kind: "instructions", from: "project", name: "AGENTS.md" },
+    { kind: "skill", from: "computer", name: "measure-speed" },
+  ],
+  notFollowed: [{ rule: "Merge at the end", why: "Ducky never allows it." }],
+};
+
 const rowsOf = (parts: readonly Part[]) =>
   parts.map((part) => ({ part, checked: `The ${part}.`, leftOut: 1 }));
 
@@ -546,7 +563,8 @@ test("The report of an Architect has a row for each part, until the end of its t
   const { commit } = (await l.reads(key)).body;
   const send = (parts?: SentReport["parts"]) =>
     ask(
-      ...([l, { findings: [], report: reportOf(commit, { parts }) }] as const),
+      l,
+      { findings: [], report: reportOf(commit, { parts, ...rulesOf }) },
       ...([key, reviewPath] as const),
     );
   const right = rowsOf(allParts);
@@ -566,9 +584,12 @@ test("The report of an Architect has a row for each part, until the end of its t
   }
   assert.deepEqual((await l.panel()).reports, []);
   assert.equal((await send(right)).status, 200);
-  assert.deepEqual((await l.panel()).reports[0].parts, right);
+  const [sent] = (await l.panel()).reports;
+  assert.deepEqual(sent.parts, right);
+  assert.deepEqual(sent.followed, rulesOf.followed);
+  assert.deepEqual(sent.notFollowed, rulesOf.notFollowed);
   // The heads of the reports go with each task of the page, so they have no text.
-  assert.doesNotMatch(JSON.stringify(await l.task()), /"leftOut"/);
+  assert.doesNotMatch(JSON.stringify(await l.task()), /"leftOut"|ollowed"/);
   l.end(l.agent(l.reviewers[0].requestId));
   await l.observe();
   await l.opens();
@@ -578,7 +599,8 @@ test("The report of an Architect has a row for each part, until the end of its t
   await l.observe();
   const [kept] = (await l.panel()).reports;
   assert.equal(kept.profile, "architecture-reviewer");
-  assert.deepEqual([kept.checked, kept.parts], [undefined, undefined]);
+  for (const gone of ["checked", "parts", "followed", "notFollowed"] as const)
+    assert.equal(kept[gone], undefined, gone);
 });
 
 test("A report alone has the part of each finding, and the final check reads the rows", async (t) => {
@@ -597,10 +619,13 @@ test("A report alone has the part of each finding, and the final check reads the
   assert.equal(status, 400);
   assert.equal(body.problems[0].at, "report.findings.0.part");
   const findings = [{ ...said, part: "architecture" as const }];
-  await takes(w, prompt, reportOf(head, { findings, parts }));
+  await takes(w, prompt, reportOf(head, { findings, parts, ...rulesOf }));
   w.end(w.agent(request.workflow!.review![0].requestId));
   w.pass(3);
   for (const _ of [1, 2]) await w.observe();
   const { body: known } = await ask(w);
-  assert.deepEqual(known.reports.at(-1).report.parts, parts);
+  const { report } = known.reports.at(-1);
+  assert.deepEqual(report.parts, parts);
+  assert.deepEqual(report.followed, rulesOf.followed);
+  assert.deepEqual(report.notFollowed, rulesOf.notFollowed);
 });

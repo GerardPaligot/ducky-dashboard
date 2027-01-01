@@ -23,6 +23,7 @@ import {
 } from "./designs.ts";
 import { launchPrompt } from "./launch.ts";
 import { withoutSkill } from "./launch-methods.ts";
+import { asBefore } from "./project-first.ts";
 import { messages } from "./prompts.fixture.ts";
 import { type DesignState, type ShownDesign } from "./schema/designs.ts";
 import {
@@ -139,7 +140,10 @@ test("A builder starts with its skill, and its design comes first", () => {
       );
     }
   // The other uses have no skill, so nothing speaks of one.
-  assert.doesNotMatch(prompt({ design, profile: "custom" }), /workbench|skill/);
+  assert.doesNotMatch(
+    asBefore(prompt({ design, profile: "custom" })),
+    /workbench|skill/,
+  );
   assert.doesNotMatch(
     prompt({ design: { kind: "without" } }),
     /come before those of the skill/,
@@ -157,7 +161,7 @@ test("Without the skill, the prompt of a builder is the one from before it", () 
     ["auto, follow", "a2d30c8a118d4203"],
     ["perf-improver, follow", "3cee22b3356ac923"],
   ])
-    assert.equal(digest(withoutSkill(now.get(name)!)), known, name);
+    assert.equal(digest(withoutSkill(asBefore(now.get(name)!))), known, name);
   useWorkbench();
 });
 

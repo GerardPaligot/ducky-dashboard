@@ -11,6 +11,7 @@ import {
   worktreeBlank,
 } from "./launch.ts";
 import { commitPrompt, localBlanks } from "./local.ts";
+import { likeApproved } from "./project-first.ts";
 import { publishPrompt } from "./publish.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
@@ -195,47 +196,56 @@ function promptWithBlanks(
 }
 
 // The final check of a run as the owner approved it, with the rules of this release. The
-// rules can change between the approval and the check.
+// rules can change between the approval and the check. One that was approved before the
+// project came first keeps its words: the fixer that the owner approved with it may not publish
+// what the new check asks for.
 export function currentCheck(
   { id, next }: Pick<Run, "id" | "next">,
   linked: DuckyProject,
   base = "",
   tasks?: Task[],
 ) {
-  const { prompt: _, ...check } = next.final!.check;
+  const { prompt: approved, ...check } = next.final!.check;
   const branch = launchBranch(id);
   return {
     ...check,
-    prompt: promptWithBlanks(
-      { ...check, requestId: id },
-      {
-        ...{ project: asStarted(next, linked), branch, base, tasks },
-        inDucky: next.local && branch,
-      },
+    prompt: likeApproved(
+      approved,
+      promptWithBlanks(
+        { ...check, requestId: id },
+        {
+          ...{ project: asStarted(next, linked), branch, base, tasks },
+          inDucky: next.local && branch,
+        },
+      ),
     ),
   };
 }
 
 // What the owner asked the author to do with improvements, once the workflow ended. It goes to
 // who fixes the findings, with the rules of this release. The prompt has a blank for what is
-// asked.
+// asked. One that was approved before the project came first keeps its words, so it gives no
+// permission that the owner did not read.
 export function improvementStep(
   { id, next }: Pick<Run, "id" | "next">,
   linked: DuckyProject,
   base = "",
   tasks?: Task[],
 ): Omit<ApprovedLaunch, "requestId"> {
-  const { prompt: _, requestId: __, ...fix } = next.fix!;
+  const { prompt: approved, requestId: _, ...fix } = next.fix!;
   const step = { ...fix, profile: "final-fixer" as const };
   return {
     ...step,
-    prompt: promptWithBlanks(
-      { ...step, requestId: id },
-      {
-        ...{ project: asStarted(next, linked), base, tasks },
-        branch: launchBranch(id),
-        existingAgentId: step.bot ? undefined : "author",
-      },
+    prompt: likeApproved(
+      approved,
+      promptWithBlanks(
+        { ...step, requestId: id },
+        {
+          ...{ project: asStarted(next, linked), base, tasks },
+          branch: launchBranch(id),
+          existingAgentId: step.bot ? undefined : "author",
+        },
+      ),
     ),
   };
 }
