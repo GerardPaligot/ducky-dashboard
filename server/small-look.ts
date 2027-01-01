@@ -54,9 +54,9 @@ type Timing = { pause: number; busy?: true; timer?: NodeJS.Timeout };
 export function createSmallLook(
   ducky: Context & { signals: ReturnType<typeof createSignals> },
 ) {
-  const { completions, designs, plans, projects, roadmaps, splits } = ducky;
+  const { completions, designs, projects } = ducky;
   const { signals, workflows } = ducky;
-  const starts = createStarts({ plans, roadmaps, splits });
+  const starts = createStarts(ducky);
   // What the last look of each launch said. Without one, it counts as at work.
   const states = new Map<string, Glance["state"]>();
   const told = new Set<string>();

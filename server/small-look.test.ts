@@ -38,6 +38,7 @@ function looked(t: TestContext, tools: Tool[] = ["paseo"]) {
   const ducky = {
     ...{ completions: none, plans: none, roadmaps: none, splits: none },
     designs: { ...none, get: () => undefined },
+    ownBots: { starts: none, questions: none },
     projects: {
       list: () => [],
       assignment: () => undefined,

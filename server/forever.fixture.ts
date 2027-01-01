@@ -22,6 +22,7 @@ import { type Talk } from "../shared/schema/talks.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { showRun } from "../shared/workflows-runs.ts";
 import { canShare, followedBy, stepsAfter } from "../shared/workflows-steps.ts";
+import { strict } from "./forever-strict.fixture.ts";
 import {
   commits,
   firstCommits,
@@ -168,19 +169,7 @@ const savePublication = (sent: Publication) =>
     ],
   });
 
-// What the engine asks for and the world does not have, so that nothing is answered by
-// accident.
-export const strict = <T>(name: string, has: object) =>
-  new Proxy(has, {
-    get(target, key) {
-      if (key in target) return target[key as keyof typeof target];
-      if (typeof key === "symbol" || ["then", "toJSON"].includes(key)) return;
-      // The engine can take an error for a service that does not answer.
-      const missing = `The world has no ${name}.${key}.`;
-      set({ broken: [...world.broken, missing] });
-      throw Error(missing);
-    },
-  }) as T;
+export { strict };
 
 const project = (): DuckyProject =>
   world.kind.local === "stays" ? here : onGitHub;
