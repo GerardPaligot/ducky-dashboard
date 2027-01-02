@@ -222,6 +222,9 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
     // What Ducky knows, and the same as it came.
     read: async <Schema extends z.ZodType>(path: string, schema: Schema) =>
       parsed(await send(path, { isRead: true }), schema),
+    // What only the owner may read, so Ducky also gets who asks.
+    readOwn: async <Schema extends z.ZodType>(path: string, schema: Schema) =>
+      (await parsed(await send(path), schema)).value,
     // The answer as it came, also a refusal. `path` can be a whole link of Ducky.
     async ask(path: string, body?: Buffer) {
       const url = URL.canParse(path, address)

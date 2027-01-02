@@ -3,7 +3,11 @@
 import { type Given, type Option } from "./arguments.ts";
 import { type Command } from "./commands.ts";
 import { checkWait, confirmed } from "./confirm.ts";
-import { Failed } from "./service.ts";
+import { readFields } from "./input.ts";
+import { Failed, type Service } from "./service.ts";
+import { clean } from "./text.ts";
+import { hereAnswer } from "./answers.ts";
+import { actionList, type ActionList } from "../shared/schema/confirmations.ts";
 
 const wrong = (sentence: string) => new Failed(2, sentence);
 
@@ -32,13 +36,22 @@ const follow = (
   name: string,
   {
     hasText,
+    prompts,
     waits,
     ...rest
-  }: Pick<Command, "about" | "example"> & { hasText?: true; waits?: true },
+  }: Pick<Command, "about" | "example"> & {
+    hasText?: true;
+    prompts?: true;
+    waits?: true;
+  },
 ): Command => ({
   ...{ name, answers, kind: "owner" },
-  usage: `ducky ${name} <task>${hasText ? " [text]" : ""} [--confirm <code>]${waits ? " [--wait]" : ""} [--project <name>] [--json]`,
-  options: [...shared, ...(waits ? (["wait"] as const) : [])],
+  usage: `ducky ${name} <task>${hasText ? " [text]" : ""} [--confirm <code>]${prompts ? " [--prompts]" : ""}${waits ? " [--wait]" : ""} [--project <name>] [--json]`,
+  options: [
+    ...shared,
+    ...(prompts ? (["prompts"] as const) : []),
+    ...(waits ? (["wait"] as const) : []),
+  ],
   run: (given, tools) =>
     confirmed(given, tools, {
       action: name,
@@ -46,6 +59,85 @@ const follow = (
     }),
   ...rest,
 });
+
+const noCode = "One sentence. With --json, the same as JSON.";
+
+// Nothing is lost, so the switch changes at once.
+const switching = (name: "pause" | "continue", about: string): Command => ({
+  ...{ name, about, answers: noCode, kind: "owner" },
+  usage: `ducky ${name} [tasks or code] [--project <name>] [--json]`,
+  example: "ducky " + name,
+  options: ["json", "project"],
+  async run(given, tools) {
+    const [role, ...more] = given.values;
+    if (more.length || (role && !["tasks", "code"].includes(role)))
+      throw wrong("Give one of these services: tasks, code.");
+    const ofProject = !!role || given.project !== undefined;
+    return confirmed(given, tools, {
+      ...{ action: name, needsCode: false },
+      input: ofProject ? { service: role ?? true } : {},
+      // The planned starts are those of every project, so the folder does not count.
+      projectId: ofProject ? undefined : await anyProject(tools.service()),
+    });
+  },
+});
+
+async function anyProject(service: Service) {
+  const { value } = await service.read("/api/here", hereAnswer);
+  const [first] = value.projects;
+  if (first) return first.id;
+  throw new Failed(1, "Ducky has no project yet, so add one on its page.");
+}
+
+type Row = ActionList["actions"][number];
+
+const usageOf = ({ name, values }: Row) =>
+  ["ducky do", name, ...values.map((v) => `<${v}>`)].join(" ");
+
+const rowText = (row: Row) =>
+  `${usageOf(row)}\n    ${row.about}${row.needsCode ? "" : " It needs no code."}`;
+
+// The words of the command, each under the name that the service gives to its place.
+function wordsFor(row: Row, words: string[]) {
+  if (words.length > row.values.length)
+    throw wrong(`Too many values. Put a text between quotes: ${usageOf(row)}.`);
+  return Object.fromEntries(words.map((word, i) => [row.values[i], word]));
+}
+
+// The less used actions, without a command of their own.
+const less: Command = {
+  name: "do",
+  usage:
+    "ducky do [action] [values] [--stdin] [--prompts] [--confirm <code>] [--wait] [--project <name>] [--json]",
+  about:
+    "Does one of the less used actions of the page. Alone, it lists them. With --stdin, it reads the other values as JSON.",
+  example: "ducky do tried 42",
+  answers:
+    "The list of the actions, or the answer of one: what will happen with its code, or one sentence for an action that needs no code.",
+  options: [...shared, "prompts", "stdin", "wait"],
+  kind: "owner",
+  async run(given, tools) {
+    const [name, ...words] = given.values;
+    const { actions } = await tools
+      .service()
+      .readOwn("/api/actions", actionList);
+    const rows = actions.filter((a) => a.command === "do");
+    if (!name)
+      return given.json
+        ? JSON.stringify({ actions: rows })
+        : rows.map(rowText).join("\n");
+    const row = rows.find((a) => a.name === name);
+    if (!row)
+      throw wrong(`There is no action ${clean(name)}. ducky do lists them.`);
+    const input = {
+      ...wordsFor(row, words),
+      ...(given.stdin && (await readFields(tools))),
+    };
+    return confirmed(given, tools, {
+      ...{ action: name, input, needsCode: row.needsCode },
+    });
+  },
+};
 
 const startOptions = [
   ...["account", "after", "bot", "computer", "design", "idea", "merge"],
@@ -124,4 +216,60 @@ export const workCommands: Command[] = [
     example: "ducky check 42",
     ...{ hasText: true, waits: true },
   }),
+  {
+    name: "answer",
+    usage:
+      "ducky answer <task> [text] [--stdin] [--confirm <code>] [--wait] [--project <name>] [--json]",
+    about:
+      'Answers the agent of a task, or the questions before a split. Without a text, it shows the questions. With --stdin, it reads JSON with one text for each question: {"answers":["..."]}.',
+    example: 'ducky answer 42 "Keep the old name."',
+    answers,
+    options: [...shared, "stdin", "wait"],
+    kind: "owner",
+    async run(given, tools) {
+      const { task, text } = taskAndText(given, this.example);
+      if (given.stdin && text !== undefined)
+        throw wrong("Give the text or --stdin, not both.");
+      const input = {
+        ...(given.stdin && (await readFields(tools))),
+        ...{ task, text },
+      };
+      return confirmed(given, tools, { action: "answer", input });
+    },
+  },
+  follow("approve", {
+    about:
+      "Approves the design, the split, the plan or the rule that waits for you. Give the task, or the ID that the command shows. With --prompts, it prints the design or the prompts.",
+    example: "ducky approve 42",
+    ...{ prompts: true, waits: true },
+  }),
+  follow("refuse", {
+    about:
+      "Sends a design or a split back with your text, or refuses a plan or a rule.",
+    example: 'ducky refuse 42 "Keep one table."',
+    ...{ hasText: true, waits: true },
+  }),
+  {
+    name: "plan",
+    usage:
+      "ducky plan <text> [--prompts] [--confirm <code>] [--project <name>] [--json]",
+    about:
+      "Asks the Chief of Staff for a plan, in a new conversation. If there is one already, it opens the page.",
+    example: 'ducky plan "Prepare the next release."',
+    answers,
+    options: [...shared, "prompts"],
+    kind: "owner",
+    async run(given, tools) {
+      const [text, ...more] = given.values;
+      if (!text || more.length)
+        throw wrong("Write what you want, between quotes.");
+      return confirmed(given, tools, { action: "plan", input: { text } });
+    },
+  },
+  switching(
+    "pause",
+    "Pauses the planned starts of every project. With --project, or with tasks or code, pauses that service of the project.",
+  ),
+  switching("continue", "Turns on again what ducky pause stopped."),
+  less,
 ];

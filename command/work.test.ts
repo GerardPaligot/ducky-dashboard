@@ -6,33 +6,7 @@ import { studio } from "../server/designs.fixture.ts";
 import { inFix, local } from "../server/local.fixture.ts";
 import { splitWorld } from "../server/splits.fixture.ts";
 import { automatic, review, world } from "../server/workflows.fixture.ts";
-import { terminal } from "./flow.fixture.ts";
-
-// Reads the code from the JSON, as a script does, and confirms with it.
-async function twice(
-  act: ReturnType<typeof terminal>["act"],
-  ...args: string[]
-) {
-  const asked = await act(...args, "--json");
-  assert.equal(asked.code, 0, asked.text);
-  const { code, shown } = JSON.parse(asked.text);
-  const confirm = () => act(...args, "--json", "--confirm", code);
-  const { code: exit, text } = await confirm();
-  assert.equal(exit, 0, text);
-  // The same code only says again what it did.
-  assert.deepEqual(await confirm(), { code: 0, text });
-  return { shown, result: JSON.parse(text) };
-}
-
-const refuses = async (
-  act: ReturnType<typeof terminal>["act"],
-  args: string[],
-  reason: RegExp,
-) => {
-  const { code, text } = await act(...args);
-  assert.equal(code, 1, text);
-  assert.match(text, reason);
-};
+import { refuses, terminal, twice } from "./flow.fixture.ts";
 
 test("start begins one agent, and only with the code", async (t) => {
   const w = await world(t);

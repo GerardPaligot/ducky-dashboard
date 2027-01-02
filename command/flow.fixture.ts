@@ -53,6 +53,27 @@ export function terminal(
   return { act, ducky, opened, said };
 }
 
+type Act = ReturnType<typeof terminal>["act"];
+
+// Reads the code from the JSON, as a script does, and confirms with it.
+export async function twice(act: Act, ...args: string[]) {
+  const asked = await act(...args, "--json");
+  assert.equal(asked.code, 0, asked.text);
+  const { code, shown } = JSON.parse(asked.text);
+  const confirm = () => act(...args, "--json", "--confirm", code);
+  const { code: exit, text } = await confirm();
+  assert.equal(exit, 0, text);
+  // The same code only says again what it did.
+  assert.deepEqual(await confirm(), { code: 0, text });
+  return { shown, result: JSON.parse(text) };
+}
+
+export const refuses = async (act: Act, args: string[], reason: RegExp) => {
+  const { code, text } = await act(...args);
+  assert.equal(code, 1, text);
+  assert.match(text, reason);
+};
+
 // The commands show what the page read before.
 export async function shown(w: Around) {
   // As the installed version keeps it.

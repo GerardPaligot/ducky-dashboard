@@ -22,7 +22,11 @@ const done: Outcome = {
 };
 
 // A Ducky that gives these answers in this order.
-function ducky(answers: (Outcome | Error)[], more: Partial<Tools> = {}) {
+function ducky(
+  answers: (Outcome | Error)[],
+  more: Partial<Tools> = {},
+  actions: object[] = [],
+) {
   const sent: { path: string; body: unknown }[] = [];
   const opened: string[] = [];
   const said: string[] = [];
@@ -36,6 +40,7 @@ function ducky(answers: (Outcome | Error)[], more: Partial<Tools> = {}) {
       if (value instanceof Error) throw value;
       return { value, raw: "" };
     },
+    readOwn: async () => ({ actions }),
     change: async (path: string, body: unknown) => {
       sent.push({ path, body });
       const answer = answers.shift()!;
@@ -59,7 +64,7 @@ function ducky(answers: (Outcome | Error)[], more: Partial<Tools> = {}) {
     assert.ok(typeof answer === "object");
     return { code: answer.code, text: String(answer.body) };
   };
-  return { act, opened, said, sent, tasks };
+  return { act, opened, said, sent, tasks, tools };
 }
 
 test("Without a code, it shows what will happen and the command that does it", async () => {
@@ -223,4 +228,73 @@ test("A wrong command sends nothing", async () => {
   assert.deepEqual((d.sent[0].body as { input: unknown }).input, {
     ...{ task: "42", with: ["One", "Two"], refine: true },
   });
+});
+
+const rows = [
+  {
+    ...{ name: "tried", command: "do", about: "Says that you tried it." },
+    ...{ values: ["task"], needsCode: true },
+  },
+  {
+    ...{ name: "star", command: "do", about: "Puts the project first." },
+    ...{ values: ["on"], needsCode: false },
+  },
+  {
+    ...{ name: "stop", command: "stop", about: "Stops the work." },
+    ...{ values: ["task"], needsCode: true },
+  },
+];
+
+test("do alone lists the actions without a command of their own", async () => {
+  const d = ducky([], {}, rows);
+  const text = await run(["do"], d.tools);
+  assert.equal(
+    text,
+    "ducky do tried <task>\n    Says that you tried it.\nducky do star <on>\n    Puts the project first. It needs no code.",
+  );
+  await assert.rejects(d.act("do", "other"), /ducky do lists them/);
+  await assert.rejects(d.act("do", "stop", "42"), /ducky do lists them/);
+  await assert.rejects(
+    d.act("do", "tried", "42", "twice"),
+    /quotes: ducky do tried <task>/,
+  );
+  assert.deepEqual(d.sent, []);
+});
+
+test("do asks for a code only when the action needs one, and JSON adds the other values", async () => {
+  const input = async () => Buffer.from('{"why":"It works."}');
+  const d = ducky([shown, done], { input }, rows);
+  const asked = await d.act("do", "tried", "42", "--stdin");
+  assert.match(asked.text, /ducky do tried 42 --stdin --confirm K7QM2XRD\n$/);
+  assert.equal((await d.act("do", "star", "off")).text, "Stopped\n");
+  const ask = { projectId: "one" };
+  assert.deepEqual(d.sent, [
+    {
+      path: "/api/confirmations/propose",
+      body: {
+        ...{ ...ask, action: "tried" },
+        input: { task: "42", why: "It works." },
+      },
+    },
+    {
+      path: "/api/actions",
+      body: { ...ask, action: "star", input: { on: "off" } },
+    },
+  ]);
+  const wrong = ducky([], { input: async () => Buffer.from("[1]") }, rows);
+  await assert.rejects(wrong.act("do", "tried", "--stdin"), /JSON object/);
+});
+
+test("pause without a project is for every project, from any folder", async () => {
+  const d = ducky([done, done]);
+  await d.act("pause");
+  await d.act("continue", "tasks");
+  await assert.rejects(d.act("pause", "agents"), /tasks, code/);
+  assert.deepEqual(
+    d.sent.map(({ body }) => body),
+    [
+      { action: "pause", projectId: "one", input: {} },
+      { action: "continue", projectId: "one", input: { service: "tasks" } },
+    ],
+  );
 });

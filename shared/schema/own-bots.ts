@@ -146,7 +146,10 @@ export const ownStart = z.object({
 
 export type OwnStart = z.infer<typeof ownStart>;
 
-const sentence = ownJob.shape.when.unwrap();
+// A sentence that the owner tries before a bot has it.
+export const triedSentence = {
+  ...{ name: oneLineOf(60), when: ownJob.shape.when.unwrap(), on: ownPlace },
+};
 
 export const ownBotsRequest = z.discriminatedUnion("type", [
   z.strictObject({
@@ -159,8 +162,7 @@ export const ownBotsRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("refuse"), id: z.uuid() }),
   z.strictObject({
     ...{ type: z.literal("try"), projectId: z.uuid() },
-    ...{ name: oneLineOf(60), when: sentence },
-    ...{ on: ownPlace, writes: z.boolean() },
+    ...{ ...triedSentence, writes: z.boolean() },
   }),
 ]);
 

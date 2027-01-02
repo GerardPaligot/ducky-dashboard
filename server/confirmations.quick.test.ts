@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
+import { projectHash } from "../shared/page-address.ts";
 import { stable } from "../shared/team.ts";
 import {
   createConfirmations,
@@ -259,7 +260,11 @@ test("The owner reads how the route ended, also with the same code again", async
     ],
     [
       fails(new NotConfirmed("example/app#1", "Read it first.")),
-      { state: "page", says: "Read it first." },
+      // The command adds the address of Ducky.
+      {
+        ...{ state: "page", says: "Read it first." },
+        link: projectHash(projectId, { taskId: "example/app#1" }),
+      },
     ],
     [
       () => refuse(502, "No answer."),

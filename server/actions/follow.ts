@@ -34,7 +34,6 @@ import {
 import { asPlan } from "../../shared/state/splits.ts";
 import { actionOfStep } from "../../shared/state/step-row.ts";
 import { chiefName, conversationOf } from "../../shared/state/talks.ts";
-import { offIn } from "../../shared/state/work.ts";
 import {
   canResume,
   canStop,
@@ -43,7 +42,7 @@ import {
 import { stepNames } from "../../shared/workflows-words.ts";
 import { define, type Draft } from "../confirmations.ts";
 import { type Context } from "../context.ts";
-import { Refusal } from "../refusal.ts";
+import { checkOn, idIn, wrong } from "./doing.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { taskRef } from "./common.ts";
 import {
@@ -53,8 +52,6 @@ import {
   workOf,
   type WorkOf,
 } from "./work-of.ts";
-
-const wrong = (says: string) => new Refusal(409, says);
 
 const ofTask = z.strictObject({ task: taskRef });
 const withText = ofTask.extend({ text: words.optional() });
@@ -78,18 +75,10 @@ const draftOf = (
 
 const about = ({ title }: Pick<WorkOf, "title">) => "Work: " + title;
 
-// What nobody can start while the agents of the project are off.
-function checkOn(projectId: string | undefined, { overview }: WorkOf) {
-  const off = offIn(projectId, overview);
-  if (off) throw wrong(off);
-}
-
 function checkAgent(agent: Agent, { overview }: WorkOf) {
   const problem = agentProblem(agent, overview);
   if (problem) throw wrong(problem);
 }
-
-const idIn = ({ target }: Confirmation) => target.split(" ")[1];
 
 // What changed about the last final check since the owner looked.
 const checkSeen = (run: Pick<ShownRun, "checks">) => {
@@ -224,7 +213,7 @@ export const resume = define<z.infer<typeof ofTask>>({
     const { overview, run } = work;
     if (!run || !canResume(run))
       throw wrong("This task has no workflow that stopped and can go on.");
-    checkOn(run.projectId, work);
+    checkOn(run.projectId, work.overview);
     const { state, unsure = [] } = run;
     const { back, checks, restored } = resumeNotes(run, overview);
     return draftOf(work, {
@@ -283,7 +272,7 @@ export const retry = define<z.infer<typeof ofTask>>({
           .map((s) => `${s.title}${"taskId" in s ? ` (${s.taskId})` : ""}`)
           .join(", ")}.`,
       );
-    checkOn(split.projectId, work);
+    checkOn(split.projectId, work.overview);
     const [{ launchId, reason, state, title }] = starts;
     return draftOf(work, {
       path: "/api/splits",
@@ -331,7 +320,7 @@ export const check = define<z.infer<typeof withText>>({
     const last = run && finalAnswer(run) && lastCheck(run);
     if (!run || !last)
       throw wrong("This task has no answer of a final check to check again.");
-    checkOn(run.projectId, work);
+    checkOn(run.projectId, work.overview);
     return draftOf(work, {
       path: "/api/workflows",
       request: { type: "recheck", id: run.id, check: last.requestId, text },
@@ -416,10 +405,10 @@ function publishing(work: WorkOf, requestId: string): Draft | undefined {
 }
 
 // The conversation with the Chief of Staff about this task.
-function talking(work: WorkOf, id: string): Draft | undefined {
+export function talking(work: WorkOf, id: string): Draft | undefined {
   const talk = work.subject && conversationOf(work.subject);
   if (!talk?.start) return;
-  checkOn(talk.projectId, work);
+  checkOn(talk.projectId, work.overview);
   const { replaces, work: of } = talk.start;
   return draftOf(work, {
     path: "/api/talks",

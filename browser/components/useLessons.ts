@@ -1,42 +1,14 @@
 import { useEffect, useState } from "react";
-import {
-  type Lesson,
-  type LessonRequest,
-  type LessonRule,
-} from "../../shared/schema/lessons.ts";
+import { type Lesson, type LessonRule } from "../../shared/schema/lessons.ts";
 import { stored } from "../lib/connection.ts";
+import { lessonNotice } from "../../shared/state/lessons.ts";
 import { useChange } from "./useChange.ts";
-
-function noticeOf(request: LessonRequest) {
-  switch (request.type) {
-    case "learn":
-      return "An agent starts to read the reviews";
-    case "weekly":
-      return request.on
-        ? "It learns every week"
-        : "It does not learn by itself";
-    case "decide":
-      return request.answer === "accepted"
-        ? "Rule accepted"
-        : request.answer === "refused"
-          ? "Rule refused"
-          : "Rule saved";
-    case "close":
-      return "Closed";
-    case "reopen":
-      return "The proposals wait for you again";
-    case "never":
-      return request.on
-        ? "An agent will read it"
-        : "It is one correction again";
-  }
-}
 
 export type LessonChange = ReturnType<typeof useLessonChange>;
 
 // Changes what a project learns from its reviews.
 export function useLessonChange(projectId: string) {
-  const { now, ...change } = useChange("lesson", projectId, noticeOf);
+  const { now, ...change } = useChange("lesson", projectId, lessonNotice);
   return {
     lesson: now.lessons?.list.find((l) => l.projectId === projectId),
     weekly: !!now.lessons?.weekly.includes(projectId),

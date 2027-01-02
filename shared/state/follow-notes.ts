@@ -1,6 +1,7 @@
 // What the owner can ask of the work of a task, and what the page and the command say about it.
 import { codeName, toolNames } from "../../services/index.ts";
 import { repositoryOf } from "../links.ts";
+import { type CompletionRequest } from "../schema/completions.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
 import { type ShownSplit } from "../schema/splits.ts";
 import { orchestratorNames } from "../schema/tools.ts";
@@ -136,3 +137,11 @@ export const maybeRunning = () =>
 export const startsAgain = (started: boolean) =>
   "This starts a new agent with the text that you approved." +
   (started ? " The earlier agent and its pull request stay as they are." : "");
+
+export const completionNotices: Record<CompletionRequest["type"], string> = {
+  complete: "Ducky completes the task soon",
+  send: "Your text goes to the agent soon",
+  stop: "Check stopped",
+  resume: "Ducky goes on with the result",
+  leave: "The task stays open",
+};

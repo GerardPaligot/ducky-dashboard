@@ -1,6 +1,17 @@
 import { type Action } from "../confirmations.ts";
+import { chatActions, plan } from "./chat.ts";
+import { compassActions } from "./compass.ts";
+import { answer, approve, refuse } from "./decide.ts";
 import { check, message, resume, retry, stop } from "./follow.ts";
+import { learnedActions } from "./learned.ts";
+import { markActions } from "./marks.ts";
+import { goOn, pause, planActions } from "./plan.ts";
 import { start } from "./start.ts";
 
 // Every action of the command, each in the file of its part.
-export const actions: Action[] = [start, message, stop, resume, retry, check];
+export const actions: Action[] = [
+  ...[start, message, stop, resume, retry, check],
+  ...[answer, approve, refuse, plan, pause, goOn],
+  ...[...planActions, ...chatActions, ...markActions, ...learnedActions],
+  ...compassActions,
+];

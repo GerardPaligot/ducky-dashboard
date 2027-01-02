@@ -114,3 +114,28 @@ export function withLesson(data: Snapshot, request: LessonRequest): Snapshot {
       ]);
   }
 }
+
+export function lessonNotice(request: LessonRequest) {
+  switch (request.type) {
+    case "learn":
+      return "An agent starts to read the reviews";
+    case "weekly":
+      return request.on
+        ? "It learns every week"
+        : "It does not learn by itself";
+    case "decide":
+      return request.answer === "accepted"
+        ? "Rule accepted"
+        : request.answer === "refused"
+          ? "Rule refused"
+          : "Rule saved";
+    case "close":
+      return "Closed";
+    case "reopen":
+      return "The proposals wait for you again";
+    case "never":
+      return request.on
+        ? "An agent will read it"
+        : "It is one correction again";
+  }
+}

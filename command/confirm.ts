@@ -12,7 +12,14 @@ import { findProject } from "./project.ts";
 import { Failed, Lost, Refused } from "./service.ts";
 import { clean, isPlanned, isWorking } from "./text.ts";
 
-type Asked = { action: string; input: Record<string, unknown> };
+type Asked = {
+  action: string;
+  input: Record<string, unknown>;
+  // In place of the project of this folder, for what every project shares.
+  projectId?: string;
+  // False for what loses nothing. It then happens at once.
+  needsCode?: boolean;
+};
 
 const again = "Run the same command again to look.";
 
@@ -111,21 +118,22 @@ async function waited(tools: Own, projectId: string, taskId: string) {
 export async function confirmed(
   given: Given,
   tools: Own,
-  { action, input }: Asked,
+  { action, input, needsCode = true, projectId: shared }: Asked,
 ): Promise<Output> {
   const service = tools.service();
-  const { id: projectId } = await findProject(service, given, tools);
+  const projectId = shared ?? (await findProject(service, given, tools)).id;
   const ask = { action, projectId, input };
   const print = (text: string, code: Output["code"]): Output => ({
     body: text + "\n",
     code,
   });
 
-  async function confirm(code: string): Promise<Outcome> {
+  // With the code of the owner, or for an action that needs none.
+  async function act(code?: string): Promise<Outcome> {
     try {
       return await service.change(
-        "/api/confirmations/confirm",
-        { ...ask, code },
+        code ? "/api/confirmations/confirm" : "/api/actions",
+        { ...ask, ...(code && { code }) },
         outcome,
         limit,
       );
@@ -174,9 +182,10 @@ export async function confirmed(
   }
 
   if (given.confirm) {
-    const result = await confirm(given.confirm);
+    const result = await act(given.confirm);
     return printed(result, tools.words);
   }
+  if (!needsCode) return printed(await act(), tools.words);
   let result = await service.change(
     "/api/confirmations/propose",
     ask,
@@ -191,7 +200,7 @@ export async function confirmed(
     if (!/^(y|yes)$/i.test(answer.trim()))
       return print("Nothing was changed.", 0);
     const { code } = result;
-    result = await confirm(code);
+    result = await act(code);
     // The same code says later what became of it.
     if (result.state === "unknown") {
       const { body } = await printed(result, tools.words);

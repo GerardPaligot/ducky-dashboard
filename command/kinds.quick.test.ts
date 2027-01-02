@@ -18,6 +18,8 @@ test("Each command says who can use it", () => {
       ask: "job",
       ...{ event: "owner", pair: "owner", start: "owner", message: "owner" },
       ...{ stop: "owner", resume: "owner", retry: "owner", check: "owner" },
+      ...{ answer: "owner", approve: "owner", refuse: "owner", plan: "owner" },
+      ...{ pause: "owner", continue: "owner", do: "owner" },
       ...{ join: "owner, here", leave: "owner, here" },
     },
   );

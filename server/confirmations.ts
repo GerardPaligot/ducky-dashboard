@@ -41,7 +41,8 @@ export type Draft = {
   done: string;
 };
 
-// Only a click can do it. The link opens the page there.
+// Only a click can do it. The link opens the page there, and the command puts the address before
+// it.
 export type OnPage = { page: string; says: string };
 
 export type Action<Input = unknown> = {
@@ -143,16 +144,16 @@ export function createConfirmations(
   };
   store.clean(now());
 
-  const linkTo = (projectId: string, taskId?: string) =>
-    `${opened().ducky.address()}/${projectHash(projectId, { taskId })}`;
-
   // What only a click can do, from what a draft or a route threw. `FromOutside` and
   // `NotConfirmed` are refusals too, so they come first.
   function pageOf(error: unknown, projectId: string) {
     if (error instanceof FromOutside)
       return { says: error.message, link: error.link };
     if (error instanceof NotConfirmed)
-      return { says: error.message, link: linkTo(projectId, error.taskId) };
+      return {
+        says: error.message,
+        link: projectHash(projectId, { taskId: error.taskId }),
+      };
   }
 
   function find({ action: name, input, projectId }: ActionAsk) {

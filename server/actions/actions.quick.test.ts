@@ -40,15 +40,10 @@ const ofCommand = [
   ...["/api/confirmations/confirm", "/api/events", "/api/relay/link"],
 ];
 
-// Decisions, marks and the end of the work.
+// The end of the work.
 const later = [
-  ...["/api/chats", "/api/compass", "/api/completions", "/api/finished"],
-  ...["/api/garden", "/api/goals", "/api/health/rerun", "/api/lessons"],
-  ...["/api/lessons/team", "/api/merge", "/api/own-bots"],
-  ...["/api/projects/pause", "/api/quiet", "/api/refusals/seen"],
-  ...["/api/results", "/api/roadmaps", "/api/show-again", "/api/stars"],
-  ...["/api/task-ends", "/api/worktrees/dismiss", "/api/worktrees/keep"],
-  ...["/api/worktrees/remove", "/api/written/done"],
+  ...["/api/merge", "/api/task-ends", "/api/worktrees/remove"],
+  ...["/api/written/done"],
 ];
 
 test("Each action has a route of the page and a command", () => {

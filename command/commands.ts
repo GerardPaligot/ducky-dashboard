@@ -5,6 +5,7 @@ import { eventSaved } from "../shared/schema/events.ts";
 import { linkAnswer, relayKind } from "../shared/schema/relay.ts";
 import { needsAnswer, taskAnswer, workAnswer } from "./answers.ts";
 import { readArguments, type Given, type Option } from "./arguments.ts";
+import { notJson, readInput } from "./input.ts";
 import { findProject, type Place } from "./project.ts";
 import { Failed, Refused, type Asking, type Service } from "./service.ts";
 import { workCommands } from "./work.ts";
@@ -118,15 +119,6 @@ async function taskPath(given: Given, tools: Own) {
       `No open task has this number in ${name}. List them with ducky tasks.`,
     );
   return pathOf(task.id, id);
-}
-
-const longestInput = 1_048_576;
-
-async function readInput(tools: Own) {
-  const bytes = await tools.input(longestInput);
-  if (bytes.length > longestInput)
-    throw wrong("The standard input is too long for Ducky.");
-  return bytes;
 }
 
 // Only loaded when it is used, because it needs much of the server. It copies the folder of
@@ -306,9 +298,7 @@ export const commands: Command[] = [
         try {
           JSON.parse(body.toString("utf8"));
         } catch {
-          throw wrong(
-            "The standard input is not JSON, so correct it and send it again.",
-          );
+          throw wrong(notJson);
         }
       }
       const { bytes, status } = await service.ask(path, body);
@@ -379,10 +369,9 @@ const help = () =>
 
 // What the owner can only do on the page for now.
 const actions = new Set([
-  ...["launch", "run", "cancel", "pause"],
-  ...["merge", "approve", "answer", "accept", "refuse", "review", "publish"],
+  ...["launch", "run", "cancel", "merge", "accept", "review", "publish"],
   ...["add", "create", "new", "remove", "delete", "close", "complete", "done"],
-  ...["set", "settings", "update", "send", "plan", "assign"],
+  ...["set", "settings", "update", "send", "assign"],
 ]);
 
 // Ducky says if the agent around the command is one of its bots. Without an agent, nothing asks

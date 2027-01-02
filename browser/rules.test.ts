@@ -181,7 +181,7 @@ const looking: Record<string, number> = Object.fromEntries(
   components/useBugTests.ts 1
   components/Version.tsx 1
   components/WorktreeRow.tsx 1
-  lib/chats.ts 7
+  lib/chats.ts 3
   lib/click-kinds.ts 3
   lib/connection.ts 1
   lib/effects.ts 6
