@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { actions } from "../server/actions/index.ts";
 import { commandVersion } from "../shared/command-version.ts";
 import { commands, run, type Tools } from "./commands.ts";
 
@@ -42,6 +43,21 @@ test("The plugin has the version of the command, for both tools", () => {
 test("The skill asks for the Node.js that the installation needs", () => {
   const needed = readFileSync(".nvmrc", "utf8").trim();
   assert.ok(skill.includes(`Node.js ${needed} or later`));
+});
+
+test("The skill names each command that has a code and can still happen at once", () => {
+  const step = /^2\. \*\*Without a code\*\*.*$/m.exec(skill)?.[0] ?? "";
+  // The help of a group and the list of `ducky do` say it for their own actions.
+  const atOnce = commands.filter(
+    ({ name, usage }) =>
+      usage.includes("--confirm") &&
+      actions.some(
+        (a) => a.name === name && a.command === name && !a.needsCode,
+      ),
+  );
+  assert.ok(atOnce.length);
+  for (const { name } of atOnce)
+    assert.ok(step.includes(`\`ducky ${name}\``), name);
 });
 
 test("Each command and each option that the skill names exists", async () => {

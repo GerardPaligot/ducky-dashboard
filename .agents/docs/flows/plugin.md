@@ -8,7 +8,7 @@
 - `plugin/.claude-plugin/plugin.json` and `plugin/.codex-plugin/plugin.json` have the same content.
 - `plugin/skills/ducky/SKILL.md` is the only place of the rules. Names and options of commands come from `ducky help`, so a new command changes nothing here.
 
-The skill also relies on fixed sentences of the help: "It changes Ducky." in `command/commands.ts`, and "It needs no code." and "It needs a code only for some values." in `command/work.ts`. After a change of one of them, change `SKILL.md` too. If not, the skill can take a change for a read.
+The skill also relies on fixed sentences of the help: "It changes Ducky." in `command/commands.ts`, and "It needs no code." and "It needs a code only for some values." in `command/work.ts`. After a change of one of them, change `SKILL.md` too. If not, the skill can take a change for a read. `ducky set` has none of the last two in its help, so the skill names it. `command/plugin.quick.test.ts` fails when another command like it is missing there.
 
 ## Why no agent sees it
 

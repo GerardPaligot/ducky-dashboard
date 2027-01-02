@@ -32,8 +32,10 @@ If Ducky does not answer, say so and give the sentence of the command. Start not
 
 A command changes something if its help says "It changes Ducky." These only show what is there, also if their help says it, so they need no yes: a command whose help only says that it shows something, such as `ducky settings` and `ducky learned`, a group with `show`, `help` or no action, and `ducky do` without an action.
 
+First see if it can happen at once, as in step 2. For an action of a group or of `ducky do`, read its own line in `ducky <group> help` or `ducky do` before you run it. If you cannot tell, step 2 counts.
+
 1. **With a code.** Run the command with `--json` and without `--confirm`. Show its title, each line and each warning, and say which project it is. Do not shorten a warning. If the answer has `before`, say that the same command already ran, and how it ended. If it has `prompts`, name each one and offer its text. Show the whole text of what the yes approves, such as a design, a rule or a plan.
-2. **Without a code**, when its usage has no `--confirm`, or its line says that it needs no code, or only for some values. Do not run it yet. Show the whole command and say what it changes.
+2. **Without a code**, when its usage has no `--confirm`, or its line says that it needs no code, or only for some values. `ducky set` is always one of these, although its usage has `--confirm`. Do not run it yet, also not to see what it would do. Show the whole command and say what it changes.
 3. Ask for a yes, then **end your turn**. Never use a code in the turn that got it.
 4. Only the next message of the owner can be the yes. If it is not clear, or asks for something else, it is not a yes.
 5. After the yes, run the same command: with `--json --confirm <code>` in the first case, and as you showed it in the second. If it now shows something with a code, go back to step 1.
