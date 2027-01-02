@@ -269,6 +269,7 @@ function parsed(edit: TeamEdit) {
 
 const change = defineShared({
   ...{ name: "bot-change", command: "bot", needsCode: false, place: "team" },
+  asks: true,
   ...{ path: editPaths, values: ["bot", "field?", "value?..."] },
   about:
     'Changes one field of a bot. ducky bot show <bot> lists them. --stdin takes several, such as {"fields":{"tool":"<tool>","account":"<account>"}}.',
@@ -488,6 +489,7 @@ const add = defineShared({
 
 const rename = defineShared({
   ...{ name: "bot-rename", command: "bot", needsCode: false, place: "team" },
+  asks: true,
   ...{ path: editPaths, values: ["bot", "name"] },
   about: "Gives a bot another name. An open conversation keeps its title.",
   input: z.strictObject({ ...{ bot: text, name: text }, ...near }),

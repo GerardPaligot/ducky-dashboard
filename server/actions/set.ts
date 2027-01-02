@@ -101,6 +101,7 @@ async function sentBy(
 
 export const set = defineShared({
   ...{ name: "set", command: "set", needsCode: false, place: "team" },
+  asks: true,
   about:
     "Changes one setting. ducky settings shows their names, their values and what is allowed.",
   values: ["setting", "value..."],

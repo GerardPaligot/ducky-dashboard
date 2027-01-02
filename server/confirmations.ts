@@ -63,6 +63,8 @@ export type Action<Input = unknown, Project = DuckyProject | undefined> = {
   // The names of its values, for the help.
   values: string[];
   needsCode: boolean;
+  // It needs a code only for some values, which its draft tells.
+  asks?: true;
   // Without it, one project.
   place?: Place;
   // Every address that its draft can give.
@@ -251,6 +253,8 @@ export function createConfirmations(
       for (const { path } of [draft, draft.first ?? draft])
         if (![action.path].flat().includes(path))
           throw Error(`${action.name} does not have ${path}`);
+      if (draft.asks && !action.asks)
+        throw Error(`${action.name} does not say that it can ask`);
       return { draft };
     } catch (error) {
       const page = pageOf(error, project?.id);

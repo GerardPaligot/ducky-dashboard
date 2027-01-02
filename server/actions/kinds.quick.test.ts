@@ -259,7 +259,7 @@ const unread = [
   ...["/api/history", "/api/lessons/corrections", "/api/outside"],
   ...["/api/own-bots", "/api/own-bots/skills", "/api/own-bots/try"],
   ...["/api/projects/:id/merged"],
-  ...["/api/quotas", "/api/refusals", "/api/results"],
+  ...["/api/refusals", "/api/results"],
   ...["/api/results/suspects", "/api/screenshots/:id", "/api/setups"],
   ...["/api/task-lists", "/api/workflows/:id/findings"],
   ...["/api/worktrees/check", "/api/worktrees/run", "/api/worktrees/sizes"],

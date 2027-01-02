@@ -79,6 +79,7 @@ const choice = notificationChoices.keyof();
 
 const notifications = defineShared({
   ...{ ...ofDucky, name: "device-notifications", needsCode: false },
+  asks: true,
   ...{ path: "/api/devices/notifications" },
   about: `Changes what a device is told: ${choice.options.join(", ")} with on or off, or only off for nothing at all.`,
   values: ["device", "choice", "on?"],

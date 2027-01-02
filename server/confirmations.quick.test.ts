@@ -409,6 +409,7 @@ function shared(place: "project" | "team" | "ducky", needsCode = false) {
   const [first] = w.confirmations.list();
   const action = defineShared<{ text: string }>({
     ...({ ...first, needsCode, place } as Parameters<typeof defineShared>[0]),
+    ...(!needsCode && { asks: true }),
     input: z.strictObject({ text: z.string() }),
     async draft(ducky, project, input, id) {
       seen.push(project?.id);

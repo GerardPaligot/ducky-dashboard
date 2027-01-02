@@ -21,6 +21,7 @@ async function remote(t: TestContext) {
   t.after(() => db.close());
   const { act } = terminal({
     ...{ page: () => ({ origin: ducky.origin }), root: folder("none") },
+    services: { dbPath },
   } as unknown as Parameters<typeof terminal>[0]);
   const json = async (...args: string[]) => {
     const { code, text } = await act(...args);

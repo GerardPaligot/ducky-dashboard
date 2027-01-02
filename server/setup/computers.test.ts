@@ -210,12 +210,19 @@ test("An update asks with its changes, and only says that it was asked", async (
     previous: { commit: before, restores: "2026-01-01" },
     sending: 0,
   };
+  let run: { commit: string; at: string; step: string } | undefined;
   w.services.updates = {
-    ...{ usual: "example/ducky", lastRun: () => undefined },
+    ...{ usual: "example/ducky", lastRun: () => run },
     ...{ hold: () => () => undefined, follow: async () => undefined },
     status: async () => status as never,
-    begin: async (request: unknown) => void asked.push(request),
-  } as Services["updates"];
+    async begin(request: { commit: string }) {
+      asked.push(request);
+      run = {
+        ...{ commit: request.commit, step: "done" },
+        at: new Date().toISOString(),
+      };
+    },
+  } as unknown as Services["updates"];
   await w.restart();
   const { act, ducky } = terminal(w);
   const installs = await twice(act, "update", "install");

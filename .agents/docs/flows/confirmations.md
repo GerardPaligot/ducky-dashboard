@@ -27,7 +27,7 @@ A command of the owner says what it will do before it does it. The guide says [w
 - A prompt stays only until its code ends. The record goes a day later.
 - `admit` in `server/access.ts` refuses a request of the command to every address of the page, so the code cannot be skipped. The list `ofCommand` has the few addresses that it can use.
 - `place` says what an action is about: `project` by default, `team` for a project or a team, and `ducky` for all of Ducky, which takes no project.
-- `asks` in a draft is for an action with `needsCode: false` that needs a code only for some values, such as a setting that gives a right. It is only `true`, and the reason goes in `warnings`. Without it, the draft runs at once. Such an action needs `happened`, from which the list of the actions tells that it can ask.
+- `asks` in a draft is for an action with `needsCode: false` that needs a code only for some values, such as a setting that gives a right. It is only `true`, and the reason goes in `warnings`. Without it, the draft runs at once. Such an action also has `asks: true` itself, which the help shows, and needs `happened`.
 - `once` gives what the owner sees a single time, such as the key of a device. It is never saved, so the same code does not give it again.
 - A text from outside gives `page`. Never confirm it here.
 - What ends work, and a message that can lead to a merge without the owner, asks [`whyPage`](outside.md#the-command) in its draft, so at the proposal and again at the confirmation.
