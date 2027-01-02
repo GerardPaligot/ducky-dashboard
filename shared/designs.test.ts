@@ -23,7 +23,7 @@ import {
 } from "./designs.ts";
 import { launchPrompt } from "./launch.ts";
 import { withoutSkill } from "./launch-methods.ts";
-import { asBefore, beforeHelpers } from "./project-first.ts";
+import { asBefore, beforeHelpers, beforeSharing } from "./project-first.ts";
 import { messages } from "./prompts.fixture.ts";
 import { type DesignState, type ShownDesign } from "./schema/designs.ts";
 import {
@@ -114,8 +114,8 @@ test("A builder follows the design in the same worktree, and never names the fil
   const text = prompt({ design: { kind: "follow" } });
   for (const rule of [
     /git fetch origin.*git merge --ff-only --no-overwrite-ignore origin\/HEAD/,
-    /Then read the tech design in `<file of the design>`\. It is approved, so follow it, with its steps in their order/,
-    /Do not compare approaches again, and give no code to another agent/,
+    /Then read the tech design in `<file of the design>`\. It is approved, so follow it, and check the result/,
+    /Do not compare approaches again\./,
     /Name each one in the pull request/,
     /If the design cannot work, .* begins with "The design cannot work:"/,
     /Never name or link this file in the pull request/,
@@ -136,7 +136,7 @@ test("A builder starts with its skill, and its design comes first", () => {
       assert.ok(text.startsWith(start), text);
       assert.match(
         text,
-        /rules of this message come before those of the skill .* takes the place of its steps that look for a design, compare several or give the code to another agent\. .* steps to check the work stay, and so do those to open the pull request/,
+        /approved design comes before the skill .* Leave out its steps that look for a design or compare several\. Its steps to check the work stay, and so do those to open the pull request/,
       );
     }
   // The other uses have no skill, so nothing speaks of one.
@@ -146,32 +146,63 @@ test("A builder starts with its skill, and its design comes first", () => {
   );
   assert.doesNotMatch(
     prompt({ design: { kind: "without" } }),
-    /come before those of the skill/,
+    /comes before the skill/,
   );
 });
 
-test("A builder starts from what its Architect found, and its helpers only read", () => {
+test("The project or the harness decides who writes the code of a design", () => {
   const rules = [
-    /If the design has a section "Where to look", start from it, and read more only when a step needs it\./,
-    /Always read the code that you change, its callers and its tests\./,
-    /helper agents, but only to search and read\. .* short answer with files and lines, not the content/,
-    /A helper changes no file, commits nothing and posts nothing\. Write all the code yourself, and check the result yourself\./,
+    /The order of two steps counts only when one needs the other\./,
+    /The design can have a section "Where to look"\. It points to the code/,
+    /responsible for the whole work, .* the findings of the review go to you\./,
+    /Give the rules of Ducky in this message to each helper that you start\. A helper never pushes, merges or posts\./,
   ];
-  const ofSkill =
-    /Do yourself what it gives to another agent, except a search that a helper may do, as said above\. Its steps to check/;
+  // What Ducky said about it before.
+  const gone =
+    /no code to another agent|all the code yourself|Do yourself what|give the code to another agent|only to search and read|steps in their order|read more only when|rules of this message come before/;
+  const own =
+    /Parts that do not depend on each other can go to helper agents, .* you check the whole result yourself\./;
+  const reading =
+    /the code that you will change, with its callers and its tests/;
   for (const skill of [true, false]) {
     if (!skill) setHarnesses(() => ({}));
     const text = prompt({ design: { kind: "follow" } });
     for (const rule of rules) assert.match(text, rule);
-    assert.equal(ofSkill.test(text), skill);
     const without = prompt({ design: { kind: "without" } });
-    assert.doesNotMatch(without, /Where to look|helper/);
+    assert.doesNotMatch(without, /Where to look|findings of the review/);
+    for (const each of [text, without]) {
+      assert.doesNotMatch(each, gone);
+      // Only Ducky's own instructions say how to work.
+      assert.equal(own.test(each), !skill);
+      assert.equal(reading.test(each), !skill);
+    }
   }
   useWorkbench();
 });
 
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex").slice(0, 16);
+
+test("A prompt that was approved when helpers only read is made again", () => {
+  // From the last release where Ducky decided who writes the code.
+  const known = {
+    workbench: {
+      "auto, follow": "1dc81d016148572a",
+      "perf-improver, follow": "f830cdbd679c673c",
+    },
+    ducky: {
+      "auto, follow": "d46c4d904a2c8611",
+      "auto, task": "d00e3d758652b0a3",
+    },
+  };
+  for (const [harness, prompts] of Object.entries(known)) {
+    if (harness === "ducky") setHarnesses(() => ({}));
+    const now = messages();
+    for (const [name, text] of Object.entries(prompts))
+      assert.equal(digest(beforeSharing(now.get(name)!)), text, name);
+  }
+  useWorkbench();
+});
 
 test("Without its helpers, the prompt of a builder is the one from before them", () => {
   const now = messages();
@@ -243,6 +274,18 @@ test("The steps for the builder begin with where to look", () => {
   assert.doesNotMatch(first, /Where to look/);
   assert.match(build!, /^# Steps for the builder\n[^#]*\n## Where to look\n/);
   assert.match(build!, /^## Where to look\n[^#]+\n## Files\n/m);
+});
+
+test("The steps for the builder name what is independent, without an order", () => {
+  const steps = partsOf(defaultFormat).build!.match(
+    /^## Steps\n([^#]+)\n## Tests\n/m,
+  )![1];
+  const text = steps.replaceAll("\n", " ");
+  assert.match(text, /needs another one, say which/);
+  assert.match(text, /do not depend on each other, list them, with the files/);
+  assert.match(text, /information for the builder, and not an order/);
+  assert.match(text, /Never cut the task only to have parts/);
+  assert.doesNotMatch(text, /In order/);
 });
 
 test("A format of the owner stays as it is, and can get the steps for the builder", () => {

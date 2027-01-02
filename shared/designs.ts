@@ -2,7 +2,13 @@ import { continuesFrom } from "./early.ts";
 import { codeOf } from "../services/index.ts";
 import { type Agent } from "./schema/agents.ts";
 import { lateLine } from "./schema/later.ts";
-import { doYourself, helpersRead, startWhere } from "./project-first.ts";
+import {
+  beforeSkill,
+  followIt,
+  ownsWork,
+  skillSteps,
+  startWhere,
+} from "./project-first.ts";
 import { lookingNote } from "./schema/blocks.ts";
 import { type Bot } from "./schema/bots.ts";
 // Node removes the whole line only like this. That schema needs the one of the bots, which
@@ -40,7 +46,10 @@ Each file to change, add or delete, and what changes there.
 The shape of the data: types, tables and messages, with their fields.
 
 ## Steps
-In order. Each one is small, and ends with something to check.
+Each one is small, and ends with something to check. If a step needs another
+one, say which. If some parts do not depend on each other, list them, with the
+files of each one. This is information for the builder, and not an order.
+Never cut the task only to have parts.
 
 ## Tests
 Each test to write, what it proves, and its file.
@@ -145,9 +154,9 @@ export function whyStuck(answer: string) {
   );
 }
 
-// The skill has its own steps for a design, for several versions and for other agents.
+// The skill can have its own steps for a design and for several versions.
 export const designFirst = (none: boolean, skill: string) =>
-  `The rules of this message come before those of the skill ${skill}. The design takes the place of its steps that look for a design, compare several or give the code to another agent. ${doYourself} ` +
+  `${beforeSkill}${skill}. ${skillSteps} ` +
   (none
     ? "Its steps to check the work stay. Leave out those for a pull request, because this project has none."
     : "Its steps to check the work stay, and so do those to open the pull request, once you may open one.");
@@ -165,12 +174,12 @@ export const buildMethod = (
   return [
     continuesFrom(repository),
     follow
-      ? `Then read the tech design in \`${fileBlank}\`. It is approved, so follow it, with its steps in their order, and check the result as it says. The recommended answer to each of its questions counts.`
+      ? `Then read the tech design in \`${fileBlank}\`. ${followIt} The recommended answer to each of its questions counts.`
       : "The design step ended without a design, so work from the task.",
     ...(follow
       ? [
           startWhere,
-          `${helpersRead} You can make a small choice that the design does not cover. Name each one in ${where}.`,
+          `${ownsWork} You can make a small choice that the design does not cover. Name each one in ${where}.`,
           ...(skill ? [designFirst(!!none, skill)] : []),
           `If the design cannot work, build nothing else instead. Leave your work in this worktree, and end your turn with a line that begins with "${cannotWork}" and says why, with what you found.`,
           "Never name or link this file in " +

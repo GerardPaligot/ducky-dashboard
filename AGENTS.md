@@ -26,7 +26,8 @@ A dashboard for coding agents, tasks (Asana, GitHub Issues or a list of the owne
 
 - Search for a name first, then read only the functions that matter. Read a whole file only if it is short, or if most of it will change.
 - Always read the code that you change, its callers and its tests.
-- For a question that covers many files, start a helper agent. It only searches and reads: it changes no file, commits nothing and posts nothing. Ask for a short answer with files and lines, not their content. If you were told not to start other agents, search by yourself.
+- For a question that covers many files, start a helper agent. Ask for a short answer with files and lines, not their content. If you were told not to start other agents, search by yourself.
+- Parts of a change that do not depend on each other can also go to helper agents. A helper never pushes, merges or posts. You are responsible for the whole work, so check the whole result.
 - Before a compaction, or after a long search, write down the files and functions that matter. After a compaction, read again only what the next change needs.
 - In `docs/guide.md`, search, then read only the section found. Never read the whole file.
 
