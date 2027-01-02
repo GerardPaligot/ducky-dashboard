@@ -11,6 +11,7 @@ import { set } from "./set.ts";
 import { botActions } from "./setup-bots.ts";
 import { projectActions } from "./setup-projects.ts";
 import { teamActions } from "./setup-teams.ts";
+import { testActions } from "./setup-tests.ts";
 import { openWork } from "./setup-work.ts";
 import { start } from "./start.ts";
 
@@ -21,5 +22,12 @@ export const actions: Action[] = [
   ...[...planActions, ...chatActions, ...markActions, ...learnedActions],
   ...compassActions,
   ...[merge, complete, clean, ...endActions],
-  ...[openWork, set, ...projectActions, ...botActions, ...teamActions],
+  ...[
+    openWork,
+    set,
+    ...projectActions,
+    ...botActions,
+    ...teamActions,
+    ...testActions,
+  ],
 ];

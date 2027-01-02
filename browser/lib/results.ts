@@ -23,7 +23,8 @@ import {
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { counted } from "../../shared/state/stage-line.ts";
 import { taskName } from "../../shared/tasks.ts";
-import { costText, moneyText } from "./costs.ts";
+import { moneyText } from "../../shared/costs.ts";
+import { costText } from "./costs.ts";
 
 export function dayText(date: string, now = new Date()) {
   const at = new Date(date);

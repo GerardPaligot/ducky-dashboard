@@ -27,7 +27,7 @@ const ofSetup = [
   ...[],
   ...["/api/notifications", "/api/devices/key", "/api/devices/remove"],
   ...["/api/pair", "/api/relay", "/api/relay/remove", "/api/update"],
-  ...["/api/update/repository", "/api/bug-tests"],
+  ...["/api/update/repository"],
 ];
 
 // Only a click confirms a text from outside.

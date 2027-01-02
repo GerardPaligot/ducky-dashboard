@@ -1,11 +1,14 @@
 // What a project learned, and what waits for the owner there, with the command that decides.
 // Only the page starts the work of an accepted rule or cleanup.
+import { botsOf } from "../../shared/bots.ts";
+import { shownBugTests } from "../../shared/schema/bug-tests.ts";
 import { compassView } from "../../shared/schema/compass.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   type SetupAnswer,
   type SetupSection,
 } from "../../shared/schema/setup.ts";
+import { counted } from "../../shared/state/stage-line.ts";
 import { type Context } from "../context.ts";
 import { errorIn } from "../route.ts";
 import { compassTitle } from "../../shared/state/compass.ts";
@@ -64,6 +67,85 @@ async function compassSections(
   ];
 }
 
+// Only once a test ran here, because the list of known bugs can be long.
+async function testSections(
+  ducky: Context,
+  { id, sourceId }: DuckyProject,
+): Promise<SetupSection[]> {
+  const tested = new Set(ducky.bugTests.of(id).map((t) => t.botId));
+  const bots = botsOf(ducky.bots.list(), sourceId).filter((b) =>
+    tested.has(b.id),
+  );
+  const read = await Promise.all(
+    bots.map(async (bot) => ({
+      ...{ bot, answer: await ducky.bugTestEngine.show(id, bot.id) },
+    })),
+  );
+  const failed = read.find(({ answer }) => answer.status !== 200);
+  if (failed)
+    return [{ title: "Bug tests", note: errorIn(failed.answer), rows: [] }];
+  const all = read.map(({ answer, bot }) => ({
+    ...{ bot, shown: shownBugTests.parse(answer.body) },
+  }));
+  const each = all.flatMap(({ bot, shown }) =>
+    shown.tests.map((test) => ({ bot, test })),
+  );
+  return [
+    {
+      title: "Bug tests",
+      rows: each.map(({ bot, test }) => {
+        const { compared, dropped, pulls, result, state, versions } = test;
+        const names =
+          versions.length > 1 ? ["Before", "With the change"] : ["This bot"];
+        const decides = versions.length > 1 && !dropped;
+        return {
+          ...{ key: test.id, name: bot.name },
+          value: [
+            state.kind === "running"
+              ? `Runs: ${compared} of ${counted(pulls, "pull request")} compared`
+              : state.kind === "stopped"
+                ? "Stopped: " + state.reason
+                : "Finished",
+            ...(compared > result.leftOut.length
+              ? result.versions.map(
+                  (v, i) =>
+                    `${names[i]}: ${v.found} of ${counted(result.bugs, "known bug")}, ${counted(v.others, "other finding")}`,
+                )
+              : []),
+            ...(result.clear === false ? ["No clear difference"] : []),
+            ...(dropped ? ["You dropped this change"] : []),
+          ],
+          ...(state.kind === "running"
+            ? { change: "ducky do bug-test-stop" }
+            : decides && { change: `ducky do bug-test-drop ${test.id}` }),
+        };
+      }),
+    },
+    {
+      title: "Other findings of the bug tests",
+      rows: each.flatMap(({ test }) =>
+        test.result.others.map(({ label, marked, pull, text }) => ({
+          ...{ key: label, name: text ?? "Its text was removed" },
+          value: [`#${pull}`, ...(marked ? ["a real bug"] : [])],
+          change: `ducky do bug-test-mark ${label} ${marked ? "off" : "on"}`,
+        })),
+      ),
+    },
+    {
+      title: "Known bugs",
+      rows: (all[0]?.shown.bugs ?? []).map((b) => ({
+        ...{ key: b.findings[0], name: `#${b.pull}` },
+        value: b.takenOut
+          ? "taken out"
+          : b.usable
+            ? "in the next tests"
+            : (b.reason ?? "not usable"),
+        change: `ducky do bug-test-bug ${b.findings[0]} ${b.takenOut ? "on" : "off"}`,
+      })),
+    },
+  ];
+}
+
 export async function readLearned(
   ducky: Context,
   project: DuckyProject,
@@ -108,6 +190,7 @@ export async function readLearned(
         })),
     },
     ...(await compassSections(ducky, project)),
+    ...(await testSections(ducky, project)),
   ];
   const shown = sections.filter(({ note, rows }) => note || rows.length);
   return {

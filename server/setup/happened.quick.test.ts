@@ -13,21 +13,29 @@ import {
 import { type Places } from "../../shared/team.ts";
 import { type Context } from "../context.ts";
 import { actions } from "../actions/index.ts";
+import { testActions } from "../actions/setup-tests.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { lookFor, seenOf } from "./again.ts";
 import { placeMark } from "./outcome.ts";
 import { invented } from "./setup.fixture.ts";
 
-const setup = (command: string) =>
-  ["set", "project", "bot", "team"].includes(command);
+const ofTests = testActions.map((a) => a.name);
+
+const setup = ({ command, name }: { command: string; name: string }) =>
+  ["set", "project", "bot", "team"].includes(command) || ofTests.includes(name);
 
 // Those that never ask for a code. Nothing looks for their lost answer.
-const never = ["bot-keep", "bot-keep-names", "team-rename"];
+const never = [
+  ...["bot-keep", "bot-keep-names", "team-rename"],
+  ...["bug-test-stop", "bug-test-mark", "bug-test-bug"],
+];
 
 test("Each new action that can have a code says later if it happened", () => {
-  for (const { command, happened, name, needsCode } of actions)
-    if (setup(command))
+  for (const action of actions)
+    if (setup(action)) {
+      const { happened, name, needsCode } = action;
       assert.equal(!!happened, !never.includes(name), `${name} ${needsCode}`);
+    }
 });
 
 const look = (name: string, ducky: Context, seen: Record<string, string>) =>
@@ -138,4 +146,17 @@ test("A project follows as before, or as after, whatever the IDs of its new bots
     assert.equal(await at(first()), "nothing", word);
     assert.equal(await at(starting(work, [app], two())), undefined, word);
   }
+});
+
+test("A bug test is there, and its change is dropped, or not", async () => {
+  const at = (name: string, kept?: object) =>
+    look(
+      name,
+      ducky({ bugTests: { get: () => kept } }),
+      lookFor({ test: id(50) }),
+    );
+  assert.equal(await at("bug-test-start", {}), "done");
+  assert.equal(await at("bug-test-start"), "nothing");
+  assert.equal(await at("bug-test-drop", { dropped: true }), "done");
+  assert.equal(await at("bug-test-drop", {}), "nothing");
 });
