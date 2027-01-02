@@ -78,7 +78,8 @@ if (command === "daemon-reload") {
     const words = (text) => [...text.matchAll(/"((?:[^"\\\\]|\\\\.)*)"/g)].map(([, word]) => word.replace(/\\\\(.)/g, (_, c) => c === "n" ? "\\n" : c).replace(/%%/g, "%"));
     const plain = (text) => text.replace(/%%/g, "%");
     writeFileSync(known(name.replace(/\\.service$/, "")), JSON.stringify({
-      args: words(all("ExecStart")[0] ?? "").map((word) => word.replace(/[$][$]/g, () => "$")),
+      // Nothing connects: the tunnel only waits.
+      args: words(all("ExecStart")[0] ?? "").map((word) => word.replace(/[$][$]/g, () => "$").replace('exec /usr/bin/ssh "$@"', "exec cat >/dev/null")),
       cwd: plain(all("WorkingDirectory")[0]),
       env: { HOME: process.env.HOME, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, ${temporaryName}: process.env.${temporaryName}, ...Object.fromEntries(all("Environment").flatMap(words).map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)])) },
       log: plain(all("StandardError")[0]).replace("append:", ""),

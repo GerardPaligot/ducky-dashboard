@@ -8,4 +8,6 @@ Report it in private, never in a public issue, a pull request or a discussion.
 
 Only the people who maintain Ducky read the report. They answer there.
 
+Paired devices reach Ducky through an SSH tunnel that ends at a private socket, which only the account of the owner can open, and no port of the computer is open for them.
+
 Ducky starts agents that work with the rights of the owner of the Mac. The guide says [what an agent can do](docs/guide.md#what-an-agent-can-do-on-this-mac) and what Ducky cannot prevent. A way around the confirmation of a text from outside, around the rules of a merge or around the access from another device is a security problem.

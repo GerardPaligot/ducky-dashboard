@@ -71,6 +71,7 @@ import {
   stillSending,
   writeDashboard,
 } from "./services.mjs";
+import { followTunnel } from "./tunnel.mjs";
 
 const releases = join(live, "releases");
 const ready = join(live, "ready");
@@ -681,6 +682,7 @@ async function restart(commit, service) {
 
 async function change(...rest) {
   const service = readService();
+  const before = linked("current");
   const target = await commands[command](...rest);
   commit = target.commit;
   if (target.files) await build(target);
@@ -690,11 +692,18 @@ async function change(...rest) {
       join(existsSync(join(releases, commit)) ? releases : ready, commit),
       { date: target.date, repository: target.repository },
     );
-  const note = await (command === "restore"
+  const done = await (command === "restore"
     ? useCopy(rest[0], commit, service)
     : command === "restart"
       ? restart(commit, service)
       : activate(commit, service, command === "rollback"));
+  // Only now, because a version that fails must not move it.
+  const tunnel = await followTunnel({
+    version: join(releases, commit),
+    before: before && join(releases, before),
+    env: service.env,
+  });
+  const note = [done, tunnel].filter(Boolean).join(" ") || undefined;
   writeProgress(live, commit, "done", { message: note && worded(note) });
   tell([`${short(commit)} is live.`, note].filter(Boolean).join("\n"));
 }

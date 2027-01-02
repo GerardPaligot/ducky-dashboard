@@ -47,8 +47,7 @@ Put these in `.env`, then run `npm run setup`. Variables set in the shell win. A
 | `DUCKY_ASANA_WORKSPACE` | Numeric workspace GID. It wins over the choice in the page   |
 | `DUCKY_DB`              | Database path. Default: `~/.ducky/projects.sqlite`           |
 | `DUCKY_PORT`            | Local port. Default: 4179                                    |
-| `DUCKY_PUBLIC_ORIGIN`   | Public address for paired devices. Turns the second port on  |
-| `DUCKY_REMOTE_PORT`     | Port for paired devices. Default: 4180                       |
+| `DUCKY_PUBLIC_ORIGIN`   | Public address for paired devices. Turns their access on     |
 | `ORCA_CLI_COMMAND`      | Orca's command, if it has another name or path               |
 
 ### What Ducky keeps in `settings.json`
@@ -2523,7 +2522,7 @@ A request goes through these parts. `ducky.example.com` stands for your own name
 1. **The HTTPS server** has the certificate of `ducky.example.com`. It can be on the same server as the gateway, or on another one.
 2. **The gateway** is a small nginx in Docker. It accepts only the callers that you name, and shows an offline page when the Mac does not answer. It is optional: an HTTPS server on the same machine as the tunnel can do this itself.
 3. **The tunnel** listens on `127.0.0.1:4180` of the server. The Mac opens it.
-4. **The Mac** answers on its own port 4180, to paired devices only.
+4. **The Mac** answers on a private socket that only your account can open, to paired devices only. No port of the Mac is open for them.
 
 To set it up:
 
@@ -2542,6 +2541,11 @@ To set it up:
 4. On the Mac, open [Devices](http://127.0.0.1:4179/#devices) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
 
 The local address keeps working without pairing. Keys and paired devices can only be managed there. **Open in Paseo** opens the agent in the Paseo app of the device, if the app is connected to your Mac. **Open in Orca** is hidden there, because Orca's phone app has no link that Ducky can build. Logs are in `~/.ducky/server.log`, `~/.ducky/dashboard.log` (the page) and `~/.ducky/tunnel.log`.
+
+An update, a return and `npm run setup` also change where the tunnel ends on the Mac, if the version needs it. The server needs no change, and the devices stay paired. They can see the offline page for a few seconds longer.
+
+- **With a tunnel that you wrote or edited,** Ducky changes nothing. The terminal or [Updates](http://127.0.0.1:4179/#updates) gives the value for its option `-R`. Stop the tunnel at once, put the value there, then start it again. Until then, your devices are offline. Do not leave the old tunnel on: after an update, it ends at a port that Ducky does not hold any more. Another program or account of the Mac can open that port, and then get what your devices send.
+- **To return to a version from before this socket,** use the page, or update the Ducky folder first. The script of an older folder does not know the tunnel, and leaves the devices offline.
 
 ### Write the files of the gateway
 

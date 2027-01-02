@@ -1,9 +1,9 @@
 // Starts the dashboard. It needs nothing of the service but the path of its socket.
-import { type Server } from "node:http";
 import { isPublicOrigin, wrongOrigin } from "../../shared/public-origin.ts";
-import { beside } from "../doors.ts";
+import { beside, inUse } from "../doors.ts";
 import { Failed, where } from "../service.ts";
 import { findCall } from "./addresses.ts";
+import { openDevices } from "./devices.ts";
 import { createDashboard } from "./serve.ts";
 
 const { env } = process;
@@ -25,29 +25,32 @@ function socketHere() {
 }
 
 const port = Number(env.DUCKY_PORT || 4179);
-const remotePort = Number(env.DUCKY_REMOTE_PORT || 4180);
 const publicOrigin = env.DUCKY_PUBLIC_ORIGIN || undefined;
 if (publicOrigin && !isPublicOrigin(publicOrigin)) stop(wrongOrigin);
 
+const socket = socketHere();
 const { local, remote } = createDashboard({
-  ...{ publicOrigin, socket: socketHere() },
+  ...{ publicOrigin, socket },
   find: findCall,
 });
 
-const listen = (server: Server, at: number, says: string) =>
-  server
-    .on("error", () =>
-      stop(`The dashboard cannot use the port ${at}. Another program has it.`),
-    )
-    .listen(at, "127.0.0.1", () => process.stdout.write(says + "\n"));
-
-listen(local, port, `Ducky is running at http://127.0.0.1:${port}`);
+local
+  .on("error", () =>
+    stop(`The dashboard cannot use the port ${port}. Another program has it.`),
+  )
+  .listen(port, "127.0.0.1", () =>
+    process.stdout.write(`Ducky is running at http://127.0.0.1:${port}\n`),
+  );
 if (remote)
-  listen(
-    remote,
-    remotePort,
-    `Paired devices reach it at ${publicOrigin} through port ${remotePort}`,
+  openDevices(remote, socket).then(
+    () => process.stdout.write(`Paired devices reach it at ${publicOrigin}\n`),
+    (error) =>
+      stop(
+        error.message === inUse
+          ? inUse
+          : "The dashboard could not open its socket for the paired devices.",
+      ),
   );
 
-// As a child of the service, it ends with it, and gives the ports back.
+// As a child of the service, it ends with it, and gives the port back.
 if (process.send) process.on("disconnect", () => process.exit(0));

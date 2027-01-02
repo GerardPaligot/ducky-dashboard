@@ -20,6 +20,7 @@ import { openComputers, openLink } from "./computers/index.ts";
 import { openJoined } from "./computers/joined.ts";
 import { realGit } from "./git.ts";
 import { openDashboard, runDashboard } from "./dashboard-service.ts";
+import { openTunnel } from "./tunnel-service.ts";
 import { createDucky } from "./server.ts";
 import { sendPush } from "./push.ts";
 import { openRecords } from "./records.ts";
@@ -142,6 +143,7 @@ openDashboard({
   note: failures.note,
   run: () => runDashboard({ socket: doors.dashboard, note: failures.note }),
 });
+openTunnel({ isInstalled: !!services.updates, note: failures.note });
 if (services.updates)
   try {
     const left = whatIsLeft({ dbPath, door: doors.command });

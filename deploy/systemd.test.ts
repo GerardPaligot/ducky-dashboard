@@ -65,6 +65,12 @@ test("A service comes back and leaves its agents, and a job does neither", async
     unit(),
     /^Restart=always\nRestartSec=10\nKillMode=process\n\n\[Install\]\nWantedBy=default\.target\n$/m,
   );
+  // Such as the tunnel, whose first process is not SSH.
+  await systemd.write({ ...service, whole: true });
+  assert.match(
+    unit(),
+    /^Restart=always\nRestartSec=10\nKillMode=control-group\n\n/m,
+  );
   await systemd.write({ ...service, keep: false });
   assert.match(unit(), /^Restart=no\nKillMode=control-group\n\n/m);
   assert.doesNotMatch(unit(), /RestartSec/);

@@ -45,7 +45,7 @@ const plain = (text) => text.replace(/%%/g, "%");
 const unquoted = (text) =>
   plain(text.replace(/\\(.)/g, (_, sign) => (sign === "n" ? "\n" : sign)));
 
-export const unitOf = ({ label, args, cwd, env, log, keep }) =>
+export const unitOf = ({ label, args, cwd, env, log, keep, whole }) =>
   [
     "[Unit]",
     `Description=${label}`,
@@ -62,10 +62,9 @@ export const unitOf = ({ label, args, cwd, env, log, keep }) =>
     `StandardError=append:${percent(log)}`,
     "UMask=0077",
     "OOMPolicy=continue",
+    ...(keep ? ["Restart=always", "RestartSec=10"] : ["Restart=no"]),
     // The agents that Ducky started go on after a restart. A job ends with all it started.
-    ...(keep
-      ? ["Restart=always", "RestartSec=10", "KillMode=process"]
-      : ["Restart=no", "KillMode=control-group"]),
+    `KillMode=${keep && !whole ? "process" : "control-group"}`,
     "",
     "[Install]",
     "WantedBy=default.target",

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { manager } from "../deploy/service.mjs";
 import { labels, writeDashboard } from "../deploy/services.mjs";
-import { linked, lockReleases, readProgress } from "./storage/release.ts";
+import { afterUpdate } from "./after-update.ts";
 
 const between = 5000;
 
@@ -45,7 +45,7 @@ export function runDashboard({
   }
 
   return {
-    // Once it gave its ports back.
+    // Once it gave its port back.
     async stop() {
       over = true;
       clearTimeout(timer);
@@ -74,7 +74,7 @@ const ofSystem = {
 };
 
 // The script of an older version updates to this one, and knows only one service. It can still
-// go back, and then needs the ports. So the dashboard is a child until this script is done.
+// go back, and then needs the port. So the dashboard is a child until this script is done.
 export function openDashboard({
   every = 1000,
   folder = join(homedir(), ".ducky"),
@@ -93,45 +93,26 @@ export function openDashboard({
 }) {
   if (isInstalled && system.isThere()) return { close() {} };
   let child = run();
-  let timer: NodeJS.Timeout | undefined;
 
   async function install() {
-    // The next release waits, and a script that runs has it until its end.
-    const lock = lockReleases(folder);
-    if (!lock) return false;
+    await child.stop();
     try {
-      // Another version can have begun meanwhile.
-      if (!isDone()) return false;
-      await child.stop();
-      try {
-        await system.install();
-      } catch {
-        note(
-          "The service of the dashboard could not be installed, so Ducky runs it itself until its next start.",
-        );
-        await system.remove().catch(() => {});
-        child = run();
-      }
-      return true;
-    } finally {
-      lock.close();
+      await system.install();
+    } catch {
+      note(
+        "The service of the dashboard could not be installed, so Ducky runs it itself until its next start.",
+      );
+      await system.remove().catch(() => {});
+      child = run();
     }
   }
 
-  function isDone() {
-    const last = readProgress(folder);
-    return last?.step === "done" && last.commit === linked(folder, "current");
-  }
-
-  const look = () =>
-    (timer = setTimeout(async () => {
-      const over = isDone() && (await install().catch(() => false));
-      if (!over) look();
-    }, every).unref());
-  if (isInstalled) look();
+  const waiting = isInstalled
+    ? afterUpdate({ every, folder, work: install })
+    : undefined;
   return {
     close() {
-      clearTimeout(timer);
+      waiting?.close();
       void child.stop();
     },
   };

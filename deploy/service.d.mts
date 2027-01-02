@@ -5,6 +5,7 @@ export type Service = {
   env: Record<string, string | undefined>;
   log: string; // stdout and stderr, appended
   keep: boolean; // true: starts again when it stops. false: runs once
+  whole?: boolean; // a stop ends all that it started. Only Linux has to know
 };
 export type Known = {
   args: string[];

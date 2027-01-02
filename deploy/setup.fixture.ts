@@ -255,10 +255,12 @@ type How = {
   sending?: number;
   // A version from before the dashboard, which serves its page itself.
   old?: boolean;
+  // A version with a dashboard, from before the socket of the paired devices.
+  port?: boolean;
 };
 
 // A small Ducky, as a version of GitHub.
-const app = (version: string, { broken = "", old, sending = 0 }: How) => `
+const app = (version: string, { broken = "", old, port, sending = 0 }: How) => `
 import { createServer } from "node:http";
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -288,11 +290,15 @@ else {
     note,
     run: () => runDashboard({ entry: "dist/command/dashboard.mjs", note, socket: doorsOf(env.DUCKY_DB).dashboard }),
   });
+  if (${!port}) {
+    const { openTunnel } = await import(${JSON.stringify(join(worktree, "server/tunnel-service.ts"))});
+    openTunnel({ isInstalled: true, note });
+  }
 }
 `;
 
 // Its dashboard, which passes everything but the page.
-const page = ({ brokenPage = "" }: How) => `
+const page = (version: string, { brokenPage = "", port }: How) => `
 import { createServer, request } from "node:http";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -306,6 +312,10 @@ createServer((req, res) => {
     answer.pipe(res);
   }).on("error", () => ((res.statusCode = 503), res.end())).end();
 }).listen(env.DUCKY_PORT || 4179, "127.0.0.1");
+if (${!port} && env.DUCKY_PUBLIC_ORIGIN) {
+  const { openDevices } = await import(${JSON.stringify(join(worktree, "command/dashboard/devices.ts"))});
+  await openDevices(createServer((_, res) => res.end(${JSON.stringify(version)})), env.DUCKY_DASHBOARD_SOCKET);
+}
 if (process.send) process.on("disconnect", () => process.exit(0));
 `;
 
@@ -360,7 +370,8 @@ case "$PWD $1" in '${ducky} ci') ln -s '${worktree}/node_modules' node_modules ;
         writeFileSync(join(at, path), text);
       };
       cpSync(join(worktree, "deploy"), join(at, "deploy"), { recursive: true });
-      if (!how.old) write("dist/command/dashboard.mjs", page(how));
+      if (!how.old) write("dist/command/dashboard.mjs", page(version, how));
+      if (!how.old && !how.port) write("command/dashboard/devices.ts", "");
       write("package.json", '{"type":"module"}');
       write("dist/index.html", version);
       write("node_modules/tsx/dist/cli.mjs", app(version, how));

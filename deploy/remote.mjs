@@ -20,8 +20,8 @@ import {
   serverEnv,
   writeDashboard,
   writeServer,
-  writeTunnel,
 } from "./services.mjs";
+import { endFor, writeTunnel } from "./tunnel.mjs";
 
 const usage =
   "Usage: npm run remote:setup -- [gateway] [https://ducky.example.com] [user@server] [--folder <folder> --listen <address:port> --allow <address>]";
@@ -138,17 +138,14 @@ if (server) {
     "The values were not saved, because the server is not known. Give user@server to save them.",
   );
 if (!only) {
-  const localPort =
-    process.env.DUCKY_REMOTE_PORT || running.DUCKY_REMOTE_PORT || "4180";
   const env = serverEnv(running, {
     ...process.env,
     DUCKY_PUBLIC_ORIGIN: origin,
-    DUCKY_REMOTE_PORT: localPort,
   });
   await writeServer(env);
   // Without one, the version is from before it, and its server has both ports.
   if (existsSync(dashboardIn(join(live, "current")))) await writeDashboard(env);
-  const line = await writeTunnel(server, localPort);
+  const line = await writeTunnel(server, endFor(join(live, "current"), env));
   recordServices(live, services);
   console.log(`Prepared, not started:
 ${[key, ...Object.values(files())]

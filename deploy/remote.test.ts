@@ -15,6 +15,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { devicesBeside, doorsOf } from "../command/doors.ts";
 import { gitId } from "../server/storage/release.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -308,7 +309,7 @@ test(
     const { PATH, ...variables } = read(service).EnvironmentVariables;
     assert.deepEqual(variables, {
       ...{ DUCKY_REPOSITORY: "/sample", DUCKY_PORT: "4199" },
-      ...{ DUCKY_PUBLIC_ORIGIN: origin, DUCKY_REMOTE_PORT: "4180" },
+      DUCKY_PUBLIC_ORIGIN: origin,
     });
     assert.doesNotMatch(PATH, /node_modules\/\.bin|node-gyp-bin/);
     assert.equal(statSync(service).mode & 0o777, 0o600);
@@ -316,7 +317,7 @@ test(
       join(agents, "local.ducky.tunnel.plist"),
     );
     assert.deepEqual(tunnel.slice(-2), [
-      "127.0.0.1:4180:127.0.0.1:4180",
+      "127.0.0.1:4180:" + devicesBeside(doorsOf(undefined, w.home).dashboard),
       server,
     ]);
     // The line for the server, then the command that starts both.

@@ -19,6 +19,13 @@ const inFolder = (folder: string): Doors => ({
   dashboard: join(folder, "dashboard.sock"),
 });
 
+// The folder in the place of one whose path cannot be used.
+function shortFolder(path: string) {
+  const hash = createHash("sha256").update(path).digest("hex").slice(0, 16);
+  // Not the folder of TMPDIR, which a terminal and a service can have different.
+  return `/tmp/ducky-${process.getuid!()}-${hash}`;
+}
+
 // `database` can begin with `~/`, as in the settings of the service.
 export function doorsOf(
   database = "~/.ducky/projects.sqlite",
@@ -27,12 +34,21 @@ export function doorsOf(
   const path = resolve(database.replace(/^~\//, () => home + "/"));
   const doors = inFolder(path + "-door");
   if (Buffer.byteLength(doors.dashboard) <= longest) return doors;
-  const hash = createHash("sha256").update(path).digest("hex").slice(0, 16);
-  // Not the folder of TMPDIR, which a terminal and a service can have different.
-  return inFolder(`/tmp/ducky-${process.getuid!()}-${hash}`);
+  return inFolder(shortFolder(path));
 }
 
 export const beside = (door: string) => inFolder(dirname(door));
+
+// The one of the dashboard for the paired devices. It is not in `Doors`, because the service
+// opens all of those. SSH replaces `${NAME}` in its path, and has no sign to prevent it. The
+// other sockets stay where an older version looks for them.
+export function devicesBeside(door: string) {
+  const folder = dirname(door);
+  return join(
+    folder.includes("${") ? shortFolder(folder) : folder,
+    "devices.sock",
+  );
+}
 
 const folderOf = (door: string) =>
   lstatSync(dirname(door), { throwIfNoEntry: false });
@@ -59,7 +75,26 @@ const answers = (path: string) =>
 export const inUse =
   "Another Ducky already uses this database. Stop it, or set DUCKY_DB to another file.";
 
-// Opens every door, or none. What a service that stopped left is removed.
+// What a program that stopped left is removed.
+async function listen(path: string, server: Server) {
+  rmSync(path, { force: true });
+  await new Promise<void>((done, fail) => {
+    server.once("error", fail);
+    server.listen(path, () => {
+      server.off("error", fail);
+      done();
+    });
+  });
+  chmodSync(path, 0o600);
+}
+
+export async function openDoor(path: string, server: Server) {
+  openPrivate(dirname(path));
+  if (await answers(path)) throw Error(inUse);
+  await listen(path, server);
+}
+
+// Opens every door, or none.
 export async function openDoors(
   doors: Doors,
   servers: Record<DoorName, Server>,
@@ -67,15 +102,5 @@ export async function openDoors(
   openPrivate(dirname(doors.command));
   const names = Object.keys(doors) as DoorName[];
   for (const name of names) if (await answers(doors[name])) throw Error(inUse);
-  for (const name of names) {
-    rmSync(doors[name], { force: true });
-    await new Promise<void>((done, fail) => {
-      servers[name].once("error", fail);
-      servers[name].listen(doors[name], () => {
-        servers[name].off("error", fail);
-        done();
-      });
-    });
-    chmodSync(doors[name], 0o600);
-  }
+  for (const name of names) await listen(doors[name], servers[name]);
 }
