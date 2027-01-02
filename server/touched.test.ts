@@ -38,6 +38,7 @@ const whole = [
   "/api/task-commands",
   ...["/api/computers", "/api/computers/check", "/api/computers/clone"],
   "/api/computers/runs-on",
+  "/api/setup/apply",
 ];
 const named = [
   ...["/api/accounts", "/api/action", "/api/bug-tests", "/api/chats"],

@@ -6,7 +6,12 @@ import {
 } from "../../shared/reviewer-choice.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { asksOnly, decidesAlone } from "../../shared/asking.ts";
-import { chiefOf, choiceOf, noChief } from "../../shared/blocked.ts";
+import {
+  chiefOf,
+  choiceOf,
+  noChief,
+  withChoice,
+} from "../../shared/blocked.ts";
 import { correctsNames } from "../../shared/finding-kinds.ts";
 import { linkOf } from "../../shared/follow-sync.ts";
 import { mergerNames, mergingOf } from "../../shared/final.ts";
@@ -15,6 +20,7 @@ import { placeNames, reviewPlaceOf } from "../../shared/local.ts";
 import {
   firstLimits,
   limitsOf,
+  withLimit,
   reviewersName,
   runningName,
 } from "../../shared/limits.ts";
@@ -74,6 +80,7 @@ import {
   wordIn,
   wordsIn,
   type At,
+  type SetupPlaces,
   type Setting,
   raised,
 } from "./setting.ts";
@@ -295,13 +302,34 @@ function sent(request: WorkflowRequest) {
   throw new Refusal(409, `Check this value. ${message}`);
 }
 
+const withWorkflows = (
+  { places }: At,
+  change: Partial<SetupPlaces["workflows"]>,
+): SetupPlaces => ({
+  ...places,
+  workflows: { ...places.workflows, ...change },
+});
+
+// The list with another row for this place, or without one.
+const withRow = <T extends { sourceId: string }>(
+  all: T[] = [],
+  sourceId: string,
+  row?: T,
+) => [...all.filter((r) => r.sourceId !== sourceId), ...(row ? [row] : [])];
+
 const needsChief = (at: At, by: SetupValue) => {
   if (["later", "lead"].includes(wordIn(by)) && !chiefAt(at))
     throw new Refusal(409, noChief);
 };
 
+function checkApprover(at: At, by: SetupValue) {
+  needsChief(at, by);
+  if (by !== "you" && !workflowAt(at).on)
+    throw new Refusal(409, "The workflow is off, so you approve.");
+}
+
 // As the page says them before it lets Ducky merge.
-async function mergeRisks({ ducky, project }: At) {
+export async function mergeRisks({ ducky, project }: At) {
   const audience =
     project && hasCode(project)
       ? await startFacts(ducky)
@@ -337,6 +365,15 @@ const decisions: Setting[] = [
         lines: by === "lead" ? await mergeRisks(at) : [],
       };
     },
+    put(at, value) {
+      needsChief(at, value);
+      const { sourceId } = at;
+      const by = value as Merging["by"];
+      const { merging } = at.places.workflows;
+      return withWorkflows(at, {
+        merging: withRow(merging, sourceId, { ...mergingAt(at), by }),
+      });
+    },
     asks: (_, __, after) =>
       after === "lead"
         ? "Ducky then merges, and nobody else looks at the work before it. It does not fit a project where a merge also deploys."
@@ -350,6 +387,15 @@ const decisions: Setting[] = [
     normal: (_, value) => wordsIn(value).map((path) => path.trim()),
     request: ({ sourceId }, value) =>
       sent({ type: "guard", sourceId, guarded: wordsIn(value) }),
+    put(at, value) {
+      const { sourceId } = at;
+      const guarded = wordsIn(value);
+      sent({ type: "guard", sourceId, guarded });
+      const { merging } = at.places.workflows;
+      return withWorkflows(at, {
+        merging: withRow(merging, sourceId, { ...mergingAt(at), guarded }),
+      });
+    },
     asks: (_, before, after) =>
       wordsIn(before).some((path) => !wordsIn(after).includes(path))
         ? "Ducky can then merge a change of these files by itself."
@@ -390,6 +436,17 @@ const decisions: Setting[] = [
         ],
       };
     },
+    put(at, value) {
+      if (!inTeam(at)) needsChief(at, value);
+      const { answering } = at.places.workflows;
+      return withWorkflows(at, {
+        answering: withChoice(
+          { answering, follows: at.places.follows },
+          at.sourceId,
+          value as AnswererChoice,
+        ),
+      });
+    },
     asks(at, _, after) {
       const by =
         after === "team"
@@ -405,11 +462,18 @@ const decisions: Setting[] = [
     allowed: () => choice(answererNames),
     read: (at) => approverOf(at.sourceId, at.places).by,
     request(at, value) {
-      needsChief(at, value);
-      if (value !== "you" && !workflowAt(at).on)
-        throw new Refusal(409, "The workflow is off, so you approve.");
+      checkApprover(at, value);
       const by = value as Approving["by"];
       return sent({ type: "approving", sourceId: at.sourceId, by });
+    },
+    put(at, value) {
+      checkApprover(at, value);
+      const { sourceId } = at;
+      const by = value as Approving["by"];
+      const { approving } = at.places.workflows;
+      return withWorkflows(at, {
+        approving: withRow(approving, sourceId, { sourceId, by }),
+      });
     },
     asks: (_, __, after) =>
       after === "you"
@@ -425,7 +489,14 @@ const starts: Setting[] = [
     ...{ ...begin, key: "start.stack", name: settingNames.stack },
     first: "off",
     allowed: () => switched(stackNames),
-    read: ({ ducky, sourceId }) => onOff(ducky.workflows.stacks(sourceId)),
+    read: ({ places, sourceId }) =>
+      onOff(places.workflows.stacking?.some((s) => s.sourceId === sourceId)),
+    put(at, value) {
+      const { sourceId } = at;
+      const row = isOn(value) ? { sourceId } : undefined;
+      const { stacking } = at.places.workflows;
+      return withWorkflows(at, { stacking: withRow(stacking, sourceId, row) });
+    },
     async request({ ducky, sourceId }, value) {
       const problem = isOn(value)
         ? await stackProblem(ducky, sourceId)
@@ -441,12 +512,23 @@ const starts: Setting[] = [
     ...{ ...begin, key: "start.refine", name: settingNames.refine },
     first: "on",
     allowed: () => switched(refineNames),
-    read: ({ ducky, sourceId }) =>
-      onOff(!ducky.workflows.refining().some((r) => r.sourceId === sourceId)),
+    read: ({ places, sourceId }) =>
+      onOff(!places.workflows.refining?.some((r) => r.sourceId === sourceId)),
+    put(at, value) {
+      const { sourceId } = at;
+      const row = isOn(value) ? undefined : { sourceId };
+      const { refining } = at.places.workflows;
+      return withWorkflows(at, { refining: withRow(refining, sourceId, row) });
+    },
     request: ({ sourceId }, value) =>
       sent({ type: "refining", sourceId, on: isOn(value) }),
   },
 ];
+
+const runningRequest = (sourceId: string, value: SetupValue) => ({
+  ...({ type: "project", sourceId } as const),
+  running: value === "same" ? ("same" as const) : Number(value),
+});
 
 const limits: Setting[] = [
   {
@@ -471,10 +553,11 @@ const limits: Setting[] = [
     read: (at) => String(limitsAt(at).running ?? "same"),
     request: ({ sourceId }, value) => ({
       path: "/api/limits",
-      request: {
-        ...{ type: "project", sourceId },
-        running: value === "same" ? value : Number(value),
-      },
+      request: runningRequest(sourceId, value),
+    }),
+    put: ({ places, sourceId }, value) => ({
+      ...places,
+      limits: withLimit(places.limits, runningRequest(sourceId, value)),
     }),
     asks: raised,
   },
@@ -548,6 +631,12 @@ const harness: Setting = {
         : [],
     };
   },
+  put: (at, value) => ({
+    ...at.places,
+    harnesses: withHarness(
+      ...([at.places.harnesses, at.sourceId, harnessIn(at, value)] as const),
+    ),
+  }),
   asks: () => "The next agents start with other instructions.",
 };
 

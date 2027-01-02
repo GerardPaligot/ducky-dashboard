@@ -56,7 +56,7 @@ export const asSeen = (request: TeamRequest, seen: string): TeamRequest =>
     ? teamRequest.parse({ ...request, seen })
     : teamRequest.parse(request);
 
-const differenceText = ({ after, before, what }: Difference) =>
+export const differenceText = ({ after, before, what }: Difference) =>
   before === undefined && after === undefined
     ? what
     : `${what}: ${before ?? "none"} → ${after ?? "none"}`;

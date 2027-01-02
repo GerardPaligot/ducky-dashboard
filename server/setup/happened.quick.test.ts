@@ -25,7 +25,7 @@ const ofTests = testActions.map((a) => a.name);
 const setup = ({ command, name }: { command: string; name: string }) =>
   [
     ...["set", "project", "bot", "team", "computer", "device"],
-    ...["account", "list", "update"],
+    ...["account", "list", "setup", "update"],
   ].includes(command) || ofTests.includes(name);
 
 // Those that never ask for a code. Nothing looks for their lost answer.
@@ -277,4 +277,12 @@ test("An update counts from the code on, also when it fails later", async () => 
   assert.equal(await at(old, before), "nothing");
   assert.equal(await at(old), "nothing");
   assert.equal(await at({ commit } as never), "done");
+});
+
+test("A setup file was applied when its row is there", async () => {
+  const seen = lookFor({ id: id(50) });
+  const at = (has: boolean) =>
+    look("setup-apply", ducky({ setups: { has: () => has } }), seen);
+  assert.equal(await at(true), "done");
+  assert.equal(await at(false), "nothing");
 });

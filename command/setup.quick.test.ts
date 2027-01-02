@@ -1,6 +1,9 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { folder } from "../testing/folder.ts";
 import { type SetupAnswer } from "../shared/schema/setup.ts";
 import { run, type Tools } from "./commands.ts";
 import { type Service } from "./service.ts";
@@ -173,4 +176,37 @@ test("What only one answer has is printed after what Ducky did", async () => {
   assert.deepEqual(await ducky("project", "add", "/site"), {
     ...{ body: "Limit: 6 → 4\na\nb\nIt works until 10:10.\n", code: 0 },
   });
+});
+
+test("A setup file is written once, and sent as it is", async () => {
+  const { asked, ducky, sent } = terminal([app]);
+  const path = join(folder("setup"), "setup.json");
+  assert.match(
+    String(await ducky("setup", "export", path)),
+    /^Wrote .*setup\.json\./,
+  );
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), answer);
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  const own = JSON.stringify({ any: ["value"] });
+  writeFileSync(path, own);
+  await assert.rejects(ducky("setup", "export", path), /is there already/);
+  assert.equal(readFileSync(path, "utf8"), own);
+  assert.ok(asked.includes("/api/setup/export?project=p1"));
+  await ducky("setup", "apply", path);
+  await ducky("setup", "apply", path, "--team", "My team");
+  const file = { any: ["value"] };
+  assert.deepEqual(sent, [
+    [
+      "/api/confirmations/propose",
+      { action: "setup-apply", projectId: "p1", input: { file } },
+    ],
+    [
+      "/api/confirmations/propose",
+      { action: "setup-apply", input: { file, team: "My team" } },
+    ],
+  ]);
+  writeFileSync(path, "{");
+  await assert.rejects(ducky("setup", "apply", path), /is not JSON/);
+  await assert.rejects(ducky("setup", "apply", path + "x"), /not be read/);
+  await assert.rejects(ducky("setup", "apply"), /ducky setup apply <file>/);
 });

@@ -37,7 +37,7 @@ test("A bot can read nothing of the setup", async (t) => {
   const { requestId } = await w.launch();
   const agents = [{ tool: "paseo", id: w.agent(requestId) }];
   const bot = terminal(w, { signs: async () => ({ agents, unclear: false }) });
-  for (const args of [["settings"], ["project"], ["bot"], ["account"]])
+  for (const args of [["settings"], ["project"], ["bot"], ["setup", "export"]])
     await assert.rejects(bot.ducky(...args), { message: forOwner });
 });
 

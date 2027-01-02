@@ -253,6 +253,8 @@ test("Only these routes have rules of their own", async (t) => {
       "GET /api/blocked": "block",
       "POST /api/blocked": "block",
       "POST /api/branch": "name",
+      "GET /api/setup/export": "mac",
+      "POST /api/setup/apply": "mac",
       "GET /api/setup/:part": "mac",
       "GET /api/command": "mac",
       "GET /api/check": "check",

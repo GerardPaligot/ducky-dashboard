@@ -38,8 +38,7 @@ export function invented({ places, more }: Invented) {
       list: () => workflows?.saved ?? [],
       rules: () => workflows?.rules ?? [],
       places: () => workflows?.places ?? [],
-      stacks: (id: string) =>
-        workflows?.stacking?.some((s) => s.sourceId === id) ?? false,
+      stacking: () => workflows?.stacking ?? [],
       refining: () => workflows?.refining ?? [],
     },
     checks: {

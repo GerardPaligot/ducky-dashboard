@@ -27,7 +27,9 @@ function world() {
   };
   write(".gitignore", readFileSync(join(root, ".gitignore")));
   mkdirSync(join(app, "scripts"));
-  cpSync(join(root, "scripts/private.mjs"), join(app, "scripts/private.mjs"));
+  mkdirSync(join(app, "shared"));
+  for (const file of ["scripts/private.mjs", "shared/private-addresses.ts"])
+    cpSync(join(root, file), join(app, file));
   return {
     app,
     write,

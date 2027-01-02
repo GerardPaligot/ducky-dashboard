@@ -41,6 +41,12 @@ export function setMerger(
   save(db, { ...known, by, since });
 }
 
+export const setGuarded = (
+  db: DatabaseSync,
+  sourceId: string,
+  guarded: string[],
+) => void save(db, { ...mergingOf(list(db), sourceId), guarded });
+
 // How the choice "later" is stored. An older release reads it as the owner, and drops the
 // rest where it can.
 const written = <T extends { by: string }>({ by, ...rest }: T) =>
@@ -88,7 +94,7 @@ export const setFirstAnswerer = (db: DatabaseSync, sourceId: string) =>
       JSON.stringify({ sourceId, by: "you", first: true } satisfies Answering),
     );
 
-function setApprover(db: DatabaseSync, value: Approving) {
+export function setApprover(db: DatabaseSync, value: Approving) {
   // An older release refuses every choice when one of them has another field.
   if (value.by === "later") raiseFormat(db, ownerFirst);
   db.prepare("INSERT OR REPLACE INTO approving VALUES (?,?)").run(
@@ -134,7 +140,7 @@ export function openChecks(path: At) {
     setMerger: (sourceId: string, by: Merging["by"]) =>
       setMerger(db, sourceId, by),
     setGuarded: (sourceId: string, guarded: string[]) =>
-      save(db, { ...of(sourceId), guarded }),
+      setGuarded(db, sourceId, guarded),
     answering: () => answers(),
     setAnswerer: (sourceId: string, by: AnswererChoice) =>
       setAnswerer(db, sourceId, by),

@@ -113,6 +113,25 @@ export const savePlace = (db: DatabaseSync, value: ReviewPlace) =>
     )
     .run(value.sourceId, JSON.stringify(value));
 
+export const setStacking = (db: DatabaseSync, sourceId: string, on: boolean) =>
+  void db
+    .prepare(
+      on
+        ? "INSERT OR IGNORE INTO stacking VALUES (?)"
+        : "DELETE FROM stacking WHERE sourceId=?",
+    )
+    .run(sourceId);
+
+// A row is for a project where the owner turned it off.
+export const setRefining = (db: DatabaseSync, sourceId: string, on: boolean) =>
+  void db
+    .prepare(
+      on
+        ? "DELETE FROM refining WHERE sourceId=?"
+        : "INSERT OR IGNORE INTO refining VALUES (?)",
+    )
+    .run(sourceId);
+
 // What continues the work in each project, and the workflow of each task.
 export function openWorkflows(path: At) {
   const toRuns = createRows(run);
@@ -236,22 +255,12 @@ export function openWorkflows(path: At) {
     // Whether the pull request of an early task opens on the branch of the one before it.
     stacks: (sourceId: string) =>
       !!db.prepare("SELECT 1 FROM stacking WHERE sourceId=?").get(sourceId),
-    setStacking(sourceId: string, on: boolean) {
-      db.prepare(
-        on
-          ? "INSERT OR IGNORE INTO stacking VALUES (?)"
-          : "DELETE FROM stacking WHERE sourceId=?",
-      ).run(sourceId);
-    },
+    setStacking: (sourceId: string, on: boolean) =>
+      setStacking(db, sourceId, on),
     stacking: () => keptStacking(),
     // The projects where the owner turned off the suggestion to refine a big task first.
-    setRefining(sourceId: string, on: boolean) {
-      db.prepare(
-        on
-          ? "DELETE FROM refining WHERE sourceId=?"
-          : "INSERT OR IGNORE INTO refining VALUES (?)",
-      ).run(sourceId);
-    },
+    setRefining: (sourceId: string, on: boolean) =>
+      setRefining(db, sourceId, on),
     refining: () => keptRefining(),
     list: (): Workflow[] => keptSaved(),
     save: (value: Workflow) => saveWorkflow(db, value),

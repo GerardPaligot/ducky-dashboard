@@ -2,15 +2,21 @@
 // from it. See `.agents/docs/flows/setup.md`.
 import { type Allowed, type SetupValue } from "../../shared/schema/setup.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { isTeamId, type TeamEdit } from "../../shared/schema/team.ts";
 import { type Context } from "../context.ts";
 import { placesOf } from "../team.ts";
+
+// With what a setup file changes in a project and no team gives.
+export type SetupPlaces = ReturnType<typeof placesOf> & {
+  workflows: Pick<NonNullable<Snapshot["workflows"]>, "refining" | "stacking">;
+};
 
 // Where a setting is read: a checkout, a team, or Ducky itself, which has no `sourceId`.
 export type At = {
   ducky: Context;
   // Everything about bots and workflows, as the database has it now.
-  places: ReturnType<typeof placesOf>;
+  places: SetupPlaces;
   sourceId: string;
   project?: DuckyProject;
 };
@@ -19,7 +25,20 @@ export const atPlace = (
   ducky: Context,
   sourceId = "",
   project = ducky.projects.list().find((p) => p.sourceId === sourceId),
-): At => ({ ducky, places: placesOf(ducky), sourceId, project });
+): At => {
+  const places = placesOf(ducky);
+  return {
+    ...{ ducky, sourceId, project },
+    places: {
+      ...places,
+      workflows: {
+        ...places.workflows,
+        stacking: ducky.workflows.stacking(),
+        refining: ducky.workflows.refining(),
+      },
+    },
+  };
+};
 
 export const inTeam = ({ sourceId }: Pick<At, "sourceId">) =>
   isTeamId(sourceId);
@@ -52,6 +71,8 @@ export type Setting = {
   ): Maybe<{ path: string; request: unknown; lines?: string[] }>;
   // The same for what a team gives to the projects that follow it.
   edit?(at: At, value: SetupValue): TeamEdit;
+  // The places with this value, for a setting of a setup file that has no edit.
+  put?(at: At, value: SetupValue): SetupPlaces;
   // Why this change needs a code: it gives a right, spends more, or removes something.
   asks?(at: At, before: SetupValue, after: SetupValue): string | undefined;
   // The order of a list counts.

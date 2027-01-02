@@ -73,7 +73,7 @@ const nearProject: Near = async (given, tools) => ({
   project: (await projectHere(tools.service(), given, tools))?.id,
 });
 
-const nearTeam: Near = async (given, tools) => {
+export const placeNear: Near = async (given, tools) => {
   const { project, team } = given;
   if (team === undefined) return nearProject(given, tools);
   if (project !== undefined) throw wrong("Give --project or --team, not both.");
@@ -83,7 +83,7 @@ const nearTeam: Near = async (given, tools) => {
 // Where an action counts, as its row says. Undefined lets the command find the project.
 async function placeOf({ place }: Row, given: Given, tools: Own) {
   if (place === "project" && given.team === undefined) return undefined;
-  const near = place === "team" ? nearTeam : ofDucky;
+  const near = place === "team" ? placeNear : ofDucky;
   return (await near(given, tools)).project ?? null;
 }
 
@@ -169,7 +169,7 @@ const groups: Group[] = [
     takes: ["computer", "project", "tool"],
   },
   {
-    ...{ name: "bot", part: "bots", one: "Reviewer", near: nearTeam },
+    ...{ name: "bot", part: "bots", one: "Reviewer", near: placeNear },
     about: "Shows the bots of a project or a team, or the fields of one.",
     options: ["project", "team"],
     takes: ["tool", "where"],
@@ -274,7 +274,7 @@ export const setupCommands: Command[] = [
     async run(given, tools) {
       const [name, ...more] = given.values;
       if (more.length) throw wrong("Give one group, or none for all of them.");
-      const near = await nearTeam(given, tools);
+      const near = await placeNear(given, tools);
       return shown(given, tools, "settings", { ...near, name });
     },
   },

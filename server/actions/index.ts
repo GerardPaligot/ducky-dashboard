@@ -11,6 +11,7 @@ import { set } from "./set.ts";
 import { accountActions } from "./setup-accounts.ts";
 import { computerActions } from "./setup-computers.ts";
 import { deviceActions } from "./setup-devices.ts";
+import { fileActions } from "./setup-file.ts";
 import { listActions } from "./setup-lists.ts";
 import { updateActions } from "./setup-update.ts";
 import { botActions } from "./setup-bots.ts";
@@ -28,7 +29,7 @@ export const actions: Action[] = [
   ...compassActions,
   ...[merge, complete, clean, ...endActions],
   ...[...computerActions, ...deviceActions, ...accountActions],
-  ...[...listActions, ...updateActions],
+  ...[...listActions, ...updateActions, ...fileActions],
   ...[
     openWork,
     set,

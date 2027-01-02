@@ -11,7 +11,9 @@ import { branchOf, defaultBranch } from "../orchestrators/index.ts";
 import { ok, refuse, type Answer, type Routes } from "../route.ts";
 import { rootAt } from "../located.ts";
 
-type Ducky = Pick<Context, "projects" | "services" | "workflows">;
+type Ducky = Pick<Context, "projects" | "services"> & {
+  workflows: Pick<Context["workflows"], "placeOf">;
+};
 
 // Whether the pull request of an early task can open on the one before it, from an answer of
 // now.
@@ -60,7 +62,7 @@ export async function stackProblem(ducky: Ducky, sourceId: string) {
 
 // The choice of the owner. Only the second one needs a check.
 export async function setStacking(
-  ducky: Ducky,
+  ducky: Pick<Context, "projects" | "services" | "workflows">,
   { on, sourceId }: Extract<WorkflowRequest, { type: "stacking" }>,
 ): Promise<Answer> {
   if (!projectAt(ducky, sourceId)) return refuse(403, notInDucky);
