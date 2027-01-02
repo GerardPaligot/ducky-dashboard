@@ -40,15 +40,15 @@ const failureOf = (error: unknown) =>
     : { refused: false };
 
 const kinds: Partial<Record<ClickKind, Kind<any>>> = {
-  merge: { call: "/merge" },
-  written: { call: "/done" },
+  merge: { call: "merge" },
+  written: { call: "end-task" },
   star: {
-    call: "/star",
+    call: "star",
     isChoice: () => true,
     apply: (data, { projectId }) => ({ ...data, starred: [projectId] }),
   },
   launch: {
-    call: "/launch",
+    call: "launch",
     doubt: (body) =>
       (body as { status: string }).status === "started"
         ? undefined
@@ -395,7 +395,7 @@ test("Data of its own is read until it can, and the request is sent once", async
   const bodies: unknown[] = [];
   const p = page({
     account: {
-      call: "/account",
+      call: "choose-account",
       isChoice: () => true,
       async own(_, body) {
         bodies.push(body);
@@ -424,7 +424,7 @@ test("Data of its own is read until it can, and the request is sent once", async
 test("A read of its own decides what an error left open", async () => {
   for (const proof of [true, undefined] as const) {
     const p = page({
-      removal: { call: "/remove", own: async () => proof },
+      removal: { call: "remove-project", own: async () => proof },
     });
     p.clicks.act({
       ...{ kind: "removal", request: {} as any, on: ["Worktrees"], title: "1" },
@@ -440,7 +440,7 @@ test("A later choice also ends the earlier one whose read it replaced", async ()
   const ends: (() => void)[] = [];
   const own = () => new Promise<void>((resolve) => ends.push(resolve));
   const p = page({
-    account: { call: "/account", isChoice: () => true, own },
+    account: { call: "choose-account", isChoice: () => true, own },
   });
   for (const title of ["a", "b"])
     p.clicks.act({

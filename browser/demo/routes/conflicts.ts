@@ -37,14 +37,16 @@ export const finishPush = (
 export const conflicts: Route[] = [
   {
     call: "author",
-    answer({ params, query }): AuthorOffer {
+    answer({ query }): AuthorOffer {
       const data = read();
-      const { branch } = pullOf(params.id, query.get("pr"));
+      const { branch } = pullOf(query.get("id")!, query.get("pr"));
       const author = data.agents.find((a) => a.branch === branch);
       if (!author) return { reason: authorReasons.unknown };
       if (["running", "waiting"].includes(author.status))
         return { reason: authorReasons.working };
-      return eligibleAgents(data, params.id).some((a) => a.id === author.id)
+      return eligibleAgents(data, query.get("id")!).some(
+        (a) => a.id === author.id,
+      )
         ? { id: author.id }
         : { reason: authorReasons.unavailable };
     },

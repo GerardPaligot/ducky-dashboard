@@ -4,7 +4,6 @@ import { setToolNames } from "../../shared/tool-names.ts";
 import { pageHeader, tokenHeader } from "../../shared/dashboard-headers.ts";
 import {
   addressOf,
-  type PageCall,
   type PageChange,
   type PageRead,
   type Values,
@@ -80,18 +79,13 @@ export function setChecking(part: keyof typeof checking, value?: boolean) {
 }
 
 // These change nothing that the page could show wrong.
-const whileChecking: string[] = [
-  ...["pair", "remove-device", "change-notifications", "install-update"],
+const whileChecking: PageChange[] = [
+  "pair",
+  "remove-device",
+  "change-notifications",
+  "install-update",
   "prompts",
-] satisfies Change[];
-
-// An address of the service, which the page still calls by itself.
-type Direct = string & {};
-export type Change = PageChange | Direct;
-const whereIs = (call: string, values?: object) =>
-  call.startsWith("/api/")
-    ? call
-    : addressOf(call as PageCall, values as never);
+];
 
 // Every request of the page passes here, so the demo needs no other switch.
 const ask = (address: string, { headers, ...init }: RequestInit) =>
@@ -130,11 +124,8 @@ async function bodyOf(response: Response, failure: string) {
       });
 }
 
-export async function read<
-  Schema extends z.ZodType,
-  Name extends PageRead = never,
->(
-  call: Name | Direct,
+export async function read<Schema extends z.ZodType, Name extends PageRead>(
+  call: Name,
   schema: Schema,
   {
     values,
@@ -142,7 +133,7 @@ export async function read<
     failure = "Cannot read this from Ducky.",
   }: { values?: Values<Name>; signal?: AbortSignal; failure?: string } = {},
 ): Promise<z.infer<Schema>> {
-  const response = await ask(whereIs(call, values), { signal }).catch(
+  const response = await ask(addressOf(call, values), { signal }).catch(
     (error) => {
       throw signal?.aborted ? error : new Unreachable(error.message);
     },
@@ -165,7 +156,7 @@ export async function readSnapshot(signal: AbortSignal, now: boolean) {
 
 // Sends a change, and says when Ducky made it. Nothing else in the page sends one.
 export async function sendChange(
-  call: Change,
+  call: PageChange,
   value: unknown,
   failure = "Could not save your changes.",
   signal?: AbortSignal,
@@ -175,7 +166,7 @@ export async function sendChange(
       409,
       "Ducky is still checking what changed. Try again in a moment.",
     );
-  const response = await ask(whereIs(call), {
+  const response = await ask(addressOf(call), {
     method: "POST",
     headers: { "Content-Type": "application/json", [tokenHeader]: token },
     body: JSON.stringify(value),
@@ -187,8 +178,11 @@ export async function sendChange(
   };
 }
 
-export const send = async (call: Change, value: unknown, failure?: string) =>
-  (await sendChange(call, value, failure)).body;
+export const send = async (
+  call: PageChange,
+  value: unknown,
+  failure?: string,
+) => (await sendChange(call, value, failure)).body;
 
 // Where the browser loads an image or a video. Those of the demo are its own.
 export const sourceOf = (src: string) =>

@@ -6,8 +6,8 @@ import { projectOf } from "./projects.ts";
 export const projectPulls: Route[] = [
   {
     call: "pulls",
-    answer({ params }) {
-      const repository = projectOf(params.id).repository.toLowerCase();
+    answer({ query }) {
+      const repository = projectOf(query.get("id")!).repository.toLowerCase();
       return {
         prs: read().prs.filter((pr) => repositoryOf(pr.url) === repository),
         readAt: new Date().toISOString(),

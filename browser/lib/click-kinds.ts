@@ -1,5 +1,5 @@
 // The actions that show at the click: the address of each one, and what it changes.
-import { type Change } from "./connection.ts";
+import { type PageChange } from "../../shared/page-calls.ts";
 import { withClick } from "../../shared/completions.ts";
 import { withCorrection } from "../../shared/goals.ts";
 import { withLimit } from "../../shared/limits.ts";
@@ -113,7 +113,7 @@ export type Requests = {
 export type ClickKind = keyof Requests;
 
 export type Kind<Request> = {
-  call: Change;
+  call: PageChange;
   // A small choice: its new value shows at the click, without words.
   isChoice?: (request: Request) => boolean;
   // The same for the same input, apart from new IDs and times.

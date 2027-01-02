@@ -8,11 +8,11 @@ One command for the terminal of the owner, for scripts and for the agents. The g
 - `command/service.ts` is the only code that knows the socket and the key, and that calls Ducky. `where` finds the socket, and sends nothing when only a port or an address is set, because that could be another Ducky. It reads the key only when it sends, never follows a redirect, and sends a key to no other address.
 - `command/answers.ts` reads only the fields that a text prints, so a newer Ducky can add some. Each text goes through `clean`, because a title can hold what moves the cursor of a terminal. `--json` prints the bytes of Ducky.
 - `command/project.ts` finds the project with `GET /api/here`. The folder wins over the repository. The login in the address of `origin` never leaves.
-- `shared/state/` decides everything about needs and tasks, as for the [answers](state.md). Never decide in the command.
-
+- `shared/state/` decides everything about needs and tasks, as for the [answers](state.md). Never decide in the command. Its `*-words.ts` files have what the page and the command both say.
+- `command/dashboard/addresses.ts` has the command of each call of the page. A new call does not compile without it, or without a reason.
 - `command/work.ts` has the commands that change the work. They send only the name of an action and its values, and [a code](confirmations.md) comes before the change. Never build a request of the page here.
 - `command/run.ts` starts an agent without a task, and its action is `server/actions/run.ts`.
-- `command/show.ts` has one row for each read of the page that no other command has. `command/outline.ts` prints any answer as names and values, so a new field needs nothing here. The route has `owned`, which refuses it to a bot with the command.
+- `command/show.ts` has one row for each read of the page that no other command has. `command/outline.ts` prints any answer as names and values, so a new field needs nothing here. The route has `owned`, which refuses it to a bot with the command. Only the one of the events has not, because a bot could already read them.
 - `command/setup.ts` and `command/setup-file.ts` have those that show and change [the setup](setup.md), with the same rule.
 
 The command runs apart from the server, also on another computer. It imports only what fits in one file, and never `server/`.

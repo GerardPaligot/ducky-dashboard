@@ -499,10 +499,10 @@ const removing =
 export const worktrees: Route[] = [
   {
     call: "worktree",
-    answer({ params, query }): WorktreeOffer {
+    answer({ query }): WorktreeOffer {
       const data = read();
       const tool = query.get("orchestrator") as OrchestratorId;
-      const { branch } = pullOf(params.id, query.get("pr"));
+      const { branch } = pullOf(query.get("id")!, query.get("pr"));
       const id = data.agents.find((a) => a.branch === branch)?.workspace?.id;
       if (!id) return { reason: worktreeReasons.none };
       if (occupied(data, id)) return { reason: worktreeReasons.occupied };
@@ -514,11 +514,6 @@ export const worktrees: Route[] = [
     },
   },
   {
-    method: "GET",
-    path: "/api/worktrees",
-    answer: shownList,
-  },
-  {
     call: "worktree-check",
     answer: (): WorktreeCheck => ({
       list: shownList(),
@@ -528,8 +523,8 @@ export const worktrees: Route[] = [
   },
   {
     call: "worktrees",
-    answer({ params }): WorktreeList {
-      const { sourceId } = projectOf(params.id);
+    answer({ query }): WorktreeList {
+      const { sourceId } = projectOf(query.get("id")!);
       const source = withOutage(read()).sources?.find((s) => s.id === sourceId);
       if (source?.outage?.blocked)
         throw new Refusal(502, "Ducky could not check Paseo.");

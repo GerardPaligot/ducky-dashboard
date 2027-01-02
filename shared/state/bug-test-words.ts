@@ -1,11 +1,11 @@
 // What a test of a bot with the known bugs of its project shows, in the words of the owner.
 export const bugTestWords = {
-  stillWorking: (agents: number) =>
+  goOn: (agents: number) =>
     agents === 1
       ? "One of its agents goes on until it ends. Ducky ignores its answer."
       : `${agents} of its agents go on until they end. Ducky ignores their answers.`,
   old: "The bot changed since, so this result is old.",
-  unread: (bugs: number) =>
+  notRead: (bugs: number) =>
     bugs === 1
       ? "One known bug does not count, because nobody can read its comment any more."
       : `${bugs} known bugs do not count, because nobody can read their comments any more.`,

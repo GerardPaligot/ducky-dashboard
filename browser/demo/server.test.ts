@@ -1,27 +1,8 @@
 import "../../testing/setup.ts";
-import { fakeServices } from "../../server/services.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addresses } from "../../command/dashboard/addresses.ts";
-import { createDucky } from "../../server/server.ts";
-import { approvePath } from "../../shared/approval.ts";
-import { blockPath } from "../../shared/blocked.ts";
-import { branchPath } from "../../shared/branches.ts";
-import { comparisonPath } from "../../shared/bug-tests.ts";
-import { compassAgentPath } from "../../shared/compass.ts";
-import { endPath, judgePath } from "../../shared/completions.ts";
-import { checkPath } from "../../shared/final.ts";
-import { leadPath } from "../../shared/chat.ts";
-import { ownPath } from "../../shared/own-bots.ts";
-import { gardenPath } from "../../shared/garden.ts";
-import { fixesPath, reviewPath } from "../../shared/local.ts";
-import { lessonPath } from "../../shared/lessons.ts";
-import { choicePath } from "../../shared/reviewer-choice.ts";
-import { splitPath } from "../../shared/splitting.ts";
 import { pageCalls } from "../../shared/page-calls.ts";
-import { screenshotPath } from "../../shared/screenshots.ts";
 import { withSubtasks } from "./routes/projects.ts";
-import { type Route } from "./route.ts";
 import { answer, routes } from "./server.ts";
 import { change } from "./state.ts";
 
@@ -33,52 +14,14 @@ const ask = async (path: string, value?: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 
-test("the demo answers the same requests as the server", () => {
-  const names = (list: (Route | (typeof ducky.routes)[number])[]) =>
-    list
-      .map((one) => {
-        const { method, path } =
-          "call" in one
-            ? { ...pageCalls[one.call], ...addresses[one.call] }
-            : one;
-        return method + " " + path;
-      })
-      .sort();
-  const ducky = createDucky(fakeServices);
-  assert.ok(ducky.routes.length > 1);
-  // Only an agent asks the first ones, never the page. The browser loads an image from the
-  // address in the snapshot, and those of the demo are its own.
-  const ofPage = ducky.routes.filter(
-    (r) =>
-      ![
-        ...[
-          approvePath,
-          blockPath,
-          branchPath,
-          choicePath,
-          comparisonPath,
-          endPath,
-          fixesPath,
-          judgePath,
-        ],
-        ...[
-          compassAgentPath,
-          gardenPath,
-          leadPath,
-          lessonPath,
-          ownPath,
-          reviewPath,
-        ],
-        splitPath,
-      ].includes(r.path) &&
-      // Only the command asks these.
-      !/^\/api\/(actions|confirmations\/)/.test(r.path) &&
-      r.path !== "/api/projects/:id/start" &&
-      !r.path.startsWith(checkPath) &&
-      !/^\/api\/talk(\/|$)/.test(r.path) &&
-      !r.path.startsWith(screenshotPath),
+test("the demo answers each call of the page", () => {
+  assert.deepEqual(
+    routes.map((r) => r.call).sort(),
+    Object.keys(pageCalls)
+      // The browser loads an image, and those of the demo are its own.
+      .filter((name) => name !== "screenshot")
+      .sort(),
   );
-  assert.deepEqual(names(routes), names(ofPage));
 });
 
 test("the demo remembers a change and refuses what it cannot do", async () => {

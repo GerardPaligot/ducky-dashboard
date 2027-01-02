@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { type z } from "zod";
-import { commands } from "../../command/commands.ts";
+import { addresses } from "../../command/dashboard/addresses.ts";
 import { botRequest } from "../../shared/schema/bots.ts";
 import { bugTestRequest } from "../../shared/schema/bug-tests.ts";
 import { chatRequest } from "../../shared/schema/chats.ts";
@@ -230,29 +230,8 @@ test("Each thing that an address does has an action", () => {
   }
 });
 
-// The page reads these, and a command says the same from another address.
-const sameIn = {
-  ...{ "/api/bug-tests": "learned", "/api/compass": "learned" },
-  ...{ "/api/garden": "learned", "/api/lessons/rules": "learned" },
-  ...{ "/api/lessons/team": "learned", "/api/computers": "computer" },
-  ...{ "/api/devices": "device", "/api/stand-ins": "account" },
-  ...{ "/api/task-commands": "list", "/api/update": "update" },
-  ...{ "/api/task-places": "settings", "/api/relay": "settings" },
-  ...{ "/api/folder": "project", "/api/stacks": "set" },
-  ...{ "/api/designs/:id": "approve", "/api/merge": "merge" },
-  ...{ "/api/roadmaps/:id/prompts": "approve", "/api/worktrees": "do" },
-  "/api/projects/:id/worktrees": "clean",
-};
-
-// Only the page reads these, each for its reason.
-const forPage = {
-  "/api/folder/commenter": "It fills the form of a new project.",
-  "/api/folders": "It fills the list of folders in that form.",
-  "/api/harness/check": "It fills the form of the harness.",
-  "/api/harness/plugins": "It fills the same form.",
-  "/api/setups": "It fills the form of a new bot.",
-  "/api/outside": "Only a click confirms a text from outside.",
-};
+// Nothing asks it. Tests read the worktrees there, without the sizes.
+const onlyInTests = "/api/worktrees";
 
 test("Each thing that the page reads is in a command, or has a reason to be only for the page", () => {
   const nothing: unknown = new Proxy(() => nothing, {
@@ -278,18 +257,15 @@ test("Each thing that the page reads is in a command, or has a reason to be only
     const asks = new RegExp(parts.join("(?:\\$\\{[^}]*\\}+|:\\w+)") + '["`?]');
     return sources.some((text) => asks.test(text));
   };
-  const known = [...Object.keys(sameIn), ...Object.keys(forPage)];
+  const reads = Object.values(addresses).filter((a) => pages.includes(a.path));
+  const named = [...reads.map((a) => a.path), onlyInTests];
   assert.deepEqual(
-    pages.filter((path) => !isAsked(path) && !known.includes(path)),
+    pages.filter((path) => !isAsked(path) && !named.includes(path)),
     [],
   );
+  // A reason is over as soon as a command reads it.
   assert.deepEqual(
-    known.filter((path) => !pages.includes(path) || isAsked(path)),
+    reads.filter((a) => "why" in a && isAsked(a.path)),
     [],
   );
-  for (const name of Object.values(sameIn))
-    assert.ok(
-      commands.some((c) => c.name === name),
-      name,
-    );
 });

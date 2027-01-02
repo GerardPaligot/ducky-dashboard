@@ -30,13 +30,6 @@ export const relay: Route[] = [
   },
   { call: "use-relay", answer: use },
   {
-    method: "POST",
-    path: "/api/relay/link",
-    answer() {
-      throw new Refusal(409, "The demo cannot pair computers.");
-    },
-  },
-  {
     call: "remove-from-relay",
     answer({ value: { id } }: Call<{ id: string }>) {
       now = { ...now, pairings: now.pairings.filter((p) => p.id !== id) };

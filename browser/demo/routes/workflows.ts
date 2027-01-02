@@ -442,11 +442,12 @@ export const baseOf = (project: { repository: string }) =>
 export const workflows: Route[] = [
   {
     call: "merged",
-    answer: ({ params }) => projectOf(params.id) && merged,
+    answer: ({ query }) => projectOf(query.get("id")!) && merged,
   },
   {
     call: "findings",
-    answer({ params: { id } }): TaskReview {
+    answer({ query }): TaskReview {
+      const id = query.get("id")!;
       if (!read().workflows?.runs.some((r) => r.id === id))
         throw new Refusal(404, "This workflow is no longer available.");
       return {

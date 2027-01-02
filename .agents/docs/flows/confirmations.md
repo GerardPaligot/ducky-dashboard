@@ -41,7 +41,7 @@ A command of the owner says what it will do before it does it. The guide says [w
 4. With `needsCode: false`, it runs at once through `POST /api/actions`, unless its draft has `asks`. Only where the page asks for no confirmation, and where nothing starts and no work ends. `ducky do` then says "It needs no code."
 5. An action of `ducky do`, or of a group of [the setup](setup.md), gets its words from its `command`, its `name` and its `values`, so it needs nothing in `command/`. Any other one needs its line in `command/work.ts`, or a file of its own as `command/run.ts`, and its [kind](command.md#who-can-use-a-command) `owner` in `command/kinds.quick.test.ts`.
 
-`server/actions/actions.quick.test.ts` fails for a new change of the owner without an action, until it is in one of its lists with a reason. An address can take several kinds of change: `server/actions/kinds.quick.test.ts` needs the action of each kind, and a line for each read of the page that no command has, with its reason. Almost every read has one: [`ducky show`](command.md#where-it-is) is where a new one goes.
+`server/actions/actions.quick.test.ts` fails for a new change of the owner without an action, until it is in one of its lists with a reason. An address can take several kinds of change: `server/actions/kinds.quick.test.ts` needs the action of each kind, and each read of the page needs a command, or its reason in `command/dashboard/addresses.ts`. Almost every read has one: [`ducky show`](command.md#where-it-is) is where a new one goes.
 
 ## Tests
 

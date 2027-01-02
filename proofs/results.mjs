@@ -796,9 +796,7 @@ await prove(async (demo) => {
   const item = { taskId: "123" };
   recorded.causes = [{ projectId, item, cause: 8, at }];
   await caused.getByRole("textbox").fill("8");
-  const reread = page.waitForResponse((r) =>
-    r.url().includes("/api/page/results?"),
-  );
+  const reread = page.waitForResponse("**/api/page/results?*");
   await caused.getByRole("button", { name: "Save" }).click();
   await caused.getByRole("link", { name: "#8" }).waitFor();
   await reread;

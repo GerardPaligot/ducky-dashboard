@@ -11,7 +11,6 @@ export const devices: Route[] = [
     answer: () => ({ devices: [] }),
   },
   { call: "pairing-key", answer: refuse },
-  { method: "POST", path: "/api/devices/notifications", answer: refuse },
   { call: "remove-device", answer: refuse },
   { call: "pair", answer: refuse },
 ];

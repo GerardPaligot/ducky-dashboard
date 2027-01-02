@@ -4,7 +4,6 @@ import { isPublicOrigin, wrongOrigin } from "../../shared/public-origin.ts";
 import { beside } from "../doors.ts";
 import { Failed, where } from "../service.ts";
 import { findCall } from "./addresses.ts";
-import { findDirect } from "./direct.ts";
 import { createDashboard } from "./serve.ts";
 
 const { env } = process;
@@ -32,7 +31,7 @@ if (publicOrigin && !isPublicOrigin(publicOrigin)) stop(wrongOrigin);
 
 const { local, remote } = createDashboard({
   ...{ publicOrigin, socket: socketHere() },
-  find: (asked) => findCall(asked) ?? findDirect(asked),
+  find: findCall,
 });
 
 const listen = (server: Server, at: number, says: string) =>

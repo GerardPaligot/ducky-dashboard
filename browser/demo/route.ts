@@ -1,17 +1,15 @@
 import { type PageCall } from "../../shared/page-calls.ts";
 
 export interface Call<Value = unknown> {
-  // The parts that the path names, such as ":id", still encoded.
-  params: Record<string, string>;
+  // The values of the address.
   query: URLSearchParams;
   // What the page sent with a change.
   value: Value;
 }
 
-// A call of the page, or an address of the service, and what the demo answers there.
-export type Route = (
-  { call: PageCall } | { method: "GET" | "POST"; path: string }
-) & {
+// What the demo answers to a call of the page.
+export type Route = {
+  call: PageCall;
   // Without a result, the page reads that the change was made.
   answer(call: Call<any>): unknown;
 };

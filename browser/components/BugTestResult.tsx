@@ -74,7 +74,7 @@ export function BugTestResult({ project, bot, test, change }: Props) {
       </p>
       {state.kind === "stopped" && <p className="waiting">{state.reason}</p>}
       {state.kind === "stopped" && working > 0 && (
-        <p>{bugTestWords.stillWorking(working)}</p>
+        <p>{bugTestWords.goOn(working)}</p>
       )}
       {old && <p className="waiting">{bugTestWords.old}</p>}
       {test.compared > leftOut.length ? (
@@ -114,7 +114,9 @@ export function BugTestResult({ project, bot, test, change }: Props) {
               <b>No clear difference</b>
             </p>
           )}
-          {unread > 0 && <p className="muted">{bugTestWords.unread(unread)}</p>}
+          {unread > 0 && (
+            <p className="muted">{bugTestWords.notRead(unread)}</p>
+          )}
           <p className="muted">{bugTestWords.compare}</p>
         </>
       ) : (

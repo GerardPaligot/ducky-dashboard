@@ -506,7 +506,7 @@ function decide(...given: Parameters<typeof settle>) {
 export const designs: Route[] = [
   {
     call: "design",
-    answer: ({ params }) => detail(find(params.id)),
+    answer: ({ query }) => detail(find(query.get("id")!)),
   },
   {
     call: "change-design",

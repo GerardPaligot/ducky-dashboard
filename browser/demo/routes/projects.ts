@@ -413,7 +413,7 @@ export const projects: Route[] = [
   { call: "choose-place", answer: () => {} },
   {
     call: "project",
-    answer: ({ params }) => forOverview(view(projectOf(params.id))),
+    answer: ({ query }) => forOverview(view(projectOf(query.get("id")!))),
   },
   {
     call: "add-project",

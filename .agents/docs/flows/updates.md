@@ -55,6 +55,7 @@ When the two differ, the status has `other`, and the offer is the first version 
 - `release.mjs` stops the dashboard first and starts it last. An update works only when the page and the overview answer. Otherwise both go back. A version without a dashboard gets its old service alone, and the file of the other one goes.
 - **The first update.** The script of a version from before knows one service. So the service starts the dashboard itself, as a child, which ends with it and gives the port back. Once `update.json` says `done` and the script let its lock go, `server/dashboard-service.ts` stops the child, then installs and starts the real one. After a failure, the child comes back, the log has one line, and the next start tries again. `npm start` uses the same child.
 - That script asks `GET /api/snapshot` on the port of the page, without what each browser sends. `before/requests.ts` then says only that the service answers.
+- **A page that stayed open.** It says its entry script in `X-Ducky-Page`. When that is not the one of the installed page, the dashboard passes nothing and answers 409 with "Ducky was updated. Load this page again." Only the read of the update works for every page, so an open page still loads itself again.
 
 ## The plans after a return
 

@@ -441,9 +441,9 @@ export const roadmaps: Route[] = [
   },
   {
     call: "roadmap-prompts",
-    answer({ params }): RoadmapPrompts {
+    answer({ query }): RoadmapPrompts {
       const data = read();
-      const roadmap = data.roadmaps?.find((r) => r.id === params.id);
+      const roadmap = data.roadmaps?.find((r) => r.id === query.get("id")!);
       if (!roadmap)
         throw new Refusal(404, "This plan is not on the page any more.");
       return {
