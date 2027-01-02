@@ -26,6 +26,7 @@ test("Each command says who can use it", () => {
       ...{ list: "owner", learned: "owner", update: "owner", set: "owner" },
       ...{ setup: "owner", run: "owner", show: "owner" },
       ...{ join: "owner, here", leave: "owner, here" },
+      dashboard: "owner, here",
     },
   );
 });

@@ -2690,6 +2690,7 @@ The command `ducky` asks Ducky from a terminal or a script, on the computer wher
 | `ducky event deploy.failed "A text"` | [Tells a project that something happened](#receive-events-from-a-script)                                                |
 | `ducky pair use`, `ducky pair run`   | Prints a link that [pairs a computer](#pair-a-computer)                                                                 |
 | `ducky join`, `ducky leave`          | Only in the folder of Ducky: [lets this computer run agents](#let-a-computer-join-with-a-link), and ends that           |
+| `ducky dashboard`                    | Only in the folder of Ducky: serves the page until you stop it. [When you need it](#open-the-page-from-a-terminal)      |
 | `ducky help`, `ducky version`        | Every command with an example, and the version of the command                                                           |
 
 - **The project** is the one of your folder, also in a worktree. When Ducky does not know the folder, it looks at the repository. Choose another project with `--project <name>`, or all of them with `--all`. If several projects are in the folder, it lists them and you choose.
@@ -2710,6 +2711,16 @@ ducky show worktrees             # The worktrees, their sizes and the last clean
 ```
 
 With `--json`, it prints the answer of Ducky as it came. An agent that Ducky started cannot use it. `ducky do show-agent <agent>` and `ducky do show-design 42` open a window on the computer of Ducky.
+
+### Open the page from a terminal
+
+The installed Ducky has a service for the page, which comes back by itself, so you need no terminal for it. `ducky dashboard` serves the same page for as long as it runs, such as for a copy of Ducky on another port. Run it in the folder of Ducky, after `npm ci` and `npm run build`:
+
+```sh
+DUCKY_PORT=4200 DUCKY_DB=<database of the copy> npm run --silent ducky -- dashboard
+```
+
+If another program has the port, it says so and ends. Stop it with Ctrl+C. Your agents, your plans and your merges go on without it.
 
 ### Start, follow and finish work
 
@@ -2870,9 +2881,9 @@ An agent that you start yourself can use it too. Its tool asks you the first tim
 
 ### What a bot cannot do with it
 
-A bot runs with your account, so it finds the same command as you. A bot is an agent that Ducky started, also the Assistant and the Chief of Staff. Ducky refuses it every change that [its key](#the-keys-of-the-agents) does not open, such as `ducky event`, `ducky pair`, `ducky join` and `ducky leave`. The bot reads: "This action is for the owner, so nothing changed and nothing started." It can still read, and answer Ducky with its key.
+A bot runs with your account, so it finds the same command as you. A bot is an agent that Ducky started, also the Assistant and the Chief of Staff. Ducky refuses it every change that [its key](#the-keys-of-the-agents) does not open, such as `ducky event`, `ducky pair`, `ducky dashboard`, `ducky join` and `ducky leave`. The bot reads: "This action is for the owner, so nothing changed and nothing started." It can still read, and answer Ducky with its key.
 
-- **An agent that you start yourself is not a bot**, also after Ducky sent it a task. It can use the same commands as before, and so can your terminal. Only `ducky join` and `ducky leave` also need an answer of Ducky inside an agent, so use a terminal of your own on a computer without Ducky.
+- **An agent that you start yourself is not a bot**, also after Ducky sent it a task. It can use the same commands as before, and so can your terminal. Only `ducky dashboard`, `ducky join` and `ducky leave` also need an answer of Ducky inside an agent, so use a terminal of your own on a computer without Ducky.
 - **When Ducky cannot tell** which agent runs the command, it refuses the change too, and says so. This can also happen to your own agent, for an hour at most, while Ducky does not know yet if a start with the same tool worked. It can also happen in a terminal of Orca: when Orca opened a bot there in place of a chat, Ducky refuses Claude Code and Codex in every terminal of Orca for the next 7 days. Use a terminal of your own then.
 - **What you see.** The **Overview** of the project lists each refusal for 30 days, under **Refused commands**, with the bot, its task and the command. After three from one agent, it is in **Needs you**. Select **Seen** to take it away from there. An agent that you started with only instructions, without a task, is refused too, but no project lists it.
 

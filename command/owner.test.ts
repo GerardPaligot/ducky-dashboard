@@ -113,6 +113,16 @@ test("join and leave change nothing inside an agent, unless Ducky says that it i
   assert.deepEqual(yes.asked, ["/api/command", "/api/command"]);
 });
 
+test("dashboard opens nothing for a bot", async (t) => {
+  const { to } = await saying(t, 403, { error: forOwner });
+  // Nobody can open this port, so a mistake here serves no page.
+  const bot = { ...to, DUCKY_PORT: "1" };
+  assert.deepEqual(
+    await ducky(bot, ["dashboard"], agent("bot")),
+    refused(forOwner),
+  );
+});
+
 test("join and leave never call Ducky without a sign of an agent", async (t) => {
   const { asked, to } = await saying(t, 403, { error: forOwner });
   for (const name of ["join", "leave"]) await ducky(to, [name], nobody);

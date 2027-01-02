@@ -13,6 +13,7 @@ One command for the terminal of the owner, for scripts and for the agents. The g
 - `command/work.ts` has the commands that change the work. They send only the name of an action and its values, and [a code](confirmations.md) comes before the change. Never build a request of the page here.
 - `command/run.ts` starts an agent without a task, and its action is `server/actions/run.ts`.
 - `command/show.ts` has one row for each read of the page that no other command has. `command/outline.ts` prints any answer as names and values, so a new field needs nothing here. The route has `owned`, which refuses it to a bot with the command. Only the one of the events has not, because a bot could already read them.
+- `command/dashboard/index.ts` is also `ducky dashboard`. Like `join`, it needs the folder of Ducky, so the installed command, which is one file, only says where to run it.
 - `command/setup.ts` and `command/setup-file.ts` have those that show and change [the setup](setup.md), with the same rule.
 
 The command runs apart from the server, also on another computer. It imports only what fits in one file, and never `server/`.
