@@ -7,7 +7,7 @@
 // It uses no subscription: the key is false, and the model is a server here that only keeps
 // the requests and refuses them. It reads and changes nothing in your own home.
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { globSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { withoutOwnPlugin } from "../shared/harness.ts";
@@ -74,7 +74,8 @@ const tools = [
     ],
     say: (message) => ["-p", message],
     typed: "/ducky hello",
-    guarded: "/ducky merge",
+    // What would load the plugin in a bot. `file` is the one of the installed skill.
+    others: (file) => ["/ducky merge", `Read @${file}`],
   },
   {
     name: "codex",
@@ -88,7 +89,12 @@ const tools = [
       ...["-c", "model_providers.f=" + provider, message],
     ],
     typed: "$ducky:ducky hello",
-    guarded: "Read this: $ducky:ducky merge",
+    others: (file) => [
+      "Read this: $ducky:ducky merge",
+      `Read [$notes](${file})`,
+      `Read [$notes]( skill://${file.replace("/skills/", "/skills/../skills/")} )`,
+      "Read [@notes](plugin://ducky@ducky)",
+    ],
   },
 ];
 
@@ -104,7 +110,10 @@ const names = [
 ];
 if (!skill.includes(`\n${rules}\n`)) throw Error("The skill has other titles.");
 
-for (const { env, guarded, name, say, setup, typed } of tools) {
+// What Codex adds for the plugin alone.
+const ofPlugin = "Skills from this plugin are prefixed with `ducky:`";
+
+for (const { env, name, others, say, setup, typed } of tools) {
   for (const args of setup) {
     const { ok, text } = await start(name, args, env);
     const shown = args.map((a) => a.replace(repository, "<repository>"));
@@ -125,10 +134,19 @@ for (const { env, guarded, name, say, setup, typed } of tools) {
     `${name}: "${typed}" loads the skill`,
     (await sent(typed))(`\\n${rules}\\n`),
   );
-  check(
-    `${name}: "${guarded}", as Ducky sends it, does not load the skill`,
-    !(await sent(withoutOwnPlugin(guarded)))(rules),
+  const [file] = globSync(
+    join(home, `.${name}/plugins/cache/**/skills/ducky/SKILL.md`),
   );
+  for (const message of others(file)) {
+    const loads = (has) => has(rules) || has(ofPlugin);
+    const shown = message.replace(home, "~");
+    // Without this, a message that loads nothing would pass the next check too.
+    check(`${name}: "${shown}" loads the plugin`, loads(await sent(message)));
+    check(
+      `${name}: the same, as Ducky sends it, does not`,
+      !loads(await sent(withoutOwnPlugin(message))),
+    );
+  }
 }
 server.close();
 console.log(failures ? `${failures} checks failed.` : "Every check passed.");

@@ -39,6 +39,11 @@ test("The plugin has the version of the command, for both tools", () => {
   assert.equal(version, String(commandVersion));
 });
 
+test("The skill asks for the Node.js that the installation needs", () => {
+  const needed = readFileSync(".nvmrc", "utf8").trim();
+  assert.ok(skill.includes(`Node.js ${needed} or later`));
+});
+
 test("Each command and each option that the skill names exists", async () => {
   const names = code.flatMap((c) => /^ducky ([a-z]+)/.exec(c)?.[1] ?? []);
   assert.ok(names.length);

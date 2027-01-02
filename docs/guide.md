@@ -1596,7 +1596,7 @@ Under each answer that waits for you, one text field has two buttons. The page n
 
 What you write to the final check settles the questions that it answers:
 
-- The prompt has your text word for word, with the question or the reason that you answered. Every later check of the same pull request gets it too, also after a new commit. It says not to ask the same question again. If your text does not settle it, the check says what is missing.
+- The prompt has your text word for word, except for [the name of the plugin of Ducky](#use-ducky-from-claude-code-and-codex), with the question or the reason that you answered. Every later check of the same pull request gets it too, also after a new commit. It says not to ask the same question again. If your text does not settle it, the check says what is missing.
 - If you ask for a change of the code, the check should answer **Send back**, so that the right bot gets it. After two times, Ducky asks you instead, and you choose **Send to the author**.
 - Only the final check gets it. The author does not, and Ducky does not write it on GitHub.
 - The [rules before a merge](#let-ducky-merge) stay, whatever you wrote. If the answer is **Merge** and the Chief of Staff merges in this project, Ducky merges. The card says so where it explains the buttons.
@@ -2887,6 +2887,8 @@ With the plugin of Ducky, you say what you want in a conversation of your own, a
 Then start a new conversation in the folder of a project. Without Ducky on this computer, the agent shows what is needed and what will change, and installs it only after your yes.
 
 **Type the name first**: `/ducky` in Claude Code, and `$ducky:ducky` in Codex. In Claude Code, `/ducky:ducky` works too, if another skill has the name `ducky`. No agent sees the plugin before you type this name, so it adds nothing to your other conversations, and a bot that Ducky starts never gets it. After this first message, use your own words.
+
+If you write this name to a bot, such as in a task or an answer, Ducky puts a space in it: `$ ducky:ducky`, or `/ ducky` at the start. It does the same in a link to the plugin or to the file of its skill. So the bot can read about the plugin, and does not load it.
 
 | What you can say in Claude Code                 | What happens                                                                                        |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |

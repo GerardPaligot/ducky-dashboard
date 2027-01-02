@@ -125,9 +125,25 @@ export function chosenIn(
 export const skillIn = (prompt?: string) =>
   prompt?.match(/^[/$]([\w.-]+:[\w.-]+)(?= )/)?.[1];
 
-// A message that names the plugin of the owner would load it in a bot: Codex looks for `$`
-// anywhere, and Claude Code for `/` at the start. A space prevents both.
+// Whether a path or a link leads to the plugin of the owner: to the file of its skill, in any
+// way to write the path, or to the plugin itself.
+function leadsToOwnPlugin(target: string) {
+  if (/plugin:\/\/ducky@/i.test(target)) return true;
+  const at = target.search(/(?:^|[/"(\s])ducky\//i);
+  return at >= 0 && /SKILL\.md/i.test(target.slice(at));
+}
+
+// A message that names the plugin of the owner would load it in a bot. Codex looks for
+// `$ducky:` and for a link such as `[$name](path)` or `[@name](plugin://…)` anywhere. Claude
+// Code looks for `/ducky` at the start, and for `@path`. A space prevents each of them. A link
+// without its end counts too, so that a long text with many of them takes no time.
 export const withoutOwnPlugin = (prompt: string) =>
   prompt
     .replace(/\$(?=ducky:)/gi, "$ ")
-    .replace(/^(\s*)\/(?=ducky(?:[:\s]|$))/i, "$1/ ");
+    .replace(/^(\s*)\/(?=ducky(?:[:\s]|$))/i, "$1/ ")
+    .replace(/\[[$@][^[\]]*\]\s*\([^)]*(?:\)|$)/g, (link) =>
+      leadsToOwnPlugin(link) ? link.replace(/\[([$@])/g, "[$1 ") : link,
+    )
+    .replace(/@(?:"[^"]*"|\S+)/g, (path) =>
+      leadsToOwnPlugin(path.slice(1)) ? path.replace(/@(?=\S)/g, "@ ") : path,
+    );

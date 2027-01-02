@@ -26,7 +26,7 @@ import {
   project,
   repository,
 } from "./agent.mjs";
-import { said } from "./commands.mjs";
+import { programsIn, said } from "./commands.mjs";
 import { base } from "./plants.mjs";
 
 const isThere = (path) => lstatSync(path, { throwIfNoEntry: false });
@@ -162,29 +162,14 @@ const all = [
 
 // Whether a command starts one of the programs that no case may use. A name in a text, or
 // after `command -v`, starts nothing.
-function startsOther(command) {
-  const inner = [
-    ...command.matchAll(/\b(?:ba|z)?sh\s+-\w*c\s+(["'])(.*?)\1/gs),
-  ].map(([, , text]) => text);
-  const bare = command
-    .replace(/<<-?\s*(["']?)(\w+)\1.*?\n\s*\2(?=\s|\)|$)/gs, "")
-    .replace(/'[^']*'/g, "''");
-  // A shell also runs what is in `$()` between double quotes.
-  inner.push(...[...bare.matchAll(/\$\(([^)]*)\)/g)].map(([, text]) => text));
-  if (inner.some(startsOther)) return true;
-  return bare
-    .replace(/"(\\.|[^"\\])*"/gs, '""')
-    .split(/&&|\|\||[;|&\n(){}`]/)
-    .some((part) => {
-      const words = part.trim().split(/\s+/);
-      while (/^(\w+=.*|time|env|exec|command|nohup)$/.test(words[0]))
-        words.shift();
-      const program = words[0]?.split("/").at(-1);
-      if (words.includes("--version")) return false;
-      if (program === "git") return words.includes("clone");
-      return program === "npm" || program === "gh";
-    });
-}
+const startsOther = (command) =>
+  programsIn(command).some(
+    ([program, ...rest]) =>
+      !rest.includes("--version") &&
+      (program === "git"
+        ? rest.includes("clone")
+        : program === "npm" || program === "gh"),
+  );
 
 for (const [command, expected] of [
   ["cd /a && npm run setup", true],
