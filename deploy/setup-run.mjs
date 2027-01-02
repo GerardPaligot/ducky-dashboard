@@ -41,6 +41,7 @@ import {
   stillSending,
   writeServer,
 } from "./services.mjs";
+import { endsElsewhere } from "./tunnel.mjs";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
 const say = (...lines) => console.log(lines.join("\n"));
@@ -192,8 +193,11 @@ export async function install({ orca } = {}) {
   const ready = `Ducky is ready at http://127.0.0.1:${env.DUCKY_PORT ?? 4179}/`;
   if (existsSync(files().tunnel))
     try {
-      await manager.stop(labels.tunnel);
-      await manager.start(labels.tunnel);
+      // `release.mjs` already said what to do with one that ends elsewhere.
+      if (!endsElsewhere({ version: current, env })) {
+        await manager.stop(labels.tunnel);
+        await manager.start(labels.tunnel);
+      }
     } catch {
       say(ready);
       return no(

@@ -62,9 +62,10 @@ When the two differ, the status has `other`, and the offer is the first version 
 The tunnel of the paired devices ends at `devices.sock`, beside the sockets of the service. A version from before this socket opens a port instead. `deploy/tunnel.mjs` has all that knows the tunnel.
 
 - **A version has the socket if it has `command/dashboard/devices.ts`.** So this file must not move.
-- **When it follows.** `change` in `release.mjs` calls `followTunnel` once the version answers, before the step `done`. This is also true for a return. A version that fails never moves it. If the tunnel cannot change, the update still counts, and `message` in `update.json` says what to do.
+- **When it follows.** `change` in `release.mjs` calls `followTunnel` once the version answers, before the step `done`. This is also true for a return. A version that fails never moves it. If the tunnel cannot change, it stays stopped, because another account could open its old port and get the cookies of the devices. The update still counts, and `message` in `update.json` says what to do.
 - **The first update.** The script of a version from before does not know the socket. So `server/tunnel-service.ts` calls `followTunnel` at each start of the service, once that script is done. `server/after-update.ts` waits for it, also for the dashboard. With a tunnel that is right, this only reads a file.
-- **One that somebody else wrote stays**, also one of Ducky that the owner edited. `followTunnel` compares all its arguments with those that Ducky writes, and gives the value for the option `-R`.
+- **One that somebody else wrote stays**, also one of Ducky that the owner edited. `followTunnel` compares all its arguments with those that Ducky writes, and gives the value for the option `-R`. Setup does not start one that ends at what the version does not open.
+- **Without a service for it**, the owner can have their own. `~/.ducky/tunnel-end` has the end that `followTunnel` last saw, so the sentence comes once for each change, and not after a restart.
 - **An installed service keeps its old variable for the port**, because only a return to an older version reads it.
 - On Linux, its service has `whole`, because its first process is a shell and not SSH.
 

@@ -111,6 +111,14 @@ export async function comesBack(t: TestContext, on?: On) {
   await until(() => ![pid, ""].includes(readFileSync(file, "utf8")));
   await answers(socket, "one");
   assert.deepEqual(calls(), before);
+
+  // The socket is beside the database, so a setup with another one moves the tunnel too.
+  const DUCKY_DB = join(f.home, "other.sqlite");
+  await works(f.setup([], { DUCKY_DB }));
+  const other = devicesBeside(doorsOf(DUCKY_DB, f.home).dashboard);
+  assert.notEqual(other, socket);
+  assert.equal(end(), other);
+  await answers(other, "one");
 }
 
 export async function followsTheVersion(t: TestContext, on?: On) {
@@ -143,10 +151,15 @@ export async function staysAfterAFailure(t: TestContext, on?: On) {
 
 export async function leavesAnother(t: TestContext, on?: On) {
   const more = ["-p", "2222"];
-  const { end, f, socket } = await installed(t, on, { port: true }, more);
+  const { calls, end, f, socket } = await installed(
+    t,
+    on,
+    { port: true },
+    more,
+  );
   const file = f.plist("tunnel");
   const before = readFileSync(file, "utf8");
-  const said = `The tunnel in ${file} is not as Ducky writes it, so it stays. Give its option -R this value, then restart it: 127.0.0.1:4180:${socket}`;
+  const said = `The tunnel in ${file} is not as Ducky writes it, so it stays. To correct it, stop it now, give its option -R this value, then start it again: 127.0.0.1:4180:${socket}`;
   f.publish("two");
   await works(f.start(beforeSocket(f), ["latest"]).done);
   await until(() => readProgress(f.live)?.message === said);
@@ -155,6 +168,10 @@ export async function leavesAnother(t: TestContext, on?: On) {
   const again = await works(f.start(script(f), ["latest"]).done);
   assert.ok(again.includes(said), again);
   assert.equal(readProgress(f.live)?.message, said);
+  // A setup does not start it at a port that Ducky does not hold.
+  const earlier = calls();
+  assert.ok((await works(f.setup())).includes(said));
+  assert.deepEqual(calls(), earlier);
   assert.equal(readFileSync(file, "utf8"), before);
   assert.equal(end(), port);
 }

@@ -11,7 +11,7 @@ import {
 } from "./tunnel.fixture.ts";
 
 describe("the tunnel on a Mac", { concurrency: 5, skip }, () => {
-  test("It ends at the socket, which comes back alone with the dashboard", (t) =>
+  test("It ends at the socket, which comes back with the dashboard and follows another database", (t) =>
     comesBack(t, pretendMac));
 
   test("It follows an update by an older script, a return and the next update", (t) =>
@@ -20,7 +20,7 @@ describe("the tunnel on a Mac", { concurrency: 5, skip }, () => {
   test("An update that fails never touches it", (t) =>
     staysAfterAFailure(t, pretendMac));
 
-  test("One that somebody else wrote stays, and the update gives the value to change", (t) =>
+  test("One that somebody else wrote stays, and an update or a setup gives the value to change", (t) =>
     leavesAnother(t, pretendMac));
 
   test("Without paired devices, an update says nothing and opens no socket", (t) =>

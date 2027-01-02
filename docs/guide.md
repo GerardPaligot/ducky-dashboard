@@ -2544,7 +2544,7 @@ The local address keeps working without pairing. Keys and paired devices can onl
 
 An update, a return and `npm run setup` also change where the tunnel ends on the Mac, if the version needs it. The server needs no change, and the devices stay paired. They can see the offline page for a few seconds longer.
 
-- **With a tunnel that you wrote or edited,** Ducky changes nothing. The terminal or [Updates](http://127.0.0.1:4179/#updates) gives the value for its option `-R`. Put it there and restart the tunnel. Until then, your devices are offline.
+- **With a tunnel that you wrote or edited,** Ducky changes nothing. The terminal or [Updates](http://127.0.0.1:4179/#updates) gives the value for its option `-R`. Stop the tunnel at once, put the value there, then start it again. Until then, your devices are offline. Do not leave the old tunnel on: after an update, it ends at a port that Ducky does not hold any more. Another program or account of the Mac can open that port, and then get what your devices send.
 - **To return to a version from before this socket,** use the page, or update the Ducky folder first. The script of an older folder does not know the tunnel, and leaves the devices offline.
 
 ### Write the files of the gateway

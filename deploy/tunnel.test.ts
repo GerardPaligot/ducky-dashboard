@@ -1,7 +1,7 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { folder } from "../testing/folder.ts";
@@ -55,23 +55,36 @@ test("The tunnel ends at what the version opens", () => {
   );
 });
 
-test("Without a service for the tunnel, only a change of its end is said", async (t) => {
-  home(t);
+test("Without a service for the tunnel, each change of its end is said once", async (t) => {
+  const at = home(t);
   const { before, now } = versions();
   const env = {
     ...{ DUCKY_DB: "/data/a.sqlite" },
     DUCKY_PUBLIC_ORIGIN: "https://ducky.example.com",
   };
   const said = (end: string) =>
-    `Ducky has no service for the tunnel of the paired devices. If you have your own, give its option -R this value, then restart it: 127.0.0.1:4180:${end}`;
-  for (const [given, sentence] of [
-    [{ before, version: now, env }, said("/data/a.sqlite-door/devices.sock")],
-    [{ before: now, version: before, env }, said("127.0.0.1:4180")],
-    [{ before: now, version: now, env }, undefined],
-    [{ version: now, env }, undefined],
-    [{ before, version: now, env: {} }, undefined],
-  ] as const)
-    assert.equal(await followTunnel(given), sentence);
+    `Ducky has no service for the tunnel of the paired devices. If you have your own, stop it now, give its option -R this value, then start it again: 127.0.0.1:4180:${end}`;
+  const socket = said("/data/a.sqlite-door/devices.sock");
+  const update = { before, version: now, env };
+  // Each list is one installation, from its first version with this rule.
+  for (const steps of [
+    [
+      [update, socket],
+      // A restart, whose link to the version before is still the old one.
+      [update, undefined],
+      [{ before: now, version: now, env }, undefined],
+      [{ before: now, version: before, env }, said("127.0.0.1:4180")],
+      [update, socket],
+    ],
+    [[{ before: now, version: now, env }, undefined]],
+    [[{ version: now, env }, undefined]],
+    [[{ before, version: now, env: {} }, undefined]],
+  ] as const) {
+    rmSync(join(at, ".ducky"), { recursive: true, force: true });
+    mkdirSync(join(at, ".ducky"));
+    for (const [given, sentence] of steps)
+      assert.equal(await followTunnel(given), sentence);
+  }
 });
 
 test("A service that nobody can read is a failure that the owner sees", async (t) => {
@@ -86,7 +99,7 @@ test("A service that nobody can read is a failure that the owner sees", async (t
 const skip = process.platform !== "linux" && "systemd exists only on Linux";
 
 test(
-  "A tunnel that cannot be written starts again, and one that was stopped stays so",
+  "A tunnel that cannot be written stays stopped, because its old port is open to others",
   { skip },
   async (t) => {
     const at = home(t);
@@ -119,7 +132,7 @@ mkdirSync(${JSON.stringify(file + ".new")});
 const given = { version: ${JSON.stringify(now)}, env: { DUCKY_DB: "/data/a.sqlite" } };
 const said = [await followTunnel(given)];
 rmdirSync(${JSON.stringify(file + ".new")});
-// The system still says that it is stopped.
+// It is still stopped.
 said.push(await followTunnel(given) ?? "nothing");
 process.stdout.write(said.join("\\n"));`;
     const said = execFileSync(
@@ -129,7 +142,7 @@ process.stdout.write(said.join("\\n"));`;
     );
     assert.equal(said, failure + "\nnothing");
     const did = readFileSync(calls, "utf8").match(/^(start|stop)$/gm);
-    assert.deepEqual(did, ["stop", "start"]);
+    assert.deepEqual(did, ["stop"]);
     assert.match(
       readFileSync(file, "utf8"),
       /127\.0\.0\.1:4180:\/data\/a\.sqlite-door\/devices\.sock/,

@@ -1,7 +1,8 @@
 // The tunnel of the paired devices: its service, and where it ends on this computer. That end is
 // the socket of the dashboard, or a port for a version from before this socket.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { devicesBeside, doorsOf } from "../command/doors.ts";
 import { manager } from "./service.mjs";
@@ -78,7 +79,7 @@ export async function writeTunnel(server, end) {
   return `${limits} ${readFileSync(key + ".pub", "utf8").trim()}`;
 }
 
-// The options of somebody else can be before the port, such as in `-R4180:<end>`.
+// Somebody else can leave out the address before the port, as in `4180:<end>`.
 const endsAt = (args, end) =>
   args.some(
     (text) =>
@@ -95,14 +96,35 @@ function isOfDucky(args) {
   );
 }
 
+// After a failure it stays stopped. Ducky does not hold its old port any more, so another
+// account could open that port and get the requests of the devices, with their cookies.
 async function move(known, end) {
   const wasLoaded = await isLoaded(labels.tunnel);
-  try {
-    if (wasLoaded) await manager.stop(labels.tunnel);
-    await write(argsOf(known.args.at(-1), end), known);
-  } finally {
-    if (wasLoaded) await manager.start(labels.tunnel);
-  }
+  if (wasLoaded) await manager.stop(labels.tunnel);
+  await write(argsOf(known.args.at(-1), end), known);
+  if (wasLoaded) await manager.start(labels.tunnel);
+}
+
+// The tunnel ends at what this version does not open, so nobody may start it.
+export function endsElsewhere({ version, env }) {
+  const { args } = readService("tunnel");
+  return (
+    args.some((text) => `:${text}`.includes(`:${gatewayPort}:`)) &&
+    !endsAt(args, endFor(version, env))
+  );
+}
+
+const ownChange = (value) =>
+  `stop it now, give its option -R this value, then start it again: ${value}`;
+
+// Where the tunnel ended when the owner was last told. Without a service for the tunnel,
+// nothing else says that it changed, and a restart is no change.
+function isNewEnd(end, isFirstChange) {
+  const file = join(homedir(), ".ducky", "tunnel-end");
+  const last = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  if (last === end) return false;
+  writeFileSync(file, end, { mode: 0o600 });
+  return last !== undefined || isFirstChange;
 }
 
 // Points the tunnel to what this version opens. Gives a sentence when the owner has to act.
@@ -111,15 +133,17 @@ export async function followTunnel({ version, before, env }) {
     const known = readService("tunnel");
     const end = endFor(version, env);
     const value = start + end;
-    if (!known)
-      return env.DUCKY_PUBLIC_ORIGIN &&
-        before &&
-        hasDevicesSocket(before) !== hasDevicesSocket(version)
-        ? `Ducky has no service for the tunnel of the paired devices. If you have your own, give its option -R this value, then restart it: ${value}`
+    if (!known) {
+      if (!env.DUCKY_PUBLIC_ORIGIN) return;
+      const isFirstChange =
+        !!before && hasDevicesSocket(before) !== hasDevicesSocket(version);
+      return isNewEnd(end, isFirstChange)
+        ? `Ducky has no service for the tunnel of the paired devices. If you have your own, ${ownChange(value)}`
         : undefined;
+    }
     if (endsAt(known.args, end)) return;
     if (!isOfDucky(known.args))
-      return `The tunnel in ${files().tunnel} is not as Ducky writes it, so it stays. Give its option -R this value, then restart it: ${value}`;
+      return `The tunnel in ${files().tunnel} is not as Ducky writes it, so it stays. To correct it, ${ownChange(value)}`;
     await move(known, end);
   } catch {
     return "The tunnel of the paired devices could not change. To try again: npm run setup";

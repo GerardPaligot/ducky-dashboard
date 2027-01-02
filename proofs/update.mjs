@@ -447,6 +447,14 @@ try {
   await see("cannot check for updates");
 
   await page.setViewportSize({ width: 390, height: 800 });
+  const file = "/Users/sample/Library/LaunchAgents/local.ducky.tunnel.plist";
+  const stays = `The tunnel in ${file} is not as Ducky writes it, so it stays.`;
+  status = { live, sending: 0, run: run("done", { message: stays }) };
+  await page.reload();
+  const said = page.locator(".version small", { hasText: stays });
+  await said.waitFor();
+  assert(await said.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shot("phone-message");
   await page.goto(base + "/?demo");
   await button("Update available").click();
   await change.click();
