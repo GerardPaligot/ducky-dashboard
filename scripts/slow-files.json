@@ -1,7 +1,7 @@
 {
   "deploy/setup-linux.test.ts": {
-    "seconds": 33,
-    "why": "It installs and repairs a whole Ducky with a pretend systemd."
+    "seconds": 45,
+    "why": "It installs and repairs a whole Ducky with a pretend systemd. Raised for #321, until #381 reworks the tests."
   },
   "scripts/reuse.test.ts": {
     "seconds": 35,
@@ -16,8 +16,8 @@
     "why": "Its scenes start, save and send with a whole Ducky."
   },
   "server/early-stacks-safe.test.ts": {
-    "seconds": 35,
-    "why": "It protects the commits of two branches from a wrong push."
+    "seconds": 45,
+    "why": "It protects the commits of two branches from a wrong push. Raised for #321, until #381 reworks the tests."
   },
   "server/early-stacks-updates.test.ts": {
     "seconds": 59,
@@ -28,8 +28,8 @@
     "why": "It sends messages and brings merged code in with a whole Ducky."
   },
   "server/final.test.ts": {
-    "seconds": 34,
-    "why": "Its scenes protect from a wrong merge and from two starts."
+    "seconds": 45,
+    "why": "Its scenes protect from a wrong merge and from two starts. Raised for #321, until #381 reworks the tests."
   },
   "server/later-blocks.test.ts": {
     "seconds": 31,

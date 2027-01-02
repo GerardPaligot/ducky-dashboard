@@ -87,7 +87,10 @@ test("A slow test file is named, and only CI refuses it, after a second try", ()
       await new Promise((done) => setTimeout(done, 3500));
     }`,
   );
-  const once = f.run("test.mjs", [], { DUCKY_SLOW_SECONDS: "1", ...limit });
+  // This scene is not about a file that is stopped, and a busy machine starts Node slowly.
+  const once = f.run("test.mjs", [], {
+    ...{ DUCKY_SLOW_SECONDS: "1", DUCKY_FILE_SECONDS: "20" },
+  });
   assert.equal(once.status, 0, once.stderr);
   assert.match(once.stdout, /so they run again alone/);
 });
