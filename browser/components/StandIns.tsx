@@ -24,14 +24,11 @@ export function StandIns({ id, name }: { id: ComputerId; name: string }) {
     queryKey: ["stand-ins", id],
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/stand-ins?" + new URLSearchParams({ computer: id }),
-        standInList,
-        {
-          signal,
-          failure: "Cannot read the accounts there.",
-        },
-      ),
+      read("stand-ins", standInList, {
+        values: { computer: id },
+        signal,
+        failure: "Cannot read the accounts there.",
+      }),
   });
   if (error)
     return (

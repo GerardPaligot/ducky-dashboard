@@ -1,3 +1,8 @@
+import {
+  botWords,
+  issueWords,
+  talkWords,
+} from "../../shared/state/bot-words.ts";
 import { testUseOf } from "../../shared/bug-tests.ts";
 import { hasCode, hasList } from "../../shared/tasks.ts";
 import { tasksIn } from "../../services/index.ts";
@@ -5,7 +10,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
 import { Copy, Pencil, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { concurrency, Uses } from "../components/BotForm.tsx";
+import { Uses } from "../components/BotForm.tsx";
 import { BotSummary } from "../components/BotNumbers.tsx";
 import { BotState, setupKey } from "../components/BotState.tsx";
 import { BotResults } from "../components/BotResults.tsx";
@@ -71,7 +76,7 @@ function BotPanel({ project, id, deleting, results }: Props) {
     return (
       <>
         {title}
-        <p>This bot was deleted. Its results stay.</p>
+        <p>{botWords.deleted}</p>
         {!isTeam(project) && numbers}
       </>
     );
@@ -168,20 +173,19 @@ function Details({
       {isOwnBot(bot) && <OwnBot {...{ bot, project }} />}
       {posts && <CommenterNote {...commenting} />}
       {!talkOf(bot) ? (
-        <p className="muted">{concurrency}</p>
+        <p className="muted">{botWords.concurrency}</p>
       ) : talkOf(bot) === leadJob ? (
-        <p>
-          {!inTeam && !hasList(project)
-            ? noPlans
-            : "It proposes who does what, and in which order. Nothing starts before you approve its plan on the page of the project."}
-        </p>
+        <p>{!inTeam && !hasList(project) ? noPlans : talkWords.proposes}</p>
       ) : (
         <p>
           {canCreateIssues(project, bot)
-            ? `It can create an ${tasksIn(project.tasks).words.noun} on ${tasksIn(project.tasks).name}, each after you say yes to its text.`
+            ? issueWords.creates(
+                tasksIn(project.tasks).words.noun,
+                tasksIn(project.tasks).name,
+              )
             : hasList(project)
-              ? "It creates no issue or task. It gives you the text."
-              : "It writes the title and the text of an idea in the conversation. You start the work with them."}
+              ? issueWords.onlyText
+              : issueWords.startsNext}
         </p>
       )}
       <div className="flex flex-wrap gap-2 my-4">
@@ -265,8 +269,7 @@ function Details({
           {bot.format ? <pre>{bot.format}</pre> : <p>The default format.</p>}
           {bot.format && !hasSteps(bot.format) && (
             <p className="waiting">
-              It has no steps for the bot that writes the code. Change the bot
-              to add them.
+              It {botWords.noSteps}. Change the bot to add them.
             </p>
           )}
         </>

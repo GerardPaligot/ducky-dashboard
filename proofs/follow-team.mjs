@@ -445,9 +445,9 @@ async function serve(page) {
       await server.owner?.promise;
       return answer({ account: "Someone", audience: "public" });
     }
-    if (pathname === "/api/accounts")
+    if (pathname === "/api/page/accounts")
       return answer({ accounts: [{ id: "one", name: "One", usable: true }] });
-    if (pathname === "/api/tools") return answer(toolList);
+    if (pathname === "/api/page/tools") return answer(toolList);
     if (pathname === "/api/page/models")
       return answer([
         { id: "sample-model", model: "Sample", thinkingOptionIds: ["low"] },
@@ -461,7 +461,9 @@ async function serve(page) {
 }
 
 const teamRequests = ({ sent }) =>
-  sent.flatMap(([path, value]) => (path === "/api/team" ? value : []));
+  sent.flatMap(([path, value]) =>
+    path === "/api/page/change-team" ? value : [],
+  );
 
 const textOf = ({ overview }, sourceId, name) =>
   botsOf(overview.bots, sourceId).find((b) => b.name === name).instructions;

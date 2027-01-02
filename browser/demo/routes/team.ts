@@ -12,8 +12,7 @@ import { checkLessons, settle } from "./team-lessons.ts";
 
 export const team: Route[] = [
   {
-    method: "POST",
-    path: "/api/team",
+    call: "change-team",
     answer({ value }: Call<TeamRequest>): TeamAnswer {
       const outcome = outcomeOf(value, read(), serverFacts(read()));
       if ("problem" in outcome)

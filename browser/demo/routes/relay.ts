@@ -25,11 +25,10 @@ function use({ value: { url } }: Call<{ url: string | null }>) {
 
 export const relay: Route[] = [
   {
-    method: "GET",
-    path: "/api/relay",
+    call: "relay",
     answer: (): RelayAnswer => now,
   },
-  { method: "POST", path: "/api/relay", answer: use },
+  { call: "use-relay", answer: use },
   {
     method: "POST",
     path: "/api/relay/link",
@@ -38,8 +37,7 @@ export const relay: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/relay/remove",
+    call: "remove-from-relay",
     answer({ value: { id } }: Call<{ id: string }>) {
       now = { ...now, pairings: now.pairings.filter((p) => p.id !== id) };
     },

@@ -112,7 +112,8 @@ try {
       sent.push([url.pathname, request.postDataJSON()]);
       return route.fulfill({ status: 409, json: { error: "Proof." } });
     }
-    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
+    if (url.pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
     if (url.pathname === "/api/page/models") return route.fulfill({ json: [] });
     if (url.pathname === "/api/page/changes")
       return route.fulfill({
@@ -122,7 +123,7 @@ try {
           hidden: 0,
         },
       });
-    if (url.pathname === "/api/accounts")
+    if (url.pathname === "/api/page/accounts")
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });

@@ -111,6 +111,48 @@ export const pageCalls = {
   "remove-worktrees": change,
   "dismiss-removal": change,
   "rerun-checks": change,
+  // Bots, teams, accounts and computers
+  "change-bots": change,
+  "change-team": change,
+  "change-limit": change,
+  plugins: read,
+  "plugin-check": {
+    ...read,
+    query: [
+      "account",
+      "computer",
+      "orchestrator",
+      "profile",
+      "provider",
+      "sourceId",
+    ],
+  },
+  "change-harness": change,
+  accounts: {
+    ...read,
+    query: [
+      "orchestrator",
+      "provider",
+      "project",
+      "run",
+      "computer",
+      "account",
+      "bot",
+    ],
+  },
+  "choose-account": change,
+  "stand-ins": { ...read, query: ["computer"] },
+  "choose-stand-in": change,
+  computers: read,
+  "change-computer": change,
+  "check-computer": change,
+  clone: change,
+  "choose-computer": change,
+  relay: read,
+  "use-relay": change,
+  "remove-from-relay": change,
+  tools: { ...read, query: ["orchestrator", "computer"] },
+  "check-tool": change,
 } as const satisfies Record<string, Call>;
 
 type Calls = typeof pageCalls;

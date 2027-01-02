@@ -8,8 +8,7 @@ import { change, read } from "../state.ts";
 
 export const limits: Route[] = [
   {
-    method: "POST",
-    path: "/api/limits",
+    call: "change-limit",
     answer({ value }: Call) {
       const { data: request } = limitRequest.safeParse(value);
       if (!request) throw new Refusal(400, "Check the limit, then save again.");

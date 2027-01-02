@@ -1,3 +1,4 @@
+import { teamWords } from "../../shared/state/team-words.ts";
 import { isRename } from "../../shared/bot-names.ts";
 import { placeOfEdit } from "../../shared/edits.ts";
 import { wayOf } from "../../shared/follow.ts";
@@ -84,8 +85,8 @@ export function questionOf(
     here: {
       action: left ? "Leave it out here" : "Only here",
       text: left
-        ? "The other projects keep this bot, and this one goes without it."
-        : `The ${edit.on === "bots" ? "bot" : "workflow"} is then this project's own. A change of ${team} does not change it any more, until you choose Use ${team} again.`,
+        ? teamWords.leftOut
+        : teamWords.madeOwn(edit.on === "bots" ? "bot" : "workflow", team),
       request: {
         type: "here",
         edit:

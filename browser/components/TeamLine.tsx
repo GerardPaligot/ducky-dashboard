@@ -1,3 +1,4 @@
+import { followWords } from "../../shared/state/team-words.ts";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { outcomeOf } from "../../shared/follow.ts";
@@ -165,9 +166,8 @@ export function TeamLine({
                 Keeps its {kept.length} {kept.length === 1 ? "bot" : "bots"}
               </b>
               <small>
-                This folder already has bots. They stay as they are, with their
-                workflow. To follow a team, open Team on the page of the
-                project.
+                This folder already has bots. {followWords.keptBots} To follow a
+                team, open Team on the page of the project.
               </small>
             </>
           )

@@ -19,8 +19,8 @@ await prove(async ({ page, base, map, dialog, button }) => {
       saved: [{ sourceId: teamId, on: true, openPR: true }],
     },
   });
-  for (const path of ["limits", "bots"])
-    await page.route("**/api/" + path, (route) =>
+  for (const call of ["change-limit", "change-bots"])
+    await page.route("**/api/page/" + call, (route) =>
       route.fulfill({ json: { ok: true } }),
     );
   await page.addInitScript(() => {
@@ -106,7 +106,7 @@ await prove(async ({ page, base, map, dialog, button }) => {
     const answered = new Promise((resolve) => (answer = resolve));
     if (endsFirst)
       await page.route(
-        "**/api/bots",
+        "**/api/page/change-bots",
         async (route) => {
           await answered;
           await route.fulfill({ json: { ok: true } });
@@ -114,7 +114,7 @@ await prove(async ({ page, base, map, dialog, button }) => {
         { times: 1 },
       );
     await page.evaluate(() => window.hold());
-    const sent = page.waitForRequest("**/api/bots");
+    const sent = page.waitForRequest("**/api/page/change-bots");
     const again = page.waitForRequest("**/api/page/overview");
     await button("Save bot").click();
     await sent;

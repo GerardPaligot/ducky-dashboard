@@ -42,7 +42,7 @@ export const usePlugins = (enabled: boolean) =>
     staleTime: 60_000,
     retry: false,
     queryFn: ({ signal }) =>
-      read("/api/harness/plugins", pluginList, {
+      read("plugins", pluginList, {
         signal,
         failure: "Cannot load the plugins.",
       }),
@@ -120,7 +120,7 @@ export function useSaveHarness(place: string, done: () => void) {
   return useMutation({
     mutationKey: holding("harness " + place),
     mutationFn: ({ harness, named }: Omit<HarnessRequest, "place">) =>
-      send("/api/harness", {
+      send("change-harness", {
         ...{ place, harness },
         ...(isTeamId(place) && { named }),
       } satisfies HarnessRequest),
@@ -157,13 +157,10 @@ export const checkQuery = (start: Checked | undefined) => {
     queryKey: ["harness", asked],
     retry: false,
     queryFn: ({ signal }: { signal: AbortSignal }): Promise<HarnessCheck> =>
-      read(
-        "/api/harness/check?" +
-          new URLSearchParams(
-            Object.entries(asked).filter((e): e is [string, string] => !!e[1]),
-          ),
-        harnessCheck,
-        { signal, failure: "Ducky could not check the plugin. Try again." },
-      ),
+      read("plugin-check", harnessCheck, {
+        values: asked,
+        signal,
+        failure: "Ducky could not check the plugin. Try again.",
+      }),
   };
 };

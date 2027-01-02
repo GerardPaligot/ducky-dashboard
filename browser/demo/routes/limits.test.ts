@@ -13,7 +13,7 @@ const post = async (path: string, value: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 const sourceId = source.id;
-const setLimit = (value: unknown) => post("/api/limits", value);
+const setLimit = (value: unknown) => post("/api/page/change-limit", value);
 
 test("a limit that the server refuses changes nothing in the demo", async () => {
   const before = read().limits;

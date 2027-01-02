@@ -16,8 +16,7 @@ function listOf(orchestrator: OrchestratorId) {
 
 export const tools: Route[] = [
   {
-    method: "GET",
-    path: "/api/tools",
+    call: "tools",
     answer: ({ query }) =>
       query.get("computer")
         ? { tools: toolsThere }
@@ -25,8 +24,7 @@ export const tools: Route[] = [
   },
   {
     // Nothing changes in the demo, so what is missing stays missing.
-    method: "POST",
-    path: "/api/tools",
+    call: "check-tool",
     answer({ value }: Call<ToolRef & { plugin?: { name: string } }>) {
       changed();
       const { tools } = listOf(value.orchestrator);

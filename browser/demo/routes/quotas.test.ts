@@ -14,7 +14,7 @@ const post = async (path: string, value: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 const setLimit = (account: QuotaLimit) =>
-  post("/api/limits", { type: "account", account });
+  post("/api/page/change-limit", { type: "account", account });
 const pause = (paused: boolean) =>
   post("/api/page/change-plan", { type: "pause", paused });
 
@@ -49,7 +49,7 @@ test("the switch of the planned starts comes before an account", async () => {
 });
 
 test("what waits for an account goes on once the limit is higher", async () => {
-  await post("/api/limits", { type: "mac", running: "none" });
+  await post("/api/page/change-limit", { type: "mac", running: "none" });
   await setLimit(85);
   assert.equal(waiting().reviewer, "waiting");
   await setLimit(95);

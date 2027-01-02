@@ -48,7 +48,7 @@ export async function answerOverview(page) {
     const req = route.request();
     if (new URL(req.url()).pathname === "/api/page/overview")
       return route.fulfill({ json: synthetic, headers: withToken });
-    if (req.url().includes("/api/accounts?"))
+    if (req.url().includes("/api/page/accounts?"))
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });
@@ -56,7 +56,7 @@ export async function answerOverview(page) {
       return route.fulfill({ json: { events: [] } });
     if (req.url().includes("/api/page/refusals?"))
       return route.fulfill({ json: { refusals: [] } });
-    if (req.url().includes("/api/tools?"))
+    if (req.url().includes("/api/page/tools?"))
       return route.fulfill({ json: toolList });
     if (req.url().includes("/api/page/models?"))
       return route.fulfill({
@@ -222,11 +222,12 @@ export async function answerTask(page) {
         },
       });
     }
-    if (pathname === "/api/tools") return route.fulfill({ json: toolList });
+    if (pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
     if (pathname === "/api/page/models") return route.fulfill({ json: [] });
     if (pathname === "/api/page/can-stack")
       return route.fulfill({ json: { can: true } });
-    if (pathname === "/api/accounts")
+    if (pathname === "/api/page/accounts")
       return route.fulfill({
         json: {
           accounts: [{ id: "one", name: "One", usable: true }],

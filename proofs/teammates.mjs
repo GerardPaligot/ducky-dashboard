@@ -197,7 +197,7 @@ await prove(async (live) => {
   const { page, base, dialog, button, pickBot } = live;
   const { synthetic, projectId } = await answerProject(page);
   synthetic.bots = [bot("p1", "Ann"), bot("p1", "Ben")];
-  await page.route("**/api/accounts?**", (route) =>
+  await page.route("**/api/page/accounts?**", (route) =>
     route.fulfill({
       json: {
         accounts: [

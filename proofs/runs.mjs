@@ -138,7 +138,7 @@ await prove(async (tools) => {
   const sent = [];
   await page.route("**/api/**", (route) => {
     const req = route.request();
-    if (req.url().includes("/api/accounts?"))
+    if (req.url().includes("/api/page/accounts?"))
       asked.push(new URL(req.url()).searchParams.get("project"));
     if (!req.url().endsWith("/api/page/act")) return route.fallback();
     sent.push(req.postDataJSON());

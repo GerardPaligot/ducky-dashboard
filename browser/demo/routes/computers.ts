@@ -149,8 +149,7 @@ const runOn = ({ computer, sourceId }: RunsOnRequest) =>
 
 export const computers: Route[] = [
   {
-    method: "GET",
-    path: "/api/computers",
+    call: "computers",
     answer: (): ComputerList => ({
       computers: list,
       pairings: sample.pairings.filter(
@@ -162,23 +161,19 @@ export const computers: Route[] = [
     }),
   },
   {
-    method: "POST",
-    path: "/api/computers",
+    call: "change-computer",
     answer: ({ value }: Call<ComputerRequest>) => save(value),
   },
   {
-    method: "POST",
-    path: "/api/computers/check",
+    call: "check-computer",
     answer: ({ value }: Call<{ id: ComputerId }>) => check(value.id),
   },
   {
-    method: "POST",
-    path: "/api/computers/clone",
+    call: "clone",
     answer: ({ value }: Call<CloneRequest>) => clone(value),
   },
   {
-    method: "POST",
-    path: "/api/computers/runs-on",
+    call: "choose-computer",
     answer: ({ value }: Call<RunsOnRequest>) => runOn(value),
   },
 ];

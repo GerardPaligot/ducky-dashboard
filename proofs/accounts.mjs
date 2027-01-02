@@ -84,7 +84,7 @@ try {
     const key = query.orchestrator + "." + query.provider;
     if (request.method() === "POST") {
       const body = request.postDataJSON();
-      if (url.pathname === "/api/accounts") {
+      if (url.pathname === "/api/page/choose-account") {
         const key = body.orchestrator + "." + body.provider;
         assert.equal(body.sourceId, source.id);
         await server.saving;
@@ -112,12 +112,13 @@ try {
         },
       });
     }
-    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
+    if (url.pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
     if (url.pathname === "/api/page/models") {
       queries.push(query);
       return route.fulfill({ json: [] });
     }
-    if (url.pathname === "/api/accounts") {
+    if (url.pathname === "/api/page/accounts") {
       if (server.fails)
         return route.fulfill({
           status: 502,
@@ -432,7 +433,7 @@ await prove(async (demo) => {
       server.posts.push([url.pathname, asked.postDataJSON()]);
       if (server.refused)
         return route.fulfill({ status: 409, json: server.refused });
-      if (url.pathname === "/api/tools")
+      if (url.pathname === "/api/page/check-tool")
         return route.fulfill({
           json: { tools: [{ id: "codex", name: "Codex", problem }] },
         });
@@ -440,12 +441,13 @@ await prove(async (demo) => {
         json: { assignment: { ...server.posts.at(-1)[1], status: "started" } },
       });
     }
-    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
+    if (url.pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
     if (url.pathname === "/api/page/models") {
       server.models.push(query);
       return route.fulfill({ json: [] });
     }
-    if (url.pathname === "/api/accounts") {
+    if (url.pathname === "/api/page/accounts") {
       if (query.computer && query.account) {
         assert.equal(query.account, "codex");
         // The form of a bot asks for its account only.
@@ -588,7 +590,7 @@ await prove(async (demo) => {
   await button("Check again").waitFor();
   await dialog.getByText(problem).waitFor();
   assert.deepEqual(server.posts.at(-1), [
-    "/api/tools",
+    "/api/page/check-tool",
     { ...ref, computer, bot: coder.id },
   ]);
   // So does the plan that waits, for its task, in the list and in its own panel.

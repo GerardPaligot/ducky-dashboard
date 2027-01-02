@@ -1,3 +1,4 @@
+import { followWords } from "../../shared/state/team-words.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useIsFetching } from "@tanstack/react-query";
@@ -133,12 +134,7 @@ function FollowTeam({ sourceIds, team: asked }: Props) {
       <Dialog.Title>
         {teams.length > 1 ? "Choose a team" : `Follow ${teamName}`}
       </Dialog.Title>
-      <p>
-        {several ? "These projects get" : "This project gets"} the bots and the
-        workflow of {teamName}. Each later change of {teamName} then changes{" "}
-        {several ? "them" : "it"} too. A bot that becomes one of {teamName}{" "}
-        keeps its history, its costs and its conversations.
-      </p>
+      <p>{followWords.gets(teamName, several)}</p>
       <fieldset disabled={busy}>
         {teams.length > 1 && (
           <label>
@@ -289,9 +285,7 @@ function Start({
           posts={team.bots.some((b) => b.comments)}
         />
       )}
-      {own.length > 1 && (
-        <p>These projects share their bots, so they get the same team.</p>
-      )}
+      {own.length > 1 && <p>{followWords.sharedBots}</p>}
       {earlier && hasOwn(sourceId, data) && (
         <fieldset className="follow-choice">
           <legend>
@@ -401,7 +395,9 @@ function Readers({
   if (start) return posts ? <CommenterNote {...commenting} short /> : null;
   return (
     <div className="waiting">
-      <p>{reason} The bots can post reviews that other people read.</p>
+      <p>
+        {reason} {followWords.readByOthers}
+      </p>
       <CommenterNote {...commenting} short />
     </div>
   );

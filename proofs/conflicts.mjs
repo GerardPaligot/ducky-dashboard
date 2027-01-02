@@ -276,7 +276,7 @@ async function live() {
   // What the form asks about the setup of a bot.
   const setups = [];
   const ui = await open(async (route, url) => {
-    if (["/api/accounts", "/api/page/models"].includes(url.pathname))
+    if (["/api/page/accounts", "/api/page/models"].includes(url.pathname))
       setups.push(url.pathname);
     if (url.pathname === "/api/page/launch") {
       launches.push(route.request().postDataJSON());
@@ -294,9 +294,10 @@ async function live() {
     }
     if (url.pathname === "/api/page/worktree")
       return route.fulfill({ json: { id: "/work/topic" } });
-    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
+    if (url.pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
     if (url.pathname === "/api/page/models") return route.fulfill({ json: [] });
-    if (url.pathname === "/api/accounts")
+    if (url.pathname === "/api/page/accounts")
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });

@@ -416,7 +416,7 @@ await prove(async (tools) => {
       server.posts.push([pathname, body]);
       if (server.refused)
         return route.fulfill({ status: 409, json: { error: server.refused } });
-      if (pathname !== "/api/bots")
+      if (pathname !== "/api/page/change-bots")
         return route.fulfill({
           json: {
             id: "new",
@@ -430,10 +430,11 @@ await prove(async (tools) => {
       server.bots = [...server.bots, ...body.bots];
       return route.fulfill({ json: { ok: true } });
     }
-    if (pathname === "/api/tools") return route.fulfill({ json: toolList });
+    if (pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
     if (pathname === "/api/page/models")
       return route.fulfill({ json: server.models });
-    if (pathname === "/api/accounts")
+    if (pathname === "/api/page/accounts")
       return route.fulfill({
         json: { accounts: server.accounts, sourceId: root, preferred: "work" },
       });

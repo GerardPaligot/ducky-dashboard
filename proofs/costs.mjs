@@ -398,7 +398,12 @@ await prove(async (demo) => {
     });
   for (const path of [
     ...["/api/costs/task", "/api/costs/project"],
-    ...["/api/quotas", "/api/limits", "/api/results", "/api/computers"],
+    ...[
+      "/api/quotas",
+      "/api/page/change-limit",
+      "/api/results",
+      "/api/page/computers",
+    ],
   ])
     await answer(path);
   const wait = (path) => {
@@ -494,7 +499,7 @@ await prove(async (demo) => {
   assert.match(await average.innerText(), /task\s+\$3\.00\s+Not complete$/);
 
   // The setting: a refusal keeps the old limit and says why.
-  answers["/api/computers"] = { computers: [], joined: [], pairings: [] };
+  answers["/api/page/computers"] = { computers: [], joined: [], pairings: [] };
   await goTo("settings");
   await map.getByRole("button", { name: "Retry" }).waitFor();
   const unread = { accounts: [], errors: { paseo: "Paseo did not answer." } };

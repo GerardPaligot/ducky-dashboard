@@ -1,3 +1,4 @@
+import { copyWords } from "../../shared/state/team-words.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
@@ -114,10 +115,7 @@ function NewTeam() {
                   ))}
                 </select>
               </label>
-              <small>
-                The new team gets its bots, its workflow and who answers a
-                blocked agent. After that, the two teams change separately.
-              </small>
+              <small>{copyWords.ofTeam}</small>
             </>
           )}
           {from === "project" && (

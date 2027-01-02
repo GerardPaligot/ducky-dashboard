@@ -156,7 +156,7 @@ await prove(async (live) => {
   });
   synthetic.bots = [gardener, bot("p1", "Reviewer", { kind: "reviewer" })];
   const sent = [];
-  await page.route("**/api/bots", (route) => {
+  await page.route("**/api/page/change-bots", (route) => {
     sent.push(route.request().postDataJSON());
     delete gardener.was;
     return route.fulfill({ json: { ok: true } });

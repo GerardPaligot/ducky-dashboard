@@ -133,7 +133,7 @@ await prove(async (tools) => {
   await shot("plan-gone");
 
   // The gateway says why, when it answers for the Mac.
-  await page.route("**/api/accounts?**", (route) =>
+  await page.route("**/api/page/accounts?**", (route) =>
     route.fulfill({ status: 503, json: { error: "No answer from your Mac." } }),
   );
   await page.reload();

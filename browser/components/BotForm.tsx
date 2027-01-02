@@ -1,3 +1,9 @@
+import {
+  botWords,
+  issueWords,
+  needWords,
+  talkWords,
+} from "../../shared/state/bot-words.ts";
 import { pathOf } from "../../shared/places.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { homeOf } from "../../services/none/index.ts";
@@ -61,15 +67,12 @@ import { SetupsThere } from "./SetupsThere.tsx";
 import { LessonsOfBot, useNewLesson } from "./TeamLessons.tsx";
 import { useDetour } from "./useDetour.ts";
 
-export const concurrency =
-  "One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others.";
-
 const listed = new Intl.ListFormat("en", { type: "disjunction" });
 
 // What a use says to do in a project whose work stays on this Mac.
 const doneHere = (use: ProfileId) =>
   use === "findings-fixer"
-    ? "Check the findings of the review, fix the valid ones and verify."
+    ? botWords.fixesHere
     : withoutPull(profileOf(use).description);
 
 // Whether a bot can do this there. A workflow asks for the others without a pull request.
@@ -373,9 +376,7 @@ export function BotForm({
                 Can create issues
               </label>
               <small>
-                {createsIssues
-                  ? "Its prompt allows it to create or edit an issue only after you say yes to its text."
-                  : "It gives you the text of an issue, and creates nothing."}
+                {createsIssues ? issueWords.allowed : issueWords.refused}
               </small>
             </>
           )}
@@ -448,8 +449,8 @@ export function BotForm({
               </label>
               {drawn && !hasSteps(drawn) && (
                 <p className="waiting">
-                  This format has no steps for the bot that writes the code, so
-                  that bot chooses them itself.{" "}
+                  This format {botWords.noSteps}, so that bot chooses them
+                  itself.{" "}
                   <button
                     className="inline-action"
                     onClick={() => setFormat(withSteps(drawn))}
@@ -479,31 +480,20 @@ export function BotForm({
               {wrongJob}
             </p>
           )}
-          {usesOf(kind).some(testsProduct) && (
-            <small>
-              If the project does not explain how to start the app with test
-              data and how to take a screenshot of it, write it here. To check
-              the tests, it only needs to know how to run them.
-            </small>
-          )}
+          {usesOf(kind).some(testsProduct) && <small>{needWords.tests}</small>}
           {usesOf(kind).some(reviewsInterface) && (
-            <small>
-              It looks at the screens of the app. The technical design of a task
-              comes from an Architect. If the project does not explain how to
-              start the app with test data, write it here.
-            </small>
+            <small>{needWords.screens}</small>
           )}
           {chats && (
             <small className="mb-3">
               {leads
-                ? `Say what matters most in ${inTeam ? "a" : "this"} project. Only one teammate at a time leads the work of a project.`
-                : "Say what its conversations are for. It has one at a time in each project."}
+                ? `Say what matters most in ${inTeam ? "a" : "this"} project. ${talkWords.oneLead}`
+                : `Say what its conversations are for. ${talkWords.oneTalk}`}
             </small>
           )}
           <p className="muted empty:hidden">
-            {!chats && concurrency}
-            {bot &&
-              " A change applies to the next starts. It changes no running agent and no planned agent."}
+            {!chats && botWords.concurrency}
+            {bot && " " + botWords.changed}
             {!bot &&
               !inTeam &&
               teamName &&

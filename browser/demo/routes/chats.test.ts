@@ -38,7 +38,10 @@ async function teammate(name: string, more: Partial<Bot> = {}) {
     comments: false,
     ...more,
   };
-  assert.equal(await post("/api/bots", { type: "save", bots: [bot] }), 200);
+  assert.equal(
+    await post("/api/page/change-bots", { type: "save", bots: [bot] }),
+    200,
+  );
   return bot;
 }
 
@@ -107,7 +110,7 @@ test("each teammate has one conversation, and a change leaves the others", async
   assert.equal(await chatOf("notes", second.id), undefined);
   assert.equal((await chatOf("notes", first.id))?.id, ideas.id);
   // A deleted teammate keeps its conversation, and cannot get another one.
-  await post("/api/bots", { type: "delete", id: first.id });
+  await post("/api/page/change-bots", { type: "delete", id: first.id });
   assert.equal((await chatOf("notes", first.id))?.id, ideas.id);
   const next = { botId: first.id, replaces: ideas.id };
   assert.equal(await chats(link("demo-formats", next)), 409);
@@ -139,7 +142,7 @@ test("a conversation takes the name of its teammate on a click, then follows it"
   const title = async () =>
     (await overview()).agents.find((a) => a.id === "demo-ideas")!.title;
   const rename = (name: string) =>
-    post("/api/bots", { type: "save", bots: [{ ...bot, name }] });
+    post("/api/page/change-bots", { type: "save", bots: [{ ...bot, name }] });
   assert.equal(await title(), "Ideas for shared notes");
   // It has another name, so a new one of its teammate does not replace it.
   assert.equal(await rename("Fifth"), 200);
@@ -150,7 +153,7 @@ test("a conversation takes the name of its teammate on a click, then follows it"
   assert.equal(await title(), "Fifth");
   assert.equal(await rename("Sixth"), 200);
   assert.equal(await title(), "Sixth");
-  await post("/api/bots", { type: "delete", id: bot.id });
+  await post("/api/page/change-bots", { type: "delete", id: bot.id });
   assert.equal(await chats(name), 409);
   assert.equal(await chats(unlink(linked.id)), 200);
   assert.equal(await chats(name), 409);

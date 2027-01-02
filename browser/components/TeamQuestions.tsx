@@ -1,3 +1,4 @@
+import { teamWords } from "../../shared/state/team-words.ts";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useRef, useState, type ReactNode } from "react";
 import { outcomeOf } from "../../shared/follow.ts";
@@ -84,8 +85,7 @@ export function TeamQuestions({ children }: { children: ReactNode }) {
             <AlertDialog.Title>{title}</AlertDialog.Title>
             {changed && (
               <p key={seen} ref={reveal} role="alert" className="waiting">
-                This is different from what you saw, so nothing was changed yet.
-                Check it again.
+                {teamWords.changed}
               </p>
             )}
             {text && <p>{text}</p>}

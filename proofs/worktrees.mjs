@@ -663,8 +663,7 @@ await prove(async ({ page, base, shot }) => {
 
   // When every one is removed, the line goes away after the owner leaves.
   const all5 = "5 worktrees removed, 0 stayed.";
-  const dismissals = () =>
-    sent.filter(([path]) => path.endsWith("/dismiss-removal"));
+  const dismissals = () => sent.filter(([path]) => /-removal$/.test(path));
   await map.getByText(all5).waitFor();
   assert.equal(dismissals().length, 1);
   sent.length = 0;

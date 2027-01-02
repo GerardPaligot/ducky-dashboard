@@ -368,11 +368,11 @@ await prove(async (tools) => {
       });
     }
     const json =
-      pathname === "/api/tools"
+      pathname === "/api/page/tools"
         ? toolList
         : pathname === "/api/page/models"
           ? []
-          : pathname === "/api/accounts"
+          : pathname === "/api/page/accounts"
             ? {
                 accounts: [{ id: "one", name: "One", usable: true }],
                 sourceId: root,
@@ -413,7 +413,7 @@ await prove(async (tools) => {
     await page.locator(".toast").getByText("Limit saved").waitFor();
     assert.equal(await running.inputValue(), "none");
     assert.deepEqual(server.posts, [
-      ["/api/limits", { type: "mac", running: "none" }],
+      ["/api/page/change-limit", { type: "mac", running: "none" }],
     ]);
   }
 
@@ -443,8 +443,11 @@ await prove(async (tools) => {
   await running.selectOption("same");
   await page.locator(".toast").getByText("Limit saved").waitFor();
   assert.deepEqual(server.posts, [
-    ["/api/limits", { type: "project", sourceId: root, running: 2 }],
-    ["/api/limits", { type: "project", sourceId: root, running: "same" }],
+    ["/api/page/change-limit", { type: "project", sourceId: root, running: 2 }],
+    [
+      "/api/page/change-limit",
+      { type: "project", sourceId: root, running: "same" },
+    ],
   ]);
 
   // A planned agent that waits for its project leads to the tab of this project.

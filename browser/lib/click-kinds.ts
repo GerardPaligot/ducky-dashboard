@@ -326,7 +326,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     }),
   },
   limit: {
-    call: "/api/limits",
+    call: "change-limit",
     isChoice: always,
     apply: (data, request) => ({
       ...data,
@@ -383,16 +383,16 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
   },
   // The switch and the tools of a computer change without words.
   computer: {
-    call: "/api/computers",
+    call: "change-computer",
     isChoice: ({ id }) => !!id,
     own: () => readOwn(["computers"]),
   },
   checkComputer: {
-    call: "/api/computers/check",
+    call: "check-computer",
     own: () => readOwn(["computers"]),
   },
   clone: {
-    call: "/api/computers/clone",
+    call: "clone",
     happened: (data, { computer, projectId }) => {
       const project = data.projects?.find((p) => p.id === projectId);
       return !!data.checkouts?.some(
@@ -401,7 +401,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     },
   },
   runsOn: {
-    call: "/api/computers/runs-on",
+    call: "choose-computer",
     isChoice: always,
     apply: (data, { computer, sourceId }) => ({
       ...data,
@@ -411,13 +411,13 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     }),
   },
   account: {
-    call: "/api/accounts",
+    call: "choose-account",
     isChoice: always,
     own: ({ orchestrator, provider }) =>
       readOwn(["accounts", orchestrator, provider]),
   },
   standIn: {
-    call: "/api/stand-ins",
+    call: "choose-stand-in",
     isChoice: always,
     settle: () => void refreshAccounts(),
     own: ({ computer }) => readOwn(["stand-ins", computer]),

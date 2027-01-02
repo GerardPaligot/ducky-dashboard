@@ -58,7 +58,7 @@ const useComputers = () =>
         ? 3_000
         : 30_000,
     queryFn: ({ signal }) =>
-      read("/api/computers", computerList, {
+      read("computers", computerList, {
         signal,
         failure: "Cannot read the other computers.",
       }),

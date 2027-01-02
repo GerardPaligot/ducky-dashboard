@@ -27,8 +27,7 @@ const defaults = new Map([
 
 export const accounts: Route[] = [
   {
-    method: "GET",
-    path: "/api/accounts",
+    call: "accounts",
     answer({ query }): AccountChoices {
       const orchestrator = query.get("orchestrator") as OrchestratorId;
       const provider = query.get("provider") as Provider;
@@ -68,8 +67,7 @@ export const accounts: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/accounts",
+    call: "choose-account",
     answer({ value }: Call<AccountDefault>) {
       const { sourceId, orchestrator, provider, account } = value;
       const key = place(sourceId, orchestrator, provider);

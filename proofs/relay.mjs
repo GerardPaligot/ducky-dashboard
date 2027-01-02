@@ -58,14 +58,14 @@ await prove(async (demo) => {
   let answer = { allow, state: "off", pairings: [] };
   const posts = [];
   let refusal;
-  await page.route("**/api/relay", (route) => {
+  await page.route(/\/api\/page\/(use-)?relay$/, (route) => {
     if (route.request().method() !== "POST")
       return route.fulfill({ json: answer });
     posts.push(route.request().postDataJSON());
     answer = { ...answer, url, state: "connecting" };
     return route.fulfill({ json: { ok: true } });
   });
-  await page.route("**/api/relay/remove", (route) => {
+  await page.route("**/api/page/remove-from-relay", (route) => {
     posts.push(route.request().postDataJSON());
     return route.fulfill(refusal);
   });
@@ -136,7 +136,7 @@ await prove(async (demo) => {
   // Nothing changes there by itself, so the page stops asking.
   let asked = 0;
   page.on("request", ({ url }) => {
-    if (url().endsWith("/api/relay")) asked++;
+    if (url().endsWith("/api/page/relay")) asked++;
   });
   await page.waitForTimeout(6_000);
   assert.equal(asked, 0);
@@ -147,7 +147,7 @@ await prove(async (demo) => {
   const { page, base, narrow } = demo;
   await answerOverview(page);
   const asked = [];
-  await page.route("**/api/relay", (route) => {
+  await page.route("**/api/page/relay", (route) => {
     asked.push(route.request().url());
     return route.abort();
   });
