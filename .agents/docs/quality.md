@@ -178,13 +178,14 @@ Its service test, "The solution of a conflict waits with changes that nobody com
 
 Test **a flow with the command**, and **a screen with a proof**. A flow takes one task through several steps, such as its start, a review and its merge. The command does each step as the owner would, without Chrome, and `step()` of `command/flow.fixture.ts` compares what it says with the page.
 
-There are five flows, in `command/flows/`:
+There are six flows, in `command/flows/`:
 
 - `simple`: a start, its pull request, the merge and the worktrees.
 - `design`: a design that goes back once, a question, then the approval.
 - `review`: a review finds something, the agent corrects it, and the next one passes.
 - `blocked`: the Chief of Staff answers an agent that is blocked.
 - `conflict`: a merge is refused, the conflict is solved, and the merge needs a new code.
+- `setup`: an empty Ducky gets a project, its bots and its workflow, then starts a task.
 
 A new flow is rare: only for a way through the work that none of these takes. One more case of a decision is a [quick test](#quick-tests-and-service-tests), never one more step of a flow.
 

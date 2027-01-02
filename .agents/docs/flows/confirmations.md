@@ -25,6 +25,9 @@ A command of the owner says what it will do before it does it. The guide says [w
 - `shown` and `seen` never have what changes alone, such as an age, because each confirmation would then be `changed`.
 - A prompt stays only until its code ends. The record goes a day later.
 - `admit` in `server/access.ts` refuses a request of the command to every address of the page, so the code cannot be skipped. The list `ofCommand` has the few addresses that it can use.
+- `place` says what an action is about: `project` by default, `team` for a project or a team, and `ducky` for all of Ducky, which takes no project.
+- `asks` is for an action that needs a code only for some values, such as a setting that gives a right. It says why. Without a reason, the draft runs at once. It is asked again at the confirmation.
+- `once` gives what the owner sees a single time, such as the key of a device. It is never saved, so the same code does not give it again.
 - A text from outside gives `page`. Never confirm it here.
 - What ends work asks [`whyPage`](outside.md#the-command) in its draft, so at the proposal and again at the confirmation.
 - A merge has `run` in place of the handler of the page, because [who decides](merge.md#with-the-command) is not the same. No other action needs it.
@@ -37,7 +40,7 @@ A command of the owner says what it will do before it does it. The guide says [w
 4. With `needsCode: false`, it runs at once through `POST /api/actions`. Only for a mark that a second command undoes.
 5. Write its line in `command/work.ts`, and its [kind](command.md#who-can-use-a-command) `owner` in `command/kinds.quick.test.ts`.
 
-`server/actions/actions.quick.test.ts` fails for a new change of the owner without an action, until it is in one of its lists with a reason.
+`server/actions/actions.quick.test.ts` fails for a new change of the owner without an action, until it is in one of its lists with a reason. An address can take several kinds of change: `server/actions/kinds.quick.test.ts` needs a line for each kind, and one for each read of the page that no command has. That second list may only get shorter.
 
 ## Tests
 

@@ -1,5 +1,6 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -53,6 +54,12 @@ test("An export of one project is the setup of another one, and of a team", asyn
     writeFileSync(next, JSON.stringify({ ...file, bots: [bot], settings: {} }));
   write({ ...first, instructions: "Ask someone@example.com." });
   await refuses(act, ["setup", "apply", next, ...team], /an email address/);
+  await twice(
+    ...([act, "bot", "change", first.name, "instructions"] as const),
+    ...["Ask someone@example.com.", "--where", "here"],
+  );
+  await assert.rejects(ducky("setup", "export"), /an email address/);
+  await twice(act, "team", "take", first.name);
   write(changed);
   await refuses(act, ["setup", "apply", next], /follows Crew\./);
   await twice(act, "setup", "apply", next, ...team);
@@ -93,10 +100,14 @@ test("A file is applied whole or not at all, and the code says which one later",
   const code = await ask();
   await act("set", "limits.reviewers", "2", ...there);
   assert.equal(asJson((await confirm(code)).text).state, "changed");
-  assert.notEqual(
-    asJson(await now()).bots.length,
-    asJson(before).bots.length + 99,
-  );
+  assert.deepEqual(asJson(await now()).bots, asJson(before).bots);
+  // The plan of the confirmation is not the last one before the save.
+  const late = await w.post("setup/apply", {
+    ...{ id: randomUUID(), sourceId: w.root, file: asJson(before) },
+    ...{ seen: "before", ids: {} },
+  });
+  assert.equal(late.status, 409, JSON.stringify(late.body));
+  assert.match(late.body.error, /^Something changed\./);
   const last = await ask();
   assert.equal(asJson((await confirm(last)).text).state, "done");
   cut(w);

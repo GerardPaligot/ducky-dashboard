@@ -11,6 +11,7 @@ One command for the terminal of the owner, for scripts and for the agents. The g
 - `shared/state/` decides everything about needs and tasks, as for the [answers](state.md). Never decide in the command.
 
 - `command/work.ts` has the commands that change the work. They send only the name of an action and its values, and [a code](confirmations.md) comes before the change. Never build a request of the page here.
+- `command/setup.ts` and `command/setup-file.ts` have those that show and change [the setup](setup.md), with the same rule.
 
 The command runs apart from the server, also on another computer. It imports only what fits in one file, and never `server/`.
 

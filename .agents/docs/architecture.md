@@ -22,6 +22,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 | Card or line of a task       | A component in `browser/components/`, and its words in `shared/state/stage-words.ts` for a card, or `shared/state/stage-line-<line>.ts` for a line | See [the screen of a task](flows/task-screen.md)                 |
 | Command of the terminal      | One entry in `command/commands.ts`. See [the command](flows/command.md)                                                                            |                                                                  |
 | Change with the command      | Its action in `server/actions/<part>.ts`. See [the codes](flows/confirmations.md)                                                                  | `server/actions/index.ts`                                        |
+| Setting of the owner         | One entry in `server/setup/settings-<group>.ts`, which the command and the setup file read. See [the setup](flows/setup.md)                        |                                                                  |
 | Style                        | `browser/styles/<topic>.css`                                                                                                                       | `browser/styles/index.css`                                       |
 | Answers of the demo          | `browser/demo/routes/<feature>.ts`, for the same addresses, and `browser/demo/data/<topic>.ts`                                                     | `browser/demo/routes/index.ts`                                   |
 | Tests                        | `<name>.test.ts` beside the code                                                                                                                   |                                                                  |
@@ -204,6 +205,8 @@ The stores of the main database reach it through `server/storage/database.ts`, a
 - **Read a list once, then give it to the functions that need it.** Never read it again in a loop. `db.kept` keeps a list until one of its tables changes, also by another store or another process, and `createRows` checks only the records that changed. With a time in the query, use only `createRows`. What it gives is frozen, so copy a record before you change it.
 - **Do not prepare the same query again.** `db.prepare` keeps each one until the database closes. Put what changes in the values, never in the text.
 - **Do not read the whole history when only the open work matters.** Ask for it in the query, as `open` in `server/storage/workflows.ts` does.
+
+An older release must open the database of a newer one, so a new need gets a table of its own. `setups` is one: it says which [setup files](flows/setup.md#the-file) were applied.
 
 `server/refresh-queries.test.ts` counts the queries of one refresh. It fails when a list is read again, in the same refresh or the next one, and nothing changed it.
 

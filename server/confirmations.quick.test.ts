@@ -275,6 +275,14 @@ test("The owner reads how the route ended, also with the same code again", async
       fails(new Refusal(502, "No answer.")),
       { state: "refused", says: "No answer. " + nothing },
     ],
+    // A team that changed meanwhile is not an error for the page, which shows it again.
+    [
+      () => ok({ confirm: { projects: [] } }),
+      {
+        state: "refused",
+        says: "Something changed meanwhile, so nothing was done. Run the command again without the code.",
+      },
+    ],
     // Its message can have anything.
     [fails(Error("a secret")), { state: "refused", says: nothing }],
     [launch("uncertain"), { state: "refused", says: nothing }],

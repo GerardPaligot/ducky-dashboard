@@ -190,7 +190,7 @@ const services: Setting[] = [
   },
 ];
 
-// What a command of #319 changes already.
+// What another command changes already.
 const changedElsewhere: Setting[] = [
   {
     ...{ ...ofProject, key: "project.star", name: "Star" },
