@@ -47,6 +47,8 @@ export type StartFacts = {
 
 // What the owner said. Everything else is as the form opens.
 export type StartAsk = {
+  // What the owner accepted, in place of a task or a pull request.
+  applies?: boolean;
   // The ID of a bot.
   bot?: string;
   use?: ProfileId;
@@ -68,7 +70,8 @@ const byId = (bots: Bot[], id?: string) => bots.find((b) => b.id === id);
 export function startDefaults(facts: StartFacts, ask: StartAsk = {}) {
   const { overview, pr, project, task } = facts;
   const { sourceId } = project;
-  const opened = { project, pr, number: pr?.number };
+  const { applies } = ask;
+  const opened = { project, pr, number: pr?.number, applies };
   const offered = offeredBots(overview, sourceId, opened).filter(
     (b) => !ask.use || usesFor(b.kind, opened).includes(ask.use),
   );

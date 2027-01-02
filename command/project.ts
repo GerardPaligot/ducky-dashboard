@@ -1,5 +1,5 @@
 import { dirname } from "node:path";
-import { hereAnswer, type Project } from "./answers.ts";
+import { hereAnswer, type Project, workAnswer } from "./answers.ts";
 import { type Given } from "./arguments.ts";
 import { Failed, type Service } from "./service.ts";
 import { projectList } from "./text.ts";
@@ -94,4 +94,27 @@ async function lookFor(
     "Ducky has no project with this name, so choose one of these:" +
       list(projects),
   );
+}
+
+// The ID of an open task, by its number in the project.
+export async function taskIn(
+  service: Service,
+  { id, name }: Pick<Project, "id" | "name">,
+  wanted: string,
+) {
+  const { value } = await service.read(
+    "/api/work?project=" + encodeURIComponent(id),
+    workAnswer,
+  );
+  const number = wanted.replace("#", "");
+  // An ID can have its repository before the number.
+  const task = value.projects
+    .flatMap((p) => p.tasks)
+    .find((t) => t.id === number || t.id.endsWith("#" + number));
+  if (!task)
+    throw new Failed(
+      1,
+      `No open task has this number in ${name}. List them with ducky tasks.`,
+    );
+  return task.id;
 }

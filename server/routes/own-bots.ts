@@ -47,6 +47,7 @@ export const ownBots: Routes = (ducky) => [
   {
     method: "GET",
     path: "/api/own-bots",
+    owned: true,
     answer({ query }) {
       const id = idIn(query, "bot");
       return id ? ok(historyOf(ducky, id)) : refuse(400, "Choose a bot.");
@@ -55,6 +56,7 @@ export const ownBots: Routes = (ducky) => [
   {
     method: "GET",
     path: "/api/own-bots/skills",
+    owned: true,
     async answer({ query }) {
       const id = idIn(query, "project");
       const project = ducky.projects.list().find((p) => p.id === id);
@@ -66,6 +68,7 @@ export const ownBots: Routes = (ducky) => [
   {
     method: "GET",
     path: "/api/own-bots/try",
+    owned: true,
     answer({ query }) {
       const id = idIn(query, "id");
       const trial = id && ducky.ownQuestions.trialOf(id);

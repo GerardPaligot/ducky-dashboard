@@ -26,6 +26,7 @@ export const lessons: Routes = ({ correctionEngine, lessonEngine }) => [
   {
     method: "GET",
     path: "/api/lessons/corrections",
+    owned: true,
     answer({ query }) {
       const { data } = z
         .object({ project: z.uuid(), works: z.array(z.uuid()).optional() })

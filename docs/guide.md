@@ -2685,6 +2685,7 @@ The command `ducky` asks Ducky from a terminal or a script, on the computer wher
 | `ducky task 42`                      | Shows one task with its steps, its agents, its last report, and what Ducky recommends for the question of a final check |
 | `ducky open 42`                      | Opens one task on the page, and prints its link                                                                         |
 | `ducky start 42`, `ducky merge 42`   | [Starts, follows and finishes work](#start-follow-and-finish-work), after you confirm                                   |
+| `ducky show`                         | [Shows more of what the page has](#see-more-from-a-terminal), such as the costs or the changes of an agent              |
 | `ducky settings`, `ducky set`        | [Sets up projects, bots and everything else](#set-up-ducky-from-a-terminal)                                             |
 | `ducky event deploy.failed "A text"` | [Tells a project that something happened](#receive-events-from-a-script)                                                |
 | `ducky pair use`, `ducky pair run`   | Prints a link that [pairs a computer](#pair-a-computer)                                                                 |
@@ -2696,6 +2697,19 @@ The command `ducky` asks Ducky from a terminal or a script, on the computer wher
 - **It changes your work only after you confirm.** [Start, follow and finish work](#start-follow-and-finish-work) says how. Only small actions, for which the page asks no confirmation either, happen at once.
 - **`ducky ask`** is for the agents, and needs one of [their keys](#the-keys-of-the-agents).
 
+### See more from a terminal
+
+`ducky show` lists what it can show, and `ducky show <what>` shows it, such as:
+
+```sh
+ducky show costs 42              # What the agents of a task used
+ducky show history 42            # Its workflows, designs and launches
+ducky show changes <agent>       # The files that an agent changed
+ducky show worktrees             # The worktrees, their sizes and the last cleanup
+```
+
+With `--json`, it prints the answer of Ducky as it came. An agent that Ducky started cannot use it. `ducky do show-agent <agent>` and `ducky do show-design 42` open a window on the computer of Ducky.
+
 ### Start, follow and finish work
 
 These commands do what the page does, with the same checks. The task is its number, or its ID as `ducky tasks --json` gives it.
@@ -2703,6 +2717,7 @@ These commands do what the page does, with the same checks. The task is its numb
 | Command                         | What it does                                                                                                                                          |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ducky start 42`                | Starts an agent with what the page would choose. Also `--pull 7` for a pull request, or `--idea "A text"`                                             |
+| `ducky run "A text"`            | Starts an agent without a task, as the Overview does                                                                                                  |
 | `ducky message 42 "A text"`     | Sends your text to the author after a final check. Without a text, shows its question with the recommended answer, or else sends what the page offers |
 | `ducky stop 42`                 | Stops the design, the split or the workflow, or else the agent                                                                                        |
 | `ducky resume 42`               | Continues a workflow that stopped                                                                                                                     |
@@ -2741,7 +2756,15 @@ ducky start 42 --confirm K7M2P9QX
 | `2`       | The command is wrong                                                           |
 | `3`       | Nobody knows yet if it worked, or how the work that `--wait` followed ended    |
 
-`--wait` stays until the work is over or needs you, for `start`, `message`, `resume`, `retry`, `check`, `answer`, `approve` and `refuse`. If Ducky stops answering, it tries again for a while, then ends with `3`. Look with `ducky task` then. Without a task, such as for a pull request alone, there is nothing to wait for, and it says so.
+`--wait` stays until the work is over or needs you, for `start`, `run`, `message`, `resume`, `retry`, `check`, `answer`, `approve` and `refuse`. If Ducky stops answering, it tries again for a while, then ends with `3`. Look with `ducky task` then. Without a task, such as for a pull request alone, there is nothing to wait for, and it says so.
+
+#### An agent without a task
+
+`ducky run "Explain how the cache works."` starts an agent in the project of your folder, in a new worktree. Without an option it has no bot and the standard tool. `--bot`, `--use`, `--tool`, `--account`, `--model` and `--reasoning` change that. It runs where the project runs, so `--computer` can only name this place. `--wait` stays until the agent stops. Its answer is then in `ducky show answer <agent>`.
+
+#### What you accepted
+
+`ducky do write-rules rules` starts an agent that writes the rules that you accepted, and `ducky do write-rules principles` the principles and goals. `ducky do write-cleanup "<title>"` accepts a cleanup and starts its agent. Put the name of a bot after it when the project has several.
 
 #### From the start to the merge
 

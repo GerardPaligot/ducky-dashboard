@@ -9,6 +9,7 @@ export const costs: Routes = ({ costEngine, projects, projectView }) => {
     {
       method: "GET",
       path: "/api/costs/task",
+      owned: true,
       async answer({ query }) {
         const project = query.get("project") ?? "";
         const task = taskId.safeParse(query.get("task")).data;
@@ -20,6 +21,7 @@ export const costs: Routes = ({ costEngine, projects, projectView }) => {
     {
       method: "GET",
       path: "/api/costs/project",
+      owned: true,
       async answer({ query }) {
         const project = query.get("project") ?? "";
         if (!isLinked(project)) return refuse(404, notInDucky);

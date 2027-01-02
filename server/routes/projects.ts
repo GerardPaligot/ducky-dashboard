@@ -31,6 +31,7 @@ export const projects: Routes = (ducky) => {
     {
       method: "GET",
       path: "/api/task-lists",
+      owned: true,
       async answer({ query }) {
         const service = taskServices().find(
           (s) => s.lists && s.tracker === query.get("tracker"),

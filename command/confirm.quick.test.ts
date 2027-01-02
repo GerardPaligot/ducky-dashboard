@@ -40,7 +40,12 @@ function ducky(
       if (value instanceof Error) throw value;
       return { value, raw: "" };
     },
-    readOwn: async () => ({ actions }),
+    readOwn: async (path: string) => {
+      if (!path.startsWith("/api/answer")) return { actions };
+      const value = tasks.length > 1 ? tasks.shift() : tasks[0];
+      if (value instanceof Error) throw value;
+      return value;
+    },
     change: async (path: string, body: unknown) => {
       sent.push({ path, body });
       const answer = answers.shift()!;
@@ -323,4 +328,19 @@ test("pause without a project is for every project, from any folder", async () =
       { action: "continue", projectId: "one", input: { service: "tasks" } },
     ],
   );
+});
+
+test("--wait follows the agent of a run, which has no task", async () => {
+  const started: Outcome = {
+    ...{ state: "done", says: "The agent started." },
+    ids: { launch: "l", agent: "a" },
+  };
+  const d = ducky([started]);
+  const working = { whole: true, working: true };
+  d.tasks.push(working, new Refused(404, "Not yet"), working);
+  d.tasks.push({ ...working, working: false });
+  const { code, text } = await d.act("run", "Look", "--wait", "--confirm", "A");
+  assert.deepEqual(d.said, ["The agent started."]);
+  assert.equal(code, 0);
+  assert.match(text, /^The agent stopped\. .*ducky show answer a\n$/);
 });

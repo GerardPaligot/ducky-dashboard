@@ -121,7 +121,7 @@ export function where(env: Env, keyFile?: string) {
   };
 }
 
-type Reply = { status: number; bytes: Buffer; version?: string };
+type Reply = { status: number; bytes: Buffer; type: string; version?: string };
 
 // Who asks, and with what.
 export type Asking = {
@@ -190,6 +190,7 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
             resolve({
               status: response.statusCode ?? 0,
               bytes: Buffer.concat(parts),
+              type: response.headers["content-type"] ?? "",
               version: typeof said === "string" ? said : undefined,
             });
           } catch {
@@ -259,6 +260,14 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
     // What only the owner may read, so Ducky also gets who asks.
     readOwn: async <Schema extends z.ZodType>(path: string, schema: Schema) =>
       (await parsed(await send(path), schema)).value,
+    // The same, with the answer as it came.
+    readWhole: async <Schema extends z.ZodType>(path: string, schema: Schema) =>
+      parsed(await send(path), schema),
+    async picture(path: string) {
+      const reply = await send(path);
+      if (reply.status !== 200) await parsed(reply, z.never());
+      return reply;
+    },
     // The answer as it came, also a refusal. `path` can be a whole link of Ducky.
     async ask(path: string, body?: Buffer) {
       const url = URL.canParse(path, address)

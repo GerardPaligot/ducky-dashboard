@@ -11,6 +11,8 @@ One command for the terminal of the owner, for scripts and for the agents. The g
 - `shared/state/` decides everything about needs and tasks, as for the [answers](state.md). Never decide in the command.
 
 - `command/work.ts` has the commands that change the work. They send only the name of an action and its values, and [a code](confirmations.md) comes before the change. Never build a request of the page here.
+- `command/run.ts` starts an agent without a task, and its action is `server/actions/run.ts`.
+- `command/show.ts` has one row for each read of the page that no other command has. `command/outline.ts` prints any answer as names and values, so a new field needs nothing here. The route has `owned`, which refuses it to a bot with the command.
 - `command/setup.ts` and `command/setup-file.ts` have those that show and change [the setup](setup.md), with the same rule.
 
 The command runs apart from the server, also on another computer. It imports only what fits in one file, and never `server/`.
@@ -42,7 +44,7 @@ Each command has one `kind`, and does not compile without it:
 1. `command/signs.ts` finds the ID that Orca or Paseo gave to an agent, in the variables of the command and of the programs that started it. The names of these variables are in `caller` of each tool, in `services/`. No other variable leaves that file.
    When Claude Code or Codex runs in a terminal of Orca, there is no ID, and the command says only that.
 2. Each request has `X-Ducky-Action`, and each one that is not a simple read has `X-Ducky-Caller` (`shared/caller.ts`).
-3. `admit` in `server/access.ts` asks the rule about each route that `isForOwner` names: every change that no key opens, and what only this Mac reads. A route of a key never asks it.
+3. `admit` in `server/access.ts` asks the rule about each route that `isForOwner` names: every change that no key opens, what only this Mac reads, and each read with `owned`. A route of a key never asks it.
 4. `server/caller-rule.ts` is the one place that decides. A bot is an `agentId` in `projects.starts()`, or an agent that one of these started. Never use `launchId` or `existingAgentId`, because an agent of the owner can have them. Of several bots, it takes the last one in the header, which is the farthest parent. While the ID of a bot is not known, such as during its start or in a terminal, the answer is that Ducky cannot tell.
 5. `server/storage/refusals.ts` keeps each refusal of a bot, for the Overview and for [Needs you](needs.md).
 

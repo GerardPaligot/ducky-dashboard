@@ -7,6 +7,7 @@ export const refusals: Routes = ({ projects, refusals }) => [
   {
     method: "GET",
     path: "/api/refusals",
+    owned: true,
     answer({ query }) {
       const project = query.get("project");
       return project && projects.list().some((p) => p.id === project)

@@ -30,6 +30,7 @@ import {
   profiles,
   type ProfileId,
 } from "../../shared/schema/profiles.ts";
+import { type Lesson } from "../../shared/schema/lessons.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
@@ -49,6 +50,7 @@ import {
   startDefaults,
   type StartFacts,
 } from "../../shared/start-defaults.ts";
+import { type Prompt } from "../../shared/start-prompts.ts";
 import { readersInShort } from "../../shared/start-notes.ts";
 import {
   formProblem,
@@ -60,7 +62,7 @@ import { hasList, taskName } from "../../shared/tasks.ts";
 import { forkRefused, refusesFork } from "../../shared/testing.ts";
 import { twoTools } from "../../shared/workflows-bots.ts";
 import { toTask } from "../../shared/written.ts";
-import { define, type Draft } from "../confirmations.ts";
+import { define, type Action, type Draft } from "../confirmations.ts";
 import { type Context } from "../context.ts";
 import { type Planning } from "../launch-planning.ts";
 import { Refusal } from "../refusal.ts";
@@ -105,7 +107,7 @@ const wrong = (says: string) => new Refusal(400, says);
 
 // What the owner wants the agent to do. `split` is not a work of a bot: two of them read the
 // task first.
-function useOf(wanted?: string): ProfileId | undefined {
+export function useOf(wanted?: string): ProfileId | undefined {
   if (!wanted || wanted === "split") return;
   const all = profiles.map(({ id, use }) => ({ id, name: use }));
   return named(all, wanted, "work").id;
@@ -171,6 +173,20 @@ async function subjectOf(
   return {
     view: isListed ? view : { ...view, tasks: [...view.tasks, task] },
     ...{ prs, task },
+  };
+}
+
+// The project with what the owner accepted, as the prompt names it.
+async function withAccepted(
+  reads: StartReads,
+  overview: Snapshot,
+  project: DuckyProject,
+  { lesson }: AcceptedWork,
+): ReturnType<typeof subjectOf> {
+  const view = await reads.project(project.id, overview);
+  return {
+    view: { ...view, lessons: { weekly: [], list: [lesson] } },
+    prs: [],
   };
 }
 
@@ -252,24 +268,59 @@ async function look(ducky: Context, call: StartCall) {
   return account;
 }
 
+// The bot of a start, or why the owner has to choose one. `how` says with what.
+export function checkChosen(
+  { bot, offered, reason }: ReturnType<typeof startDefaults>,
+  how = "Give one with --bot",
+) {
+  if (reason)
+    throw new Refusal(
+      409,
+      !bot && offered.length
+        ? `${reason} ${how}: ${namesOf(offered)}.`
+        : reason,
+    );
+}
+
+export function checkLength(prompts: Prompt[], what: string) {
+  const long = prompts.find((p) => p.excess > 0);
+  if (long)
+    throw wrong(
+      `The prompt “${long.name}” is too long by ${long.excess} characters. Shorten ${what}.`,
+    );
+}
+
 // The launch that the record of a start waits for. A design starts before its builder.
 const launchOf = ({ ids, path }: Confirmation) =>
   path === "/api/designs" ? ids.design : ids.launch;
 
-async function draft(
+// What the owner accepted, which an agent writes in place of a task.
+export type AcceptedWork = {
+  lesson: Lesson;
+  title: string;
+  line: string;
+  target: string;
+  done: string;
+};
+
+// The draft of `ducky start`, and the one of the work that the owner accepted.
+export async function draftStart(
   ducky: Context,
   project: DuckyProject,
   asked: Input,
   id: (name: string) => string,
+  accepted?: AcceptedWork,
 ): Promise<Draft> {
   const reads = startFacts(ducky);
   const overview = await reads.overview();
   const off = formProblem(project, overview);
   if (off) throw new Refusal(409, off);
   const wanted = useOf(asked.use) ?? (asked.idea ? ideaJob : undefined);
-  const { written, ...subject } = await subjectOf(
-    ...([reads, overview, project, asked, id, wanted] as const),
-  );
+  const { written, ...subject } = accepted
+    ? await withAccepted(reads, overview, project, accepted)
+    : await subjectOf(
+        ...([reads, overview, project, asked, id, wanted] as const),
+      );
   const facts: StartFacts = { project, overview, ...subject };
   const { pr, task, view } = facts;
 
@@ -294,15 +345,12 @@ async function draft(
         ...{ profile: wanted, refine: false, posts: false, team: firstTeam },
         ...{ offered: [], reason: undefined },
       }
-    : startDefaults(facts, ask);
+    : startDefaults(facts, {
+        ...ask,
+        applies: !!accepted,
+      });
   const { bot, designer, profile, refine, undesigned } = defaults;
-  if (defaults.reason)
-    throw new Refusal(
-      409,
-      !bot && defaults.offered.length
-        ? `${defaults.reason} Give one with --bot: ${namesOf(defaults.offered)}.`
-        : defaults.reason,
-    );
+  checkChosen(defaults, accepted && "Give one after the name");
   if (!profile) throw wrong("Choose what the agent does with --use.");
   const { pushes, requiresPR, use } = profileOf(profile);
   if (requiresPR && !pr) throw wrong("This work needs a pull request.");
@@ -379,6 +427,10 @@ async function draft(
       existingAgentId: author?.id,
       instructions: designer ? "" : note,
       includeRelated: !!asked.related,
+      ...(accepted && {
+        lessons: accepted.lesson.id,
+        cleanup: accepted.lesson.cleanup && (true as const),
+      }),
     },
     design: designer &&
       drawer && {
@@ -417,11 +469,7 @@ async function draft(
     { ...unwritten, team: { ...unwritten.team!, comments: poster } },
     facts,
   );
-  const long = built.prompts.find((p) => p.excess > 0);
-  if (long)
-    throw wrong(
-      `The prompt “${long.name}” is too long by ${long.excess} characters. Shorten --note.`,
-    );
+  checkLength(built.prompts, accepted ? "the note" : "--note");
 
   // Ducky has the text of an idea only after the code, so it cannot check its start before.
   const [account, quotas] = await Promise.all([
@@ -445,7 +493,9 @@ async function draft(
     ? written
       ? `“${task.title}”`
       : taskTitle(task)
-    : `#${pr!.number} ${pr!.title}`;
+    : pr
+      ? `#${pr.number} ${pr.title}`
+      : accepted!.title;
   const waits = after && view.tasks.find((t) => t.id === after);
   const evaluated =
     beginsWork(request) &&
@@ -466,8 +516,11 @@ async function draft(
             ? `${designer.name} writes a design for ${on}. ${mate} builds it once it is approved.`
             : author
               ? `Sends ${on} to the agent that wrote it: ${use}.`
-              : `Starts ${mate} on ${on}: ${use}.`,
+              : accepted
+                ? `Starts ${mate} to ${on}.`
+                : `Starts ${mate} on ${on}: ${use}.`,
       lines: [
+        ...(accepted ? [accepted.line] : []),
         ...(designer && drawer
           ? [`Design: ${botUse(designer, "architect")} · ${drawer.line}`]
           : []),
@@ -520,11 +573,13 @@ async function draft(
       ...(account && { account }),
       ...(pr && { head: pr.headRefOid }),
     },
-    target: written
-      ? `idea ${project.id} ${hashOf(written.text)}`
-      : task
-        ? "task " + task.id
-        : "pull " + pr!.url,
+    target: accepted
+      ? accepted.target
+      : written
+        ? `idea ${project.id} ${hashOf(written.text)}`
+        : task
+          ? "task " + task.id
+          : "pull " + pr!.url,
     done: awaited
       ? "Planned. It starts when the other task is completed."
       : refine
@@ -533,20 +588,12 @@ async function draft(
           ? "The design started."
           : author
             ? "Sent to the agent."
-            : "The agent started.",
+            : (accepted?.done ?? "The agent started."),
   };
 }
 
-export const start = define<Input>({
-  ...{ name: "start", command: "start", values: ["task"], needsCode: true },
-  about: "Starts an agent on a task, a pull request or an idea.",
-  path: [
-    ...["/api/launch", "/api/designs", "/api/splits", "/api/plans"],
-    "/api/written",
-  ],
-  input: startInput,
-  draft,
-  keeps: ["work"],
+// How a start ended, and what a script needs of it.
+export const ofLaunch: Pick<Action, "happened" | "result"> = {
   async happened({ plans, projects, splits, written }, record) {
     const { ids, path } = record;
     const launch = projects.assignment(launchOf(record));
@@ -574,4 +621,17 @@ export const start = define<Input>({
       ...(launch?.agentId && { agent: launch.agentId }),
     };
   },
+};
+
+export const start = define<Input>({
+  ...{ name: "start", command: "start", values: ["task"], needsCode: true },
+  about: "Starts an agent on a task, a pull request or an idea.",
+  path: [
+    ...["/api/launch", "/api/designs", "/api/splits", "/api/plans"],
+    "/api/written",
+  ],
+  input: startInput,
+  draft: (ducky, project, asked, id) => draftStart(ducky, project, asked, id),
+  keeps: ["work"],
+  ...ofLaunch,
 });

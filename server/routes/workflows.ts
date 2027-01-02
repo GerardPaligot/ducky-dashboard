@@ -39,6 +39,7 @@ export const workflows: Routes = (ducky) => [
     // Only the form of a rule asks for it.
     method: "GET",
     path: "/api/projects/:id/merged",
+    owned: true,
     async answer({ params }) {
       const found = await ducky.findProject(params.id);
       if ("status" in found) return found;
@@ -59,6 +60,7 @@ export const workflows: Routes = (ducky) => [
     // Only the panel of a task asks for them, because they can be long.
     method: "GET",
     path: "/api/workflows/:id/findings",
+    owned: true,
     answer({ params: { id } }) {
       if (!ducky.workflows.run(id))
         return refuse(404, "This workflow is no longer available.");

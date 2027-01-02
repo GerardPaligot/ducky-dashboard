@@ -100,6 +100,8 @@ export interface Route {
   touches?: "ducky" | "everything";
   // It changes nothing, and is a POST only because of its size.
   reads?: true;
+  // A bot with the command cannot read it. The page and a paired device can.
+  owned?: true;
   answer(call: Call): Answer | Picture | Promise<Answer | Picture>;
 }
 

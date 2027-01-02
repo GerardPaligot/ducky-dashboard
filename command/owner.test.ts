@@ -44,7 +44,7 @@ const agent = (id: string): Signs => ({
 const nobody: Signs = { agents: [], unclear: false };
 const refused = (says: string) => ({ code: 1, out: "", err: says + "\n" });
 
-test("pair and event are refused to a bot, and work for the owner", async (t) => {
+test("pair, event and show are refused to a bot, and work for the owner", async (t) => {
   const w = await world(t);
   const { requestId } = await w.launch();
   const bot = agent(w.agent(requestId));
@@ -53,9 +53,13 @@ test("pair and event are refused to a bot, and work for the owner", async (t) =>
   const answers = await Promise.all([
     ducky(to, ["pair", "run"], bot),
     ducky(to, event, bot),
+    ducky(to, ["show", "refusals", "--project", w.project.name], bot),
     ducky(to, event, { agents: [], unclear: true }),
   ]);
-  assert.deepEqual(answers, [forOwner, forOwner, cannotTell].map(refused));
+  assert.deepEqual(
+    answers,
+    [forOwner, forOwner, forOwner, cannotTell].map(refused),
+  );
   const events = async () =>
     (await w.get("events?project=" + w.project.id)).body.events.length;
   assert.equal(await events(), 0);

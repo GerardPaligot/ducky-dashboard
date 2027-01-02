@@ -79,11 +79,13 @@ export const worktrees: Routes = ({
   {
     method: "GET",
     path: "/api/worktrees/check",
+    owned: true,
     answer: () => ok(worktreeCheck.known()),
   },
   {
     method: "GET",
     path: "/api/worktrees/sizes",
+    owned: true,
     answer: ({ query }) => ok(worktreeCheck.sizes(query.has("all"))),
   },
   {
@@ -100,6 +102,7 @@ export const worktrees: Routes = ({
   {
     method: "GET",
     path: "/api/worktrees/run",
+    owned: true,
     answer: () => ok(worktreeRemover.last()),
   },
   {

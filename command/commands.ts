@@ -6,10 +6,12 @@ import { linkAnswer, relayKind } from "../shared/schema/relay.ts";
 import { needsAnswer, taskAnswer, workAnswer } from "./answers.ts";
 import { readArguments, type Given, type Option } from "./arguments.ts";
 import { notJson, readInput } from "./input.ts";
-import { findProject, type Place } from "./project.ts";
+import { findProject, taskIn, type Place } from "./project.ts";
+import { runCommand } from "./run.ts";
 import { Failed, Refused, type Asking, type Service } from "./service.ts";
 import { setup } from "./setup-file.ts";
 import { setupCommands } from "./setup.ts";
+import { showCommand } from "./show.ts";
 import { workCommands } from "./work.ts";
 import { needsText, statusText, tasksText, taskText } from "./text.ts";
 
@@ -105,22 +107,8 @@ async function taskPath(given: Given, tools: Own) {
         : await findProject(service, given, tools);
     return pathOf(wanted, project?.id);
   }
-  const { id, name } = await findProject(service, given, tools);
-  const { value } = await service.read(
-    "/api/work?project=" + encodeURIComponent(id),
-    workAnswer,
-  );
-  const number = wanted.replace("#", "");
-  // An ID can have its repository before the number.
-  const task = value.projects
-    .flatMap((p) => p.tasks)
-    .find((t) => t.id === number || t.id.endsWith("#" + number));
-  if (!task)
-    throw new Failed(
-      1,
-      `No open task has this number in ${name}. List them with ducky tasks.`,
-    );
-  return pathOf(task.id, id);
+  const project = await findProject(service, given, tools);
+  return pathOf(await taskIn(service, project, wanted), project.id);
 }
 
 // Only loaded when it is used, because it needs much of the server. It copies the folder of
@@ -229,6 +217,7 @@ export const commands: Command[] = [
     },
   },
   ...workCommands,
+  ...[runCommand, showCommand],
   ...setupCommands,
   setup,
   {
@@ -373,7 +362,7 @@ const help = () =>
 
 // What the owner can only do on the page for now.
 const actions = new Set([
-  ...["launch", "run", "cancel", "accept", "review", "publish"],
+  ...["launch", "cancel", "accept", "review", "publish"],
   ...["add", "create", "new", "remove", "delete", "close", "done"],
   ...["send", "assign"],
 ]);

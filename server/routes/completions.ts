@@ -83,6 +83,7 @@ export const completions: Routes = (ducky) => [
     // An ended one has only the start of its texts in the lists.
     method: "GET",
     path: "/api/completions",
+    owned: true,
     answer: ({ query }) => readCompletion(ducky, query.get("id") ?? ""),
   },
   {

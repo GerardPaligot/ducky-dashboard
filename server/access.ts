@@ -103,9 +103,9 @@ export const byKey = [
 ];
 
 // What no key opens and what a page on this Mac alone may read or change.
-export const isForOwner = ({ access, method }: Route) =>
+export const isForOwner = ({ access, method, owned }: Route) =>
   !byKey.includes(access?.only ?? "") &&
-  (method === "POST" || access?.only === "mac");
+  (method === "POST" || access?.only === "mac" || !!owned);
 
 // The only changes of the owner for which the command may ask. It shows what each action does
 // before it does it, so it never uses an address of the page.

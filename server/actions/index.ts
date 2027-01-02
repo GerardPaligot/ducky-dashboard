@@ -19,14 +19,17 @@ import { projectActions } from "./setup-projects.ts";
 import { teamActions } from "./setup-teams.ts";
 import { testActions } from "./setup-tests.ts";
 import { openWork } from "./setup-work.ts";
+import { run } from "./run.ts";
 import { start } from "./start.ts";
+import { windowActions } from "./windows.ts";
+import { acceptedActions } from "./write-accepted.ts";
 
 // Every action of the command, each in the file of its part.
 export const actions: Action[] = [
-  ...[start, message, stop, resume, retry, check],
+  ...[start, run, message, stop, resume, retry, check],
   ...[answer, approve, refuse, plan, pause, goOn],
   ...[...planActions, ...chatActions, ...markActions, ...learnedActions],
-  ...compassActions,
+  ...[...compassActions, ...acceptedActions, ...windowActions],
   ...[merge, complete, clean, ...endActions],
   ...[...computerActions, ...deviceActions, ...accountActions],
   ...[...listActions, ...updateActions, ...fileActions],

@@ -22,6 +22,7 @@ import { type Context } from "./context.ts";
 import { chooseAccount, validateModel } from "./launch-accounts.ts";
 import { lacksSkills, notSetUp } from "./elsewhere.ts";
 import { expectName, nameAgent } from "./launch-agents.ts";
+import { type Planning } from "./launch-planning.ts";
 import { linkableSources, linkedProjects } from "./linked.ts";
 import { notInDucky, notListed, unknownProject } from "./messages.ts";
 import {
@@ -78,12 +79,14 @@ export async function placeRun(
   return { current, bound };
 }
 
-// Starts an agent from outside a project.
+// Starts an agent from outside a project. With `look`, it only says if the same click would
+// start one.
 export async function startRun(
   ducky: Context,
   catalog: Catalog,
   run: Extract<Action, { type: "start" }>,
   askedAt: string,
+  { look }: Pick<Planning, "look"> = {},
 ): Promise<Answer> {
   const { bots, projects, services } = ducky;
   if ([...chatJobs, talkJob].includes(run.profile))
@@ -144,7 +147,7 @@ export async function startRun(
       "This task now belongs to another project. Check the account, then start again.",
     );
   const changedBot =
-    run.bot && !bound.length
+    run.bot && run.taskId && !bound.length
       ? "This task no longer belongs to a project. Open the form again."
       : botProblem(run, current.home, bots.list());
   if (changedBot) return refuse(409, changedBot);
@@ -186,6 +189,7 @@ export async function startRun(
   if (!projects.enabled().has(current.home)) return refuse(403, notInDucky);
   const base = await defaultBranch(services.git, current.project.id);
   if (!base) return refuse(409, noDefaultBranch(own.every(hasCode)));
+  if (look) return ok({ account });
   if (!projects.reserveGlobal(run, digest, askedAt))
     return replay(projects.globalRun(run.requestId));
   expectName(orchestrator, projects, run.requestId, name);

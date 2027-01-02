@@ -28,187 +28,181 @@ import { type Route } from "../route.ts";
 import * as features from "../routes/index.ts";
 import { actions } from "./index.ts";
 
-// For each address that does several things: the action that does each one, or why no command
-// does it. A new kind needs a line here, and an action if the owner can choose it.
-const none = (why: string) => ({ why });
-
-const onlyInTool = none("It only shows a window on the Mac.");
-
-type Line = string | { why: string };
-
-const kinds: [path: string, schema: z.ZodType, lines: Record<string, Line>][] =
+// For each address that does several things: the action that does each one. A new kind needs a
+// line here, and an action.
+const kinds: [
+  path: string,
+  schema: z.ZodType,
+  lines: Record<string, string>,
+][] = [
   [
-    [
-      "/api/workflows",
-      workflowRequest,
-      {
-        ...{ save: "set", place: "set", rule: "bot-change", merging: "set" },
-        ...{ answering: "set", approving: "set", guard: "set" },
-        ...{ stacking: "set", refining: "set", stop: "stop" },
-        ...{ dismiss: "work-dismiss", resume: "resume", done: "work-done" },
-        ...{ review: "review", reply: "answer", answer: "answer" },
-        ...{ nothingLeft: "nothing-left", tried: "tried", recheck: "check" },
-        ...{ resend: "retry", improve: "improve", anyway: "anyway" },
-        replaced: "secret-replaced",
-      },
-    ],
-    [
-      "/api/team",
-      teamRequest,
-      {
-        ...{ create: "team-add", rename: "team-rename", all: "bot-change" },
-        ...{ remove: "team-remove", here: "bot-change", set: "team-own" },
-        ...{ follow: "team-follow", more: "team-more", stop: "team-leave" },
-        update: "team-update",
-      },
-    ],
-    [
-      "/api/bots",
-      botRequest,
-      {
-        ...{ save: "bot-add", delete: "bot-delete", rename: "bot-rename" },
-        ...{ keep: "bot-keep", keepNames: "bot-keep-names" },
-      },
-    ],
-    [
-      "/api/limits",
-      limitRequest,
-      {
-        ...{ mac: "set", computer: "set", account: "set", project: "set" },
-        reviewers: "set",
-      },
-    ],
-    [
-      "/api/bug-tests",
-      bugTestRequest,
-      {
-        ...{ start: "bug-test-start", stop: "bug-test-stop" },
-        ...{ drop: "bug-test-drop", mark: "bug-test-mark" },
-        bug: "bug-test-bug",
-      },
-    ],
-    [
-      "/api/chats",
-      chatRequest,
-      {
-        ...{ start: "plan", ask: "chat-ask", link: "chat-link" },
-        ...{ unlink: "chat-unlink", name: "chat-name" },
-      },
-    ],
-    [
-      "/api/compass",
-      compassRequest,
-      {
-        ...{ propose: "compass-propose", decide: "compass-decide" },
-        ...{ order: "compass-order", answer: "compass-answer" },
-        ...{ paths: "compass-paths", test: "compass-test" },
-        ...{ judge: "compass-judge", close: "compass-close" },
-        reopen: "compass-reopen",
-      },
-    ],
-    [
-      "/api/completions",
-      completionRequest,
-      {
-        ...{ complete: "complete", send: "completion-send" },
-        ...{ stop: "completion-stop", resume: "completion-resume" },
-        leave: "completion-leave",
-      },
-    ],
-    [
-      "/api/designs",
-      designRequest,
-      {
-        ...{ start: "start", approve: "approve", skip: "design-skip" },
-        ...{ change: "refuse", stop: "stop", challenge: "design-challenge" },
-        ...{ send: "message", open: onlyInTool },
-      },
-    ],
-    [
-      "/api/garden",
-      gardenRequest,
-      {
-        ...{ look: "garden-look", starts: "garden-starts" },
-        ...{ change: "garden-change", refuse: "garden-refuse" },
-        ...{ close: "garden-close", reopen: "garden-reopen" },
-        leave: "garden-leave",
-      },
-    ],
-    [
-      "/api/lessons",
-      lessonRequest,
-      {
-        ...{ learn: "learn", weekly: "weekly", decide: "approve" },
-        ...{ close: "lesson-close", reopen: "lesson-reopen" },
-        never: "lesson-never",
-      },
-    ],
-    [
-      "/api/lessons/team",
-      teamLessonRequest,
-      { accept: "approve", refuse: "refuse" },
-    ],
-    [
-      "/api/own-bots",
-      ownBotsRequest,
-      {
-        ...{ pause: "own-pause", start: "own-start", allow: "own-allow" },
-        ...{ refuse: "own-refuse", try: "own-try" },
-      },
-    ],
-    [
-      "/api/plans",
-      planRequest,
-      {
-        ...{ create: "start", start: "plan-start", wait: "plan-wait" },
-        ...{ cancel: "plan-cancel", pause: "pause" },
-      },
-    ],
-    [
-      "/api/results",
-      resultsRequest,
-      {
-        ...{ judge: "result", group: "result", cause: "result" },
-        "cause-work": "result",
-      },
-    ],
-    [
-      "/api/roadmaps",
-      roadmapRequest,
-      {
-        ...{ edit: "roadmap-edit", approve: "approve", refuse: "refuse" },
-        ...{ stop: "roadmap-stop", retry: "roadmap-retry" },
-        ...{ leave: "roadmap-leave", without: "roadmap-without" },
-        ...{ rename: "roadmap-rename", dismiss: "roadmap-dismiss" },
-      },
-    ],
-    [
-      "/api/splits",
-      splitRequest,
-      {
-        ...{ start: "start", answer: "answer", goal: "split-goal" },
-        ...{ edit: "split-edit", merge: "split-merge", again: "refuse" },
-        ...{ remove: "split-remove", move: "split-move", approve: "approve" },
-        ...{ whole: "split-whole", stop: "stop", goOn: "split-go-on" },
-        ...{ retry: "retry", leave: "split-leave" },
-      },
-    ],
-    [
-      "/api/task-ends",
-      taskEndRequest,
-      { try: "end-try", closed: "end-closed", mark: "complete" },
-    ],
-    [
-      "/api/action",
-      action,
-      {
-        start: none(
-          "Only the Overview starts an agent that belongs to no task.",
-        ),
-        ...{ stop: "stop", open: onlyInTool },
-      },
-    ],
-  ];
+    "/api/workflows",
+    workflowRequest,
+    {
+      ...{ save: "set", place: "set", rule: "bot-change", merging: "set" },
+      ...{ answering: "set", approving: "set", guard: "set" },
+      ...{ stacking: "set", refining: "set", stop: "stop" },
+      ...{ dismiss: "work-dismiss", resume: "resume", done: "work-done" },
+      ...{ review: "review", reply: "answer", answer: "answer" },
+      ...{ nothingLeft: "nothing-left", tried: "tried", recheck: "check" },
+      ...{ resend: "retry", improve: "improve", anyway: "anyway" },
+      replaced: "secret-replaced",
+    },
+  ],
+  [
+    "/api/team",
+    teamRequest,
+    {
+      ...{ create: "team-add", rename: "team-rename", all: "bot-change" },
+      ...{ remove: "team-remove", here: "bot-change", set: "team-own" },
+      ...{ follow: "team-follow", more: "team-more", stop: "team-leave" },
+      update: "team-update",
+    },
+  ],
+  [
+    "/api/bots",
+    botRequest,
+    {
+      ...{ save: "bot-add", delete: "bot-delete", rename: "bot-rename" },
+      ...{ keep: "bot-keep", keepNames: "bot-keep-names" },
+    },
+  ],
+  [
+    "/api/limits",
+    limitRequest,
+    {
+      ...{ mac: "set", computer: "set", account: "set", project: "set" },
+      reviewers: "set",
+    },
+  ],
+  [
+    "/api/bug-tests",
+    bugTestRequest,
+    {
+      ...{ start: "bug-test-start", stop: "bug-test-stop" },
+      ...{ drop: "bug-test-drop", mark: "bug-test-mark" },
+      bug: "bug-test-bug",
+    },
+  ],
+  [
+    "/api/chats",
+    chatRequest,
+    {
+      ...{ start: "plan", ask: "chat-ask", link: "chat-link" },
+      ...{ unlink: "chat-unlink", name: "chat-name" },
+    },
+  ],
+  [
+    "/api/compass",
+    compassRequest,
+    {
+      ...{ propose: "compass-propose", decide: "compass-decide" },
+      ...{ order: "compass-order", answer: "compass-answer" },
+      ...{ paths: "compass-paths", test: "compass-test" },
+      ...{ judge: "compass-judge", close: "compass-close" },
+      reopen: "compass-reopen",
+    },
+  ],
+  [
+    "/api/completions",
+    completionRequest,
+    {
+      ...{ complete: "complete", send: "completion-send" },
+      ...{ stop: "completion-stop", resume: "completion-resume" },
+      leave: "completion-leave",
+    },
+  ],
+  [
+    "/api/designs",
+    designRequest,
+    {
+      ...{ start: "start", approve: "approve", skip: "design-skip" },
+      ...{ change: "refuse", stop: "stop", challenge: "design-challenge" },
+      ...{ send: "message", open: "show-design" },
+    },
+  ],
+  [
+    "/api/garden",
+    gardenRequest,
+    {
+      ...{ look: "garden-look", starts: "garden-starts" },
+      ...{ change: "garden-change", refuse: "garden-refuse" },
+      ...{ close: "garden-close", reopen: "garden-reopen" },
+      leave: "garden-leave",
+    },
+  ],
+  [
+    "/api/lessons",
+    lessonRequest,
+    {
+      ...{ learn: "learn", weekly: "weekly", decide: "approve" },
+      ...{ close: "lesson-close", reopen: "lesson-reopen" },
+      never: "lesson-never",
+    },
+  ],
+  [
+    "/api/lessons/team",
+    teamLessonRequest,
+    { accept: "approve", refuse: "refuse" },
+  ],
+  [
+    "/api/own-bots",
+    ownBotsRequest,
+    {
+      ...{ pause: "own-pause", start: "own-start", allow: "own-allow" },
+      ...{ refuse: "own-refuse", try: "own-try" },
+    },
+  ],
+  [
+    "/api/plans",
+    planRequest,
+    {
+      ...{ create: "start", start: "plan-start", wait: "plan-wait" },
+      ...{ cancel: "plan-cancel", pause: "pause" },
+    },
+  ],
+  [
+    "/api/results",
+    resultsRequest,
+    {
+      ...{ judge: "result", group: "result", cause: "result" },
+      "cause-work": "result",
+    },
+  ],
+  [
+    "/api/roadmaps",
+    roadmapRequest,
+    {
+      ...{ edit: "roadmap-edit", approve: "approve", refuse: "refuse" },
+      ...{ stop: "roadmap-stop", retry: "roadmap-retry" },
+      ...{ leave: "roadmap-leave", without: "roadmap-without" },
+      ...{ rename: "roadmap-rename", dismiss: "roadmap-dismiss" },
+    },
+  ],
+  [
+    "/api/splits",
+    splitRequest,
+    {
+      ...{ start: "start", answer: "answer", goal: "split-goal" },
+      ...{ edit: "split-edit", merge: "split-merge", again: "refuse" },
+      ...{ remove: "split-remove", move: "split-move", approve: "approve" },
+      ...{ whole: "split-whole", stop: "stop", goOn: "split-go-on" },
+      ...{ retry: "retry", leave: "split-leave" },
+    },
+  ],
+  [
+    "/api/task-ends",
+    taskEndRequest,
+    { try: "end-try", closed: "end-closed", mark: "complete" },
+  ],
+  [
+    "/api/action",
+    action,
+    {
+      ...{ start: "run", stop: "stop", open: "show-agent" },
+    },
+  ],
+];
 
 // The values of the field that tells the kinds apart.
 function kindsIn(schema: z.ZodType): string[] {
@@ -226,14 +220,13 @@ function kindsIn(schema: z.ZodType): string[] {
   });
 }
 
-test("Each thing that an address does has an action, or a reason to have none", () => {
+test("Each thing that an address does has an action", () => {
   for (const [path, schema, lines] of kinds) {
     assert.deepEqual(Object.keys(lines).sort(), kindsIn(schema).sort(), path);
-    for (const [kind, line] of Object.entries(lines))
-      if (typeof line === "string") {
-        const found = actions.find((a) => a.name === line);
-        assert.ok([found?.path].flat().includes(path), `${path} ${kind}`);
-      }
+    for (const [kind, name] of Object.entries(lines)) {
+      const found = actions.find((a) => a.name === name);
+      assert.ok([found?.path].flat().includes(path), `${path} ${kind}`);
+    }
   }
 });
 
@@ -251,21 +244,17 @@ const sameIn = {
   "/api/projects/:id/worktrees": "clean",
 };
 
-// No command reads these. This list only gets shorter, see #321.
-const unread = [
-  ...["/api/answer", "/api/changes", "/api/completions"],
-  ...["/api/costs/project", "/api/costs/task", "/api/folder/commenter"],
-  ...["/api/folders", "/api/harness/check", "/api/harness/plugins"],
-  ...["/api/history", "/api/lessons/corrections", "/api/outside"],
-  ...["/api/own-bots", "/api/own-bots/skills", "/api/own-bots/try"],
-  ...["/api/projects/:id/merged"],
-  ...["/api/refusals", "/api/results"],
-  ...["/api/results/suspects", "/api/screenshots/:id", "/api/setups"],
-  ...["/api/task-lists", "/api/workflows/:id/findings"],
-  ...["/api/worktrees/check", "/api/worktrees/run", "/api/worktrees/sizes"],
-];
+// Only the page reads these, each for its reason.
+const forPage = {
+  "/api/folder/commenter": "It fills the form of a new project.",
+  "/api/folders": "It fills the list of folders in that form.",
+  "/api/harness/check": "It fills the form of the harness.",
+  "/api/harness/plugins": "It fills the same form.",
+  "/api/setups": "It fills the form of a new bot.",
+  "/api/outside": "Only a click confirms a text from outside.",
+};
 
-test("Each thing that the page reads is in a command, or in the list of those that are not", () => {
+test("Each thing that the page reads is in a command, or has a reason to be only for the page", () => {
   const nothing: unknown = new Proxy(() => nothing, {
     get: (_, name) => (name === Symbol.toPrimitive ? () => "" : nothing),
   });
@@ -283,16 +272,13 @@ test("Each thing that the page reads is in a command, or in the list of those th
       .map((name) => new URL(name, folder)),
     new URL("../start-facts.ts", import.meta.url),
   ].map((file) => readFileSync(file, "utf8"));
-  // An address with a part in it ends there in the text of the command.
-  const isAsked = (path: string) =>
-    sources.some((text) =>
-      [path, path.replace(/:\w+$/, "${")].some((start) =>
-        ['"', "`", "?"].some((end) =>
-          text.includes(start.endsWith("${") ? start : start + end),
-        ),
-      ),
-    );
-  const known = [...Object.keys(sameIn), ...unread];
+  // Each part of an address that changes is a value in the text of the command.
+  const isAsked = (path: string) => {
+    const parts = path.split(/:\w+/);
+    const asks = new RegExp(parts.join("(?:\\$\\{[^}]*\\}+|:\\w+)") + '["`?]');
+    return sources.some((text) => asks.test(text));
+  };
+  const known = [...Object.keys(sameIn), ...Object.keys(forPage)];
   assert.deepEqual(
     pages.filter((path) => !isAsked(path) && !known.includes(path)),
     [],

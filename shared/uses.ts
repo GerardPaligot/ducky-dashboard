@@ -1,7 +1,7 @@
 import { evaluatesIdea } from "./evaluations.ts";
 import { designs } from "./designs.ts";
 import { canFixFeedback } from "./launch.ts";
-import { usesAt, type KindId, type Place } from "./schema/kinds.ts";
+import { kinds, usesAt, type KindId, type Place } from "./schema/kinds.ts";
 import { profileOf, type ProfileId } from "./schema/profiles.ts";
 import { type PR } from "./schema/pulls.ts";
 import { refusesFork } from "./testing.ts";
@@ -21,6 +21,11 @@ export const usesHere = (
         (!refusesFork(use, pr) &&
           (!profileOf(use).edits || canFixFeedback(pr)))),
   );
+
+// What an agent without a project can do, with or without a bot.
+export const outsideUses = [
+  ...new Set(kinds.flatMap((k) => usesHere(k.id, "outside"))),
+];
 
 // On a task, the switch of the form starts a design.
 export const withoutDesign = (uses: readonly ProfileId[]) =>

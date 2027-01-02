@@ -10,7 +10,7 @@ import { type Draft } from "./AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
 import { plannedBot, useBotChoice } from "./BotChoice.tsx";
 import { BotForm } from "./BotForm.tsx";
-import { Cards, taskUses, workCards } from "./Cards.tsx";
+import { Cards, workCards } from "./Cards.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
 import { RefineFirst, useRefineFirst } from "./RefineFirst.tsx";
 import { DesignStep, useDesignStep } from "./DesignStep.tsx";
@@ -53,7 +53,7 @@ import {
   type StartCall,
   usesFor,
 } from "../../shared/start-build.ts";
-import { mostUseful } from "../../shared/uses.ts";
+import { mostUseful, outsideUses } from "../../shared/uses.ts";
 import {
   blockers,
   linkedTasks,
@@ -555,7 +555,7 @@ export function NewAgent(props: AgentProps) {
             onDesign={!!challenge}
             repairs={broken?.branch}
             writes={learned && accepted}
-            uses={asksUse ? taskUses : uses}
+            uses={asksUse ? outsideUses : uses}
             use={asksUse ? plainUse : use}
             setUse={setUse}
             create={() => leaveTo("bot")}
@@ -563,7 +563,7 @@ export function NewAgent(props: AgentProps) {
         ) : (
           <Cards
             legend="What does the agent do?"
-            cards={workCards(taskUses, plainUse, (id) => {
+            cards={workCards(outsideUses, plainUse, (id) => {
               setUse(id);
               if (outside) outside.kept.current.use = id;
               run.fill(startOfRun(id, orchestrator), true);
