@@ -1,3 +1,4 @@
+import { toolsIn, type Tools } from "../../shared/add-project.ts";
 import { chooseTools } from "../../shared/services.ts";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, ListChecks } from "lucide-react";
@@ -5,11 +6,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { codeName, tasksIn } from "../../services/index.ts";
-import {
-  foundList,
-  type FoundList,
-  type TaskSource,
-} from "../../shared/schema/tasks.ts";
+import { foundList, type FoundList } from "../../shared/schema/tasks.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
@@ -60,11 +57,6 @@ export const withoutTasks = (agents: boolean) =>
 const withoutCode = (on: string) =>
   `The work ends on ${on}, on its own branch, and you merge it. The bots review in Ducky. There is no pull request and no CI.`;
 
-// An empty list is no choice yet.
-export type Tools = OrchestratorId[] | "none";
-
-export const toolsIn = (chosen: Tools) => (chosen === "none" ? [] : chosen);
-
 // The service of the tasks. `lost` is the one that went away with the code.
 export type Listed = { tracker: Tracker | "none"; lost?: Tracker };
 
@@ -75,20 +67,6 @@ export function listedWith({ tracker, lost }: Listed, code: boolean): Listed {
   if (!code && tracker !== "none" && isRepositoryList({ tracker }))
     return { tracker: own, lost: tracker };
   return { tracker: code && lost ? lost : tracker };
-}
-
-// The tasks of a project, or undefined while the owner must still choose a list. Its own form
-// says it for a list that the commands of the owner read.
-export function chosenTasks(
-  tracker: Tracker,
-  list: FoundList | undefined,
-  sourceId: string,
-): TaskSource | undefined {
-  if (tracker === own) return withoutList(sourceId);
-  const { commands, lists } = tasksIn({ tracker });
-  if (commands) return;
-  if (!lists) return { tracker } as TaskSource;
-  return list && { tracker, kind: list.kind, id: list.id };
 }
 
 export const taskOptions = (repository: string): [Tracker, string][] => [

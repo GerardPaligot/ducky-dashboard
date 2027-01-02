@@ -2,6 +2,7 @@ import { FlaskConical, Square } from "lucide-react";
 import { useState } from "react";
 import {
   agentsOf,
+  costOfTest,
   noMatcher,
   sameVersion,
   versionOf,
@@ -16,7 +17,6 @@ import {
 } from "../../shared/schema/bug-tests.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { moneyText } from "../lib/costs.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { counted } from "../../shared/state/stage-line.ts";
 import { projectProblem, toolsOf } from "../../shared/state/work.ts";
@@ -117,19 +117,6 @@ function Running({
   );
 }
 
-// What the owner reads before the click that costs money.
-function costOf(
-  { price: { review, comparison } }: ShownBugTests,
-  { reviews, comparisons }: ReturnType<typeof agentsOf>,
-) {
-  if (review === undefined) return "Ducky does not know yet what they cost.";
-  const more =
-    comparison === undefined
-      ? ""
-      : `, and similar comparisons about ${moneyText(comparison * comparisons)}`;
-  return `Similar reviews cost about ${moneyText(review * reviews)}${more}.`;
-}
-
 function NewTest({
   project,
   bot,
@@ -216,7 +203,7 @@ function NewTest({
         <p>
           {counted(agents.reviews, "review")} and up to{" "}
           {counted(agents.comparisons, "comparison")} start.{" "}
-          {costOf(data, agents)}
+          {costOfTest(data.price, agents)}
         </p>
         <button
           className="primary"

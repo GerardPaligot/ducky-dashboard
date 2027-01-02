@@ -11,12 +11,11 @@ import {
   workflowIn,
   type ProjectDays,
 } from "../../shared/results.ts";
-import { designNote } from "../../shared/costs.ts";
+import { designNote, moneyText } from "../../shared/costs.ts";
 import { type CostPeriod } from "../../shared/schema/costs.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Results } from "../../shared/schema/results.ts";
 import { stepNames } from "../../shared/workflows-words.ts";
-import { moneyText } from "../lib/costs.ts";
 import {
   amountText,
   changeText,

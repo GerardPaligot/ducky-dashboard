@@ -29,7 +29,7 @@ import { Differences } from "../components/TeamEffects.tsx";
 import { detailsOf } from "../lib/bots.ts";
 import { placeName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { changesOf, whoMerges } from "../lib/effects.ts";
+import { changesOf, whoMerges } from "../../shared/state/effects.ts";
 import { factsOf, folderName } from "../../shared/state/follow.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useAsk } from "../lib/team.ts";

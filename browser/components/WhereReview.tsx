@@ -1,3 +1,4 @@
+import { settingNames, yesNames } from "../../shared/setting-names.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { useId } from "react";
 import { placeNames, reviewPlaceOf } from "../../shared/local.ts";
@@ -55,7 +56,7 @@ export function PlaceChoice({
   );
 }
 
-const question = "Where do the bots review?";
+const question = settingNames.place;
 
 // Where the bots of a project review.
 export function WhereReview({ project }: { project: DuckyProject }) {
@@ -103,11 +104,11 @@ export function Summary({ project }: { project: DuckyProject }) {
   return (
     <>
       <Choose
-        name="Add a summary to the pull request"
+        name={settingNames.summary}
         explain={<Explain of="summary" />}
         options={[
-          { value: "yes", name: "Yes" },
-          { value: "no", name: "No" },
+          { value: "yes", name: yesNames.on },
+          { value: "no", name: yesNames.off },
         ]}
         value={saved.summary ? "yes" : "no"}
         choose={(value) =>

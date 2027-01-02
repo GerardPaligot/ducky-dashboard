@@ -19,20 +19,12 @@ const routes: Route[] = Object.values(features).flatMap((open) =>
 
 const posts = routes.filter((r) => r.method === "POST");
 
-// The setup of Ducky, which has no command yet. See #320.
-const ofSetup = [
-  ...["/api/accounts", "/api/bots", "/api/team", "/api/projects"],
-  ...["/api/projects/remove", "/api/projects/services", "/api/task-places"],
-  ...["/api/task-commands", "/api/task-commands/try", "/api/stand-ins"],
-  ...["/api/computers", "/api/computers/check", "/api/computers/clone"],
-  ...["/api/computers/runs-on", "/api/tools", "/api/harness", "/api/limits"],
-  ...["/api/notifications", "/api/devices/key", "/api/devices/remove"],
-  ...["/api/pair", "/api/relay", "/api/relay/remove", "/api/update"],
-  ...["/api/update/repository", "/api/bug-tests"],
-];
+// Another device uses these for itself, so the owner has no command for them.
+const isElsewhere = ({ access }: Route) =>
+  access?.only === "device" || access?.only === "newcomer";
 
-// What opens something on the Mac, and the text from outside that only a click confirms.
-const ofPage = ["/api/outside", "/api/workflows/folder"];
+// Only a click confirms a text from outside.
+const ofPage = ["/api/outside"];
 
 // What the command uses without an action.
 const ofCommand = [
@@ -43,10 +35,10 @@ const ofCommand = [
 test("Each action has a route of the page and a command", () => {
   const names = actions.map((a) => a.name);
   assert.equal(new Set(names).size, names.length);
-  for (const { command, happened, name, needsCode, path } of actions) {
+  for (const { asks, command, happened, name, needsCode, path } of actions) {
     assert.equal(typeof needsCode, "boolean");
     // Without it, nobody ever knows how it ended after a lost answer.
-    assert.ok(!needsCode || happened, name);
+    assert.ok(!(needsCode || asks) || happened, name);
     for (const one of [path].flat())
       assert.ok(
         posts.some((r) => r.path === one && isForOwner(r)),
@@ -58,9 +50,11 @@ test("Each action has a route of the page and a command", () => {
 });
 
 test("Each change of the owner has an action, or a reason to have none", () => {
-  const own = posts.filter(isForOwner).map((r) => r.path);
+  const own = posts
+    .filter((r) => isForOwner(r) && !isElsewhere(r))
+    .map((r) => r.path);
   const used = new Set(actions.flatMap((a) => a.path));
-  const known = [...ofSetup, ...ofPage, ...ofCommand];
+  const known = [...ofPage, ...ofCommand];
   assert.deepEqual(
     own.filter((path) => !used.has(path) && !known.includes(path)),
     [],

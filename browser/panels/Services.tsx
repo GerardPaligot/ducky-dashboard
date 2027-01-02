@@ -3,23 +3,21 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   AgentsChoice,
-  chosenTasks,
   CodeChoice,
   listedWith,
   LostList,
   taskOptions,
   TasksChoice,
   toolList,
-  toolsIn,
   withoutAgents,
   withoutTasks,
   type Listed,
-  type Tools,
 } from "../components/ServiceChoices.tsx";
 import {
   ListCommandsForm,
   useListCommands,
 } from "../components/ListCommands.tsx";
+import { chosenTasks, toolsIn, type Tools } from "../../shared/add-project.ts";
 import { client, holding } from "../lib/client.ts";
 import { read, Refused, send } from "../lib/connection.ts";
 import { placeName } from "../../shared/state/computers.ts";

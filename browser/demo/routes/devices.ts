@@ -12,6 +12,7 @@ export const devices: Route[] = [
     answer: () => ({ devices: [] }),
   },
   { method: "POST", path: "/api/devices/key", answer: refuse },
+  { method: "POST", path: "/api/devices/notifications", answer: refuse },
   { method: "POST", path: "/api/devices/remove", answer: refuse },
   { method: "POST", path: "/api/pair", answer: refuse },
 ];

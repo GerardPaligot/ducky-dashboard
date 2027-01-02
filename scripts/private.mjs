@@ -5,12 +5,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasPrivateAddress } from "../shared/private-addresses.ts";
 
 const homes = /(?<![\w.])\/(?:Users|home)\/([\w.-]+)/g;
-const addresses =
-  /(?<![\d.])(?:10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2}|169\.254(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2})(?![\d.]*\d)/g;
-const privateIPv6 =
-  /(?<![\w:])(?:f[cd][\da-f]{2}|fe[89ab][\da-f])(?::[\da-f]{0,4}){2,7}(?![\w:])/gi;
 
 // After a scheme or a user, any ending counts. Alone, only these do, and those that are also
 // the name of a property in the code only after a quote. The private words find the others.
@@ -90,10 +87,7 @@ const some = (line, pattern, isWrong) =>
 
 const rules = [
   ["a home folder", (line) => some(line, homes, (n) => !invented.includes(n))],
-  [
-    "a private network address",
-    (line) => [addresses, privateIPv6].some((p) => some(line, p, () => true)),
-  ],
+  ["a private network address", hasPrivateAddress],
   [
     "a domain that is not in the list of scripts/private.mjs",
     (line) =>

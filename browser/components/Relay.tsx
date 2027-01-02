@@ -1,3 +1,4 @@
+import { settingNames } from "../../shared/setting-names.ts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { useState } from "react";
@@ -106,7 +107,7 @@ function ChooseRelay({
       }}
     >
       <label>
-        Address of the relay
+        {settingNames.relay}
         <input
           value={url}
           placeholder="https://relay.example.com"

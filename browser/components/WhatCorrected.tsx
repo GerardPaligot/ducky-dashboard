@@ -1,3 +1,4 @@
+import { settingNames } from "../../shared/setting-names.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { correctsNames } from "../../shared/finding-kinds.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
@@ -25,7 +26,7 @@ export function WhatCorrected({ project }: { project: DuckyProject }) {
   return (
     <>
       <Choose
-        name="What does it correct?"
+        name={settingNames.corrects}
         explain={<Explain of="corrects" />}
         options={options}
         value={corrects}

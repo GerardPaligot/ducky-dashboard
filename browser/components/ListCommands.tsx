@@ -5,6 +5,7 @@ import { useCopy } from "../lib/copy.ts";
 import { tasksIn } from "../../services/index.ts";
 import {
   commands as commandsSchema,
+  writerNames,
   type Commands,
   type CommandsRequest,
   type Tried,
@@ -23,12 +24,6 @@ type Fields = Required<
 type Saved = Fields & { id: string; revision: number; isConfirmed: boolean };
 
 const empty: Fields = { name: "", list: "", done: "", writers: "others" };
-
-const writerNames: [Writers, string][] = [
-  ["others", "Other people too"],
-  ["team", "I and my team"],
-  ["me", "Only I"],
-];
 
 const names = ["name", "list", "done", "writers"] as const;
 
@@ -228,17 +223,19 @@ export function ListCommandsForm({
       </small>
       <div role="radiogroup" aria-labelledby={id + "writers"}>
         <span id={id + "writers"}>Who can write in this list</span>
-        {writerNames.map(([writers, label]) => (
-          <label key={writers}>
-            <input
-              type="radio"
-              name={id + "writers"}
-              checked={fields.writers === writers}
-              onChange={() => edit({ writers })}
-            />
-            {label}
-          </label>
-        ))}
+        {(Object.entries(writerNames) as [Writers, string][]).map(
+          ([writers, label]) => (
+            <label key={writers}>
+              <input
+                type="radio"
+                name={id + "writers"}
+                checked={fields.writers === writers}
+                onChange={() => edit({ writers })}
+              />
+              {label}
+            </label>
+          ),
+        )}
       </div>
       <label className="rights">
         <input

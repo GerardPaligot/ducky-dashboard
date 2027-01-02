@@ -29,9 +29,14 @@ export function openTaskCommands(path: At) {
     "SELECT id, record FROM taskCommands WHERE id=?",
     createRows(commands),
   );
+  const every = db.kept(
+    "SELECT id, record FROM taskCommands ORDER BY rowid",
+    createRows(commands),
+  );
   const get = (id: string): Commands | undefined => one(id)[0];
   return {
     get,
+    all: (): Commands[] => every(),
     // Undefined when the list changed since `revision`, or is not there.
     save({ id, revision, confirmed: _, ...chosen }: CommandsRequest) {
       let saved: Commands | undefined;

@@ -53,6 +53,84 @@ const saveTeam = (db: DatabaseSync, value: NamedTeam) =>
     )
     .run(value.id, JSON.stringify(value));
 
+const stop = (db: DatabaseSync, sourceId: string) => {
+  for (const table of tables)
+    db.prepare(`DELETE FROM ${table} WHERE sourceId=?`).run(sourceId);
+};
+
+const write = (db: DatabaseSync, link: Following) => {
+  const table = tableOf(link);
+  for (const other of tables)
+    if (other !== table)
+      db.prepare(`DELETE FROM ${other} WHERE sourceId=?`).run(link.sourceId);
+  db.prepare(
+    `INSERT INTO ${table} VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record`,
+  ).run(link.sourceId, JSON.stringify(link));
+};
+
+// Writes only what differs, so that a row that nobody changed stays as it is. Who calls it opens
+// the transaction.
+export function writePlaces(db: DatabaseSync, before: Places, after: Places) {
+  const [was, is] = [before.workflows, after.workflows];
+  const bots = changes(before.bots, after.bots, (b) => b.id);
+  const workflows = changes(was?.saved, is?.saved, placeOf);
+  const rules = changes(was?.rules, is?.rules, (r) => r.botId);
+  const places = changes(was?.places, is?.places, placeOf);
+  const limits = changes(
+    before.limits?.projects,
+    after.limits?.projects,
+    placeOf,
+  );
+  const merging = changes(was?.merging, is?.merging, placeOf);
+  const answering = changes(was?.answering, is?.answering, placeOf);
+  const approving = changes(was?.approving, is?.approving, placeOf);
+  const follows = changes(before.follows, after.follows, placeOf);
+  const harnesses = changes(before.harnesses, after.harnesses, (h) => h.place);
+  const named = changes(before.teams, after.teams, (t) => t.id);
+
+  // Only a team does it. A project keeps the row for the names of its agents.
+  for (const id of bots.gone) db.prepare("DELETE FROM bots WHERE id=?").run(id);
+  for (const bot of bots.saved) saveBot(db, bot);
+  for (const workflow of workflows.saved) saveWorkflow(db, workflow);
+  for (const id of rules.gone)
+    db.prepare("DELETE FROM reviewRules WHERE botId=?").run(id);
+  for (const rule of rules.saved) saveRule(db, rule);
+  for (const place of places.saved) savePlace(db, place);
+  for (const { reviewers, sourceId } of limits.saved)
+    saveLimit(db, { type: "reviewers", sourceId, reviewers });
+  for (const { by, sourceId } of merging.saved) setMerger(db, sourceId, by);
+  // Without a row, it does as the first team. Or this is a team that is gone.
+  for (const sourceId of answering.gone) setAnswerer(db, sourceId, "team");
+  for (const { by, first, sourceId } of answering.saved)
+    if (first) {
+      // It comes in the place of a choice that ends. One that stays is not here.
+      setAnswerer(db, sourceId, "team");
+      setFirstAnswerer(db, sourceId);
+    } else setAnswerer(db, sourceId, by);
+  // Without a row, it follows the bots of the project.
+  for (const sourceId of approving.gone)
+    db.prepare("DELETE FROM approving WHERE sourceId=?").run(sourceId);
+  for (const sourceId of follows.gone) stop(db, sourceId);
+  for (const link of follows.saved) write(db, link);
+  for (const place of harnesses.gone) removeHarness(db, place);
+  for (const one of harnesses.saved) saveHarness(db, one);
+  named.saved.forEach((one) => saveTeam(db, one));
+  // What a team that is gone had.
+  for (const [table, ids] of [
+    ["workflows", workflows.gone],
+    ["reviewPlaces", places.gone],
+    ["projectLimits", limits.gone],
+    ["keptNames", named.gone],
+  ] as const)
+    for (const id of ids)
+      db.prepare(`DELETE FROM ${table} WHERE sourceId=?`).run(id);
+  if (has(db, "teamLessons"))
+    for (const id of named.gone)
+      db.prepare("DELETE FROM teamLessons WHERE team=?").run(id);
+  for (const id of named.gone)
+    db.prepare("DELETE FROM teams WHERE id=?").run(id);
+}
+
 // The teams, which checkouts follow them, and one transaction for a change of all of them. The
 // other stores own their tables, and only one connection can write to all of them at once.
 export function openTeam(path: At) {
@@ -86,22 +164,8 @@ export function openTeam(path: At) {
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
   `);
-  const stop = (sourceId: string) => {
-    for (const table of tables)
-      db.prepare(`DELETE FROM ${table} WHERE sourceId=?`).run(sourceId);
-  };
   const list = (): Following[] => keptFollows.flatMap((l) => l());
   const teams = (): NamedTeam[] => keptTeams();
-  const write = (link: Following) => {
-    const table = tableOf(link);
-    for (const other of tables)
-      if (other !== table)
-        db.prepare(`DELETE FROM ${other} WHERE sourceId=?`).run(link.sourceId);
-    db.prepare(
-      `INSERT INTO ${table} VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record`,
-    ).run(link.sourceId, JSON.stringify(link));
-  };
-
   // The first team, in a database from before the others or after an older release made it
   // again. One that the owner deleted stays away.
   function addFirst(isNew: boolean) {
@@ -148,7 +212,7 @@ export function openTeam(path: At) {
     // Only this checkout, for what runs often.
     followsOf: (sourceId: string): Following[] =>
       followed.flatMap((of) => of(sourceId)),
-    stop,
+    stop: (sourceId: string) => stop(db, sourceId),
     teams,
     // Once at each start, before `relink`: what the update to several teams needs, and what an
     // older release left. The second time, it changes nothing.
@@ -176,77 +240,12 @@ export function openTeam(path: At) {
     // Finds the bots of a team again after an older release. It changes no bot.
     relink(bots: Bot[]) {
       const links = list();
-      changes(links, relinked(links, bots), placeOf).saved.forEach(write);
-    },
-    // Writes only what differs, so that a row that nobody changed stays as it is.
-    save(before: Places, after: Places) {
-      const [was, is] = [before.workflows, after.workflows];
-      const bots = changes(before.bots, after.bots, (b) => b.id);
-      const workflows = changes(was?.saved, is?.saved, placeOf);
-      const rules = changes(was?.rules, is?.rules, (r) => r.botId);
-      const places = changes(was?.places, is?.places, placeOf);
-      const limits = changes(
-        before.limits?.projects,
-        after.limits?.projects,
-        placeOf,
+      changes(links, relinked(links, bots), placeOf).saved.forEach((link) =>
+        write(db, link),
       );
-      const merging = changes(was?.merging, is?.merging, placeOf);
-      const answering = changes(was?.answering, is?.answering, placeOf);
-      const approving = changes(was?.approving, is?.approving, placeOf);
-      const follows = changes(before.follows, after.follows, placeOf);
-      const harnesses = changes(
-        before.harnesses,
-        after.harnesses,
-        (h) => h.place,
-      );
-      const named = changes(before.teams, after.teams, (t) => t.id);
-      transaction(db, () => {
-        // Only a team does it. A project keeps the row for the names of its agents.
-        for (const id of bots.gone)
-          db.prepare("DELETE FROM bots WHERE id=?").run(id);
-        for (const bot of bots.saved) saveBot(db, bot);
-        for (const workflow of workflows.saved) saveWorkflow(db, workflow);
-        for (const id of rules.gone)
-          db.prepare("DELETE FROM reviewRules WHERE botId=?").run(id);
-        for (const rule of rules.saved) saveRule(db, rule);
-        for (const place of places.saved) savePlace(db, place);
-        for (const { reviewers, sourceId } of limits.saved)
-          saveLimit(db, { type: "reviewers", sourceId, reviewers });
-        for (const { by, sourceId } of merging.saved)
-          setMerger(db, sourceId, by);
-        // Without a row, it does as the first team. Or this is a team that is gone.
-        for (const sourceId of answering.gone)
-          setAnswerer(db, sourceId, "team");
-        for (const { by, first, sourceId } of answering.saved)
-          if (first) {
-            // It comes in the place of a choice that ends. One that stays is not here.
-            setAnswerer(db, sourceId, "team");
-            setFirstAnswerer(db, sourceId);
-          } else setAnswerer(db, sourceId, by);
-        // Without a row, it follows the bots of the project.
-        for (const sourceId of approving.gone)
-          db.prepare("DELETE FROM approving WHERE sourceId=?").run(sourceId);
-        for (const sourceId of follows.gone) stop(sourceId);
-        follows.saved.forEach(write);
-        for (const place of harnesses.gone) removeHarness(db, place);
-        for (const one of harnesses.saved) saveHarness(db, one);
-        named.saved.forEach((one) => saveTeam(db, one));
-        // What a team that is gone had.
-        for (const [table, ids] of [
-          ["workflows", workflows.gone],
-          ["reviewPlaces", places.gone],
-          ["projectLimits", limits.gone],
-          ["keptNames", named.gone],
-        ] as const)
-          for (const id of ids)
-            db.prepare(`DELETE FROM ${table} WHERE sourceId=?`).run(id);
-        if (has(db, "teamLessons"))
-          for (const id of named.gone)
-            db.prepare("DELETE FROM teamLessons WHERE team=?").run(id);
-        for (const id of named.gone)
-          db.prepare("DELETE FROM teams WHERE id=?").run(id);
-      });
     },
+    save: (before: Places, after: Places) =>
+      transaction(db, () => writePlaces(db, before, after)),
     close: () => db.close(),
   };
 }

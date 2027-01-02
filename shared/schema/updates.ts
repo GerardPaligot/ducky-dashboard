@@ -93,6 +93,19 @@ export type UpdateRequest = z.infer<typeof updateRequest>;
 export const gatewayNote =
   "This update changes the gateway. Run these commands in the Ducky folder on your Mac, then release its files on your server.";
 
+// What the owner reads before a change of the version.
+export const updateWords = {
+  other: (repository: string) =>
+    `This is the first version from ${repository}. It can run any code on this Mac. Your database, projects, bots and paired devices stay, and you can return to the previous version.`,
+  away: "Ducky stays available until it restarts, then is away for a few seconds, or some minutes on a busy Mac. Running agents are not affected.",
+  // `when` is the date of the copy.
+  restores: (when: string) =>
+    `The database changed its format since then. If the previous version cannot read it, Ducky uses the copy of ${when}. You would lose what you changed in Ducky after that, such as project links and paired devices.`,
+  kept: "The changes that you made in Ducky since then are kept.",
+  services:
+    "The previous version was made for another version of the macOS services. Ducky keeps the current services. If something does not work, update again.",
+};
+
 // Null returns to the repository of package.json.
 export const repositoryRequest = z.strictObject({
   repository: repositoryName.nullable(),

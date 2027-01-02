@@ -9,7 +9,7 @@ import { canPost, type ProfileId } from "../../shared/schema/profiles.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { detailsOf } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { standard } from "../lib/setup.ts";
+import { standard } from "../../shared/first-bot.ts";
 import { useAgentChoice } from "./AgentFields.tsx";
 import { type Place } from "./Accounts.tsx";
 import { type Card } from "./Cards.tsx";

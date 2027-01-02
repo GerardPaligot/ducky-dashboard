@@ -2,7 +2,7 @@ import { codeOf } from "../services/index.ts";
 // The test of a reviewer on known bugs: which bugs count, which commits it reads, what its
 // agents are told, and what the numbers are. "Trials" are the test merges, not this.
 import { readCall, sendCall } from "./call.ts";
-import { addCosts } from "./costs.ts";
+import { addCosts, moneyText } from "./costs.ts";
 import { localBlanks } from "./local.ts";
 import { forkRule, projectFirst } from "./project-first.ts";
 import { type Bot } from "./schema/bots.ts";
@@ -10,6 +10,7 @@ import {
   type BugTest,
   type BugTestResult,
   type BugText,
+  type ShownBugTests,
   type TestBug,
   type TestCase,
   type TestFinding,
@@ -373,4 +374,17 @@ export function comparisonPrompt(commit: string, repository?: string) {
     "Never change a file, commit, push, comment or change another service, and never start, stop or answer an agent.",
     projectFirst,
   ].join("\n");
+}
+
+// What the owner reads before the start that costs money.
+export function costOfTest(
+  { review, comparison }: ShownBugTests["price"],
+  { reviews, comparisons }: ReturnType<typeof agentsOf>,
+) {
+  if (review === undefined) return "Ducky does not know yet what they cost.";
+  const more =
+    comparison === undefined
+      ? ""
+      : `, and similar comparisons about ${moneyText(comparison * comparisons)}`;
+  return `Similar reviews cost about ${moneyText(review * reviews)}${more}.`;
 }

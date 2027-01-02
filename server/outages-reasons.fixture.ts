@@ -82,6 +82,8 @@ export const routesOf = {
     "/api/results",
     "/api/results/suspects",
     "/api/screenshots/:id",
+    "/api/setup/:part",
+    "/api/setup/export",
     "/api/snapshot",
     "/api/talk",
     "/api/talk/answers/:agent",

@@ -1,17 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
-import { freeName, withRenames } from "../../shared/bot-names.ts";
+import { withRenames } from "../../shared/bot-names.ts";
 import {
-  botsOf,
   deletedBot,
   keptBots,
   namesake,
   nameTaken,
   withBots,
 } from "../../shared/bots.ts";
-import { assistant, chiefOfStaff } from "../../shared/chat.ts";
 import { type Bot, type BotRequest } from "../../shared/schema/bots.ts";
-import { pictures, type Picture } from "../../shared/schema/pictures.ts";
-import { kindOf, type KindId } from "../../shared/schema/kinds.ts";
+import { kindOf } from "../../shared/schema/kinds.ts";
 import { holding } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
@@ -78,31 +75,6 @@ export function useBotChange(done: (request: BotRequest) => void) {
 // Its kind, unless its name already says it.
 export const detailsOf = ({ name, kind }: Pick<Bot, "name" | "kind">) =>
   name === kindOf(kind).name ? [] : [kindOf(kind).name];
-
-// What the first bot of a kind is told, where that helps a new project.
-const firsts: Partial<Record<KindId, string>> = {
-  assistant: assistant.instructions,
-  chief: chiefOfStaff.instructions,
-};
-
-// A name and a picture that no other bot of the project has.
-export function firstLook(bots: Bot[], sourceId: string, kind: KindId) {
-  const usual: { firstName: string; picture: Picture } = kindOf(kind);
-  const others = botsOf(bots, sourceId);
-  const free = [usual.picture, ...pictures].find(
-    (p) => !others.some((b) => b.picture === p),
-  );
-  return {
-    name: freeName(
-      usual.firstName,
-      others.map((b) => b.name),
-    ),
-    picture: free ?? usual.picture,
-    instructions: others.some((b) => b.kind === kind)
-      ? ""
-      : (firsts[kind] ?? ""),
-  };
-}
 
 export function nameProblem(
   bots: Bot[],

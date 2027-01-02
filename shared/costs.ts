@@ -9,6 +9,14 @@ import {
   type Tokens,
 } from "./schema/costs.ts";
 
+const dollars = new Intl.NumberFormat("en", {
+  style: "currency",
+  currency: "USD",
+});
+
+export const moneyText = (amount: number) =>
+  amount > 0 && amount < 0.01 ? "Under $0.01" : dollars.format(amount);
+
 export const noCost: Cost = {
   tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   amount: 0,

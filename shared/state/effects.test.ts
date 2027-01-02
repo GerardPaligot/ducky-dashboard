@@ -1,24 +1,15 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  done,
-  id,
-  named,
-  site,
-  two,
-  work,
-} from "../../shared/follow.fixture.ts";
-import { firstStart } from "../../shared/follow-start.ts";
-import { type LaunchRequest } from "../../shared/schema/launch.ts";
-import { type Plan } from "../../shared/schema/plans.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type Run } from "../../shared/schema/workflows.ts";
-import { splits } from "../demo/data/splits.ts";
-import { showRun } from "../../shared/workflows-runs.ts";
-
-Object.assign(globalThis, { location: { hostname: "127.0.0.1", search: "" } });
-const { changesOf, whoMerges } = await import("./effects.ts");
+import { done, id, named, site, two, work } from "../follow.fixture.ts";
+import { firstStart } from "../follow-start.ts";
+import { type LaunchRequest } from "../schema/launch.ts";
+import { type Plan } from "../schema/plans.ts";
+import { changesOf, whoMerges } from "./effects.ts";
+import { type Snapshot } from "../schema/snapshot.ts";
+import { type Run } from "../schema/workflows.ts";
+import { splits } from "../../browser/demo/data/splits.ts";
+import { showRun } from "../workflows-runs.ts";
 
 const launch = (botId: string): LaunchRequest & { prompt: string } => ({
   ...{ requestId: id(90), projectId: id(91), profile: "auto" },

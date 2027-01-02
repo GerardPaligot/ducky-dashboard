@@ -120,19 +120,6 @@ export function leadProblem(data: Snapshot, project: DuckyProject, bot?: Bot) {
   );
 }
 
-// What becomes in its tool of a conversation that a teammate or a project gives up.
-export function leftBehind(
-  { orchestrator, state }: Chat,
-  which: "The earlier" | "This" | "Its" = "The earlier",
-) {
-  const tool = orchestratorNames[orchestrator];
-  if (state.kind === "gone")
-    return `${which} conversation is not in ${tool} any more.`;
-  return `${which} conversation stays in ${tool}${
-    state.kind === "unconfirmed" ? ", if it started" : ""
-  }. Ducky does not stop, archive or delete it.`;
-}
-
 // What a conversation without a teammate is called.
 export const nameOfChat = (bot?: Pick<Bot, "name">) =>
   bot?.name ?? "Project chat";

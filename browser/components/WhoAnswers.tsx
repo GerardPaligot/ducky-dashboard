@@ -1,3 +1,4 @@
+import { settingNames } from "../../shared/setting-names.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { chiefOf, choiceOf, letsChief, noChief } from "../../shared/blocked.ts";
 import {
@@ -40,7 +41,7 @@ export function WhoAnswers({ project }: { project: DuckyProject }) {
   return (
     <>
       <Choose
-        name="Who answers a blocked agent?"
+        name={settingNames.answer}
         options={answererChoice.options
           .filter((id) => team || id !== "team")
           .map((id) => ({

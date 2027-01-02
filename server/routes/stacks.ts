@@ -11,7 +11,9 @@ import { branchOf, defaultBranch } from "../orchestrators/index.ts";
 import { ok, refuse, type Answer, type Routes } from "../route.ts";
 import { rootAt } from "../located.ts";
 
-type Ducky = Pick<Context, "projects" | "services" | "workflows">;
+type Ducky = Pick<Context, "projects" | "services"> & {
+  workflows: Pick<Context["workflows"], "placeOf">;
+};
 
 // Whether the pull request of an early task can open on the one before it, from an answer of
 // now.
@@ -50,16 +52,22 @@ const projectAt = ({ projects }: Ducky, sourceId: string | null) =>
     ? projects.list().find((p) => p.sourceId === sourceId)
     : undefined;
 
+// Why the owner cannot choose it now.
+export async function stackProblem(ducky: Ducky, sourceId: string) {
+  const project = projectAt(ducky, sourceId);
+  if (!project) return notInDucky;
+  const found = await check(ducky, project);
+  if (!found.can) return found.failed ? found.why + " Try again." : found.why;
+}
+
 // The choice of the owner. Only the second one needs a check.
 export async function setStacking(
-  ducky: Ducky,
+  ducky: Pick<Context, "projects" | "services" | "workflows">,
   { on, sourceId }: Extract<WorkflowRequest, { type: "stacking" }>,
 ): Promise<Answer> {
-  const project = projectAt(ducky, sourceId);
-  if (!project) return refuse(403, notInDucky);
-  const found = on ? await check(ducky, project) : undefined;
-  if (found && !found.can)
-    return refuse(409, found.failed ? found.why + " Try again." : found.why);
+  if (!projectAt(ducky, sourceId)) return refuse(403, notInDucky);
+  const problem = on ? await stackProblem(ducky, sourceId) : undefined;
+  if (problem) return refuse(409, problem);
   ducky.workflows.setStacking(sourceId, on);
   return ok();
 }

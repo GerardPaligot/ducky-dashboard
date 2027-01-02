@@ -1,3 +1,4 @@
+import { refineNames, settingNames } from "../../shared/setting-names.ts";
 import { useId } from "react";
 import { kindFor, type KindId } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
@@ -92,8 +93,6 @@ export function RefineFirst({
   );
 }
 
-const question = `Refine a task with ${refineFrom} success criteria or more first?`;
-
 // Whether the form suggests it by itself. The switch is there in each case.
 export function RefineBig({
   project: { sourceId },
@@ -104,16 +103,16 @@ export function RefineBig({
 }) {
   const { data } = useDucky();
   const { act } = useWorkflowChange();
-  if (inTeam) return <InEach name={question} />;
+  if (inTeam) return <InEach name={settingNames.refine} />;
   const form = "refining " + sourceId;
   const off = data.workflows?.refining?.some((s) => s.sourceId === sourceId);
   return (
     <>
       <Choose
-        name={question}
+        name={settingNames.refine}
         options={[
-          { value: "on", name: "Suggest it" },
-          { value: "off", name: "Only when you turn it on" },
+          { value: "on", name: refineNames.on },
+          { value: "off", name: refineNames.off },
         ]}
         value={off ? "off" : "on"}
         choose={(value) =>

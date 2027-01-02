@@ -5,7 +5,7 @@ import { folderRepository } from "../../services/none/index.ts";
 import { withoutList } from "../../shared/tasks.ts";
 
 Object.assign(globalThis, { location: { hostname: "127.0.0.1", search: "" } });
-const { chosenTasks, listedWith, taskOptions, withoutAgents } =
+const { listedWith, taskOptions, withoutAgents } =
   await import("./ServiceChoices.tsx");
 
 const root = "/work/app";
@@ -26,20 +26,6 @@ test("Only a folder with a code service offers the issues of its repository", ()
   const others = ["Asana", "My own list", "None"];
   assert.deepEqual(labels("example/app"), ["GitHub Issues", ...others]);
   assert.deepEqual(labels(folderRepository(root)), others);
-});
-
-test("Only a list that the owner must find keeps the form waiting", () => {
-  const list = { id: "7", kind: "project", name: "App" } as const;
-  assert.deepEqual(chosenTasks(own, undefined, root), withoutList(root));
-  assert.deepEqual(chosenTasks("github", undefined, root), {
-    tracker: "github",
-  });
-  assert.equal(chosenTasks("asana", undefined, root), undefined);
-  // Its own form says it.
-  assert.equal(chosenTasks("mylist", undefined, root), undefined);
-  assert.deepEqual(chosenTasks("asana", list, root), {
-    ...{ tracker: "asana", kind: "project", id: "7" },
-  });
 });
 
 test("Without an agent tool, the form names only what is left to read", () => {

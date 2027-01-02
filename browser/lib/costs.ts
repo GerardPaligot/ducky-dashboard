@@ -3,23 +3,16 @@ import {
   type Cost,
   type CostStep,
 } from "../../shared/schema/costs.ts";
-import { sumOf } from "../../shared/costs.ts";
+import { moneyText, sumOf } from "../../shared/costs.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { stepNames } from "../../shared/workflows-words.ts";
 
 const unknown = "Unknown";
 
-const dollars = new Intl.NumberFormat("en", {
-  style: "currency",
-  currency: "USD",
-});
 const compact = new Intl.NumberFormat("en", {
   notation: "compact",
   maximumFractionDigits: 1,
 });
-
-export const moneyText = (amount: number) =>
-  amount > 0 && amount < 0.01 ? "Under $0.01" : dollars.format(amount);
 
 export const countText = (count: number) => compact.format(count);
 

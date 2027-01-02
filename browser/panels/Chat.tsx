@@ -1,3 +1,4 @@
+import { leftBehind } from "../../shared/state/effects.ts";
 import { pathOf } from "../../shared/places.ts";
 import { agentsOff } from "../../shared/services.ts";
 import { homeOf } from "../../services/none/index.ts";
@@ -42,7 +43,6 @@ import { ActButton, Empty, Reason } from "../components/ui.tsx";
 import {
   conversationsOf,
   leadProblem,
-  leftBehind,
   nameOfChat,
   onlyStarted,
   useChatChange,

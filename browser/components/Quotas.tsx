@@ -1,3 +1,4 @@
+import { settingNames } from "../../shared/setting-names.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Fragment } from "react";
 import {
@@ -217,7 +218,7 @@ export function QuotaSettings() {
       <div className="panel">
         <div className="setting">
           <label>
-            Wait once an account has used
+            {settingNames.account}
             <select
               value={limit}
               onChange={({ target: { value } }) =>

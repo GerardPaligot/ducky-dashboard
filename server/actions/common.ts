@@ -1,6 +1,7 @@
 // What the owner named in a command, and what several actions say about it. Nothing here
 // changes anything.
 import { whereName } from "../../shared/state/computers.ts";
+import { unknownName } from "../../shared/closest.ts";
 import { type ComputerId } from "../../shared/places.ts";
 import { text } from "../../shared/schema/basics.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -72,16 +73,15 @@ export function named<T extends { id: string; name: string }>(
   const is = (value: string) => value.toLowerCase() === wanted.toLowerCase();
   const found = all.filter(({ id, name }) => is(id) || is(name));
   if (found.length === 1) return found[0];
-  const list = (found.length ? found : all).map(({ id, name }) =>
-    found.length ? `${name} (${id})` : name,
-  );
   throw new Refusal(
     404,
     found.length
-      ? `Several have the name ${wanted}, so give the ID: ${list.join(", ")}.`
-      : list.length
-        ? `There is no ${what} with the name ${wanted} here. Choose one of these: ${list.join(", ")}.`
-        : `There is no ${what} here.`,
+      ? `Several have the name ${wanted}, so give the ID: ${found.map(({ id, name }) => `${name} (${id})`).join(", ")}.`
+      : unknownName(
+          what,
+          wanted,
+          all.map(({ name }) => name),
+        ),
   );
 }
 

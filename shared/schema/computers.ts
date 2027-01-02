@@ -53,6 +53,10 @@ const usesOf = (computer: UsedTools) =>
     return tool ? [{ tool, use }] : [];
   });
 
+// What the owner allows by turning one on.
+export const computerAllows = (name: string) =>
+  `When it is on, agents work there with the files, the accounts and the commands of your account on ${name}. They get your tasks, and a key for their answers to Ducky.`;
+
 // Only the choices of the tools, from a computer that has more.
 export const usedTools = (computer: UsedTools): UsedTools =>
   Object.fromEntries(usesOf(computer).map(({ tool, use }) => [tool.id, use]));

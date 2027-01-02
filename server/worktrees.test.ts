@@ -510,10 +510,10 @@ test("Every agent in a worktree appears on its pull request, except on the defau
   });
   assert.deepEqual(await listed("projects/" + s.projectId), working);
   // A pull request that only its branch links is read too. "main" is not asked.
-  assert.deepEqual(f.state.asked, {
-    project: ["topic", "topic"],
-    overview: ["topic", "topic", "topic"],
-  });
+  const { overview, projects } = f.state.asked;
+  assert.deepEqual(overview, ["topic", "topic", "topic"]);
+  const own = projects.filter((branches) => branches.length < overview.length);
+  assert.deepEqual(own, [["topic", "topic"]]);
   const { agents }: Snapshot = await s.get("snapshot");
   const main = agents.find((a) => a.id === "main");
   assert.deepEqual([main?.branch, main?.branchRepository], ["main", undefined]);

@@ -26,6 +26,9 @@ A command of the owner says what it will do before it does it. The guide says [w
 - `shown` and `seen` never have what changes alone, such as an age, because each confirmation would then be `changed`. A warning that does, such as how much an account used, goes in `passing`: the owner reads it, and no code depends on it.
 - A prompt stays only until its code ends. The record goes a day later.
 - `admit` in `server/access.ts` refuses a request of the command to every address of the page, so the code cannot be skipped. The list `ofCommand` has the few addresses that it can use.
+- `place` says what an action is about: `project` by default, `team` for a project or a team, and `ducky` for all of Ducky, which takes no project.
+- `asks` in a draft is for an action with `needsCode: false` that needs a code only for some values, such as a setting that gives a right. It is only `true`, and the reason goes in `warnings`. Without it, the draft runs at once. Such an action also has `asks: true` itself, which the help shows, and needs `happened`.
+- `once` gives what the owner sees a single time, such as the key of a device. It is never saved, so the same code does not give it again.
 - A text from outside gives `page`. Never confirm it here.
 - What ends work, and a message that can lead to a merge without the owner, asks [`whyPage`](outside.md#the-command) in its draft, so at the proposal and again at the confirmation.
 - A merge has `run` in place of the handler of the page, because [who decides](merge.md#with-the-command) is not the same. No other action needs it.
@@ -35,10 +38,10 @@ A command of the owner says what it will do before it does it. The guide says [w
 1. Write its action in the file of its part in `server/actions/`, with `define`, and add it to `actions` in `index.ts`. Take the facts from `workOf` or `startFacts`, which read what the page reads, and its sentences from `shared/`.
 2. Give `seen` what must stay the same and is not in the request, such as a commit. Give `target` what it changes.
 3. Write `happened`: what is saved says if it worked. Each action with a code needs it. What it needs goes in `seen` or in an ID of `id("…")`, because the request is removed.
-4. With `needsCode: false`, it runs at once through `POST /api/actions`. Only where the page asks for no confirmation, and where nothing starts and no work ends. `ducky do` then says "It needs no code."
-5. Write its line in `command/work.ts`, and its [kind](command.md#who-can-use-a-command) `owner` in `command/kinds.quick.test.ts`.
+4. With `needsCode: false`, it runs at once through `POST /api/actions`, unless its draft has `asks`. Only where the page asks for no confirmation, and where nothing starts and no work ends. `ducky do` then says "It needs no code."
+5. An action of `ducky do`, or of a group of [the setup](setup.md), gets its words from its `command`, its `name` and its `values`, so it needs nothing in `command/`. Any other one needs its line in `command/work.ts`, and its [kind](command.md#who-can-use-a-command) `owner` in `command/kinds.quick.test.ts`.
 
-`server/actions/actions.quick.test.ts` fails for a new change of the owner without an action, until it is in one of its lists with a reason.
+`server/actions/actions.quick.test.ts` fails for a new change of the owner without an action, until it is in one of its lists with a reason. An address can take several kinds of change: `server/actions/kinds.quick.test.ts` needs a line for each kind, and one for each read of the page that no command has. That second list may only get shorter.
 
 ## Tests
 

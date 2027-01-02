@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
 import {
   gatewayNote,
+  updateWords,
   type UpdateRequest,
 } from "../../shared/schema/updates.ts";
 import { Changes } from "../components/Version.tsx";
@@ -34,17 +35,10 @@ function ConfirmUpdate({ type }: Props) {
           <Changes offer={status.offer} />
         </div>
       )}
-      {type === "update" && status?.other && (
-        <p className="waiting">
-          This is the first version from {status.repository}. It can run any
-          code on this Mac. Your database, projects, bots and paired devices
-          stay, and you can return to the previous version.
-        </p>
+      {type === "update" && status?.other && status.repository && (
+        <p className="waiting">{updateWords.other(status.repository)}</p>
       )}
-      <p>
-        Ducky stays available until it restarts, then is away for a few seconds,
-        or some minutes on a busy Mac. Running agents are not affected.
-      </p>
+      <p>{updateWords.away}</p>
       {type === "update" && status?.offer?.gateway && (
         <>
           <p className="waiting">{gatewayNote}</p>
@@ -54,24 +48,18 @@ function ConfirmUpdate({ type }: Props) {
       {type === "rollback" &&
         (restores ? (
           <p className="waiting">
-            The database changed its format since then. If the previous version
-            cannot read it, Ducky uses the copy of{" "}
-            {new Date(restores).toLocaleString([], {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-            . You would lose what you changed in Ducky after that, such as
-            project links and paired devices.
+            {updateWords.restores(
+              new Date(restores).toLocaleString([], {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }),
+            )}
           </p>
         ) : (
-          <p>The changes that you made in Ducky since then are kept.</p>
+          <p>{updateWords.kept}</p>
         ))}
       {type === "rollback" && status?.previous?.services && (
-        <p className="waiting">
-          The previous version was made for another version of the macOS
-          services. Ducky keeps the current services. If something does not
-          work, update again.
-        </p>
+        <p className="waiting">{updateWords.services}</p>
       )}
       <button
         className="primary"

@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { test, type TestContext } from "node:test";
+import { terminal } from "../command/flow.fixture.ts";
 import { globalPrompt } from "../shared/launch.ts";
 import { startsInProject } from "../shared/tasks.ts";
 import { runLabel, stepState } from "../shared/workflows-words.ts";
@@ -467,7 +468,9 @@ test("The Mac opens the folder of finished work, while it is there", async (t) =
   const l = await finished(t);
   const { id } = await l.task();
   const open = (run: string) => l.post("workflows/folder", { id: run });
-  assert.equal((await open(id)).status, 200);
+  const { act } = terminal(l);
+  const { code, text } = await act("do", "folder", l.id);
+  assert.equal(code, 0, text);
   assert.deepEqual(l.opened, [l.path]);
   assert.equal((await open(uuid(91))).status, 404);
   rmSync(l.path, { recursive: true });

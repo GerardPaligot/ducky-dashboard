@@ -41,13 +41,21 @@ export type Draft = {
   target: string;
   // What Ducky says once it is done. It claims no more than the answer of the page.
   done: string;
+  // For an action that needs a code only for some values: this one needs it.
+  asks?: true;
 };
 
 // Only a click can do it. The link opens the page there, and the command puts the address before
 // it.
 export type OnPage = { page: string; says: string };
 
-export type Action<Input = unknown> = {
+// What an action is about: one project, a project or a team, or all of Ducky.
+export type Place = "project" | "team" | "ducky";
+
+// What only one answer has, such as the key for a device. Ducky never saves it.
+export type Once = { text: string; until?: string };
+
+export type Action<Input = unknown, Project = DuckyProject | undefined> = {
   name: string;
   // Its own command, or "do".
   command: string;
@@ -55,12 +63,16 @@ export type Action<Input = unknown> = {
   // The names of its values, for the help.
   values: string[];
   needsCode: boolean;
+  // It needs a code only for some values, which its draft tells.
+  asks?: true;
+  // Without it, one project.
+  place?: Place;
   // Every address that its draft can give.
   path: string | string[];
   input: z.ZodType<Input>;
   draft(
     ducky: Context,
-    project: DuckyProject,
+    project: Project,
     input: Input,
     // A random ID that stays the same when the draft is made again.
     id: (name: string) => string,
@@ -78,11 +90,23 @@ export type Action<Input = unknown> = {
   ): Promise<"done" | "nothing" | "saved" | undefined>;
   // The IDs that a script needs. Without an answer, nobody saw how it ended.
   result?(record: Confirmation, answer?: Answer): Record<string, string>;
+  once?(answer: Answer): Once | undefined;
 };
 
-// Keeps the type of the input inside the definition of one action.
-export const define = <Input>(action: Action<Input>) =>
-  action as unknown as Action;
+// Keeps the type of the input inside the definition of one action. Its draft always gets a
+// project.
+export const define = <Input>(
+  action: Action<Input, DuckyProject> & { place?: "project" },
+) => action as unknown as Action;
+
+// The same for an action that can have no project, so its draft must check it.
+export const defineShared = <Input>(
+  action: Action<Input> & { place: "team" | "ducky" },
+) => action as unknown as Action;
+
+// Where a code counts.
+const placeOf = ({ projectId }: Pick<ActionAsk, "projectId">) =>
+  projectId ?? "ducky";
 
 // Written out, because `Context` has one of these.
 export type Confirmations = {
@@ -120,6 +144,12 @@ const refused = (says: string): Outcome => ({ state: "refused", says });
 const joined = (...parts: (string | undefined)[]) =>
   parts.filter(Boolean).join(" ");
 
+// Adds what nobody can read again to one answer, after the rest was saved.
+function withOnce(saved: Outcome, { once }: Action, answer: Answer): Outcome {
+  const one = once?.(answer);
+  return one && saved.state === "done" ? { ...saved, once: one } : saved;
+}
+
 // The launch or the message in an answer, if it has one.
 function launchIn({ body }: Answer) {
   type Sent = { status?: string };
@@ -137,6 +167,12 @@ type End =
 export function endOf(answer: Answer): Exclude<End, { kind: "page" }> {
   const { status } = answer;
   const says = errorIn(answer);
+  // A change of a team that the owner has to see again did nothing.
+  if (status === 200 && "confirm" in Object(answer.body))
+    return {
+      kind: "refused",
+      says: "Something changed meanwhile, so nothing was done. Run the command again without the code.",
+    };
   if (status === 200) {
     const launch = launchIn(answer);
     if (!launch || launch.status === "started") return { kind: "done", answer };
@@ -162,10 +198,11 @@ export function createConfirmations(
 
   // What only a click can do, from what a draft or a route threw. `FromOutside` and
   // `NotConfirmed` are refusals too, so they come first.
-  function pageOf(error: unknown, projectId: string) {
+  function pageOf(error: unknown, projectId?: string) {
     if (error instanceof FromOutside)
       return { says: error.message, link: error.link };
-    if (error instanceof NotConfirmed)
+    // Without a project, there is no page to open.
+    if (error instanceof NotConfirmed && projectId)
       return {
         says: error.message,
         link: projectHash(projectId, { taskId: error.taskId }),
@@ -176,8 +213,14 @@ export function createConfirmations(
     const { actions, ducky } = opened();
     const action = actions.find((a) => a.name === name);
     if (!action) return refused("Ducky has no action with this name.");
+    const { place = "project" } = action;
+    if (place === "ducky" && projectId !== undefined)
+      return refused(
+        "This action is for all of Ducky, so it takes no project.",
+      );
     const project = ducky.projects.list().find((p) => p.id === projectId);
-    if (!project) return refused("This project is not in Ducky any more.");
+    if (!project && (place === "project" || projectId !== undefined))
+      return refused("This project is not in Ducky any more.");
     const parsed = action.input.safeParse(input);
     if (!parsed.success) {
       const [{ message, path }] = parsed.error.issues;
@@ -210,9 +253,11 @@ export function createConfirmations(
       for (const { path } of [draft, draft.first ?? draft])
         if (![action.path].flat().includes(path))
           throw Error(`${action.name} does not have ${path}`);
+      if (draft.asks && !action.asks)
+        throw Error(`${action.name} does not say that it can ask`);
       return { draft };
     } catch (error) {
-      const page = pageOf(error, project.id);
+      const page = pageOf(error, project?.id);
       if (page) return { outcome: { state: "page", ...page } };
       return {
         outcome: refused(error instanceof Refusal ? error.message : unreadNow),
@@ -254,7 +299,7 @@ export function createConfirmations(
         ? { ...ended, says: joined(ended.says, textSaved) }
         : ended;
     } catch (error) {
-      const page = pageOf(error, project.id);
+      const page = pageOf(error, project?.id);
       if (page) return { kind: "page", ...page };
       if (!(error instanceof Refusal)) return { kind: "unsure" };
       const says = joined(error.message, first && textSaved);
@@ -312,12 +357,14 @@ export function createConfirmations(
     );
   }
 
-  async function propose(ask: ActionAsk): Promise<Outcome> {
+  // `asks` is for an action that needs a code only for these values.
+  async function propose(ask: ActionAsk, asks?: true): Promise<Outcome> {
     store.clean(now());
     const found = find(ask);
     if ("state" in found) return found;
-    const { action, project } = found;
-    if (!action.needsCode)
+    const { action } = found;
+    const project = { id: placeOf(ask) };
+    if (!action.needsCode && !asks)
       return refused("This action needs no code, so nothing was shown.");
     const input = ask.input;
     const last = store.recent(
@@ -356,7 +403,7 @@ export function createConfirmations(
 
   // The same action as it is now, in place of a code that does not count any more.
   async function again(ask: ActionAsk): Promise<Outcome> {
-    const next = await propose(ask);
+    const next = await propose(ask, true);
     return next.state === "shown" ? { ...next, state: "changed" } : next;
   }
 
@@ -366,12 +413,12 @@ export function createConfirmations(
     },
     list: () => opened().actions,
     routes: () => opened().routes,
-    propose,
+    propose: (ask) => propose(ask),
     async confirm({ code: given, ...ask }, call) {
       const code = given.toUpperCase();
       const isSame = (record?: Confirmation) =>
         record?.action === ask.action &&
-        record.projectId === ask.projectId &&
+        record.projectId === placeOf(ask) &&
         stable(record.input) === stable(ask.input);
       const wrong = refused(
         "This code is not for this command. Run the command again without the code.",
@@ -408,11 +455,13 @@ export function createConfirmations(
         if (!store.take(code, now())) return settle(store.get(code)!, action);
         const ended = await run(found, made.draft, call);
         switch (ended.kind) {
-          case "done":
-            return end(code, "done", {
+          case "done": {
+            const saved = end(code, "done", {
               ...{ state: "done", says: record.done },
               ids: idsOf(action, record, ended.answer),
             });
+            return withOnce(saved, action, ended.answer);
+          }
           case "refused":
             return end(code, "refused", refused(ended.says));
           case "page": {
@@ -436,10 +485,14 @@ export function createConfirmations(
       const ids: Record<string, string> = {};
       const made = await draftOf(found, ids);
       if ("outcome" in made) return made.outcome;
+      if (made.draft.asks) return propose(ask, true);
       const ended = await run(found, made.draft, call);
       switch (ended.kind) {
         case "done":
-          return { state: "done", says: made.draft.done, ids: {} };
+          return withOnce(
+            { state: "done", says: made.draft.done, ids: {} },
+            ...([action, ended.answer] as const),
+          );
         case "refused":
           return refused(ended.says);
         case "page":

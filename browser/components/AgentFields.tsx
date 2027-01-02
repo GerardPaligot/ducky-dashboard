@@ -16,7 +16,8 @@ import {
 } from "../../shared/state/computers.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { sameSettings, type Settings } from "../lib/setup.ts";
+import { type Settings } from "../../shared/first-bot.ts";
+import { sameSettings } from "../lib/setup.ts";
 import { toolProblem, useTools } from "../lib/tools.ts";
 import { removedTool } from "../../shared/state/work.ts";
 import {

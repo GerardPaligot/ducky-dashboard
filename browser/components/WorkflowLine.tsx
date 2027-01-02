@@ -1,3 +1,4 @@
+import { openPullNames, settingNames } from "../../shared/setting-names.ts";
 import { type ReactNode } from "react";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { hasUse, kindFor } from "../../shared/schema/kinds.ts";
@@ -65,7 +66,7 @@ export function WorkflowLine({
           <OneBot id={id} {...props} />
           {workflow.design &&
             (inTeam ? (
-              <InEach name="Who approves the design?" />
+              <InEach name={settingNames.design} />
             ) : (
               <WhoApproves project={project} final={workflow.final} />
             ))}
@@ -82,10 +83,10 @@ export function WorkflowLine({
       return (
         <>
           <Choose
-            name="How does it open?"
+            name={settingNames.openPull}
             options={[
-              { value: "auto", name: "By itself" },
-              { value: "you", name: "You open it" },
+              { value: "auto", name: openPullNames.on },
+              { value: "you", name: openPullNames.off },
             ]}
             value={workflow.openPR ? "auto" : "you"}
             choose={(value) => save({ openPR: value === "auto" })}
@@ -114,7 +115,7 @@ export function WorkflowLine({
       );
     case "merge":
       return inTeam ? (
-        <InEach name="Who merges?" />
+        <InEach name={settingNames.merge} />
       ) : hasCode(project) ? (
         <WhoMerges
           project={project}
@@ -204,7 +205,7 @@ function OneBot({
 }
 
 function FailedCI({ save, setup: { bots, workflow } }: WorkflowLineProps) {
-  const name = "Who fixes a failed CI?";
+  const name = settingNames.ci;
   return (
     <section className="line-part">
       <span className="name-about">

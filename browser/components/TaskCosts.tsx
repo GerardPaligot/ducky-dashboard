@@ -5,10 +5,10 @@ import {
   costText,
   countText,
   isUnknown,
-  moneyText,
   tokensText,
   unpricedText,
 } from "../lib/costs.ts";
+import { moneyText } from "../../shared/costs.ts";
 import {
   type AgentCost,
   type Cost,

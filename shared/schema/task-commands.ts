@@ -15,6 +15,12 @@ export const writers = z.enum(["me", "team", "others"]);
 
 export type Writers = z.infer<typeof writers>;
 
+export const writerNames: Record<Writers, string> = {
+  others: "Other people too",
+  team: "I and my team",
+  me: "Only I",
+};
+
 const chosen = {
   name: oneLineOf(100),
   list: command,

@@ -24,6 +24,7 @@ import { nameIn } from "./elsewhere.ts";
 import { readAccounts } from "./launch-accounts.ts";
 import { notInDucky } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
+import { Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Projects } from "./services.ts";
 import { awayFrom } from "./linked.ts";
@@ -41,7 +42,7 @@ export const takesBots = (
     ? team.teams().some((t) => t.id === sourceId)
     : projects.enabled().has(sourceId);
 
-const placesOf = ({
+export const placesOf = ({
   bots,
   checks,
   harnesses,
@@ -63,7 +64,7 @@ const placesOf = ({
     },
   }) satisfies Places;
 
-function factsOf({
+export function factsOf({
   projects,
 }: Pick<Context, "projects">): Omit<Facts, "unusable"> {
   const enabled = projects.enabled();
@@ -124,7 +125,7 @@ export async function problemThere(
 
 // Whether the projects can use the setups of the bots, for one request. The rules of
 // the teams cannot wait for a tool, so they learn what is not known yet, and start again.
-function checkSetups(ducky: Context) {
+export function checkSetups(ducky: Context) {
   const { directory, projects, services } = ducky;
   const reads = readsOnce(services);
   const known = new Map<string, Problem>();
@@ -219,45 +220,69 @@ function checkSetups(ducky: Context) {
   };
 }
 
-// Changes a team, what follows it, or how a project follows it. `shared/follow.ts` says
-// what that does to every place.
-export async function changeTeam(
+// What a request does to every place, as `shared/follow.ts` says, or a refusal. `use` gets it
+// at the same moment as the last computation, so a save in it has nothing before it.
+export async function withOutcome<T>(
   ducky: Context,
-  request: TeamRequest,
-): Promise<Answer> {
+  requestOf: (places: Places) => TeamRequest,
+  use: (
+    found: Extract<ReturnType<typeof outcomeOf>, { after: unknown }> & {
+      before: ReturnType<typeof placesOf>;
+      request: TeamRequest;
+    },
+  ) => T,
+): Promise<Awaited<T>> {
   const setups = checkSetups(ducky);
   const lessons = ducky.lessonEngine.team.saving();
-  const compute = () => {
+  for (;;) {
     const before = placesOf(ducky);
-    const facts = { ...factsOf(ducky), unusable: setups.unusable };
-    const outcome = outcomeOf(request, before, facts);
+    const request = requestOf(before);
+    const outcome = outcomeOf(request, before, {
+      ...factsOf(ducky),
+      unusable: setups.unusable,
+    });
     const refused =
       "problem" in outcome ? undefined : lessons.problem(before, outcome.after);
-    return { before, outcome, refused };
-  };
-  let { before, outcome, refused } = compute();
-  while (setups.isMissing() || lessons.isMissing()) {
     if (setups.isMissing()) await setups.learn();
-    else await lessons.learn();
-    ({ before, outcome, refused } = compute());
+    else if (lessons.isMissing()) await lessons.learn();
+    else {
+      if ("problem" in outcome)
+        throw new Refusal(outcome.status, outcome.problem);
+      if (refused) throw new Refusal(409, refused);
+      return await use({ ...outcome, before, request });
+    }
   }
-  // Nothing waits from the last computation to the save, so no other request comes between.
-  if ("problem" in outcome) return refuse(outcome.status, outcome.problem);
-  if (refused) return refuse(409, refused);
-  const { after, asks, projects, seen } = outcome;
-  const shown = "seen" in request ? request.seen : undefined;
-  if (asks && shown !== seen)
-    return ok({
-      confirm: { seen, changed: shown ? true : undefined, projects },
-    } satisfies TeamAnswer);
-  ducky.team.save(before, after);
-  ducky.lessonEngine.team.settle();
-  if (request.type !== "all" || !isRename(request.edit))
-    await renameChats(ducky, before.bots, after.bots ?? []);
-  const { workflows, ...saved } = placesOf(ducky);
-  const { runs: _, ...work } = workflows;
-  return ok({ saved: { ...saved, workflows: work } } satisfies TeamAnswer);
 }
+
+// The same, for who only shows it.
+export const outcomeNow = (
+  ducky: Context,
+  requestOf: (places: Places) => TeamRequest,
+) => withOutcome(ducky, requestOf, (found) => found);
+
+// Changes a team, what follows it, or how a project follows it.
+export const changeTeam = (
+  ducky: Context,
+  asked: TeamRequest,
+): Promise<Answer> =>
+  withOutcome(
+    ducky,
+    () => asked,
+    async ({ after, asks, before, projects, request, seen }) => {
+      const shown = "seen" in request ? request.seen : undefined;
+      if (asks && shown !== seen)
+        return ok({
+          confirm: { seen, changed: shown ? true : undefined, projects },
+        } satisfies TeamAnswer);
+      ducky.team.save(before, after);
+      ducky.lessonEngine.team.settle();
+      if (request.type !== "all" || !isRename(request.edit))
+        await renameChats(ducky, before.bots, after.bots ?? []);
+      const { workflows, ...saved } = placesOf(ducky);
+      const { runs: _, ...work } = workflows;
+      return ok({ saved: { ...saved, workflows: work } } satisfies TeamAnswer);
+    },
+  );
 
 // The answer to the usual request of a form, when it cannot save its edit by itself. What
 // follows a team changes only with `/api/team`, except a delete of a bot that is the

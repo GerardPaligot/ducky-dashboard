@@ -42,6 +42,7 @@ import { openResults } from "./results.ts";
 import { openRoadmaps } from "./roadmaps.ts";
 import { openPages } from "./pages.ts";
 import { openScreenshots } from "./screenshots.ts";
+import { openSetups } from "./setups.ts";
 import { openSplits } from "./splits.ts";
 import { openStandIns } from "./stand-ins.ts";
 import { openStars } from "./stars.ts";
@@ -101,6 +102,7 @@ export function openStores(dbPath?: string) {
     results: openResults(path),
     roadmaps: openRoadmaps(path),
     screenshots: openScreenshots(dbPath),
+    setups: openSetups(path),
     pages: openPages(dbPath),
     splits: openSplits(path),
     standIns: openStandIns(path),

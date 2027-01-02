@@ -238,7 +238,7 @@ The page of a project has its services at the right. Each one says when Ducky re
 2. Choose **Change** on a line.
 3. Choose **Save**. Ducky checks everything first. If something cannot be used, the form says why and nothing is saved.
 
-This works from your Mac and from a paired device. Only the page on the computer of Ducky can choose [your own list](#use-your-own-task-list).
+This works from your Mac and from a paired device. Only the computer of Ducky can choose [your own list](#use-your-own-task-list), on its page or [with the command](#set-up-ducky-from-a-terminal), and never a paired device.
 
 - **Another task list.** The bots, the workflow, the conversations, the history, and the worktrees stay. An agent that worked on a task of the old list stays on the page, with the link to its task. The list cannot change while a plan, a planned agent, a design, or a workflow of the project still needs it. The form names what must end first. Work that [you wrote yourself](#write-the-work-yourself) needs no list, so it goes on.
 - **An agent tool that you add.** Ducky adds the folder to this tool.
@@ -2685,6 +2685,7 @@ The command `ducky` asks Ducky from a terminal or a script, on the computer wher
 | `ducky task 42`                      | Shows one task with its steps, its agents, its last report, and what Ducky recommends for the question of a final check |
 | `ducky open 42`                      | Opens one task on the page, and prints its link                                                                         |
 | `ducky start 42`, `ducky merge 42`   | [Starts, follows and finishes work](#start-follow-and-finish-work), after you confirm                                   |
+| `ducky settings`, `ducky set`        | [Sets up projects, bots and everything else](#set-up-ducky-from-a-terminal)                                             |
 | `ducky event deploy.failed "A text"` | [Tells a project that something happened](#receive-events-from-a-script)                                                |
 | `ducky pair use`, `ducky pair run`   | Prints a link that [pairs a computer](#pair-a-computer)                                                                 |
 | `ducky join`, `ducky leave`          | Only in the folder of Ducky: [lets this computer run agents](#let-a-computer-join-with-a-link), and ends that           |
@@ -2760,7 +2761,58 @@ Some things stay a click. The command then says why and opens the page, or only 
 
 - **A text from outside.** You [read and confirm](#a-task-from-outside) it on the page before an agent starts on it. To merge or complete, it is enough that somebody outside of your project, or a bot, wrote or changed a part of the task, of its pull requests or of their comments. This counts also after you confirmed the text, because a program could have read it and then run the command. The sub tasks count too. Where Ducky [merges by itself](#end-with-a-final-check), so does `ducky check`, and `ducky message` with a text.
 - **Something that Ducky could not read.** It cannot tell who wrote it, so it asks for your click.
-- **The settings**, such as the bots, the projects and the computers.
+
+### Set up Ducky from a terminal
+
+These commands change what the page changes in its settings, with the same checks. Without an action, each one only shows what is there. `ducky <command> help` lists its actions, such as `ducky bot help`.
+
+| Command          | What it shows and changes                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `ducky settings` | Every setting, its default and what is allowed. A group shows less: `ducky settings limits`                    |
+| `ducky set`      | Changes one setting, such as `ducky set limits.reviewers 2`                                                    |
+| `ducky project`  | The projects: add one with its folder, remove one, or bring one to another computer                            |
+| `ducky bot`      | The [bots](#create-the-bots-of-a-project) of a project or a team: add, change, rename, delete                  |
+| `ducky team`     | The [teams](#set-up-your-team-once): add, follow, leave, or keep an own version of a bot                       |
+| `ducky learned`  | What a project learned, and the proposals with the command that decides about each one                         |
+| `ducky computer` | Your other computers: add, check, turn on and off                                                              |
+| `ducky device`   | The paired devices: pair one, remove one, and choose its notifications                                         |
+| `ducky account`  | The accounts of each tool: the default one, and the one that takes its place on another computer               |
+| `ducky list`     | The task lists that your own commands read                                                                     |
+| `ducky update`   | The version, and the update that you can install                                                               |
+| `ducky setup`    | [Writes the bots and the settings to a file](#copy-a-setup-with-a-file), and gives them to a project or a team |
+
+- **The project** is the one of your folder. `--team "My team"` shows or changes a team instead.
+- **A change that gives a right, spends more or removes something** needs [a code](#the-code). The others change at once. Both say the value before and after.
+- **In a project that follows a team**, say where a change of its bots or its workflow counts. `--where here` gives this project its own version. `--where team` changes the team and every project that follows it.
+- **A wrong name or value** changes nothing. The answer lists what is allowed.
+- **Several values at once** come as JSON with `--stdin`, for example the tool and the account of a bot.
+- **The key of a new device** shows once, after the code. Ducky does not keep it, so make another one if you lose it.
+
+From an added folder to the first task:
+
+```sh
+ducky project add ~/code/app
+cd ~/code/app
+ducky bot add implementer Mason
+ducky bot add reviewer Lens
+ducky set workflow.review Lens      # Who reviews
+ducky set workflow.on on            # Shows what the bots may do then, and asks you
+ducky start 42 --bot Mason
+```
+
+#### Copy a setup with a file
+
+```sh
+ducky setup export setup.json                      # In the folder of one project
+ducky setup apply setup.json --project "Other app" # Shows each difference, then asks you
+```
+
+The file is JSON, so you can read it, change it and keep it in Git. It has the bots, the workflow, who decides, the limits and the harness. It never has an account, a computer, a path, a task or a key. Ducky refuses to write a text of a bot with something private, such as an email address, and names the bot.
+
+- **A bot with the same name** changes, and keeps its account, its agents and its history. Another one is new.
+- **Nothing deletes a bot.** One that is not in the file stays as it is.
+- **What is not in the file** does not change, so you can keep only a part of it.
+- **All of it or nothing** changes. The same file a second time changes nothing.
 
 ### Use it in a script
 

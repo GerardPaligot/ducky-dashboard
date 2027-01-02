@@ -3,6 +3,7 @@ import { ActButton, Reason } from "../components/ui.tsx";
 import { onProject, useClick, useOff } from "../lib/clicking.ts";
 import { useForm } from "../lib/forms.ts";
 import { agentServices, codeName } from "../../services/index.ts";
+import { leavingWords } from "../../shared/add-project.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -44,23 +45,14 @@ function RemoveProject({ source: { id, name } }: Props) {
           </ul>
         </>
       )}
+      <p>{leavingWords.work}</p>
       <p>
-        Its running agents continue, but Ducky does not show them any more. Its
-        planned agents and workflows do not start any more.
+        {leavingWords.kept(
+          agentServices().map((s) => s.name),
+          codeName(),
+        )}
       </p>
-      <p>
-        The folder,{" "}
-        {agentServices()
-          .map((s) => s.name)
-          .join(", ")}{" "}
-        and {codeName()} do not change.
-      </p>
-      <p>
-        Add the folder again to get its links, bots, workflow and history back,
-        but not its stars.
-        {team &&
-          ` It does not follow ${teamNameOf(data, team)} any more, until you choose it again.`}
-      </p>
+      <p>{leavingWords.back(team && teamNameOf(data, team))}</p>
       <Reason>{off}</Reason>
       <div className="flex justify-end gap-2">
         <button className="secondary" onClick={close}>

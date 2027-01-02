@@ -12,7 +12,7 @@ A dashboard for coding agents, tasks (Asana, GitHub Issues or a list of the owne
 
 ## Rules
 
-- Never send a POST to port 4179 or write to `~/.ducky`. That is the owner's live copy, and it can start agents. Only the owner updates it, with `npm run release`, `npm run setup` or the page. Never run `npm run setup` or `npm run remote:setup` outside a test. Use `/?demo` or a scratch database.
+- Never send a POST to port 4179 or write to `~/.ducky`. That is the owner's live copy, and it can start agents. Only the owner updates it, with `npm run release`, `npm run setup`, `ducky update install`, `ducky update return` or the page. Never run `npm run setup` or `npm run remote:setup` outside a test. Use `/?demo` or a scratch database.
 - Never put real task titles, names or IDs in code, tests or logs.
 - Write a quick test first, with plain data. Use the whole service only for a route, a thing that Ducky saves, the start of an agent or a restart. See [Quick tests and service tests](.agents/docs/quality.md#quick-tests-and-service-tests).
 - Test a flow with the command, and a screen with a proof. A new flow is rare. See [A flow or a proof](.agents/docs/quality.md#a-flow-or-a-proof).
