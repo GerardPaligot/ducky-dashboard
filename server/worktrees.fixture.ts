@@ -107,7 +107,9 @@ export function fixture(followed?: string, pushed = false) {
     // What the last read asked for.
     wanted: [] as (string | number)[],
     // The branches that the last read of each view asked for.
-    asked: { project: [] as string[], overview: [] as string[] },
+    // The page of a project and the work behind it read at the same moment, in any order, so
+    // `projects` keeps each read.
+    asked: { projects: [] as string[][], overview: [] as string[] },
   };
   // What GitHub has: the open pull requests of each branch, and the commits.
   const github = {
@@ -343,7 +345,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
       checkTasks: async ({ tasks }) => (tasks.id ? { name: "Input" } : {}),
       searchTasks: async () => [],
       readProjectSources: async (_source, _repository, _ids, hints) => {
-        f.state.asked.project = hints?.branches ?? [];
+        f.state.asked.projects.push(hints?.branches ?? []);
         return sources();
       },
       readAtWork: singlyOf(sources).readAtWork,
