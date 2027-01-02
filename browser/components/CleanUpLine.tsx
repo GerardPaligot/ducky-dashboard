@@ -1,6 +1,7 @@
 import { Trash2 } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
-import { plural, readyWorktrees, sizeText } from "../lib/worktrees.ts";
+import { sizeText } from "../lib/worktrees.ts";
+import { plural, readyWorktrees } from "../../shared/state/worktrees.ts";
 
 // Says how many worktrees nobody needs any more, once Ducky knows.
 export function CleanUpLine() {

@@ -3,7 +3,12 @@
 import { z } from "zod";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { define, type Action, type Draft } from "../confirmations.ts";
+import {
+  define,
+  type Action,
+  type Draft,
+  type OnPage,
+} from "../confirmations.ts";
 import { type Context } from "../context.ts";
 import { Refusal } from "../refusal.ts";
 import { errorIn, type Answer } from "../route.ts";
@@ -70,7 +75,7 @@ export const doing =
     values?: string[];
     make(
       asked: Asked<z.infer<z.ZodObject<Shape, z.core.$strict>>>,
-    ): Made<Request> | Promise<Made<Request>>;
+    ): Made<Request> | OnPage | Promise<Made<Request> | OnPage>;
   }): Action =>
     define({
       ...{ ...rest, command: "do", path, values, needsCode },
@@ -79,10 +84,10 @@ export const doing =
       >,
       async draft(ducky, project, given, id) {
         const overview = await startFacts(ducky).overview();
-        return madeDraft(
-          path,
-          await make({ ducky, project, overview, input: given, id }),
-        );
+        const made = await make({
+          ...{ ducky, project, overview, input: given, id },
+        });
+        return "page" in made ? made : madeDraft(path, made);
       },
     });
 

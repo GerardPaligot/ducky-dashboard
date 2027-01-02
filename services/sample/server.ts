@@ -6,7 +6,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type ChangedFile } from "../../shared/schema/rules.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type Findings } from "../../shared/findings.ts";
-import { ofTeam } from "../../shared/outside.ts";
+import { fromOutside, ofTeam } from "../../shared/outside.ts";
 import { byKey, cached, keeps } from "../../server/sources/cache.ts";
 import { explain, said } from "../../server/sources/problems.ts";
 import {
@@ -46,6 +46,8 @@ const change = z.object({
   head: z.string(),
   state: z.enum(["OPEN", "CLOSED", "MERGED"]),
   ci: z.enum(["pending", "passed", "failed"]),
+  // As of a task.
+  standing: standing.optional(),
   // When the command that read it started. Ducky sets it.
   readAt: z.number().optional(),
 });
@@ -160,6 +162,11 @@ function create({ gate, read, watched }: Tools) {
       return row && { title: row.title, state: row.open ? "open" : "complete" };
     },
     wrote: async (id) => (await findTask(id)).author === (await me()),
+    async hasOutside(id) {
+      const { standing = "owner" } = await findTask(id);
+      return fromOutside({ open: true, standing });
+    },
+    linkedPulls: async () => [],
     async origin(id) {
       const row = await ifThere(findTask(id));
       if (!row) throw new NotThere("This task is not in the sample.");
@@ -309,6 +316,10 @@ function create({ gate, read, watched }: Tools) {
     }),
     wrotePull: async (repository, number) =>
       (await requireChange(repository, number)).author === (await me()),
+    async pullHasOutside(repository, number) {
+      const { standing = "owner" } = await requireChange(repository, number);
+      return fromOutside({ open: true, standing });
+    },
     async readFindings(repository, number): Promise<Findings> {
       const { head } = await requireChange(repository, number);
       return { head, threads: [] };

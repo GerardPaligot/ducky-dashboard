@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
-import { plural } from "../lib/worktrees.ts";
+import { plural } from "../../shared/state/worktrees.ts";
 
 // Offers to remove what a merge leaves on the Mac.
 export function CleanUpOffer() {

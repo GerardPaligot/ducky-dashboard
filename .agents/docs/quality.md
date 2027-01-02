@@ -174,6 +174,20 @@ Its service test, "The solution of a conflict waits with changes that nobody com
 - **Stop there.** Leave the tests of what you do not change, or the pull request grows and meets the others.
 - **The pull request says in one line** which tests and proofs it added, moved and removed.
 
+### A flow or a proof
+
+Test **a flow with the command**, and **a screen with a proof**. A flow takes one task through several steps, such as its start, a review and its merge. The command does each step as the owner would, without Chrome, and `step()` of `command/flow.fixture.ts` compares what it says with the page.
+
+There are five flows, in `command/flows/`:
+
+- `simple`: a start, its pull request, the merge and the worktrees.
+- `design`: a design that goes back once, a question, then the approval.
+- `review`: a review finds something, the agent corrects it, and the next one passes.
+- `blocked`: the Chief of Staff answers an agent that is blocked.
+- `conflict`: a merge is refused, the conflict is solved, and the merge needs a new code.
+
+A new flow is rare: only for a way through the work that none of these takes. One more case of a decision is a [quick test](#quick-tests-and-service-tests), never one more step of a flow.
+
 ### What makes a test quick
 
 Every test in `shared/` is quick, and so is each file that ends with `.quick.test.ts`, such as `server/final.quick.test.ts` beside `server/final.ts`. `npm run quick` runs all of them in less than 10 seconds.

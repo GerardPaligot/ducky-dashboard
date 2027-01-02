@@ -11,6 +11,7 @@ import {
 import { type LocalReport } from "../../shared/schema/reports.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { counted } from "../../shared/state/stage-line.ts";
+import { olderProof as older } from "../../shared/state/merging.ts";
 import { proofResult } from "../../shared/state/stage-line-proof.ts";
 import { ways } from "./Proof.tsx";
 import { ReadingReports, useReports } from "./Reports.tsx";
@@ -23,8 +24,6 @@ const states: Record<CriterionState, { label: string; tone: string }> = {
   "does not work": { label: "Does not work", tone: "failed" },
   "not checked": { label: "Not checked", tone: "waiting" },
 };
-
-const older = "About an older commit";
 
 // How many criteria are proven, where the owner decides. It never holds back a button.
 export const ProofResult = ({

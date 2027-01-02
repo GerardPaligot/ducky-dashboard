@@ -56,7 +56,7 @@ const ofRuns = doing<WorkflowRequest>("/api/workflows");
 const ofResults = doing<CompletionRequest>("/api/completions");
 
 // The workflow of a task, with what each of its rows says about it.
-async function runOf(ducky: Context, { project }: Place, task: string) {
+export async function runOf(ducky: Context, { project }: Place, task: string) {
   const { overview, run, taskId } = await workOf(ducky, project, task);
   if (!run) throw wrong("This task has no workflow.");
   return {
@@ -68,7 +68,7 @@ async function runOf(ducky: Context, { project }: Place, task: string) {
   };
 }
 
-const workLine = ({ title }: { title: string }) => "Work: " + title;
+export const workLine = ({ title }: { title: string }) => "Work: " + title;
 
 // A place in the code, without a word of the finding.
 const placeIn = ({ file, line }: Pick<LocalFinding, "file" | "line">) =>
@@ -280,10 +280,10 @@ const runRows = [
   }),
 ];
 
-const resultIn = ({ overview, project }: Place, task: string) =>
+export const resultIn = ({ overview, project }: Place, task: string) =>
   byTask(ofProject(overview.completions, project), task, "result");
 
-const aboutResult = (value: ShownCompletion) => ({
+export const aboutResult = (value: ShownCompletion) => ({
   seen: {
     ...(value.taskId && { task: value.taskId }),
     last: String(value.events.length),
@@ -291,7 +291,7 @@ const aboutResult = (value: ShownCompletion) => ({
   target: "result " + value.id,
 });
 
-const lastAt = ({ events }: ShownCompletion) => events.at(-1)!.at;
+export const lastAt = ({ events }: ShownCompletion) => events.at(-1)!.at;
 
 const resultRow = (
   type: "leave" | "resume" | "stop",
@@ -320,7 +320,7 @@ const resultRow = (
     result: ofWork,
   });
 
-async function resultMoved(
+export async function resultMoved(
   { completions }: Context,
   record: Parameters<typeof idIn>[0] & { seen: Record<string, string> },
 ) {

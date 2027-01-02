@@ -9,6 +9,7 @@ import {
   isRepository,
   issueId,
   issueReferences,
+  partsOf,
   standingOf,
 } from "./index.ts";
 import { NotThere } from "../../server/sources/roles.ts";
@@ -366,4 +367,49 @@ export function toTask(row: Row, repository: string, me?: string): Task {
           }
         : undefined,
   };
+}
+
+const linkedPulls = z.object({
+  data: z.object({
+    repository: z.object({
+      issue: z
+        .object({
+          url: z.string(),
+          linked: nodesOf(z.object({ url: z.string() })).extend({
+            pageInfo: z.object({
+              hasNextPage: z.boolean(),
+              endCursor: z.string().nullable(),
+            }),
+          }),
+        })
+        .nullable(),
+    }),
+  }),
+});
+
+// Every pull request that says it closes the issue, in any state. GitHub leaves out the
+// closed ones if nobody asks for them.
+export async function readLinkedPulls(read: Read, id: string) {
+  const { number, repository } = partsOf(id);
+  if (!isRepository(repository) || !/^\d+$/.test(number ?? ""))
+    throw Error("Invalid issue");
+  const urls: string[] = [];
+  for (let after = ""; ;) {
+    const { issue } = linkedPulls.parse(
+      await graphql(
+        read,
+        repository,
+        `repository(owner: $owner, name: $name) { issue(number: ${number}) { url linked: closedByPullRequestsReferences(first: 100, includeClosedPrs: true${after && `, after: ${JSON.stringify(after)}`}) { nodes { url } pageInfo { hasNextPage endCursor } } } }`,
+        "Linked",
+      ),
+    ).data.repository;
+    // GitHub follows a moved issue to another address.
+    if (!issue || issueReferences(issue.url)[0] !== id.toLowerCase())
+      throw issueNotThere();
+    urls.push(...issue.linked.nodes.map(({ url }) => url));
+    const { endCursor, hasNextPage } = issue.linked.pageInfo;
+    if (!hasNextPage) return urls;
+    if (!endCursor) throw Error("Incomplete list");
+    after = endCursor;
+  }
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { criteriaOf } from "../../shared/criteria.ts";
+import { ofTeam } from "../../shared/outside.ts";
 import { type Standing } from "../../shared/schema/outside.ts";
 import {
   type Commands,
@@ -193,6 +194,10 @@ function create({ gate, lists, pace, read }: Tools): { tasks: TasksReads } {
       await kept.read(list);
       return lists.get(list)?.writers === "me";
     },
+    // From the list and not from the line, because a task can leave the list.
+    hasOutside: async (id) =>
+      !ofTeam(standings[kept.commandsOf(partsOf(id)!.list).writers]),
+    linkedPulls: async () => [],
     async origin(id) {
       const { line } = await find(id);
       const { name, writers } = kept.commandsOf(partsOf(id)!.list);

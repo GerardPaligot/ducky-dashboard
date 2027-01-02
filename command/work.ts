@@ -1,5 +1,6 @@
 // The commands that do what the page does to a task. Each one only names an action and its
 // values. The service decides what it means, and `confirmed` asks before it happens.
+import { resolve } from "node:path";
 import { type Given, type Option } from "./arguments.ts";
 import { type Command } from "./commands.ts";
 import { checkWait, confirmed } from "./confirm.ts";
@@ -145,6 +146,18 @@ const startOptions = [
   ...["use", "with", "without"],
 ] as const satisfies Option[];
 
+function pullIn({ pull }: Given) {
+  if (pull === undefined) return;
+  const number = pull.replace("#", "");
+  if (!/^[1-9]\d{0,9}$/.test(number))
+    throw wrong("Give the number of a pull request after --pull.");
+  return Number(number);
+}
+
+// A name stays as it is, and a path counts from the folder of the terminal.
+const folderAt = (value: string, from: string) =>
+  /^\.{0,2}\/|^\.{1,2}$/.test(value) ? resolve(from, value) : value;
+
 // What to start on: a task, a pull request or the text of an idea.
 function startInput(given: Given) {
   const [task, ...more] = given.values;
@@ -153,9 +166,7 @@ function startInput(given: Given) {
     [task, given.pull, given.idea].filter((v) => v !== undefined).length !== 1
   )
     throw wrong("Give one task, or one of --pull and --idea.");
-  const pull = given.pull?.replace("#", "");
-  if (pull !== undefined && !/^[1-9]\d{0,9}$/.test(pull))
-    throw wrong("Give the number of a pull request after --pull.");
+  const pull = pullIn(given);
   if (given.merge && !["me", "ducky"].includes(given.merge))
     throw wrong("Say who merges: --merge me, or --merge ducky.");
   return {
@@ -165,7 +176,7 @@ function startInput(given: Given) {
       ),
     ),
     ...(task !== undefined && { task }),
-    ...(pull && { pull: Number(pull) }),
+    ...(pull && { pull }),
   };
 }
 
@@ -271,5 +282,48 @@ export const workCommands: Command[] = [
     "Pauses the planned starts of every project. With --project, or with tasks or code, pauses that service of the project.",
   ),
   switching("continue", "Turns on again what ducky pause stopped."),
+  {
+    name: "merge",
+    usage:
+      "ducky merge <task> | --pull <number> [--confirm <code>] [--project <name>] [--json]",
+    about:
+      "Merges a pull request, with the way to merge that you used last. It opens the page if somebody outside of the project wrote a part of the work.",
+    example: "ducky merge 42",
+    answers,
+    options: [...shared, "pull"],
+    kind: "owner",
+    async run(given, tools) {
+      const [task, ...more] = given.values;
+      const pull = pullIn(given);
+      if (more.length || (task === undefined) === (pull === undefined))
+        throw wrong("Give one task, or a pull request with --pull.");
+      const input = pull === undefined ? { task } : { pull };
+      return confirmed(given, tools, { action: "merge", input });
+    },
+  },
+  follow("complete", {
+    about:
+      "Completes a task that needed no pull request. Your text is the comment that Ducky writes there.",
+    example: "ducky complete 42",
+    hasText: true,
+  }),
+  {
+    name: "clean",
+    usage:
+      "ducky clean [folder...] [--confirm <code>] [--project <name>] [--json]",
+    about:
+      "Removes the worktrees of this project that nobody needs any more, or only those that you name by their folder or their branch.",
+    example: "ducky clean",
+    answers,
+    options: shared,
+    kind: "owner",
+    run: (given, tools) =>
+      confirmed(given, tools, {
+        action: "clean",
+        input: given.values.length
+          ? { folders: given.values.map((f) => folderAt(f, tools.folder)) }
+          : {},
+      }),
+  },
   less,
 ];

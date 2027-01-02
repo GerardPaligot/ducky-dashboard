@@ -3,6 +3,7 @@ import { chatActions, plan } from "./chat.ts";
 import { compassActions } from "./compass.ts";
 import { answer, approve, refuse } from "./decide.ts";
 import { check, message, resume, retry, stop } from "./follow.ts";
+import { clean, complete, endActions, merge } from "./finish.ts";
 import { learnedActions } from "./learned.ts";
 import { markActions } from "./marks.ts";
 import { goOn, pause, planActions } from "./plan.ts";
@@ -14,4 +15,5 @@ export const actions: Action[] = [
   ...[answer, approve, refuse, plan, pause, goOn],
   ...[...planActions, ...chatActions, ...markActions, ...learnedActions],
   ...compassActions,
+  ...[merge, complete, clean, ...endActions],
 ];

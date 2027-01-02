@@ -1,12 +1,16 @@
 import { codeNameAt, repositoryOf } from "../shared/links.ts";
 import { mergeRefusal, willPass } from "../shared/merge.ts";
+import { pausedReason } from "../shared/services.ts";
 import {
   mergeOffer,
   type MergeOffer,
   type MergeRequest,
 } from "../shared/schema/merges.ts";
 import { type PR } from "../shared/schema/pulls.ts";
-import { Refusal } from "./refusal.ts";
+import { type Context } from "./context.ts";
+import { afterAnswer } from "./checks.ts";
+import { FromOutside, Refusal } from "./refusal.ts";
+import { ok } from "./route.ts";
 import { type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
@@ -15,16 +19,42 @@ import { alone } from "./worktrees.ts";
 const nothing = " Nothing was merged.";
 
 // Who decided a merge: a click of the owner, or Ducky after a check of this task.
-export type Decider = { by: "owner" } | { by: "ducky"; taskId?: string };
+// The command is the owner too, but a bot can have read a text from outside and called it.
+export type Decider =
+  | { by: "owner" }
+  | { by: "ducky"; taskId?: string }
+  | { by: "command"; projectId: string; taskIds: string[] };
 
 // Why only the owner can decide it, whatever the check said.
 async function whyOwner(services: Services, decider: Decider, facts: Facts) {
+  const closes = facts.closes.map((issue) => issue.id);
+  if (decider.by === "command") {
+    const { projectId, taskIds } = decider;
+    const found = await askWhyPage(services, {
+      ...{ projectId, pulls: [facts.url] },
+      taskIds: [...taskIds, ...closes],
+    });
+    return found && new FromOutside(found.says + nothing, found.page);
+  }
   if (decider.by === "owner") return;
   const { taskId } = decider;
-  return askWhyClick(services, [
+  const found = await askWhyClick(services, [
     ...(taskId ? [taskId] : []),
-    ...facts.closes.map((issue) => issue.id),
+    ...closes,
   ]);
+  return found && new Refusal(409, found);
+}
+
+const unreadWriters = () =>
+  new NotYet(502, "Ducky could not read who wrote this task." + nothing);
+
+// The same for the command, which then opens the page.
+export function askWhyPage(
+  services: Pick<Services, "whyPage">,
+  work: Parameters<NonNullable<Services["whyPage"]>>[0],
+) {
+  if (!services.whyPage) throw unreadWriters();
+  return services.whyPage(work);
 }
 
 // Without somebody to ask, nobody knows who wrote these tasks.
@@ -32,11 +62,7 @@ export function askWhyClick(
   services: Pick<Services, "whyClick">,
   taskIds: string[],
 ) {
-  if (!services.whyClick)
-    throw new NotYet(
-      502,
-      "Ducky could not read who wrote this task." + nothing,
-    );
+  if (!services.whyClick) throw unreadWriters();
   return services.whyClick(taskIds);
 }
 
@@ -107,6 +133,46 @@ function notMerged(services: Services, { state, url }: Facts, error: unknown) {
   );
 }
 
+type Place = Pick<
+  Context,
+  "merges" | "projects" | "services" | "worktreeCheck"
+>;
+
+// A merge from the page of a project obeys the pause of this project.
+function checkPause({ projects }: Pick<Place, "projects">, id?: string | null) {
+  const project = projects.list().find((p) => p.id === id);
+  const reason = project && pausedReason(project, "code");
+  if (reason) throw new Refusal(409, reason + nothing);
+}
+
+// What the owner reads before a merge, on the page of this project.
+export function offerFor(place: Place, url: string, projectId?: string | null) {
+  checkPause(place, projectId);
+  return offerMerge(place.services, place.merges, url);
+}
+
+// A merge that the owner asked for, with a click or with the command.
+export async function mergeFor(
+  place: Place,
+  { projectId, ...request }: MergeRequest,
+  decider: Exclude<Decider, { by: "ducky" }>,
+) {
+  const { merges, projects, services, worktreeCheck } = place;
+  checkPause(place, projectId);
+  await merge(services, merges, request, decider);
+  // In the background, because it takes long.
+  // Only the projects of its repository can have its worktrees.
+  const repository = repositoryOf(request.url);
+  worktreeCheck.changed(
+    projects
+      .list()
+      .filter((p) => p.repository.toLowerCase() === repository)
+      .map((p) => p.sourceId),
+    afterAnswer,
+  );
+  return ok();
+}
+
 export async function offerMerge(
   services: Services,
   merges: Stores["merges"],
@@ -167,7 +233,7 @@ export const merge = (
         "The repository no longer allows this way to merge." + nothing,
       );
     // Before the rest, which records that the merge began.
-    if (outside) throw new Refusal(409, outside);
+    if (outside) throw outside;
     own?.(pr, facts);
     merges.asked(repositoryOf(url)!);
     try {

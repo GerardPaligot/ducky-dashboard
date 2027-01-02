@@ -15,7 +15,17 @@ On the page, the note of a refused start has **Read and confirm** (`confirm` of 
 
 ## A merge
 
-`merge` in `server/merge.ts` takes a `Decider`: the owner, who clicked, or Ducky, with the task. For Ducky, `whyClick` refuses a task from outside and each issue from outside that the merge closes, also after a confirmation. `server/completions.ts` asks the same before Ducky completes a task without a pull request.
+`merge` in `server/merge.ts` takes a `Decider`: the owner, who clicked, [the command](#the-command), or Ducky, with the task. For Ducky, `whyClick` refuses a task from outside and each issue from outside that the merge closes, also after a confirmation. `server/completions.ts` asks the same before Ducky completes a task without a pull request.
+
+## The command
+
+A bot can read a text of a stranger and then run [the command](command.md) as if it were the owner. So `ducky merge`, `ducky complete` and the other actions that end work need a click as soon as one text is from outside, also after a confirmation.
+
+- `whyPage` in `server/outside.ts` gets the tasks and the pull requests, and gives the sentence and the link of the page, or nothing. It asks `hasOutside` and `pullHasOutside` of the service, without a cache: each author and each last editor of the text, of the comments and of the reviews. An editor of another text counts as outside until a text of the same thread shows that they are of the team. A read that fails counts as outside.
+- `pullsOfWork` in `server/work-pulls.ts` finds the pull requests of a task in any state: those of its runs, its starts, its agents and its branches, and those that the service links. It throws when it cannot read one, and the answer is then the page.
+- `merge` asks `whyPage` beside its last look at the pull request, for the decider `command`. So a text that arrives during the confirmation stops it too.
+
+An action that ends work in a new way asks both. `server/outside-command.test.ts` has the cases.
 
 ## A new start or a new merge
 

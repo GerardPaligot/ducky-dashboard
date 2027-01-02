@@ -8,6 +8,10 @@
 6. The lists of GitHub still hold the pull request for some seconds, so `settleMerge` in `server/sources/sources.ts` hides it. It also reads the issue lists again until GitHub closes the issues, for five minutes at most. A closed issue leaves the open list at once, but the search that gives the closed ones can be late. Until a list has it as closed, `unlisted` in `services/github/server.ts` keeps it in its project and Ducky reads it alone. If that read fails, it stays as the last list had it. An issue that was already closed before the merge is not kept, because it can be too old for every list.
 7. After a merge, the server checks the [worktrees](worktrees.md) again in the background. The answer does not wait for it. The page keeps the pull request in mind until the check shows one of its worktrees as safe, then it offers to remove them. A check that fails changes nothing about the merge.
 
+## With the command
+
+`ducky merge` shows what the dialog shows, with the sentences of `shared/state/merging.ts`, and then needs [a code](confirmations.md). `mergeFor` in `server/merge.ts` does points 3 to 7 for the button and for the command. Only the decider differs: for `command`, [a text from outside](outside.md#the-command) gives the page. The commit is in the code, so a push in between asks for a new one. After a lost answer, GitHub says if the pull request is merged at that commit.
+
 ## Without a click
 
 A task [from outside](outside.md) never goes this way: only a click of the owner merges its pull request.

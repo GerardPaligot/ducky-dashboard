@@ -14,6 +14,10 @@ import {
   type OutsideText,
   type ShownOutside,
 } from "../shared/schema/outside.ts";
+import { projectHash } from "../shared/page-address.ts";
+import { numberOf, repositoryOf } from "../shared/links.ts";
+import { taskName } from "../shared/tasks.ts";
+import { type OnPage } from "./confirmations.ts";
 import { NotYet } from "./merge.ts";
 import {
   NotConfirmed,
@@ -35,7 +39,7 @@ export function createOutside({
   services,
   stores: { outside, projects, workflows, written },
 }: {
-  services: Pick<Services, "readOrigin">;
+  services: Pick<Services, "pullHasOutside" | "readOrigin" | "taskHasOutside">;
   stores: Pick<Stores, "outside" | "projects" | "workflows" | "written">;
 }) {
   type Work = ReturnType<typeof written.get>;
@@ -240,6 +244,11 @@ export function createOutside({
     return origin;
   }
 
+  // A sub task comes from the text of its whole task, and the work of a bot from the task that
+  // it is about.
+  const comesFrom = (id: string) =>
+    behind(id, (work) => (work?.parent ? [work.parent] : ledTo(work)));
+
   return {
     guard,
     // The digest of each text from outside that an agent of this task gets. It throws when the
@@ -293,11 +302,7 @@ export function createOutside({
     },
     // Why only a click of the owner merges or closes these tasks, also after a confirmation.
     async whyClick(taskIds: string[]) {
-      // A sub task comes from the text of its whole task, and the work of a bot from the task
-      // that it is about.
-      const all = taskIds.map((id) =>
-        behind(id, (work) => (work?.parent ? [work.parent] : ledTo(work))),
-      );
+      const all = taskIds.map(comesFrom);
       if (all.some(({ fork }) => fork))
         return "A pull request from a fork led to this work, so you confirm this merge yourself.";
       const ids = new Set(all.flatMap(({ last }) => last));
@@ -310,6 +315,56 @@ export function createOutside({
       return found.some(Boolean)
         ? "Somebody who is not in the project wrote this task, so you confirm this merge yourself."
         : undefined;
+    },
+    // Why the command cannot end this work, because a bot can have read a text from outside
+    // and then called it. What the owner confirmed does not count here, and a text that Ducky
+    // cannot read counts as one from outside.
+    async whyPage({
+      projectId,
+      pulls,
+      taskIds,
+    }: {
+      projectId: string;
+      pulls: string[];
+      taskIds: string[];
+    }): Promise<OnPage | undefined> {
+      const onlyThere = ", so only a click on the page can do this.";
+      const ask = async (
+        what: string,
+        page: string,
+        read: () => Promise<boolean>,
+      ): Promise<OnPage | undefined> => {
+        const found = await read().catch(() => undefined);
+        if (found === false) return;
+        const why = found
+          ? "Somebody who is not in the project wrote a part of "
+          : "Ducky could not read who wrote ";
+        return { page, says: why + what + onlyThere };
+      };
+      const found = await Promise.all([
+        ...[...new Set(taskIds)].flatMap((taskId) => {
+          const { fork, last } = comesFrom(taskId);
+          const page = projectHash(projectId, { taskId });
+          return [
+            fork && {
+              page,
+              says: "A pull request from a fork led to this work" + onlyThere,
+            },
+            ...last.map((id) =>
+              ask(taskName(id), page, () => services.taskHasOutside(id)),
+            ),
+          ];
+        }),
+        ...pulls.map((url) =>
+          ask(
+            "the pull request #" + numberOf(url),
+            projectHash(projectId, { tab: "code" }),
+            async () =>
+              services.pullHasOutside(repositoryOf(url)!, numberOf(url)),
+          ),
+        ),
+      ]);
+      return found.find((one) => !!one) || undefined;
     },
     shown: (): ShownOutside => ({
       confirmed: outside

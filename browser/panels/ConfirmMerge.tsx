@@ -21,13 +21,12 @@ import {
   type MergeOffer,
 } from "../../shared/schema/merges.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
-import { tasksOf } from "../../services/index.ts";
-
-const methodNames: Record<MergeMethod, string> = {
-  merge: "Create a merge commit",
-  squash: "Squash and merge",
-  rebase: "Rebase and merge",
-};
+import {
+  branchNote,
+  methodNames,
+  staysOpen,
+  stillAtWork,
+} from "../../shared/state/merging.ts";
 
 // The pull request when the form opened, and the panel to return to.
 type Props = { pr: PR; source?: Entry };
@@ -128,11 +127,8 @@ function ConfirmMerge({ pr, source }: Props) {
             </div>
           )}
           <p>
-            {offer.deletesBranch
-              ? `${codeNameAt(pr.url)} deletes the branch.`
-              : "The branch stays."}{" "}
-            Its worktrees stay until you remove them. After the merge, Ducky
-            offers to do it when it is safe.
+            {branchNote(offer)} Its worktrees stay until you remove them. After
+            the merge, Ducky offers to do it when it is safe.
           </p>
         </>
       )}
@@ -181,9 +177,7 @@ function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
     ["running", "waiting"].includes(a.status),
   );
   const repository = repositoryOf(pr.url) + "#";
-  const stays = [pr.taskId, ...(pr.taskIds ?? [])].find(
-    (id) => id && !tasksOf(id).closedByMerge,
-  );
+  const stays = staysOpen(pr);
   const { proof } =
     data.workflows?.runs.find(
       (r) => r.pull?.url.toLowerCase() === pr.url.toLowerCase(),
@@ -223,12 +217,9 @@ function Facts({ pr, offer }: { pr: PR; offer: MergeOffer }) {
         </div>
       ))}
       {agents.length > 0 && (
-        <p className="waiting">
-          {agents.length === 1 ? "This agent is" : "These agents are"} not done.
-          The merge leaves out what is not pushed yet.
-        </p>
+        <p className="waiting">{stillAtWork(agents.length)}</p>
       )}
-      {stays && <p>Its {tasksOf(stays).words.untitled} stays open.</p>}
+      {stays && <p>{stays}</p>}
     </>
   );
 }

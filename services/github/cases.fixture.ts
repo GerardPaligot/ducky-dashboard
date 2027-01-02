@@ -30,10 +30,23 @@ const read: Read = async (command, args, ...more) => {
       data: {
         viewer: { login: "owner" },
         repository: {
+          visibility: "PUBLIC",
           about: {
             ...{ viewerDidAuthor: true, lastEditedAt: null, editor: null },
+            author: { __typename: "User", login: "owner" },
             comments: { nodes: [], pageInfo: last },
             reviews: { nodes: [], pageInfo: last },
+          },
+        },
+      },
+    };
+  if (questionOf(args) === "Linked")
+    return {
+      data: {
+        repository: {
+          issue: {
+            url: `https://github.com/example/app/issues/${args.at(-1)!.match(/number: (\d+)/)![1]}`,
+            linked: { nodes: [], pageInfo: last },
           },
         },
       },

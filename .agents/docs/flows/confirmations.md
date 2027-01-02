@@ -26,6 +26,8 @@ A command of the owner says what it will do before it does it. The guide says [w
 - A prompt stays only until its code ends. The record goes a day later.
 - `admit` in `server/access.ts` refuses a request of the command to every address of the page, so the code cannot be skipped. The list `ofCommand` has the few addresses that it can use.
 - A text from outside gives `page`. Never confirm it here.
+- What ends work asks [`whyPage`](outside.md#the-command) in its draft, so at the proposal and again at the confirmation.
+- A merge has `run` in place of the handler of the page, because [who decides](merge.md#with-the-command) is not the same. No other action needs it.
 
 ## Add a command
 

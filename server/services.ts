@@ -9,6 +9,7 @@ import { type DuckyCommand } from "./command.ts";
 import { type Checks } from "./computers/check.ts";
 import { type Computers } from "./computers/index.ts";
 import { type Git } from "./git.ts";
+import { type Outside } from "./outside.ts";
 import { type GuardedTool } from "./orchestrators/guarded.ts";
 import { type Send } from "./push.ts";
 import { type Relay } from "./relay/index.ts";
@@ -76,6 +77,8 @@ export interface Services extends Sources {
   splitNote?: (requestId: string) => string | undefined;
   // Why only a click of the owner merges the work of these tasks. The context adds it.
   whyClick?: (taskIds: string[]) => Promise<string | undefined>;
+  // Why the command cannot end this work. The context adds it for the same reason.
+  whyPage?: Outside["whyPage"];
 }
 
 export type Projects = ReturnType<typeof openProjects>;

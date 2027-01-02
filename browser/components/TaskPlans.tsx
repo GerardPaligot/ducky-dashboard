@@ -31,6 +31,7 @@ import {
   type Planned,
   type PlannedStep,
 } from "../../shared/state/planned.ts";
+import { pausedStarts } from "../../shared/state/merging.ts";
 import { waitsBetween, waitsUntil } from "../../shared/state/steps.ts";
 import {
   agentEntry,
@@ -422,11 +423,7 @@ export function StartsAfter({
           after this.
         </p>
       ))}
-      {data.plans?.paused && (
-        <p className="waiting">
-          Planned starts are paused, so nothing starts by itself.
-        </p>
-      )}
+      {data.plans?.paused && <p className="waiting">{pausedStarts}</p>}
     </div>
   );
 }

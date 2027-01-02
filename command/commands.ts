@@ -369,8 +369,8 @@ const help = () =>
 
 // What the owner can only do on the page for now.
 const actions = new Set([
-  ...["launch", "run", "cancel", "merge", "accept", "review", "publish"],
-  ...["add", "create", "new", "remove", "delete", "close", "complete", "done"],
+  ...["launch", "run", "cancel", "accept", "review", "publish"],
+  ...["add", "create", "new", "remove", "delete", "close", "done"],
   ...["set", "settings", "update", "send", "assign"],
 ]);
 

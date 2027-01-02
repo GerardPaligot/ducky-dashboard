@@ -1,6 +1,9 @@
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { actions } from "./actions/index.ts";
+import * as routes from "./routes/index.ts";
+import { strangersIn } from "./strangers.fixture.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -387,4 +390,39 @@ test("A task of another service never gets an end", async (t) => {
   const db = new DatabaseSync(e.dbPath);
   t.after(() => db.close());
   assert.deepEqual(db.prepare("SELECT * FROM taskEnds").all(), []);
+});
+
+test("The command ends what waits for the owner, also for a task that left its list", async (t) => {
+  const e = await ending(t, () => ({ done: undefined }));
+  const id = e.end("a");
+  await e.look();
+  e.write({ id: "b", title: "Second" });
+  const strangers = strangersIn(e.ducky());
+  const ducky = e.ducky();
+  const { confirmations } = ducky;
+  confirmations.open(
+    ducky,
+    actions,
+    Object.values(routes).flatMap((of) => of(ducky)),
+  );
+  const ask = {
+    ...{ action: "end-closed", projectId: e.projectId },
+    input: { task: e.taskId("a") },
+  };
+  strangers.at = [e.taskId("a")];
+  const page = await confirmations.propose(ask);
+  assert.equal(page.state, "page");
+  strangers.at = [];
+  const found = await confirmations.propose(ask);
+  assert.ok(found.state === "shown", JSON.stringify(found));
+  assert.match(found.shown.title, /^You say that you closed this task/);
+  const again = await confirmations.propose({ ...ask, action: "end-try" });
+  assert.partialDeepStrictEqual(again, { state: "refused" });
+  const call = { params: {}, query: new URLSearchParams(), remember() {} };
+  const done = await confirmations.confirm(
+    { ...ask, code: found.code },
+    { ...call, value: undefined },
+  );
+  assert.equal(done.state, "done", JSON.stringify(done));
+  assert.partialDeepStrictEqual(e.of(id).state, { kind: "done", by: "you" });
 });

@@ -40,12 +40,6 @@ const ofCommand = [
   ...["/api/confirmations/confirm", "/api/events", "/api/relay/link"],
 ];
 
-// The end of the work.
-const later = [
-  ...["/api/merge", "/api/task-ends", "/api/worktrees/remove"],
-  ...["/api/written/done"],
-];
-
 test("Each action has a route of the page and a command", () => {
   const names = actions.map((a) => a.name);
   assert.equal(new Set(names).size, names.length);
@@ -64,7 +58,7 @@ test("Each action has a route of the page and a command", () => {
 test("Each change of the owner has an action, or a reason to have none", () => {
   const own = posts.filter(isForOwner).map((r) => r.path);
   const used = new Set(actions.flatMap((a) => a.path));
-  const known = [...ofSetup, ...ofPage, ...ofCommand, ...later];
+  const known = [...ofSetup, ...ofPage, ...ofCommand];
   assert.deepEqual(
     own.filter((path) => !used.has(path) && !known.includes(path)),
     [],

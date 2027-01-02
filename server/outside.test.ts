@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { textLimit } from "../shared/outside.ts";
+import { projectHash } from "../shared/page-address.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Origin } from "../shared/schema/outside.ts";
@@ -32,6 +33,9 @@ function setup(ready = true) {
     assignments: [] as Partial<Assignment>[],
     runs: {} as Record<string, { taskId: string }>,
     works: {} as Record<string, Partial<Written>>,
+    // The tasks and the pull requests where a stranger wrote, or that nobody can read.
+    strangers: [] as (string | number)[],
+    unread: [] as (string | number)[],
   };
   const call =
     (name: string) => async (prompt?: string, check?: () => Promise<void>) => {
@@ -49,12 +53,18 @@ function setup(ready = true) {
     send: (_, prompt, check) => call("send")(prompt, check),
     reply: async () => void (await call("reply")()),
   } as Partial<Orchestrator> as Orchestrator;
+  const wroteIn = async (what: string | number) => {
+    if (state.unread.includes(what)) throw Error("private");
+    return state.strangers.includes(what);
+  };
   const outside = createOutside({
     services: {
       readOrigin: async () => {
         if (state.origin instanceof Error) throw state.origin;
         return state.origin;
       },
+      taskHasOutside: (id) => wroteIn(id),
+      pullHasOutside: (_, number) => wroteIn(number),
     },
     stores: {
       outside: openOutside(":memory:"),
@@ -371,4 +381,42 @@ test("What waits for a confirmation is forgotten when nothing asks any more", as
   assert.equal(s.outside.shown().asked.length, 1);
   t.mock.timers.tick(60_000);
   assert.equal(s.outside.shown().asked.length, 0);
+});
+
+test("The command ends no work with a text from outside, wherever it is", async () => {
+  const s = setup();
+  s.state.works = {
+    "work:part": { parent: taskId },
+    "work:job": { about: taskId },
+    "work:more": { sources: ["work:job"] },
+    "work:fork": { fork: true },
+  };
+  const ask = (taskIds: string[], pulls: number[] = []) =>
+    s.outside.whyPage({
+      ...{ projectId: "p", taskIds },
+      pulls: pulls.map((n) => `https://github.com/example/app/pull/${n}`),
+    });
+  const own = ["work:part", "work:job", "work:more", taskId];
+  assert.equal(await ask(own, [7]), undefined);
+
+  // What the owner confirmed for an agent does not count here.
+  await s.confirm();
+  s.state.strangers = [taskId];
+  for (const id of own) {
+    const found = await ask([id]);
+    assert.match(found!.says, /^Somebody who is not in the project wrote/);
+    assert.equal(found!.page, projectHash("p", { taskId: id }));
+  }
+  s.state.strangers = [8];
+  const pull = await ask([taskId], [7, 8]);
+  assert.match(pull!.says, /pull request #8/);
+  assert.equal(pull!.page, "#projects/p/code");
+  assert.match((await ask(["work:fork"]))!.says, /from a fork/);
+
+  // Without an answer, nobody knows.
+  s.state.strangers = [];
+  for (const what of [taskId, 7]) {
+    s.state.unread = [what];
+    assert.match((await ask([taskId], [7]))!.says, /could not read who wrote/);
+  }
 });

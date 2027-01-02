@@ -208,6 +208,10 @@ export function createContext(
       enumerable: true,
     },
     whyClick: { value: (taskIds: string[]) => outside.whyClick(taskIds) },
+    whyPage: {
+      value: (work: Parameters<typeof outside.whyPage>[0]) =>
+        outside.whyPage(work),
+    },
     // Over the ends, so that a read with two names still says that one ended.
     ...withNames(Object.create(given, ends), stores, () => services.git),
     compassNames: {
