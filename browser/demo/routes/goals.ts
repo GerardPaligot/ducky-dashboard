@@ -15,8 +15,7 @@ const update = (id: string, next: (goal: ShownGoal) => ShownGoal) =>
 
 export const goals: Route[] = [
   {
-    method: "POST",
-    path: "/api/goals",
+    call: "correct-goal",
     answer({ value }: Call<GoalRequest>) {
       const known = read().goals?.find((g) => g.id === value.id);
       if (!known?.open || lastGoal(known).at !== value.at)

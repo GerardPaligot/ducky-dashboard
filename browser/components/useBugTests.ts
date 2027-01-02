@@ -16,11 +16,10 @@ export const useBugTests = (project: string, bot: string) =>
     queryKey: ["bug-tests", project, bot],
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/bug-tests?" + new URLSearchParams({ project, bot }),
-        shownBugTests,
-        { signal, failure: "Cannot read the known bugs." },
-      ),
+      read("bug-tests", shownBugTests, {
+        values: { project, bot },
+        ...{ signal, failure: "Cannot read the known bugs." },
+      }),
     // Also while the agents of a stopped test go on.
     refetchInterval: ({ state }) =>
       state.data?.tests.some((t) => t.state.kind === "running" || t.working > 0)
@@ -53,7 +52,7 @@ export function useBugTestChange() {
     // One after the other, so that a quick second choice is not lost.
     scope: { id: "bug-tests" },
     async mutationFn(request: BugTestRequest) {
-      await send("/api/bug-tests", request, "Nothing was changed.");
+      await send("change-bug-test", request, "Nothing was changed.");
       await client.refetchQueries({ queryKey: ["bug-tests"] });
     },
     onSuccess: (_, request) => report(noticeOf(request)),

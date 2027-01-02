@@ -161,7 +161,7 @@ await prove(async (demo) => {
     pulls: [8],
     comments: [{ id: crypto.randomUUID() + ".1", pull: 8 }],
   };
-  await page.route("**/api/lessons/rules*", (route) => {
+  await page.route("**/api/page/learned-rules*", (route) => {
     const { searchParams } = new URL(route.request().url());
     assert.equal(searchParams.get("project"), projectId);
     return fails

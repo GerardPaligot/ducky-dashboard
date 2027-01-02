@@ -50,8 +50,8 @@ await prove(async (demo) => {
   const accept = (route) => route.fulfill({ json: { ok: true } });
   const refuse = (error) => (route) =>
     route.fulfill({ status: 409, json: { error } });
-  for (const path of ["lessons", "page/launch"])
-    await page.route("**/api/" + path, (route) => {
+  for (const path of ["change-lesson", "launch"])
+    await page.route("**/api/page/" + path, (route) => {
       sent.push(route.request().postDataJSON());
       return answers.shift()(route);
     });
@@ -61,7 +61,7 @@ await prove(async (demo) => {
     ...{ waited: { place: 0, ci: 0, you: 0 }, asked: 0, use: "reviewer" },
     ...{ startedAt: ago(1), endedAt: ago(1), end: "finished", cost: {} },
   };
-  await page.route("**/api/results*", (route) =>
+  await page.route("**/api/page/results?*", (route) =>
     route.fulfill({
       json: {
         ...{ since: ago(6), repository: "example/android", steps: [review] },
@@ -233,7 +233,7 @@ await prove(async (demo) => {
     await page.keyboard.press("Control+k");
     const search = dialog.getByLabel("Search");
     await search.waitFor();
-    const answered = page.waitForResponse("**/api/lessons");
+    const answered = page.waitForResponse("**/api/page/change-lesson");
     await answerNow();
     await answered;
     await page.clock.runFor(1000);

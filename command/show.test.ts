@@ -139,6 +139,7 @@ test("show prints what the page reads, and with --json the same bytes", async (t
   await same("history?of=" + task, "history", "1");
   await same("results?" + own, "results");
   await same("refusals?" + own, "refusals");
+  await same("events?" + own, "events");
   await same("lessons/corrections?" + own, "corrections");
   await same("own-bots/skills?" + own, "skills");
   const { runs } = JSON.parse(await ducky("show", "history", "1", "--json"));

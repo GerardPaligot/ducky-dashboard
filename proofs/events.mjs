@@ -75,14 +75,14 @@ await prove(async ({ page, base, map, shot }) => {
   const { projectId } = await answerProject(page);
   const at = new Date().toISOString();
   const sent = [];
-  await page.route("**/api/events?*", (route) => {
+  await page.route("**/api/page/events?*", (route) => {
     assert.equal(
       new URL(route.request().url()).searchParams.get("project"),
       projectId,
     );
     return route.fulfill({ json: { events: sent } });
   });
-  const answered = page.waitForResponse("**/api/events?*");
+  const answered = page.waitForResponse("**/api/page/events?*");
   await page.goto(base + "/#projects/" + projectId);
   await answered;
   const events = map.getByRole("region", { name: "Events", exact: true });
@@ -105,8 +105,8 @@ await prove(async ({ page, base, map, shot }) => {
   );
 
   // A failed read keeps the title, so the message says what it is about.
-  await page.unroute("**/api/events?*");
-  await page.route("**/api/events?*", (route) => route.abort());
+  await page.unroute("**/api/page/events?*");
+  await page.route("**/api/page/events?*", (route) => route.abort());
   await page.reload();
   await events.getByRole("heading", { name: "Events" }).waitFor();
   await events.getByRole("alert").waitFor();

@@ -27,7 +27,10 @@ const parts = (demo) => {
     async prompt() {
       // The button waits for the text of what is written now.
       await form.locator("button.primary:enabled").waitFor();
-      return form.locator("pre").textContent();
+      return form
+        .locator("pre")
+        .filter({ hasNotText: "Preparing the prompt…" })
+        .textContent();
     },
     toast: (text) => page.locator(".toast").getByText(text).waitFor(),
     // From the first tab of the project.

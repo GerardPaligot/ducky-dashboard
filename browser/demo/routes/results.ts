@@ -32,18 +32,15 @@ function only(all: Results, query: URLSearchParams): Results {
 
 export const results: Route[] = [
   {
-    method: "GET",
-    path: "/api/results",
+    call: "results",
     answer: ({ query }) => only(resultsOf(query.get("project")!), query),
   },
   {
-    method: "GET",
-    path: "/api/results/suspects",
+    call: "suspects",
     answer: (): Suspects => ({ pulls: suspected }),
   },
   {
-    method: "POST",
-    path: "/api/results",
+    call: "judge-result",
     answer({ value }: Call<ResultsRequest>) {
       const { projectId } = value;
       const old = resultsOf(projectId);

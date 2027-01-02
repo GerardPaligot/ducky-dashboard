@@ -51,11 +51,10 @@ export function LearnedRules({
     retry: false,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
-      read(
-        "/api/lessons/rules?" + new URLSearchParams({ project: project.id }),
-        z.array(shownRule),
-        { signal, failure: "Ducky could not read the rules." },
-      ),
+      read("learned-rules", z.array(shownRule), {
+        values: { project: project.id },
+        ...{ signal, failure: "Ducky could not read the rules." },
+      }),
   });
   // Without a merged rule there is nothing to follow.
   if (!states) return null;

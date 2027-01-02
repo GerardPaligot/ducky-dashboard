@@ -12,12 +12,12 @@ const projectId = "plants";
 
 const read = async () =>
   (await (
-    await answer("/api/compass?project=" + projectId)
+    await answer("/api/page/principles?project=" + projectId)
   ).json()) as CompassView;
 
 const ask = async (value: unknown) =>
   (
-    await answer("/api/compass", {
+    await answer("/api/page/change-principles", {
       method: "POST",
       body: JSON.stringify(value),
     })

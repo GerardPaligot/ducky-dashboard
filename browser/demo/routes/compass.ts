@@ -342,13 +342,11 @@ function handle(request: CompassRequest) {
 
 export const compass: Route[] = [
   {
-    method: "GET",
-    path: "/api/compass",
+    call: "principles",
     answer: ({ query }) => viewOf(projectOf(query.get("project")!).id),
   },
   {
-    method: "POST",
-    path: "/api/compass",
+    call: "change-principles",
     answer: ({ value }: Call<CompassRequest>) => handle(value),
   },
 ];

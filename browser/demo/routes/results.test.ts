@@ -15,11 +15,14 @@ import { answer } from "../server.ts";
 const projectId = "plants";
 
 const read = async (project = projectId): Promise<Results> =>
-  (await answer("/api/results?project=" + project)).json();
+  (await answer("/api/page/results?project=" + project)).json();
 
 const say = async (request: ResultsRequest) => {
   const body = JSON.stringify(request);
-  const { status } = await answer("/api/results", { method: "POST", body });
+  const { status } = await answer("/api/page/judge-result", {
+    method: "POST",
+    body,
+  });
   return status;
 };
 

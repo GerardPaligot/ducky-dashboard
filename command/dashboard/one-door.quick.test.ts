@@ -24,13 +24,13 @@ const page = files("browser/**/*.{ts,tsx}").filter(
 );
 
 // It only gets shorter. Lower this number with it.
-const still = 23;
+const still = 0;
 
 test("The page calls directly only the addresses of the list, which gets shorter", () => {
   assert.equal(direct.length, still);
   const paths = direct.map((one) => one.split(" ")[1]);
   for (const { file, text } of page)
-    for (const [, whole] of text.matchAll(/["'`](\/api\/[^"'`?]*)/g)) {
+    for (const [, whole] of text.matchAll(/["'`](\/api\/[^"'`?]+)/g)) {
       // A part that the page fills can be an ID or a name.
       const path = whole.replaceAll(/\$\{[^}]*\}/g, "0").replace(/\/$/, "/0");
       assert.ok(

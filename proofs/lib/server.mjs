@@ -52,7 +52,7 @@ export async function answerOverview(page) {
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });
-    if (req.url().includes("/api/events?"))
+    if (req.url().includes("/api/page/events?"))
       return route.fulfill({ json: { events: [] } });
     if (req.url().includes("/api/page/refusals?"))
       return route.fulfill({ json: { refusals: [] } });

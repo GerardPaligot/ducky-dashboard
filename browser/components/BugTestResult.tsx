@@ -1,3 +1,4 @@
+import { bugTestWords } from "../../shared/state/bug-test-words.ts";
 import { Check, Trash2 } from "lucide-react";
 import { pullAt } from "../../shared/links.ts";
 import { sameVersion, versionOf } from "../../shared/bug-tests.ts";
@@ -73,15 +74,9 @@ export function BugTestResult({ project, bot, test, change }: Props) {
       </p>
       {state.kind === "stopped" && <p className="waiting">{state.reason}</p>}
       {state.kind === "stopped" && working > 0 && (
-        <p>
-          {working === 1
-            ? "One of its agents goes on until it ends. Ducky ignores its answer."
-            : `${working} of its agents go on until they end. Ducky ignores their answers.`}
-        </p>
+        <p>{bugTestWords.stillWorking(working)}</p>
       )}
-      {old && (
-        <p className="waiting">The bot changed since, so this result is old.</p>
-      )}
+      {old && <p className="waiting">{bugTestWords.old}</p>}
       {test.compared > leftOut.length ? (
         <>
           <div
@@ -119,17 +114,8 @@ export function BugTestResult({ project, bot, test, change }: Props) {
               <b>No clear difference</b>
             </p>
           )}
-          {unread > 0 && (
-            <p className="muted">
-              {unread === 1
-                ? "One known bug does not count, because nobody can read its comment any more."
-                : `${unread} known bugs do not count, because nobody can read their comments any more.`}
-            </p>
-          )}
-          <p className="muted">
-            These bugs come from all the bots of the project. Compare the
-            versions, not this bot with another one.
-          </p>
+          {unread > 0 && <p className="muted">{bugTestWords.unread(unread)}</p>}
+          <p className="muted">{bugTestWords.compare}</p>
         </>
       ) : (
         <p className="empty">No pull request was compared.</p>
@@ -283,7 +269,7 @@ function Decide({
     return <p className="muted">The bot has this change.</p>;
   const reason = sameVersion(now, versions[0])
     ? undefined
-    : "The bot is not the one of this test any more. Test the change again before you save it.";
+    : bugTestWords.replaced;
   const busy = save.isPending || change.isPending;
   return (
     <>

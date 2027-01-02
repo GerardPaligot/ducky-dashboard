@@ -11,22 +11,20 @@ import { read } from "../lib/connection.ts";
 import { withVerdict } from "../lib/results.ts";
 import { useReadAgain } from "./useCosts.ts";
 
-const address = (path: string, query: Record<string, string>) =>
-  path + "?" + new URLSearchParams(query);
-
 // Of the whole project, or only of a task and some pull requests. With the choices of the owner
 // that they do not have yet.
 export function useResults(project: string, about?: About) {
   const choices = useChoices("verdict").filter((c) => c.projectId === project);
   return useReadAgain(
     ["results", project],
-    address("/api/results", {
-      project,
-      ...(about && {
-        ...(about.taskId && { task: about.taskId }),
-        pulls: about.pulls.join(),
-      }),
-    }),
+    [
+      "results",
+      {
+        project,
+        task: about?.taskId || undefined,
+        pulls: about?.pulls.join(),
+      },
+    ],
     results,
     "Cannot read the results.",
     !about,
@@ -40,11 +38,10 @@ export const useSuspects = (project: string, pull?: number) =>
     enabled: pull !== undefined,
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        address("/api/results/suspects", { project, pull: String(pull) }),
-        suspects,
-        { signal, failure: "Cannot find who last changed these lines." },
-      ),
+      read("suspects", suspects, {
+        values: { project, pull: String(pull) },
+        ...{ signal, failure: "Cannot find who last changed these lines." },
+      }),
   });
 
 // Records what the owner says about a work, and shows it at once. Its note is at `form`.

@@ -1,3 +1,4 @@
+import { ownWords } from "../../shared/state/bot-words.ts";
 import { useId } from "react";
 import { chiefOf } from "../../shared/blocked.ts";
 import { jobLimit } from "../../shared/schema/bots.ts";
@@ -192,11 +193,7 @@ export function OwnJobFields({
           <option value="code">Change code</option>
         </select>
       </label>
-      <small>
-        {writes
-          ? "Its code goes through the workflow of the project, on a branch of its own. It closes no task."
-          : "Its result goes to you in Ducky. It changes nothing."}
-      </small>
+      <small>{writes ? ownWords.writes : ownWords.reads}</small>
       <label className="related-option">
         <input
           type="checkbox"
@@ -205,11 +202,9 @@ export function OwnJobFields({
         />
         Ask me before each start
       </label>
-      {on === "pull" && !asks && (
-        <small>It always asks you for a pull request from a fork.</small>
-      )}
+      {on === "pull" && !asks && <small>{ownWords.asksForFork}</small>}
       {on === "project" && writes && !asks && (
-        <small>It always asks you after an event of a script.</small>
+        <small>{ownWords.asksAfterEvent}</small>
       )}
       <Named
         field={ids + "most"}

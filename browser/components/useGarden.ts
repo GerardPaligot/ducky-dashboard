@@ -19,11 +19,10 @@ export function useOpenWork(projectId: string) {
     retry: false,
     staleTime: 60_000,
     queryFn: ({ signal }) =>
-      read(
-        "/api/garden?" + new URLSearchParams({ project: projectId }),
-        openWork,
-        { signal, failure: "Ducky could not read the open work." },
-      ),
+      read("open-work", openWork, {
+        values: { project: projectId },
+        ...{ signal, failure: "Ducky could not read the open work." },
+      }),
   });
   return { open: data, unread: error?.message, again: () => void refetch() };
 }

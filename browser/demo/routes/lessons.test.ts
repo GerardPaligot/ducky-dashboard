@@ -17,7 +17,7 @@ const send = async (path: string, value: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 
-const ask = (value: unknown) => send("/api/lessons", value);
+const ask = (value: unknown) => send("/api/page/change-lesson", value);
 
 const read = async (): Promise<Snapshot> =>
   (await answer("/api/page/overview")).json();
@@ -106,7 +106,7 @@ test("the demo learns again from what was merged since the last answer", async (
   assert.equal((await learnAnd(t)).state.kind, "empty");
   // One correction with "Never again" is enough, and older ones without it are not.
   const corrections = async () =>
-    (await answer("/api/lessons/corrections?project=" + projectId)).json();
+    (await answer("/api/page/corrections?project=" + projectId)).json();
   const { id: correction } = (await corrections()).find(
     (c: { never: boolean }) => c.never,
   );

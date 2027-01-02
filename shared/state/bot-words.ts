@@ -38,3 +38,16 @@ export const needWords = {
   screens:
     "It looks at the screens of the app. The technical design of a task comes from an Architect. If the project does not explain how to start the app with test data, write it here.",
 };
+
+// What a bot with a job of the owner does by itself.
+export const ownWords = {
+  writes:
+    "Its code goes through the workflow of the project, on a branch of its own. It closes no task.",
+  reads: "Its result goes to you in Ducky. It changes nothing.",
+  asksForFork: "It always asks you for a pull request from a fork.",
+  asksAfterEvent: "It always asks you after an event of a script.",
+  paused: "Paused. It starts nothing until you resume it.",
+  pause: "A pause stops new starts. It stops no agent that works.",
+  closed:
+    "This task is closed. The bot starts anyway, and does not open it again.",
+};

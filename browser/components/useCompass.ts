@@ -38,14 +38,11 @@ export function useCompass(projectId: string) {
     placeholderData: keepPreviousData,
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/compass?" + new URLSearchParams({ project: projectId }),
-        compassView,
-        {
-          signal,
-          failure: "Ducky could not read the principles of this project.",
-        },
-      ),
+      read("principles", compassView, {
+        values: { project: projectId },
+        signal,
+        failure: "Ducky could not read the principles of this project.",
+      }),
   });
   const mutationKey = ["change compass", projectId];
   const [failed, setFailed] = useState<{
@@ -57,7 +54,7 @@ export function useCompass(projectId: string) {
     // One after the other, so that a quick second choice is not lost.
     scope: { id: "compass " + projectId },
     async mutationFn({ request }: Change) {
-      await send("/api/compass", request, "Nothing was changed.");
+      await send("change-principles", request, "Nothing was changed.");
       await client.invalidateQueries({ queryKey: key });
     },
     onSuccess(_, { request, saved }) {

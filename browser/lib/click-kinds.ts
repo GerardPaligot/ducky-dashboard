@@ -306,7 +306,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
   finished: { call: "finish" },
   written: { call: "finish-text" },
   goal: {
-    call: "/api/goals",
+    call: "correct-goal",
     apply: (data, request) => ({
       ...data,
       goals: withCorrection(data.goals, request, new Date().toISOString()),
@@ -335,17 +335,17 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
   },
   pause: { call: "pause-project", isChoice: always, apply: withPause },
   lesson: {
-    call: "/api/lessons",
+    call: "change-lesson",
     isChoice: ({ type }) => type === "decide" || type === "weekly",
     apply: withLesson,
   },
   garden: {
-    call: "/api/garden",
+    call: "change-garden",
     isChoice: ({ type }) => type === "starts",
     apply: withGarden,
   },
   ownBot: {
-    call: "/api/own-bots",
+    call: "change-own-bot",
     isChoice: ({ type }) => type === "pause",
     apply: withOwnBots,
     happened: isAnswered,
@@ -428,7 +428,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     own: ({ tracker }) => readOwn(["task-places", tracker]),
   },
   verdict: {
-    call: "/api/results",
+    call: "judge-result",
     isChoice: always,
     own: ({ projectId }) => readOwn(["results", projectId]),
   },

@@ -71,9 +71,8 @@ await prove(async (tools) => {
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
     const [kind] =
-      pathname.match(
-        /(?<=^\/api\/|^\/api\/page\/)(costs|results|screenshot)\b/,
-      ) ?? [];
+      pathname.match(/(?<=^\/api\/page\/)(task-costs|results|screenshot)$/) ??
+      [];
     if (kind) asked.add(kind);
   });
 
@@ -85,11 +84,11 @@ await prove(async (tools) => {
   await page.clock.runFor(15_000);
   await again;
   assert.deepEqual([...asked], []);
-  const costs = page.waitForRequest("**/api/costs/task*");
-  const results = page.waitForRequest("**/api/results*");
+  const costs = page.waitForRequest("**/api/page/task-costs*");
+  const results = page.waitForRequest("**/api/page/results?*");
   await openLine("Cost and results");
   await Promise.all([costs, results]);
-  assert.deepEqual([...asked].sort(), ["costs", "results"]);
+  assert.deepEqual([...asked].sort(), ["results", "task-costs"]);
   const images = page.waitForRequest("**/api/page/screenshot?*");
   await openLine("Screens");
   await images;

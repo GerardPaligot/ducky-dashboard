@@ -2705,6 +2705,7 @@ The command `ducky` asks Ducky from a terminal or a script, on the computer wher
 ducky show costs 42              # What the agents of a task used
 ducky show history 42            # Its workflows, designs and launches
 ducky show changes <agent>       # The files that an agent changed
+ducky show events                # What your scripts said about the project
 ducky show worktrees             # The worktrees, their sizes and the last cleanup
 ```
 

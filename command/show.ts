@@ -151,6 +151,12 @@ const rows: Row[] = [
     },
   },
   {
+    ...{ name: "events", values: [] },
+    about: "What your scripts said about the project.",
+    show: async ({ project, service }) =>
+      read(service, "/api/events" + query({ project: await project() })),
+  },
+  {
     ...{ name: "refusals", values: [] },
     about: "The commands that Ducky refused to a bot.",
     show: async ({ project, service }) =>

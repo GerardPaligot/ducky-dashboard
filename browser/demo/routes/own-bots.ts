@@ -167,8 +167,7 @@ export function shownOwnBots(projects: { id: string }[]): ShownOwnBots {
 
 export const ownBots: Route[] = [
   {
-    method: "GET",
-    path: "/api/own-bots",
+    call: "own-bot",
     answer({ query }): OwnHistory {
       const id = query.get("bot");
       return {
@@ -178,23 +177,20 @@ export const ownBots: Route[] = [
     },
   },
   {
-    method: "GET",
-    path: "/api/own-bots/skills",
+    call: "skills",
     answer: ({ query }) =>
       projectOf(query.get("project")!).id === recorded.starts[0].projectId
         ? recorded.skills
         : [],
   },
   {
-    method: "GET",
-    path: "/api/own-bots/try",
+    call: "trial",
     answer: ({ query }) =>
       trials.get(query.get("id")!) ??
       refuse(404, "This try is not there any more."),
   },
   {
-    method: "POST",
-    path: "/api/own-bots",
+    call: "change-own-bot",
     answer({ value }: Call<OwnBotsRequest>) {
       switch (value.type) {
         case "pause": {

@@ -22,7 +22,7 @@ const send = async (path: string, value: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 
-const ask = (value: unknown) => send("/api/garden", value);
+const ask = (value: unknown) => send("/api/page/change-garden", value);
 
 const read = async (): Promise<Snapshot> =>
   (await answer("/api/page/overview")).json();
@@ -46,7 +46,7 @@ test("the demo has cleanups and corrections that Ducky would take", async () => 
     ["duplicate", "enforced"],
   );
   const open = openWork.parse(
-    await (await answer("/api/garden?project=" + projectId)).json(),
+    await (await answer("/api/page/open-work?project=" + projectId)).json(),
   );
   assert.deepEqual(
     found.map((c) => workOn(c, open).length),

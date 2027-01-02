@@ -1,3 +1,4 @@
+import { ownWords } from "../../shared/state/bot-words.ts";
 import { Check, Pause, Play, X } from "lucide-react";
 import { useState } from "react";
 import { tasksIn } from "../../services/index.ts";
@@ -137,11 +138,7 @@ function Switch({ bot }: { bot: Owned }) {
         {paused ? <Play /> : <Pause />}
         {paused ? "Resume" : "Pause"}
       </button>
-      <small>
-        {paused
-          ? "Paused. It starts nothing until you resume it."
-          : "A pause stops new starts. It stops no agent that works."}
-      </small>
+      <small>{paused ? ownWords.paused : ownWords.pause}</small>
     </div>
   );
 }
@@ -229,8 +226,7 @@ function StartIt({ bot, project }: { bot: Owned; project: DuckyProject }) {
       {picked === another && task && <p>{task.title}</p>}
       {task?.completed && (
         <p className="waiting" role="status">
-          This task is closed. The bot starts anyway, and does not open it
-          again.
+          {ownWords.closed}
         </p>
       )}
       <ActButton

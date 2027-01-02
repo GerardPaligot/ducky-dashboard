@@ -16,7 +16,6 @@ import {
   hasLesson,
   lessonsIn,
   notProven,
-  teamLessonsPath,
   withOneMore,
 } from "../../shared/team-lessons.ts";
 import { client } from "../lib/client.ts";
@@ -46,11 +45,10 @@ export function useTeamLessons(team: string) {
     refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
-      read(
-        `${teamLessonsPath}?` + new URLSearchParams({ team }),
-        shownTeamLessons,
-        { signal, failure: "Ducky could not read the lessons of the team." },
-      ),
+      read("team-lessons", shownTeamLessons, {
+        values: { team },
+        ...{ signal, failure: "Ducky could not read the lessons of the team." },
+      }),
   });
 }
 

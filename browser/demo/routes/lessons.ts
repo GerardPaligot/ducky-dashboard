@@ -220,19 +220,16 @@ export function apply(launch: ApprovedLaunch) {
 
 export const lessons: Route[] = [
   {
-    method: "GET",
-    path: "/api/lessons/corrections",
+    call: "corrections",
     answer: ({ query }) => corrections[query.get("project")!] ?? [],
   },
   {
-    method: "GET",
-    path: "/api/lessons/rules",
+    call: "learned-rules",
     answer: ({ query }) =>
       query.get("project") === project.id ? learnedRules : [],
   },
   {
-    method: "POST",
-    path: "/api/lessons",
+    call: "change-lesson",
     answer({ value }: Call<LessonRequest>) {
       if (value.type === "learn") return learn(value.projectId);
       check(value);

@@ -397,11 +397,11 @@ await prove(async (demo) => {
       );
     });
   for (const path of [
-    ...["/api/costs/task", "/api/costs/project"],
+    ...["/api/page/task-costs", "/api/page/project-costs"],
     ...[
-      "/api/quotas",
+      "/api/page/quotas",
       "/api/page/change-limit",
-      "/api/results",
+      "/api/page/results",
       "/api/page/computers",
     ],
   ])
@@ -414,7 +414,7 @@ await prove(async (demo) => {
   const refresh = () => button("Refresh").click();
 
   // The task: it loads, then fails, then answers.
-  const fail = wait("/api/costs/task");
+  const fail = wait("/api/page/task-costs");
   await page.goto(`${base}/#projects/${projectId}/tasks/123`);
   await openLine("Cost and results");
   await cost.getByText("Reading the costs…").waitFor();
@@ -427,14 +427,14 @@ await prove(async (demo) => {
     ...{ agentId, steps: ["auto"], models: ["claude-sonnet-5-6"], started: 0 },
     cost: of(2000, 1.5),
   };
-  answers["/api/costs/task"] = { total: known.cost, agents: [known] };
+  answers["/api/page/task-costs"] = { total: known.cost, agents: [known] };
   await alert.getByRole("button", { name: "Retry" }).click();
   await cost.getByText("$1.50").first().waitFor();
   assert.equal(await alert.count(), 0);
 
   // The old numbers stay during the next read, and when it fails.
-  const again = wait("/api/costs/task");
-  const asked = page.waitForRequest("**/api/costs/task*");
+  const again = wait("/api/page/task-costs");
+  const asked = page.waitForRequest("**/api/page/task-costs*");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   await refresh();
@@ -450,7 +450,7 @@ await prove(async (demo) => {
   // Nothing could be read: the page never says 0.
   const nothing = { tokens: of(0).tokens, partial: true };
   nothing.tokens.input = 0;
-  answers["/api/costs/task"] = {
+  answers["/api/page/task-costs"] = {
     total: nothing,
     agents: [{ ...known, models: [], cost: undefined }],
   };
@@ -463,7 +463,7 @@ await prove(async (demo) => {
   await dialog.waitFor({ state: "detached" });
 
   // The project, in the same way.
-  answers["/api/results"] = {
+  answers["/api/page/results"] = {
     ...{ since: new Date().toISOString(), repository: "example/android" },
     ...{ steps: [], findings: [], pulls: [], works: [], checks: [] },
     ...{ causes: [], workCauses: [] },
@@ -479,7 +479,7 @@ await prove(async (demo) => {
     ...{ tasks: [], bots: [] },
     designs: { with: { count: 0 }, without: merged },
   });
-  answers["/api/costs/project"] = {
+  answers["/api/page/project-costs"] = {
     // Nobody could read the only merged task of the last 30 days. For the last 7 days, one
     // of two has an amount.
     periods: [period(7, { count: 2, average: 3 }), period(30, { count: 1 })],
@@ -503,7 +503,7 @@ await prove(async (demo) => {
   await goTo("settings");
   await map.getByRole("button", { name: "Retry" }).waitFor();
   const unread = { accounts: [], errors: { paseo: "Paseo did not answer." } };
-  answers["/api/quotas"] = unread;
+  answers["/api/page/quotas"] = unread;
   await map.getByRole("button", { name: "Retry" }).click();
   await waiting.waitFor();
   await map.getByText(unread.errors.paseo).waitFor();
@@ -536,7 +536,7 @@ await prove(async (demo) => {
       },
     ],
   });
-  answers["/api/quotas"] = month(0);
+  answers["/api/page/quotas"] = month(0);
   const id = crypto.randomUUID();
   const reason =
     "The Codex account in Paseo used 104% of its limit for the month.";
@@ -599,7 +599,7 @@ await prove(async (demo) => {
   assert.doesNotMatch(await page.locator("body").innerText(), /Invalid|NaN/);
 
   // After the longest time of a month, the number says nothing any more.
-  answers["/api/quotas"] = month(32);
+  answers["/api/page/quotas"] = month(32);
   await page.goto("about:blank");
   await page.goto(base + "/#settings");
   await account.getByText("No number").waitFor();
@@ -612,7 +612,7 @@ await prove(async (demo) => {
     ["orca", 0],
   ]) {
     const [text] = Object.values(unread.errors);
-    answers["/api/quotas"] = { accounts: [], errors: { [tool]: text } };
+    answers["/api/page/quotas"] = { accounts: [], errors: { [tool]: text } };
     await page.goto("about:blank");
     await page.goto(base + "/#settings");
     await map.getByText(text).waitFor();
