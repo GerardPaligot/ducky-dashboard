@@ -2677,6 +2677,8 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 
 The command `ducky` asks Ducky from a terminal or a script, on the computer where Ducky runs. `npm run setup` installs it as `~/.local/bin/ducky`, and each start of Ducky renews it. [Updates](http://127.0.0.1:4179/#updates), under **Version**, says where it is and what is missing. If your terminal does not find it, add the line that Updates shows to the file that it names, `~/.zshrc` with zsh, or with bash `~/.bash_profile` on a Mac and `~/.bashrc` on Ubuntu, then run `npm run setup` again in a new terminal. Ducky knows only the `PATH` of the terminal of the last setup.
 
+To say what you want in your own words, [use it from Claude Code or Codex](#use-ducky-from-claude-code-and-codex).
+
 | Command                              | What it does                                                                                                            |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `ducky status`                       | Says what needs you, what runs and what comes next                                                                      |
@@ -2872,6 +2874,49 @@ An event says that something happened outside of Ducky, such as a deployment tha
 - **After 20 events of a type in an hour**, Ducky only counts the next ones of this project. No bot starts for these.
 - **An event stays 30 days**, and a project keeps its 1,000 newest. They are in the database of Ducky.
 - **Only this computer can send one.** A paired device, a bot and a service on the internet cannot.
+
+## Use Ducky from Claude Code and Codex
+
+With the plugin of Ducky, you say what you want in a conversation of your own, and your agent uses [the command `ducky`](#use-ducky-from-a-terminal) for you. Install it on the computer where Ducky runs.
+
+| Tool        | Install                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| Claude Code | `claude plugin marketplace add GerardPaligot/ducky-dashboard`, then `claude plugin install ducky@ducky` |
+| Codex       | `codex plugin marketplace add GerardPaligot/ducky-dashboard`, then `codex plugin add ducky@ducky`       |
+
+Then start a new conversation in the folder of a project. Without Ducky on this computer, the agent shows what is needed and what will change, and installs it only after your yes.
+
+**Type the name first**: `/ducky` in Claude Code, and `$ducky:ducky` in Codex. In Claude Code, `/ducky:ducky` works too, if another skill has the name `ducky`. No agent sees the plugin before you type this name, so it adds nothing to your other conversations, and a bot that Ducky starts never gets it. After this first message, use your own words.
+
+| What you can say in Claude Code                 | What happens                                                                                        |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `/ducky what needs me?`                         | The agent lists what waits for you, with the reason                                                 |
+| `/ducky why does task 42 wait?`                 | It reads this task and says why                                                                     |
+| `/ducky send this to Ducky`                     | It writes a task from your conversation, shows you the text and says where it goes                  |
+| `/ducky start 42`, then `answer: keep the name` | It shows the start and waits for your yes. Later, it sends your words to the agent that asked       |
+| `/ducky merge 42`                               | It shows the commit and what the merge closes, or gives you the link when only the page can do this |
+
+**Your yes.** Before each change, the agent shows what Ducky will do, then ends its turn. Only your next message can be the yes, and it counts for this action alone. If something changed since, you see it again. When something needs your click, you get the link and the agent stops there.
+
+**This is not a wall.** The yes is an instruction that the agent follows, so a misled agent could go on without it. Ducky still asks for your click to merge or complete work with [a text from outside](#when-it-opens-the-page). Your agent is not a bot, so [what Ducky refuses to a bot](#what-a-bot-cannot-do-with-it) does not stop it. Do not let your tool allow every `ducky` command without a question.
+
+- **A command that prints a key or a link for pairing**, such as `ducky pair`, stays for your own terminal. The agent only gives you the command.
+- **Codex can block the network for commands.** It then asks you to allow `ducky`.
+- **The tasks of GitHub and Asana** are created by your agent with its own tools, after your yes. Ducky then finds them.
+
+**To update the plugin**, when the agent says that it does not fit your Ducky:
+
+```sh
+# Claude Code
+claude plugin marketplace update ducky
+claude plugin update ducky@ducky
+
+# Codex
+codex plugin marketplace upgrade ducky
+codex plugin add ducky@ducky
+```
+
+**To remove it**, run `claude plugin uninstall ducky@ducky`, then `claude plugin marketplace remove ducky`. For Codex, run `codex plugin remove ducky@ducky`, then `codex plugin marketplace remove ducky`. Ducky itself stays.
 
 ## Reach your computers through a relay
 

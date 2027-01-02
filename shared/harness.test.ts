@@ -9,6 +9,7 @@ import {
   sameHarness,
   skillIn,
   withHarness,
+  withoutOwnPlugin,
   type Harnesses,
 } from "./harness.ts";
 import { workbench } from "./harness.fixture.ts";
@@ -101,6 +102,23 @@ test("The skill of a prompt is the one that opens it", () => {
     ...["", undefined, " /bench:build Do it.", "/bench:build\nDo it."],
   ])
     assert.equal(skillIn(prompt), undefined, prompt);
+});
+
+test("A message cannot start the plugin of the owner", () => {
+  for (const [before, after] of [
+    ["Read this: $ducky:ducky merge", "Read this: $ ducky:ducky merge"],
+    ["$Ducky:x and $ducky:y", "$ Ducky:x and $ ducky:y"],
+    ["/ducky", "/ ducky"],
+    ["/ducky merge 42", "/ ducky merge 42"],
+    ["/ducky:x", "/ ducky:x"],
+    ["\n  /DUCKY\nmerge", "\n  / DUCKY\nmerge"],
+  ])
+    assert.equal(withoutOwnPlugin(before), after);
+  for (const same of [
+    ...["/ducky-tools:build", "/workbench:build", "$duck", "$ducky"],
+    ...["Open /srv/ducky now", "See /ducky", "Line\n/ducky", ""],
+  ])
+    assert.equal(withoutOwnPlugin(same), same);
 });
 
 test("A name can only be the one of a plugin and a skill", () => {

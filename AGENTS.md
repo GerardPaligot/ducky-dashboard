@@ -8,6 +8,7 @@ A dashboard for coding agents, tasks (Asana, GitHub Issues or a list of the owne
 - `shared/` holds the schemas, prompts and link rules that both sides use. `shared/state/` has the rules for what needs the owner and where a task is.
 - `relay/` is the small program on a server that joins Ducky and the paired computers. It cannot read what it passes, and runs alone in its container.
 - `command/` is the `ducky` command, and the service of a computer that joined.
+- `plugin/` is the plugin for the owner's own conversations in Claude Code and Codex. The bots never get it: see [The plugin](.agents/docs/flows/plugin.md).
 - `proofs/` drives the page in Chrome. `deploy/` prepares access from other devices.
 
 ## Rules

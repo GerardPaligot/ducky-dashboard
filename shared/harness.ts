@@ -124,3 +124,10 @@ export function chosenIn(
 // The skill that a prompt starts, as "plugin:skill". The prompt is the only record of it.
 export const skillIn = (prompt?: string) =>
   prompt?.match(/^[/$]([\w.-]+:[\w.-]+)(?= )/)?.[1];
+
+// A message that names the plugin of the owner would load it in a bot: Codex looks for `$`
+// anywhere, and Claude Code for `/` at the start. A space prevents both.
+export const withoutOwnPlugin = (prompt: string) =>
+  prompt
+    .replace(/\$(?=ducky:)/gi, "$ ")
+    .replace(/^(\s*)\/(?=ducky(?:[:\s]|$))/i, "$1/ ");
