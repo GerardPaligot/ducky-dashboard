@@ -153,10 +153,12 @@ export async function readLearned(
   const { gardenEngine, lessonEngine } = ducky;
   const only = [project];
   const lessons = lessonEngine.shown(only);
+  const rules = lessonEngine.rulesOf(project.id);
+  const merged = new Set(rules.map((r) => r.id));
   const sections: SetupSection[] = [
     {
       title: "Rules",
-      rows: lessonEngine.rulesOf(project.id).map((r) => ({
+      rows: rules.map((r) => ({
         ...{ key: r.id, name: r.text, value: [r.state, r.file] },
       })),
     },
@@ -170,6 +172,22 @@ export async function readLearned(
           ...{ key: id, name: text, value: [type, file] },
           change: decide(id),
         })),
+    },
+    {
+      title: "Accepted rules",
+      rows: (lessons?.list ?? []).flatMap(({ rules, state }) =>
+        rules
+          .filter((r) => r.answer === "accepted" && !merged.has(r.id))
+          .map(({ file, id, text, type }) => ({
+            ...{ key: id, name: text },
+            value: [
+              ...[type, file],
+              state.kind === "applied"
+                ? "an agent got it to write"
+                : "not written yet",
+            ],
+          })),
+      ),
     },
     {
       title: "Lessons for the team",

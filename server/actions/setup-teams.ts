@@ -402,6 +402,21 @@ const more = define({
     const team = followedBy(ducky, project);
     const bot = botOf(team.places, team.id, wanted);
     const link = team.link.bots.find((l) => l.from === bot.id);
+    const take = `ducky team take ${JSON.stringify(bot.name)}`;
+    if (link?.as === "own") {
+      // The project can have given it another name.
+      const own = botsOf(team.places.bots, sourceId).find(
+        (b) => b.id === link.id,
+      );
+      const { name } = own ?? bot;
+      throw wrong(
+        `${name} is the own bot of ${project.name}, so it adds nothing to the one of ${team.name}. Change it with ducky bot change ${JSON.stringify(name)} instructions "<text>", or follow the team again with ${take}.`,
+      );
+    }
+    if (link?.as === "left")
+      throw wrong(
+        `${project.name} goes without ${bot.name}. ${take} brings it back.`,
+      );
     const added = given.trim().toLowerCase() === "none" ? "" : given;
     const plan = await planned(
       ducky,

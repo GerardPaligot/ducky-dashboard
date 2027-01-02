@@ -39,11 +39,12 @@ const actions = [
 function terminal(
   projects: { id: string; name: string; here: boolean }[],
   once = {},
+  known = actions,
 ) {
   const asked: string[] = [];
   const read = async (path: string) => {
     asked.push(decodeURIComponent(path).replace(/^(\/api\/here).*/, "$1"));
-    if (path === "/api/actions") return { actions };
+    if (path === "/api/actions") return { actions: known };
     return path.startsWith("/api/here")
       ? { value: { projects }, raw: "" }
       : answer;
@@ -188,6 +189,15 @@ test("A command sends the words of the owner under their names, where they count
   await assert.rejects(ducky("project", "list"), {
     message:
       "There is no list here. Write one of these: ducky project show App, ducky project add <folder>, ducky project clone <computer> [folder].",
+  });
+});
+
+test("A word that no command has gets each command once", async () => {
+  const install = row("update-install", "ducky", []);
+  const { ducky } = terminal([app], {}, [install]);
+  await assert.rejects(ducky("update", "nothing"), {
+    message:
+      "There is no nothing here. Write one of these: ducky update install.",
   });
 });
 

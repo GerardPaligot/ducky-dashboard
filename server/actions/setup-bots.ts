@@ -193,13 +193,18 @@ async function checkSetup(
 // A text is too long for one line, so it is in the prompts.
 const texts = ["instructions", "format"];
 
+const lengthOf = (value: SetupValue) => {
+  const words = valueWords(value);
+  return words === "none" ? 0 : words.length;
+};
+
 const lineOf = (
   { key, name }: BotField,
   before: SetupValue,
   after: SetupValue,
 ) =>
   texts.includes(key)
-    ? `${name}: ${valueWords(before).length} → ${valueWords(after).length} characters`
+    ? `${name}: ${lengthOf(before)} → ${lengthOf(after)} characters`
     : changeLine(name, before, after);
 
 function readKeys(ducky: Context, { bot, keys, sourceId }: z.infer<typeof of>) {

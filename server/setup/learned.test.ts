@@ -34,6 +34,17 @@ test("A proposed rule has the command that approves it", async (t) => {
   await known(l.w)(act, ...wordsOf(proposed.change));
   assert.equal((await l.last())!.rules[0].answer, "accepted");
   assert.deepEqual(await rows("Proposed rules"), []);
+  const [accepted] = await rows("Accepted rules");
+  assert.deepEqual(
+    [accepted.key, accepted.name],
+    [proposed.key, proposed.name],
+  );
+  assert.match(String(accepted.value), /not written yet/);
+  assert.equal((await l.w.post("launch", await l.apply())).status, 200);
+  const [applied] = await rows("Accepted rules");
+  assert.match(String(applied.value), /an agent got it/);
+  for (const name of ["star", "weekly"])
+    await refuses(act, ["do", name, "maybe"], /not allowed\. Allowed: on, off/);
 });
 
 test("A proposed goal has the command that decides about it", async (t) => {

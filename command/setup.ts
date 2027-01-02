@@ -283,7 +283,7 @@ const group = ({
       const row = rows.find((a) => a.name === `${rest.name}-${word}`);
       if (row) return change(given, tools, row, words);
       throw wrong(
-        `There is no ${clean(word)} here. Write one of these: ${[this.example, ...rows.map(usageOf)].join(", ")}.`,
+        `There is no ${clean(word)} here. Write one of these: ${[...new Set([this.example, ...rows.map(usageOf)])].join(", ")}.`,
       );
     }
     if (given.confirm || given.stdin)

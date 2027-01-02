@@ -31,6 +31,11 @@ test("A bot changes alone, only here, or in its team with every project", async 
   await refuses(act, ["bot", "change", reviewer, "comments", "of"], /off/);
   const told = await change(reviewer, "instructions", "Look twice.");
   assert.equal(told.shown.prompts[0].text, "Look twice.");
+  const sizes = async (text: string) =>
+    (await change(writer, "instructions", text)).shown.lines.join("\n");
+  await sizes("none");
+  assert.match(await sizes("Be brief."), /: 0 → 9 characters/);
+  assert.match(await sizes("none"), /: 9 → 0 characters/);
   assert.equal(await fieldOf(reviewer, "instructions"), "Look twice.");
 
   await twice(act, "team", "add", "Crew");
@@ -52,15 +57,24 @@ test("A bot changes alone, only here, or in its team with every project", async 
   assert.equal(await fieldOf(reviewer, "instructions"), "Only here.");
   assert.equal(await fieldOf(reviewer, "instructions", ...team), "Look once.");
 
+  const more = ["team", "more", reviewer, "And this."];
+  await refuses(
+    act,
+    more,
+    /the own bot of .* ducky bot change .* ducky team take/,
+  );
+  await change(reviewer, "instructions", "Only mine.");
+  assert.equal(await fieldOf(reviewer, "instructions"), "Only mine.");
   await twice(act, "team", "take", reviewer);
   assert.equal(await fieldOf(reviewer, "instructions"), "Look once.");
-  await twice(act, "team", "more", reviewer, "And this.");
+  await twice(act, ...more);
   const both = "Look once.\n\nAnd this.";
   assert.equal(await fieldOf(reviewer, "instructions"), both);
   // The team never gets what only this project adds.
   await change(reviewer, "picture", "worm", "--where", "team");
   assert.equal(await fieldOf(reviewer, "instructions", ...team), "Look once.");
   await twice(act, "team", "skip", reviewer);
+  await refuses(act, more, /goes without .* ducky team take/);
   await assert.rejects(ducky("bot", "show", reviewer), /There is no bot/);
   await twice(act, "team", "take", reviewer);
 

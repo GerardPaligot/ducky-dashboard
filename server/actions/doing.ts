@@ -20,10 +20,10 @@ import { taskIdOf } from "./common.ts";
 export const wrong = (says: string) => new Refusal(409, says);
 
 // The command sends the words of a terminal, and JSON has the value itself.
-export const onOff = z.union([
-  z.boolean(),
-  z.enum(["on", "off"]).transform((word) => word === "on"),
-]);
+export const onOff = z.union(
+  [z.boolean(), z.enum(["on", "off"]).transform((word) => word === "on")],
+  { error: "This value is not allowed. Allowed: on, off." },
+);
 
 export const count = z.union([
   z.int().positive(),
