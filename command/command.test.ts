@@ -3,25 +3,28 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { type AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { openWorld } from "../server/relay/dishonest.fixture.ts";
 import { join as joinDucky } from "../server/relay/computer.ts";
 import { leadWorld } from "../server/roadmaps.fixture.ts";
-import { createDucky } from "../server/server.ts";
+import { openPage } from "../server/page.fixture.ts";
 import { fakeServices } from "../server/services.fixture.ts";
 import { commandVersion, versionHeader } from "../shared/command-version.ts";
 import { leadPath } from "../shared/chat.ts";
 import { folder } from "../testing/folder.ts";
+import { asksPage } from "./flow.fixture.ts";
+import { answering, silent } from "./socket.fixture.ts";
 
-// Without DUCKY_ADDRESS, it would ask the Ducky of this computer.
-async function ducky(address: string, args: string[], env = {}) {
+type To = Record<string, string>;
+
+// Without a socket, it would ask the Ducky of this computer.
+async function ducky(to: To, args: string[], env = {}) {
   const command = spawn(
     process.execPath,
     ["--import", "tsx", "command/alone.fixture.ts", ...args],
-    { env: { PATH: process.env.PATH, DUCKY_ADDRESS: address, ...env } },
+    { env: { PATH: process.env.PATH, ...to, ...env } },
   );
   let [out, err] = ["", ""];
   command.stdout.on("data", (part) => (out += part));
@@ -33,12 +36,13 @@ async function ducky(address: string, args: string[], env = {}) {
 async function start(t: TestContext) {
   const world = await openWorld(t);
   const services = { ...fakeServices, relay: world.ducky() };
-  const { local } = createDucky(services);
+  const { local, socket } = openPage(services);
   local.listen(0, "127.0.0.1");
   await once(local, "listening");
   t.after(() => local.close());
   const { port } = local.address() as AddressInfo;
-  return { world, address: "http://127.0.0.1:" + port };
+  const origin = "http://127.0.0.1:" + port;
+  return { world, to: asksPage({ csrf: "", origin, socket }) };
 }
 
 const isOneSentence = ({ out, err }: { out: string; err: string }) => {
@@ -47,8 +51,8 @@ const isOneSentence = ({ out, err }: { out: string; err: string }) => {
 };
 
 test("pair prints a link that pairs, and says how to keep it", async (t) => {
-  const { world, address } = await start(t);
-  const { code, out, err } = await ducky(address, ["pair", "run"]);
+  const { world, to } = await start(t);
+  const { code, out, err } = await ducky(to, ["pair", "run"]);
   assert.equal(code, 0, err);
   const [link, empty, about] = out.split("\n");
   assert.equal(empty, "");
@@ -61,16 +65,18 @@ test("pair prints a link that pairs, and says how to keep it", async (t) => {
 });
 
 test("Each failure has its exit code and one sentence", async (t) => {
-  const { world, address } = await start(t);
+  const { world, to } = await start(t);
   const file = join(folder("key"), "one.header");
   writeFileSync(file, `Authorization: Bearer ${"k".repeat(43)}\n`);
   const [wrong, none, unknown, bot, noKey, noAddress] = await Promise.all([
-    ducky(address, ["pair", "all"]),
-    ducky(address, ["pair"]),
-    ducky(address, ["join"], { HOME: folder("home") }),
-    ducky(address, ["pair", "run"], { DUCKY_KEY_FILE: file }),
-    ducky(address, ["pair", "run"], { DUCKY_KEY_FILE: file + "x" }),
-    ducky("https://ducky.example.com/x", ["pair", "run"]),
+    ducky(to, ["pair", "all"]),
+    ducky(to, ["pair"]),
+    ducky(to, ["join"], { HOME: folder("home") }),
+    ducky(to, ["pair", "run"], { DUCKY_KEY_FILE: file }),
+    ducky(to, ["pair", "run"], { DUCKY_KEY_FILE: file + "x" }),
+    ducky({ ...to, DUCKY_ADDRESS: "https://ducky.example.com/x" }, [
+      ...["pair", "run"],
+    ]),
   ]);
   assert.deepEqual(
     [wrong, none, unknown, bot, noKey, noAddress].map(({ code }) => code),
@@ -78,11 +84,10 @@ test("Each failure has its exit code and one sentence", async (t) => {
   );
   assert.match(bot.err, /^This key can only /);
   world.ducky().use(null);
-  const off = await ducky(address, ["pair", "run"]);
+  const off = await ducky(to, ["pair", "run"]);
   assert.equal(off.code, 1);
   assert.equal(off.err, "Choose a relay in Settings first.\n");
-  // Nobody listens on this port.
-  const stopped = await ducky("http://127.0.0.1:1", ["pair", "run"]);
+  const stopped = await ducky(silent, ["pair", "run"]);
   assert.equal(stopped.code, 1);
   assert.match(stopped.err, /does not answer .* start it with /);
   for (const one of [wrong, none, unknown, noKey, noAddress, off, stopped])
@@ -90,7 +95,7 @@ test("Each failure has its exit code and one sentence", async (t) => {
 });
 
 test("help lists every command", async () => {
-  const { code, out } = await ducky("http://127.0.0.1:1", ["help"]);
+  const { code, out } = await ducky({}, ["help"]);
   assert.equal(code, 0);
   assert.match(out, /ducky pair <use\|run>[\s\S]*Example: ducky pair run/);
   assert.match(out, /ducky join \[link\][\s\S]*ducky leave\n/);
@@ -98,24 +103,24 @@ test("help lists every command", async () => {
 
 test("A key of an agent opens only its own addresses", async (t) => {
   const { key, w } = await leadWorld(t);
-  const { origin } = w.page();
+  const to = asksPage(w.page());
   const file = join(folder("key"), "one.header");
   writeFileSync(file, `Authorization: Bearer ${key}\n`);
   const given = { DUCKY_KEY_FILE: file };
   const ended = file + "2";
   writeFileSync(ended, `Authorization: Bearer ${"e".repeat(43)}\n`);
   const [own, other, status, event, over, ...wrong] = await Promise.all([
-    ducky(origin, ["ask", leadPath], given),
-    ducky(origin, ["ask", "/api/check"], given),
-    ducky(origin, ["status", "--all"], given),
-    ducky(origin, ["event", "--project", "App", "ci"], given),
-    ducky(origin, ["ask", leadPath, "--key", ended]),
+    ducky(to, ["ask", leadPath], given),
+    ducky(to, ["ask", "/api/check"], given),
+    ducky(to, ["status", "--all"], given),
+    ducky(to, ["event", "--project", "App", "ci"], given),
+    ducky(to, ["ask", leadPath, "--key", ended]),
     // None of these addresses gets the key.
     ...["@example.com/", "//example.com/api/", "http://127.0.0.1:1/api/x"].map(
-      (path) => ducky(origin, ["ask", path], given),
+      (path) => ducky(to, ["ask", path], given),
     ),
-    ducky(origin, ["ask", "/api/../index.html"], given),
-    ducky(origin, ["ask", leadPath]),
+    ducky(to, ["ask", "/api/../index.html"], given),
+    ducky(to, ["ask", leadPath]),
   ]);
   assert.equal(own.code, 0, own.err);
   assert.ok(JSON.parse(own.out));
@@ -150,17 +155,14 @@ test("The command says when it and Ducky are of different versions, or when Duck
   const seen: string[] = [];
   const start = async (kind: string) => {
     const [status, version, body] = answers[kind];
-    const server = createServer((req, res) => {
+    const to = await answering(t, (req, res) => {
       seen.push(`${kind} ${req.url} ${req.headers["x-ducky-command"]}`);
       // Nobody looks for the agent of who only reads.
       assert.equal(req.headers["x-ducky-caller"], undefined);
       if (version) res.setHeader(versionHeader, version);
       res.writeHead(status, { location: "/elsewhere" }).end(body);
-    }).listen(0, "127.0.0.1");
-    t.after(() => server.close());
-    await once(server, "listening");
-    const { port } = server.address() as AddressInfo;
-    return ducky("http://127.0.0.1:" + port, ["needs", "--all"]);
+    });
+    return ducky(to, ["needs", "--all"]);
   };
   const all = await Promise.all(Object.keys(answers).map(start));
   for (const [i, says] of [
@@ -185,18 +187,14 @@ test("An output that nobody reads to its end is no failure", async (t) => {
     ...{ age: 0, complete: true, count: 9000, missing: [], outside: [] },
     items: Array(9000).fill(need),
   });
-  const server = createServer((_, res) => res.end(answer));
-  server.listen(0, "127.0.0.1");
-  t.after(() => server.close());
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
+  const to = await answering(t, (_, res) => res.end(answer));
   const command = spawn(
     process.execPath,
     ["--import", "tsx", "command/alone.fixture.ts", "needs", "--all"],
     {
       env: {
         PATH: process.env.PATH,
-        DUCKY_ADDRESS: `http://127.0.0.1:${port}`,
+        ...to,
       },
     },
   );

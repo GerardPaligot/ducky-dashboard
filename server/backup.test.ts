@@ -6,12 +6,12 @@ import { once } from "node:events";
 import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
 test("Watching keeps a daily copy, and a failure shows until it works", async (t) => {
   const home = folder("daily");
-  const { local, observe } = createDucky({
+  const { local, observe } = openPage({
     ...fakeServices,
     ...sourcesOf(async () => {
       throw Error("offline");

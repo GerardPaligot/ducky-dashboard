@@ -7,7 +7,7 @@ import { isQuick } from "../testing/quick.ts";
 import { git, isWorktree, root } from "./git.mjs";
 
 const folders =
-  "{browser,command,deploy,relay,scripts,server,services,shared,testing}/**/";
+  "{before,browser,command,deploy,relay,scripts,server,services,shared,testing}/**/";
 export const testFiles = folders + "*.test.ts";
 export const quickFiles = () =>
   globSync(testFiles, { cwd: root }).filter(isQuick).sort();

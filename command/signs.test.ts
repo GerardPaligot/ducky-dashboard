@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { type AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
 import { actionHeader, callerHeader, readCaller } from "../shared/caller.ts";
 import { folder } from "../testing/folder.ts";
+import { answering } from "./socket.fixture.ts";
 
 // The real command reads the real processes. This test can run inside an agent, whose ID is
 // there too.
@@ -21,17 +20,14 @@ test(
   { skip },
   async (t) => {
     const seen: (string | string[] | undefined)[][] = [];
-    const server = createServer((req, res) => {
+    const to = await answering(t, (req, res) => {
       const { headers } = req;
       seen.push(
         [callerHeader, actionHeader].map((h) => headers[h.toLowerCase()]),
       );
       res.writeHead(403).end('{"error":"Not here."}');
-    }).listen(0, "127.0.0.1");
-    t.after(() => server.close());
-    await once(server, "listening");
-    const { port } = server.address() as AddressInfo;
-    const address = `DUCKY_ADDRESS=http://127.0.0.1:${port}`;
+    });
+    const address = `DUCKY_SOCKET=${to.DUCKY_SOCKET}`;
     const top = folder("signs");
     const command = `"${process.execPath}" --import tsx command/index.ts pair run`;
     const starts = async (name: string, line: string) => {

@@ -29,6 +29,7 @@ function rules() {
 (deny process-exec* file-read* (literal "${launchctl}"))
 (deny file-write* ${folders.join(" ")})
 (deny network-outbound (remote ip "*:4179") (remote ip "*:4180"))
+(deny network-outbound (subpath ${JSON.stringify(join(homedir, ".ducky"))}))
 (deny signal)
 (allow signal (target same-sandbox))
 ; It belongs to root, and macOS does not start such a program in a sandbox.

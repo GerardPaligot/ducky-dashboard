@@ -13,7 +13,7 @@ import { diskHere, exists } from "./computers/disk.ts";
 import { type Computers } from "./computers/index.ts";
 import { type Link } from "./computers/link.ts";
 import { runHere } from "./computers/run.ts";
-import { openPrivate, quoted } from "./private-folder.ts";
+import { openPrivate, quoted } from "../command/private-folder.ts";
 
 const program = "ducky.mjs";
 const limit = 10_000;
@@ -68,12 +68,15 @@ export function openCommand({
   dbPath,
   home,
   note,
+  socket,
 }: {
   address: string;
   computers?: Pick<Computers, "link" | "saved">;
   dbPath: string;
   home: string;
   note: (text: string) => void;
+  // The one of this computer.
+  socket: string;
 }) {
   let packed: Promise<string> | undefined;
   const code = () => (packed ??= pack());
@@ -124,6 +127,7 @@ export function openCommand({
       { disk: diskHere, run: runHere },
       folder,
       async () => process.execPath,
+      socket,
     );
   }
 

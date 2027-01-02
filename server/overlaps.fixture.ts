@@ -178,7 +178,6 @@ export function start(
         })),
         errors: {},
         projects: [project(f.root)],
-        csrf: "",
         ...state,
         ...state.more,
       } as Snapshot,

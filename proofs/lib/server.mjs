@@ -11,6 +11,9 @@ const linkedOnly = {
   linkedOnly: true,
 };
 
+// The dashboard gives its token with each read, and the page sends it with each change.
+export const withToken = { "x-ducky-token": "example" };
+
 // Answers with one agent and one task, and returns that overview.
 export async function answerOverview(page) {
   const synthetic = {
@@ -30,7 +33,6 @@ export async function answerOverview(page) {
     tasks: [{ id: "123", title: "Synthetic task", url: "" }, linkedOnly],
     prs: [],
     errors: { github: "Unavailable" },
-    csrf: "example",
     sources: [
       {
         orchestrators: ["paseo"],
@@ -45,7 +47,7 @@ export async function answerOverview(page) {
   await page.route("**/api/**", (route) => {
     const req = route.request();
     if (new URL(req.url()).pathname === "/api/snapshot")
-      return route.fulfill({ json: synthetic });
+      return route.fulfill({ json: synthetic, headers: withToken });
     if (req.url().includes("/api/accounts?"))
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
@@ -182,7 +184,7 @@ export async function answerTask(page) {
   });
   const server = { posts: [] };
   const overview = () => ({
-    ...{ agents: [], prs: [], errors: {}, csrf: "proof" },
+    ...{ agents: [], prs: [], errors: {} },
     tasks: server.tasks ?? [task],
     bots: server.bots,
     projects: server.projects ?? [project],

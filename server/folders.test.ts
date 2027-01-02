@@ -21,7 +21,7 @@ import { hasAgents } from "../shared/services.ts";
 import { hasCode, hasList, withoutList } from "../shared/tasks.ts";
 import { createOrca } from "../services/orca/server.ts";
 import { createPaseo } from "../services/paseo/server.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { openProjects } from "./storage/projects.ts";
 import { all, copying } from "./team.fixture.ts";
 
@@ -150,7 +150,7 @@ async function world(
   const dbPath = newDatabase(join(tmp, "settings.db"));
   // The repositories whose reader GitHub was asked about.
   const github = { down: false, asked: [] as string[] };
-  const { local, remote } = createDucky(
+  const { csrf, local, remote } = openPage(
     {
       ...fakeServices,
       dbPath,
@@ -188,7 +188,6 @@ async function world(
           body: await wholePage(async (r) => (await answer(r)).body, dbPath),
         }
       : answer(route);
-  const { csrf } = (await get("snapshot")).body;
   const headers = { "content-type": "application/json", "x-ducky-token": csrf };
   const post = async (path: string, body: unknown) => {
     const reply = await fetch(base + "/api/" + path, {

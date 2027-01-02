@@ -340,7 +340,7 @@ const relink = prove(async (tools) => {
       });
     return answer({
       ...{ agents: [], prs: [], tasks: [], projects: [] },
-      ...{ sources: [], errors: {}, csrf: "proof" },
+      ...{ sources: [], errors: {} },
     });
   });
   await page.goto(base);

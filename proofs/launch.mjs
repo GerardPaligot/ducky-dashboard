@@ -154,7 +154,6 @@ try {
         projects: [project],
         sources: [{ ...source, orchestrators }],
         errors: orchestrators.includes("orca") ? {} : { orca: "Check Orca." },
-        csrf: "proof",
       },
     });
   });

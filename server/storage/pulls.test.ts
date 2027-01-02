@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { join } from "node:path";
 import { type PR } from "../../shared/schema/pulls.ts";
-import { createDucky } from "../server.ts";
+import { openPage } from "../page.fixture.ts";
 
 const url = "https://github.com/Example/Android/pull/7";
 const updatedAt = "2026-01-01T00:00:00Z";
@@ -24,7 +24,7 @@ async function world(t: TestContext) {
   });
   const github = { overview: pr(), project: pr() };
   async function start() {
-    const { local } = createDucky({
+    const { csrf, local } = openPage({
       ...fakeServices,
       dbPath,
       orchestrators: [
@@ -93,7 +93,6 @@ async function world(t: TestContext) {
     const base = "http://127.0.0.1:" + address.port;
     const get = async (path: string) =>
       (await fetch(base + "/api/" + path)).json();
-    const { csrf } = await get("snapshot");
     const post = async (path: string, body: unknown, token = csrf) => {
       const reply = await fetch(base + "/api/" + path, {
         method: "POST",

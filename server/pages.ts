@@ -5,8 +5,8 @@ import { codeServices, taskServices } from "../services/index.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { type openPages } from "./storage/pages.ts";
 
-// Without the page token and the state of the refresh, which each answer adds.
-export const pageText = ({ csrf: _, refresh: __, ...page }: Snapshot) =>
+// Without the state of the refresh, which each answer adds.
+export const pageText = ({ refresh: _, ...page }: Snapshot) =>
   JSON.stringify(forOverview(page));
 
 // What a page lists: the pull requests of each repository, and its tasks.

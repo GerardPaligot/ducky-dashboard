@@ -13,7 +13,7 @@ import {
   pretend,
 } from "../../server/computers/pretend.fixture.ts";
 import { onComputer, together } from "../../server/orchestrators/together.ts";
-import { createDucky } from "../../server/server.ts";
+import { openPage } from "../../server/page.fixture.ts";
 import { fakeServices } from "../../server/services.fixture.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { chat, desktop, reply, terminal } from "./desktop.fixture.ts";
@@ -282,7 +282,7 @@ async function serve(t: TestContext) {
     stop,
   }));
   const dbPath = join(folder("open"), "ducky.sqlite");
-  const { local } = createDucky({
+  const { csrf, local } = openPage({
     ...{ ...fakeServices, computers, dbPath, orchestrators: [tool] },
   });
   local.listen(0, "127.0.0.1");
@@ -293,7 +293,7 @@ async function serve(t: TestContext) {
   });
   const { port } = local.address() as AddressInfo;
   const origin = "http://127.0.0.1:" + port;
-  const { csrf } = await (await fetch(origin + "/api/snapshot")).json();
+  await (await fetch(origin + "/api/snapshot")).json();
   // What the page shows.
   await tool.inventory();
   mac.length = 0;

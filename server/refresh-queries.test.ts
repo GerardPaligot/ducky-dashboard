@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { folder } from "../testing/folder.ts";
 import { createContext } from "./context.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { withOpenWork } from "./open-work.fixture.ts";
 import { historyReads, historyWorld } from "./history.fixture.ts";
 import { watchQueries } from "./queries.fixture.ts";
@@ -44,7 +44,7 @@ test("The minute check reads no list again that nothing changed", async (t) => {
   const at = folder("queries");
   const made = withOpenWork(historyWorld(at, memory));
   const answer = historyReads(1, 6);
-  const { observe, local } = createDucky({
+  const { observe, local } = openPage({
     ...fakeServices,
     ...createSources((command, args, heard) =>
       Promise.resolve(answer(command, args, heard)),

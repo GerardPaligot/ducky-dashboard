@@ -12,20 +12,18 @@ export type Sent = {
   caller?: string | null;
   action?: string;
   key?: string;
-  csrf?: string;
   body?: object;
   // From another computer, whose connection Ducky gets.
   connect?: (near: Duplex) => void;
 };
 
 export async function command(
-  origin: string,
+  { origin, socket }: { origin: string; socket?: string },
   {
     action = "pair",
     body = {},
     caller = "none",
     connect,
-    csrf,
     key,
     method = "GET",
     path,
@@ -33,7 +31,7 @@ export async function command(
 ): Promise<{ status: number; body: any }> {
   const [far, near] = duplexPair();
   const sent = request(origin + path, {
-    method,
+    ...{ method, socketPath: connect ? undefined : socket },
     ...(connect ? { createConnection: () => far as never } : { agent: false }),
     headers: {
       [versionHeader]: commandVersion,
@@ -41,7 +39,6 @@ export async function command(
       ...(caller !== null && { [callerHeader]: caller }),
       ...(key && { authorization: "Bearer " + key }),
       ...(method === "POST" && { "content-type": "application/json" }),
-      ...(csrf && { origin, "x-ducky-token": csrf }),
     },
   });
   connect?.(near);

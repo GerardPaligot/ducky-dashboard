@@ -34,7 +34,6 @@ export function createProjectSnapshot(
     isTask,
   }: Pick<Agents, "assignedAgents" | "startedAgents" | "isTask">,
   latest: Latest,
-  csrf: string,
   lastKnown: (list: PR[]) => PR[],
   withUnlistedPRs: (
     data: Snapshot,
@@ -146,7 +145,6 @@ export function createProjectSnapshot(
       assignments,
       agents: rows,
       projects: [project],
-      csrf,
     };
     const readAt = older ? services.pullsReadAt(project.repository) : undefined;
     const { data: complete } = await withUnlistedPRs({

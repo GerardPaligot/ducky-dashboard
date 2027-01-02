@@ -584,7 +584,7 @@ const live = prove(async (tools) => {
       });
     return answer({
       ...{ agents: [], prs: [], tasks: [], projects: [] },
-      ...{ sources, errors: {}, csrf: "proof" },
+      ...{ sources, errors: {} },
     });
   });
   const fresh = dialog.getByRole("button", { name: /^fresh Git repository/ });

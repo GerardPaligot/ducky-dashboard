@@ -27,7 +27,7 @@ export const relay: Route[] = [
   {
     method: "GET",
     path: "/api/relay",
-    answer: (): RelayAnswer => ({ csrf: "", ...now }),
+    answer: (): RelayAnswer => now,
   },
   { method: "POST", path: "/api/relay", answer: use },
   {

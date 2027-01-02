@@ -103,7 +103,7 @@ try {
     return route.fulfill({
       json: {
         ...{ agents: [], prs: [], tasks: [], projects: [] },
-        ...{ sources: [source], errors: {}, csrf: "proof" },
+        ...{ sources: [source], errors: {} },
       },
     });
   });
@@ -426,7 +426,7 @@ try {
           ? status
           : {
               ...{ agents: [], prs: [], tasks: [], projects: [] },
-              ...{ sources: [source], errors: {}, csrf: "proof" },
+              ...{ sources: [source], errors: {} },
             },
     });
   });

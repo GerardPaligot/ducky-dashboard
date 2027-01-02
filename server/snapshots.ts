@@ -88,7 +88,6 @@ export function createSnapshots(
     visible: DuckyProject[],
   ) => Pick<Snapshot, "compass" | "garden" | "lessons" | "outside" | "ownBots">,
   talks: Pick<Talks, "noteMerged" | "shown">,
-  csrf: string,
   asksInTask: WorkflowEngine["asksInTask"],
   latest: Latest,
   reviews: ReviewRequests["current"],
@@ -200,7 +199,7 @@ export function createSnapshots(
   }
   const { agentsIn, projectSnapshot } = createProjectSnapshot(
     ...([services, stores, { assignedAgents, startedAgents, isTask }] as const),
-    ...([latest, csrf, lastKnown, withUnlistedPRs] as const),
+    ...([latest, lastKnown, withUnlistedPRs] as const),
   );
   const overAfter = new WeakMap<Snapshot, Agent[]>();
   const fromReviews = new WeakMap<Snapshot, Reviewed>();
@@ -493,7 +492,6 @@ export function createSnapshots(
         ...toolErrors(catalog),
         backup: backups.problem(),
       },
-      csrf,
       activity: visibleActivity(activity.list(), connected),
     });
     await setImmediate();

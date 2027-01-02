@@ -45,7 +45,7 @@ import { type Message } from "./push.ts";
 import { memory } from "./repositories.fixture.ts";
 import { reading } from "./keys.fixture.ts";
 import { makeWorkspace } from "./reading.fixture.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { type Services } from "./services.ts";
 import { type createGitHubLimits } from "../services/github/limits.ts";
 import { type Pool } from "../services/github/points.ts";
@@ -545,10 +545,8 @@ export async function world(
   Object.assign(services, withLists(services));
 
   async function serve() {
-    const { local, look, noted, observe, byMinute } = createDucky(
-      services,
-      "https://ducky.example.com",
-    );
+    const page = openPage(services, "https://ducky.example.com");
+    const { csrf, local, look, noted, observe, byMinute, socket } = page;
     local.listen(0, "127.0.0.1");
     t.after(() => local.close());
     await once(local, "listening");
@@ -556,10 +554,10 @@ export async function world(
     assert.ok(address && typeof address === "object");
     const origin = "http://127.0.0.1:" + address.port;
     const read = (): Promise<Snapshot> => readWith(origin, added);
-    const { csrf } = await read();
+    await read();
     return {
       origin,
-      csrf: csrf!,
+      ...{ csrf, socket },
       ...{ look, noted, observe, byMinute },
       read,
       async post(path: string, body: unknown) {
@@ -567,7 +565,7 @@ export async function world(
           method: "POST",
           headers: {
             ...{ origin, "content-type": "application/json" },
-            "x-ducky-token": csrf!,
+            "x-ducky-token": csrf,
           },
           body: JSON.stringify(body),
         });
@@ -654,7 +652,9 @@ export async function world(
     read: () => ducky.read(),
     post: (path: string, body: unknown) => ducky.post(path, body),
     get: (path: string) => ducky.get(path),
-    page: () => ({ origin: ducky.origin, csrf: ducky.csrf }),
+    page: () => ({
+      ...{ origin: ducky.origin, csrf: ducky.csrf, socket: ducky.socket },
+    }),
     async restart(during = () => {}) {
       await ducky.close();
       during();

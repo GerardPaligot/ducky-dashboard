@@ -208,7 +208,7 @@ function Board({
   const measuring = isPending || isPlaceholderData || measured?.measuring;
   const { busy, result: elsewhere } = useElsewhere(place);
   const sharing = useSharing(project, list?.worktrees);
-  const locked = !data.csrf || worktrees.removing;
+  const locked = !data.sources || worktrees.removing;
 
   const all = list?.worktrees.filter((w) => belongs(w, place)) ?? [];
   // A row with a result stays where it was, whatever a new check says.

@@ -3,6 +3,7 @@ import { withServices } from "../shared/services.ts";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { noteIn } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
+import { withToken } from "./lib/server.mjs";
 
 // The robot comments of a pull request go to its author with one click, and the task
 // says what became of them.
@@ -157,13 +158,12 @@ await prove(async (tools) => {
     ],
     sources: [],
     errors: {},
-    csrf: "proof",
   });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname, search } = new URL(request.url());
     if (pathname === "/api/launch") {
-      assert.equal(request.headers()["x-ducky-token"], "proof");
+      assert.equal(request.headers()["x-ducky-token"], "example");
       launches.push(request.postDataJSON());
       return answers.shift()(route);
     }
@@ -174,7 +174,7 @@ await prove(async (tools) => {
         : route.fulfill({ status: 502, json: { error: "Proof" } });
     }
     return ["/api/snapshot", "/api/projects/" + id].includes(pathname)
-      ? route.fulfill({ json: snapshot() })
+      ? route.fulfill({ json: snapshot(), headers: withToken })
       : route.fulfill({ status: 404, json: { error: "Proof" } });
   });
   const refresh = async (change) => {

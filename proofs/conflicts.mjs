@@ -327,7 +327,6 @@ async function live() {
           },
         ],
         errors: {},
-        csrf: "proof",
       },
     });
   });

@@ -25,7 +25,7 @@ import { openProjects } from "./storage/projects.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { createOrca } from "../services/orca/server.ts";
 import { createPaseo } from "../services/paseo/server.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { agentEntry, linked } from "../shared/state/work.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
@@ -81,7 +81,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     thinkingOptionIds: ["low", "high"],
     defaultThinkingOptionId: "low",
   };
-  const server = createDucky({
+  const { csrf, local: server } = openPage({
     ...fakeServices,
     ...catalog,
     orchestrators: [
@@ -122,7 +122,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     async readSources() {
       return { tasks: [], prs: [], errors: {} };
     },
-  }).local;
+  });
   server.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
@@ -130,8 +130,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
   assert.ok(address && typeof address === "object");
   const origin = "http://127.0.0.1:" + address.port;
   const get = () => fetch(origin + "/api/snapshot").then((r) => r.json());
-  const { csrf, agents: hidden } = await get();
-  assert.ok(csrf);
+  const { agents: hidden } = await get();
   assert.deepEqual(hidden, []);
   const post = (body: unknown, from = origin, token = csrf) =>
     fetch(origin + "/api/action", {
@@ -317,14 +316,14 @@ test("Only workspaces of projects in Ducky can be linked or accessed, including 
     },
   };
   async function start() {
-    const server = createDucky(services).local.listen(0, "127.0.0.1");
+    const { csrf, local: server } = openPage(services);
+    server.listen(0, "127.0.0.1");
     t.after(() => server.close());
     await once(server, "listening");
     const address = server.address();
     assert.ok(address && typeof address === "object");
     const origin = "http://127.0.0.1:" + address.port;
     const get = responsesOf(origin, dbPath);
-    const { csrf } = await (await get()).json();
     const post = (url: string, body: unknown, token = csrf) =>
       fetch(origin + "/api/" + url, {
         method: "POST",
@@ -581,14 +580,14 @@ test("Task launches survive restart, retries, missing confirmations and project 
     ],
   };
   async function start() {
-    const server = createDucky(services).local.listen(0, "127.0.0.1");
+    const { csrf, local: server } = openPage(services);
+    server.listen(0, "127.0.0.1");
     t.after(() => server.close());
     await once(server, "listening");
     const address = server.address();
     assert.ok(address && typeof address === "object");
     const origin = "http://127.0.0.1:" + address.port;
     const get = (route: string) => fetch(origin + "/api/" + route);
-    const { csrf } = await (await get("snapshot")).json();
     const post = (route: string, body: unknown) =>
       fetch(origin + "/api/" + route, {
         method: "POST",
@@ -833,7 +832,7 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
   };
   const writes: string[][] = [];
   let current = pr;
-  const server = createDucky({
+  const { csrf, local: server } = openPage({
     ...fakeServices,
     ...catalog,
     orchestrators: [
@@ -875,14 +874,14 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
     async readSources() {
       return { tasks: [], prs: [], errors: {} };
     },
-  }).local.listen(0, "127.0.0.1");
+  });
+  server.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address === "object");
   const origin = "http://127.0.0.1:" + address.port;
   const get = (route: string) => fetch(origin + "/api/" + route).then(asPage);
-  const { csrf } = await get("snapshot");
   const post = (route: string, body: unknown) =>
     fetch(origin + "/api/" + route, {
       method: "POST",
@@ -1059,7 +1058,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
   // The real source answers every refresh from one cached array.
   const personal = [makePR("example/checkout", "99")];
   const dbPath = newDatabase(join(tmp, "ducky.sqlite"));
-  const server = createDucky({
+  const { csrf, local: server } = openPage({
     ...fakeServices,
     dbPath,
     orchestrators: [
@@ -1148,14 +1147,13 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
     async readTaskPRs() {
       return { prs: [toolsPR], partial: false };
     },
-  }).local;
+  });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address === "object");
   const base = "http://127.0.0.1:" + address.port;
   const get = pagesOf(base, dbPath);
-  const { csrf } = await get("snapshot");
   const send = (p: string, value: unknown) =>
     fetch(base + "/api/" + p, {
       method: "POST",

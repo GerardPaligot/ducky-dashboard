@@ -11,7 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Message } from "../push.ts";
-import { createDucky } from "../server.ts";
+import { openPage } from "../page.fixture.ts";
 import { type Services } from "../services.ts";
 import { linkProject } from "../whole-page.fixture.ts";
 import { openDevices } from "./devices.ts";
@@ -70,7 +70,7 @@ async function start(
   dbPath?: string,
   more: Partial<Services> = {},
 ) {
-  const { local, remote, observe } = createDucky(
+  const { csrf, local, remote, observe } = openPage(
     {
       ...fakeServices,
       dbPath,
@@ -100,7 +100,6 @@ async function start(
   const localHost = "127.0.0.1:" + localPort;
   const get = (path: string) =>
     send(localPort, "GET", path, { host: localHost });
-  const { csrf } = (await get("/api/snapshot")).json();
   const mac = {
     get,
     post: (path: string, body: unknown = {}, token = csrf) =>

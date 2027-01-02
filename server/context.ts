@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { type Git } from "./git.ts";
 import { noteOfIdea } from "./ideas.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
@@ -120,8 +120,6 @@ export function createContext(
   // Where an agent on this Mac reaches Ducky.
   address = () => "",
 ) {
-  // The page token.
-  const csrf = randomBytes(32).toString("hex");
   const stores = openStores(given.dbPath);
   // Each prompt reads them again, so a choice of the owner counts at once.
   setHarnesses(() => ({
@@ -445,7 +443,6 @@ export function createContext(
       ownBots: ownQuestions.shown(visible),
     }),
     talks,
-    csrf,
     (agent) => workflowEngine.asksInTask(agent),
     latest,
     reviewRequests.current,
@@ -651,13 +648,12 @@ export function createContext(
     confirmations: createConfirmations(stores.confirmations),
     outside,
     projectView,
-    // A random ID of this run of the server. It is not the page token.
+    // A random ID of this run of the server.
     run,
     // What the pages kept of what this touches is wrong after it.
     changed: changes.add,
     services,
     publicOrigin,
-    csrf,
     keyFiles,
     removeEndedKeys: createKeyCleaner(),
     directory,

@@ -37,7 +37,7 @@ async function answer(page) {
     projects: [{ id: listId, name: "Beds" }],
   };
   const overview = {
-    ...{ agents: [], prs: [], errors: {}, csrf: "proof", tasks: [task] },
+    ...{ agents: [], prs: [], errors: {}, tasks: [task] },
     held: [
       {
         ...{ projectId, agents: [], prs: [] },

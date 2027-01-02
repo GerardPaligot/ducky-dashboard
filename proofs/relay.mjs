@@ -55,7 +55,7 @@ await prove(async (demo) => {
   await answerOverview(page);
   const allow = "RELAY_ALLOW=" + "a".repeat(43);
   const url = "https://relay.example.com";
-  let answer = { csrf: "example", allow, state: "off", pairings: [] };
+  let answer = { allow, state: "off", pairings: [] };
   const posts = [];
   let refusal;
   await page.route("**/api/relay", (route) => {
@@ -127,7 +127,7 @@ await prove(async (demo) => {
   await area.getByText(error).waitFor();
   assert.deepEqual(posts.at(-1), { id: pairing.id });
 
-  answer = { csrf: "example", allow, state: "unreadable", pairings: [] };
+  answer = { allow, state: "unreadable", pairings: [] };
   await later(area.getByText(/cannot read its file of the relay/), {
     within: 10_000,
   });

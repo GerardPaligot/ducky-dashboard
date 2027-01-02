@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { diskHere } from "../server/computers/disk.ts";
 import { realGit } from "../server/git.ts";
-import { createDucky } from "../server/server.ts";
+import { openPage } from "../server/page.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { noSources, showFailure } from "./lib/app.mjs";
 
@@ -77,7 +77,7 @@ const tool = (id, agents, more) => ({
 });
 const phoneAgent = agent("a1", { url });
 const sent = [];
-const { local, remote, observe } = createDucky(
+const { csrf, local, remote, observe } = openPage(
   {
     ...noSources(),
     disk: diskHere,
@@ -117,7 +117,6 @@ local.listen(0, "127.0.0.1");
 remote.listen(port, "localhost");
 await Promise.all([once(local, "listening"), once(remote, "listening")]);
 const mac = "http://127.0.0.1:" + local.address().port;
-const { csrf } = await (await fetch(mac + "/api/snapshot")).json();
 const post = async (path, body) =>
   (
     await fetch(mac + path, {

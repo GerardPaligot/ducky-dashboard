@@ -329,7 +329,7 @@ async function serve(page) {
   const server = { sent: [], first, second, changes: 0 };
   const overview = {
     ...{ agents: [], tasks: [], prs: [], errors: {} },
-    ...{ csrf: "proof", bots: [first, second], sources: [], projects: [] },
+    ...{ bots: [first, second], sources: [], projects: [] },
     follows: [],
     teams: [{ id: teamId, name: "My team" }],
     limits: { running: 3, projects: [{ sourceId: teamId, reviewers: 5 }] },

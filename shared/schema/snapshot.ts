@@ -102,7 +102,6 @@ export const snapshot = z.object({
   checkouts: z.array(shownCheckout).optional(),
   // The other computers of the owner that are on. Absent when there is none.
   computers: z.array(shownComputer).optional(),
-  csrf: text.optional(),
   // The latest one of each task. Only the overview has them.
   designs: z.array(shownDesign).optional(),
   errors,

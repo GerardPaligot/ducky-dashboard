@@ -115,6 +115,7 @@ test("An agent that says nothing needs the owner, and is never finished by itsel
 
 test("Ducky refuses an answer that it cannot read, and says how to write it", async (t) => {
   const e = await investigating(t);
+  e.byMinute();
   for (const wrong of [
     { answer: "finished" },
     { ...asking, because: "a lot of work" },
@@ -126,7 +127,6 @@ test("Ducky refuses an answer that it cannot read, and says how to write it", as
     assert.ok(body.how.finished);
   }
   assert.equal((await e.say(finished)).status, 200);
-  // A lost response is sent again, and another answer is not one.
   assert.equal((await e.say(finished)).status, 200);
   assert.equal((await e.say({ ...finished, result: "No." })).status, 409);
 });

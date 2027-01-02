@@ -5,7 +5,7 @@ One command for the terminal of the owner, for scripts and for the agents. The g
 ## Where it is
 
 - `command/commands.ts` is the one list. A new command is one entry there, with its options, its example and its [kind](#who-can-use-a-command). `help` prints the list.
-- `command/service.ts` is the only code that knows the address and the key, and that calls Ducky. It reads the key only when it sends, never follows a redirect, and sends a key to no other address.
+- `command/service.ts` is the only code that knows the socket and the key, and that calls Ducky. `where` finds the socket, and sends nothing when only a port or an address is set, because that could be another Ducky. It reads the key only when it sends, never follows a redirect, and sends a key to no other address.
 - `command/answers.ts` reads only the fields that a text prints, so a newer Ducky can add some. Each text goes through `clean`, because a title can hold what moves the cursor of a terminal. `--json` prints the bytes of Ducky.
 - `command/project.ts` finds the project with `GET /api/here`. The folder wins over the repository. The login in the address of `origin` never leaves.
 - `shared/state/` decides everything about needs and tasks, as for the [answers](state.md). Never decide in the command.
@@ -50,7 +50,7 @@ Each command has one `kind`, and does not compile without it:
 
 A new command needs only its `kind`, and its line in `command/kinds.quick.test.ts`. One that only reads needs nothing else. One that changes something also needs [an action in `server/actions/`](confirmations.md#add-a-command), because `admit` refuses it every address of the page. The service needs no rule about bots for it: a new change is for the owner by default.
 
-It is not a wall. The guide lists [the known ways around](../../../docs/guide.md#what-a-bot-cannot-do-with-it). Without `X-Ducky-Command`, a request is the page or another program, and the rule lets it pass.
+It is not a wall. The guide lists [the known ways around](../../../docs/guide.md#what-a-bot-cannot-do-with-it). Without `X-Ducky-Command`, a request on the socket of the command opens only the address of its key.
 
 A test can run inside a bot, so give its `signs`, or start `command/alone.fixture.ts`.
 

@@ -8,7 +8,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext } from "node:test";
 import { updateStatus } from "../shared/schema/updates.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { type LinkState } from "./command-link.ts";
 import { type Services } from "./services.ts";
 import { branch } from "../services/github/health.fixture.ts";
@@ -114,16 +114,15 @@ export async function world(t: TestContext, launch?: () => Promise<unknown>) {
       ],
       readSources: async () => ({ tasks: [], prs: [], errors: {} }),
     } as unknown as Services;
-    const server = createDucky(services).local.listen(0, "127.0.0.1");
+    const { csrf: token, local: server } = openPage(services);
+    server.listen(0, "127.0.0.1");
     t.after(() => server.close());
     await once(server, "listening");
     const origin =
       "http://127.0.0.1:" + (server.address() as { port: number }).port;
     const status = async () =>
       updateStatus.parse(await (await fetch(origin + "/api/update")).json());
-    let token = "";
     const post = async (path: string, body: unknown) => {
-      token ||= (await (await fetch(origin + "/api/snapshot")).json()).csrf;
       const response = await fetch(origin + path, {
         method: "POST",
         headers: {

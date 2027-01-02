@@ -4,6 +4,8 @@ import { mkdirSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { dirname } from "node:path";
 import { z } from "zod";
+import { doorsOf, inUse, openDoors } from "../command/doors.ts";
+import { isPublicOrigin, wrongOrigin } from "../shared/public-origin.ts";
 import { toolOf } from "../services/index.ts";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { adapters } from "./adapters.ts";
@@ -16,6 +18,7 @@ import { gitOf } from "./computers/git.ts";
 import { openComputers, openLink } from "./computers/index.ts";
 import { openJoined } from "./computers/joined.ts";
 import { realGit } from "./git.ts";
+import { runDashboard } from "./dashboard-service.ts";
 import { createDucky } from "./server.ts";
 import { sendPush } from "./push.ts";
 import { openRecords } from "./records.ts";
@@ -52,19 +55,13 @@ if (!chosen.success) {
   process.exit(1);
 }
 const port = Number(process.env.DUCKY_PORT || 4179);
-const remotePort = Number(process.env.DUCKY_REMOTE_PORT || 4180);
 const publicOrigin = process.env.DUCKY_PUBLIC_ORIGIN || undefined;
-if (
-  publicOrigin &&
-  (!publicOrigin.startsWith("https://") ||
-    !URL.canParse(publicOrigin) ||
-    new URL(publicOrigin).origin !== publicOrigin)
-) {
-  process.stderr.write(
-    "DUCKY_PUBLIC_ORIGIN must look like https://ducky.example.com, without a path.\n",
-  );
+if (publicOrigin && !isPublicOrigin(publicOrigin)) {
+  process.stderr.write(wrongOrigin + "\n");
   process.exit(1);
 }
+const address = `http://127.0.0.1:${port}`;
+const doors = doorsOf(dbPath);
 const failures = createFailureLog();
 const limits = createLimits();
 const settings = openSettings(settingsFile(dbPath));
@@ -110,7 +107,7 @@ const services = {
     : (path: string) => read("open", ["-a", "Finder", path]),
   cannotShow: isLinux ? createCannotShow(tools) : undefined,
   command: openCommand({
-    ...{ address: `http://127.0.0.1:${port}`, computers, dbPath },
+    ...{ address, computers, dbPath, socket: doors.command },
     ...{ home: homedir(), note: failures.note },
   }),
   updates: openUpdates({
@@ -122,15 +119,19 @@ const services = {
     dbPath,
   }),
 };
-const { local, remote, watch } = createDucky(services, publicOrigin);
-watch();
-local.listen(port, "127.0.0.1", () =>
-  process.stdout.write(`Ducky is running at http://127.0.0.1:${port}\n`),
-);
+const ducky = createDucky(services, { publicOrigin, address: () => address });
+try {
+  await openDoors(doors, ducky);
+} catch (error) {
+  process.stderr.write(
+    (error instanceof Error && error.message === inUse
+      ? inUse
+      : "Ducky could not open its sockets beside its database.") + "\n",
+  );
+  process.exit(1);
+}
+ducky.watch();
+// The launcher is the same file for the agents that started before, so they get the socket too.
 // Nobody waits for it, and it never rejects.
-if (services.updates) void services.command.install();
-remote?.listen(remotePort, "127.0.0.1", () =>
-  process.stdout.write(
-    `Paired devices reach it at ${publicOrigin} through port ${remotePort}\n`,
-  ),
-);
+void (services.updates ? services.command.install() : services.command.at());
+runDashboard({ socket: doors.dashboard, note: failures.note });

@@ -134,7 +134,6 @@ test("Only one place of the server makes keys", () => {
     .sort();
   assert.deepEqual(found, [
     "bug-tests-answers.ts",
-    "context.ts",
     "keys.ts",
     "storage/devices.ts",
   ]);

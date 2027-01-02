@@ -47,8 +47,6 @@ export const relayPairing = z.object({
 });
 
 export const relayAnswer = z.object({
-  // The command needs it, as the page has it from the snapshot.
-  csrf: z.string(),
   // Absent without a relay.
   url: relayUrl.optional(),
   // The line for the settings of the relay, which is another one for each address. Empty

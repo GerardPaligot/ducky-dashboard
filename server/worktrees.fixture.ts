@@ -20,7 +20,7 @@ import { type Task } from "../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { createOrca } from "../services/orca/server.ts";
 import { createPaseo } from "../services/paseo/server.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { createFindings } from "../services/github/findings.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 import { type Outcome } from "../services/github/outcomes.ts";
@@ -319,7 +319,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
       prs: [f.pr, ...f.state.otherPRs],
       errors: { github: f.state.listError },
     });
-  const { local, remote, observe } = createDucky(
+  const { csrf, local, remote, observe } = openPage(
     {
       ...fakeServices,
       dbPath: f.state.dbPath,
@@ -395,7 +395,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
   const origin = "http://127.0.0.1:" + address.port;
   const read = (route: string) => fetch(origin + "/api/" + route);
   const get = (route: string) => read(route).then(asPage);
-  const { csrf } = await get("snapshot");
+  await get("snapshot");
   const post = async (route: string, body: unknown) => {
     const response = await fetch(origin + "/api/" + route, {
       method: "POST",
@@ -452,7 +452,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
   return {
     get,
     post,
-    remote,
+    ...{ csrf, remote },
     observe,
     read,
     bind,

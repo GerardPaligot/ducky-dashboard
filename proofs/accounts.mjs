@@ -155,7 +155,6 @@ try {
         projects: [project],
         sources: [source],
         errors: {},
-        csrf: "proof",
       },
     });
   });
@@ -475,7 +474,7 @@ await prove(async (demo) => {
       return route.fulfill({ status: 404, json: { error: "Not here." } });
     return route.fulfill({
       json: {
-        ...{ agents: [], prs: [], errors: {}, csrf: "proof" },
+        ...{ agents: [], prs: [], errors: {} },
         ...{ bots: [coder], tasks: [task], projects: [project] },
         sources: [source],
         plans: { paused: false, list: server.plans },

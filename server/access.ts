@@ -1,5 +1,11 @@
 import { type IncomingMessage } from "node:http";
 import { versionHeader } from "../shared/command-version.ts";
+import {
+  deviceHeader,
+  fromHeader,
+  froms,
+  rememberHeader,
+} from "../shared/dashboard-headers.ts";
 import { matchPath } from "../shared/paths.ts";
 import { refuse, type Answer, type Route } from "./route.ts";
 
@@ -11,8 +17,7 @@ export type Access =
   | { only: "device" }
   // Only a device that is not paired yet, so it has no cookie and no token.
   | { only: "newcomer" }
-  // Only the conversation that leads a project, on this Mac. Its key takes the place of
-  // the page token, and opens nothing else.
+  // Only the conversation that leads a project, on this Mac. Its key opens nothing else.
   | { only: "lead" }
   // Only the agent of a final check, on this Mac, in the same way.
   | { only: "check" }
@@ -109,28 +114,18 @@ const ofCommand = [
   ...["/api/confirmations/propose", "/api/events", "/api/relay/link"],
 ];
 
-// The __Host- prefix stops other sites on the same domain from setting it.
-const deviceCookie = "__Host-ducky";
-
-const deviceToken = (req: IncomingMessage) =>
-  req.headers.cookie
-    ?.split(/; */)
-    .find((c) => c.startsWith(deviceCookie + "="))
-    ?.slice(deviceCookie.length + 1);
-
-// Browsers keep a cookie for 400 days at most. Each snapshot renews it.
-export const signedIn = (token: string) =>
-  `${deviceCookie}=${token}; Path=/; Max-Age=${400 * 86400}; Secure; HttpOnly; SameSite=Lax`;
+// Which listener got the request. It decides which rules apply, never a header.
+export type Door =
+  // The socket of the command, for the owner and for the agents on this computer.
+  | "command"
+  // The socket of the dashboard, which checked the browser.
+  | "dashboard"
+  // The connections of the agents on other computers, with the address that they have. Only
+  // what a key opens is there.
+  | { agents: string };
 
 export interface Gate {
-  // Set for the listener of the paired devices. The listener decides which rules
-  // apply, never a header.
-  publicOrigin?: string;
-  // Set for the connections of the agents on other computers, with the address of the
-  // listener of this Mac. Only what a key opens is there.
-  agentsOnly?: { address: string };
-  // The page token.
-  csrf: string;
+  door: Door;
   // The ID of the paired device that has this token.
   findDevice(token: string): string | undefined;
   // The conversation that has this key.
@@ -210,9 +205,7 @@ const longestFromNewcomer = 131_072;
 export async function admit(
   req: IncomingMessage,
   {
-    publicOrigin,
-    agentsOnly,
-    csrf,
+    door,
     findDevice,
     findLead,
     findCheck,
@@ -235,31 +228,41 @@ export async function admit(
     routes,
   }: Gate,
 ): Promise<Admitted | Answer> {
-  const origin =
-    publicOrigin ??
-    agentsOnly?.address ??
-    "http://127.0.0.1:" + req.socket.localPort;
+  const given = (name: string) => req.headers[name.toLowerCase()];
+  // No browser can reach a socket, so what only a browser sends is a mistake or a trick.
+  if (given("Origin") !== undefined || given("Sec-Fetch-Site") !== undefined)
+    return refuse(403, "A browser cannot use this address. Open the page.");
+  const from =
+    door === "dashboard"
+      ? froms.find((one) => one === given(fromHeader))
+      : undefined;
   if (
-    req.headers.host !== new URL(origin).host ||
-    (req.headers.origin && req.headers.origin !== origin) ||
-    (req.headers["sec-fetch-site"] === "cross-site" &&
-      req.headers["sec-fetch-mode"] !== "navigate")
+    door === "dashboard"
+      ? !from
+      : [fromHeader, deviceHeader, rememberHeader].some(
+          (name) => given(name) !== undefined,
+        )
   )
-    return refuse(403, "Open Ducky at " + origin + ".");
-  const url = new URL(req.url ?? "/", origin);
+    return refuse(403, "Only the dashboard can say who asks.");
+  if (
+    typeof door === "object" &&
+    req.headers.host !== new URL(door.agents).host
+  )
+    return refuse(403, "Ask Ducky at " + door.agents + ".");
+  const isRemote = from === "device" || from === "newcomer";
+  const url = new URL(req.url ?? "/", "http://ducky");
   const found = routes.flatMap((route) => {
     const params = matchPath(route.path, url.pathname);
     return params ? [{ route, params }] : [];
   });
   const match = found.find(({ route }) => route.method === req.method);
-  // Before the other checks, so that a bot reads the same sentence with any key. The command
-  // never reaches the address of the paired devices, where anybody could ask.
-  if (match && !publicOrigin && isForOwner(match.route)) {
+  // Before the other checks, so that a bot reads the same sentence with any key.
+  if (match && !from && isForOwner(match.route)) {
     const refusal = await refusalOf(req);
     if (refusal) return refusal;
     if (
       match.route.method === "POST" &&
-      req.headers[versionHeader.toLowerCase()] !== undefined &&
+      given(versionHeader) !== undefined &&
       !ofCommand.includes(match.route.path)
     )
       return refuse(
@@ -268,28 +271,29 @@ export async function admit(
       );
   }
   if (
-    agentsOnly &&
-    (!byKey.includes(match?.route.access?.only ?? "") || req.headers.origin)
+    typeof door === "object" &&
+    !byKey.includes(match?.route.access?.only ?? "")
   )
     return refuse(403, "Only an agent with its key reaches Ducky here.");
   // With another method nothing runs, and the address decides what to answer.
   const access = (match ?? found[0])?.route.access;
   let device: Admitted["device"];
-  if (publicOrigin) {
-    if (
-      access?.only !== "newcomer" &&
-      (match || url.pathname.startsWith("/api/"))
-    ) {
-      const token = deviceToken(req);
-      const id = token && findDevice(token);
-      if (!token || !id) return refuse(401, "Pair this device first.");
+  if (isRemote) {
+    if (access?.only !== "newcomer") {
+      const token = from === "device" && given(deviceHeader);
+      const id = typeof token === "string" && findDevice(token);
+      if (typeof token !== "string" || !id)
+        return refuse(401, "Pair this device first.");
       device = { id, token };
     }
     if (access?.only === "mac") return refuse(403, access.refusal);
     if (byKey.includes(access?.only ?? ""))
       return refuse(403, "This address only works on your Mac.");
   }
-  const key = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
+  // A key never comes through the dashboard.
+  const key = from
+    ? undefined
+    : /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
   const leads = access?.only === "lead";
   const checks = access?.only === "check";
   const learns = access?.only === "lesson";
@@ -452,18 +456,21 @@ export async function admit(
     ...{ end, judge, compass, compare, garden, name, choice },
     ...{ split, starter },
   };
-  const exists =
-    publicOrigin || !access || ["mac", ...byKey].includes(access.only);
+  // Without this header, it is no command, and nothing can say who asks. Only a key then says it.
+  if (
+    door === "command" &&
+    given(versionHeader) === undefined &&
+    !byKey.includes(access?.only ?? "")
+  )
+    return refuse(
+      403,
+      "Use the command of Ducky. ducky help lists what it does.",
+    );
+  const exists = isRemote || !access || ["mac", ...byKey].includes(access.only);
   const { route, params = {} } = (exists && match) || {};
   if (req.method !== "GET" && !route) return refuse(405, "Method not allowed.");
   if (route?.method !== "POST")
     return { ...{ url, route, params, device, ...allowed }, value: undefined };
-  if (
-    !Object.values(allowed).some(Boolean) &&
-    (req.headers.origin !== origin ||
-      (access?.only !== "newcomer" && req.headers["x-ducky-token"] !== csrf))
-  )
-    return refuse(403, "Refresh the dashboard and try again.");
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
     return refuse(415, "Expected JSON.");
   const longest =

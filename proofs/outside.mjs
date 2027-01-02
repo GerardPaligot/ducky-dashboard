@@ -174,7 +174,7 @@ for (const size of ["wide", "narrow"])
     ];
     await page.route(/\/api\/(snapshot|projects\/[^/]+$)/, async (route) => {
       const known = {
-        ...{ prs: [], errors: {}, csrf: "proof", agents, outside: shown },
+        ...{ prs: [], errors: {}, agents, outside: shown },
         ...{ tasks: [{ ...task, ...label }], bots: server.bots },
         ...{ projects: [project], sources: server.sources },
       };

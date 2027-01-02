@@ -10,7 +10,7 @@ import { type DuckyCommand } from "./command.ts";
 import { ComputerAway } from "./computers/away.ts";
 import { type Computers } from "./computers/index.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
-import { openPrivate, quoted } from "./private-folder.ts";
+import { openPrivate, quoted } from "../command/private-folder.ts";
 import { NotStarted } from "./refusal.ts";
 
 // The keys that no tool got yet.

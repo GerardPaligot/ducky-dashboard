@@ -58,7 +58,7 @@ export const projects: Routes = (ducky) => {
         if (isNow(query)) services.pace.clicked(!device);
         const found = await projectView(params.id).show(isNow(query));
         const { value } = found;
-        return "status" in value ? value : shown(ducky.run, ducky.csrf, found);
+        return "status" in value ? value : shown(ducky.run, found);
       },
     },
     {

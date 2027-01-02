@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { diskHere } from "../../server/computers/disk.ts";
 import { realGit } from "../../server/git.ts";
-import { createDucky } from "../../server/server.ts";
+import { openPage } from "../../server/page.fixture.ts";
 import { createSources } from "../../server/sources/sources.ts";
 
 // Sources where every read fails, and no command starts.
@@ -11,7 +11,7 @@ export const noSources = () =>
 
 // Serves the built page with no data source, on a free port.
 export async function serveApp() {
-  const server = createDucky({
+  const server = openPage({
     ...noSources(),
     ...{ disk: diskHere, git: realGit, orchestrators: [] },
   }).local.listen(0, "127.0.0.1");

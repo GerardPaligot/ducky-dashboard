@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { terminal } from "../../command/flow.fixture.ts";
 import { versionHeader } from "../../shared/command-version.ts";
-import { forOwner } from "../../shared/caller.ts";
+import { callerHeader, forOwner } from "../../shared/caller.ts";
 import { start } from "../access.fixture.ts";
 import { world } from "../workflows.fixture.ts";
 
@@ -44,7 +44,7 @@ test("A bot can read nothing of the setup", async (t) => {
 test("The command never gets the key of a device from its address", async (t) => {
   const { send, token } = await start(t);
   const key = { method: "POST", path: "/api/devices/key" } as const;
-  const command = { ...token, [versionHeader]: "test" };
-  assert.equal((await send("mac", key, command)).status, 403);
+  const command = { [versionHeader]: "test", [callerHeader]: "none" };
+  assert.equal((await send("command", key, command)).status, 403);
   assert.equal((await send("mac", key, token)).status, 200);
 });

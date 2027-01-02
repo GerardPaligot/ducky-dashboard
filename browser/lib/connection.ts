@@ -1,6 +1,7 @@
 import { type z } from "zod";
 import { setWays } from "../../services/ways.ts";
 import { setToolNames } from "../../shared/tool-names.ts";
+import { tokenHeader } from "../../shared/dashboard-headers.ts";
 import { accountRef, type AccountRef } from "../../shared/schema/quotas.ts";
 import { snapshot } from "../../shared/schema/snapshot.ts";
 import { answer } from "../demo/server.ts";
@@ -60,7 +61,7 @@ export const failureOf = (error: unknown) => ({
 // Nobody answered. The gateway answers 503 when the Mac does not.
 export class Unreachable extends Error {}
 
-// The page token. The server wants it with every change.
+// The page token, which comes with each answer to a read. Every change needs it.
 let token = "";
 
 // Whether each part on screen is from before the restart of Ducky.
@@ -115,6 +116,7 @@ export async function read<Schema extends z.ZodType>(
     throw signal?.aborted ? error : new Unreachable(error.message);
   });
   const body = await bodyOf(response, failure);
+  token = response.headers.get(tokenHeader) ?? token;
   // The projects of the demo have names for IDs, which the schemas refuse.
   return demoMode ? body : schema.parse(body);
 }
@@ -124,7 +126,6 @@ export async function readSnapshot(signal: AbortSignal, now: boolean) {
   const data = await read("/api/snapshot" + (now ? "?now" : ""), snapshot, {
     signal,
   });
-  token = data.csrf ?? "";
   setChecking("overview", data.refresh?.checking);
   // Before the page writes a prompt.
   setWays(data.ways ?? {});
@@ -146,7 +147,7 @@ export async function sendChange(
     );
   const response = await ask(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Ducky-Token": token },
+    headers: { "Content-Type": "application/json", [tokenHeader]: token },
     body: JSON.stringify(value),
     signal,
   });

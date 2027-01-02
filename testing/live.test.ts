@@ -1,10 +1,13 @@
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { accessSync, constants } from "node:fs";
+import { connect } from "node:net";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { doorsOf } from "../command/doors.ts";
 
 const skip = process.platform !== "darwin" && "The live Ducky is on macOS";
 
@@ -28,6 +31,11 @@ test(
       () => accessSync(join(homedir, "Library/LaunchAgents"), constants.W_OK),
       { code: "EPERM" },
     );
+    // Its sockets are beside its database.
+    for (const path of Object.values(doorsOf(undefined, homedir))) {
+      const [error] = await once(connect(path), "error").catch((e) => [e]);
+      assert.equal(error.code, "EPERM");
+    }
     for (const port of [4179, 4180])
       await assert.rejects(
         fetch(`http://127.0.0.1:${port}/`),

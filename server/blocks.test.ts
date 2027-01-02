@@ -30,7 +30,7 @@ test("The key opens nothing but its blocked agent", async (t) => {
     const response = await fetch(origin + path.replace(/:\w+/, l.id), {
       method,
       headers: {
-        ...{ origin, "x-ducky-token": csrf, authorization: "Bearer " + key },
+        authorization: "Bearer " + key,
         ...(method === "POST" && { "content-type": "application/json" }),
       },
       body: method === "POST" ? "{}" : undefined,

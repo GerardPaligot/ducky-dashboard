@@ -192,7 +192,8 @@ test("Every test file imports the setup first, and the list has only test files"
 
 test("Tests, fixtures and proofs make their temporary folders in one place", () => {
   // Ducky and its release make some of their own.
-  const own = /^(server|deploy|browser|shared)\/(?!.*(\.test|fixture)\.tsx?$)/;
+  const own =
+    /^(server|command|deploy|browser|shared)\/(?!.*(\.test|fixture)\.tsx?$)/;
   const makes = /mkdtemp|\btmpdir\b|\bTMPDIR\b/;
   for (const text of ['const p = join(tmpdir(), "x")', "process.env.TMPDIR"])
     assert.ok(makes.test(text), text);

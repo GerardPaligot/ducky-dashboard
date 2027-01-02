@@ -224,7 +224,7 @@ await prove(async (tools) => {
   const server = {};
   const overview = {
     ...{ agents: [], tasks: [], prs: [], errors: {} },
-    ...{ csrf: "proof", bots: [first, second] },
+    ...{ bots: [first, second] },
     projects: [
       withServices({
         ...{ id, name: "Backlog", repository: "example/app", sourceId: root },

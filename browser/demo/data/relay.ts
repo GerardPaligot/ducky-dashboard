@@ -1,7 +1,7 @@
 import { type RelayAnswer } from "../../../shared/schema/relay.ts";
 import { ago } from "./basics.ts";
 
-export const relay: Omit<RelayAnswer, "csrf"> = {
+export const relay: RelayAnswer = {
   url: "https://relay.example.com",
   allow: "RELAY_ALLOW=an-invented-address-for-this-example-000000",
   ...{ state: "ready", since: ago(190) },

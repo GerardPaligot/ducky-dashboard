@@ -25,7 +25,7 @@ import { createPaseo } from "../services/paseo/server.ts";
 import { realGit, type Git } from "./git.ts";
 import { realAuthor, run } from "./real-git.fixture.ts";
 import { memory, type Author } from "./repositories.fixture.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { type Services } from "./services.ts";
 import { type Outcome } from "../services/github/outcomes.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
@@ -265,7 +265,7 @@ export async function serve(
       },
     ]),
   ) as unknown as Git;
-  const server = createDucky({
+  const { csrf, local: server } = openPage({
     ...fakeServices,
     git,
     // A test can replace them later.
@@ -284,7 +284,8 @@ export async function serve(
       .readPublished,
     dbPath: newDatabase(dbPath),
     ...more,
-  }).local.listen(0, "127.0.0.1");
+  });
+  server.listen(0, "127.0.0.1");
   t.after(() => {
     isOver = true;
     server.close();
@@ -293,7 +294,7 @@ export async function serve(
   const address = server.address();
   assert.ok(address && typeof address === "object");
   const origin = "http://127.0.0.1:" + address.port;
-  const { csrf } = await (await fetch(origin + "/api/snapshot")).json();
+  await (await fetch(origin + "/api/snapshot")).json();
   const post = async (route: string, body: unknown) => {
     const response = await fetch(origin + "/api/" + route, {
       method: "POST",

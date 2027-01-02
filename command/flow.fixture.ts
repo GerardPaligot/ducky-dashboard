@@ -21,6 +21,11 @@ type Around = Pick<
   "get" | "page" | "project" | "restart" | "root" | "services"
 >;
 
+// The variables of a command that asks this Ducky.
+export const asksPage = ({ origin, socket }: ReturnType<World["page"]>) => ({
+  ...{ DUCKY_ADDRESS: origin, DUCKY_SOCKET: socket },
+});
+
 export function terminal(
   w: Pick<Around, "page" | "root" | "services">,
   more: Partial<Tools> = {},
@@ -28,8 +33,7 @@ export function terminal(
   const opened: string[] = [];
   const said: string[] = [];
   const tools: Tools = {
-    service: (asking) =>
-      openService({ DUCKY_ADDRESS: w.page().origin }, asking),
+    service: (asking) => openService(asksPage(w.page()), asking),
     signs: async () => ({ agents: [], unclear: false }),
     ...{ folder: w.root, git: async () => undefined },
     openLink: (url) => opened.push(url),

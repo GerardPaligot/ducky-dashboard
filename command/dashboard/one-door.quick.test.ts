@@ -1,0 +1,56 @@
+import "../../testing/setup.ts";
+import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { matchPath } from "../../shared/paths.ts";
+import { direct } from "./direct.ts";
+
+// There is one door to the service: the code of the command.
+
+const root = join(import.meta.dirname, "../..");
+const files = (pattern: string) =>
+  globSync(pattern, { cwd: root })
+    .filter((file) => !/\.(test|fixture)\.tsx?$/.test(file))
+    .map((file) => ({ file, text: readFileSync(join(root, file), "utf8") }));
+
+const page = files("browser/**/*.{ts,tsx}").filter(
+  ({ file }) => !file.startsWith("browser/demo/"),
+);
+
+// It only gets shorter. Lower this number with it.
+const still = 119;
+
+test("The page calls directly only the addresses of the list, which gets shorter", () => {
+  assert.equal(direct.length, still);
+  const paths = direct.map((one) => one.split(" ")[1]);
+  for (const { file, text } of page)
+    for (const [, whole] of text.matchAll(/["'`](\/api\/[^"'`?]*)/g)) {
+      // A part that the page fills can be an ID or a name.
+      const path = whole.replaceAll(/\$\{[^}]*\}/g, "0").replace(/\/$/, "/0");
+      assert.ok(
+        paths.some(
+          (one) =>
+            matchPath(one, path) ||
+            // The code adds the last parts.
+            one.startsWith(
+              whole.split("${")[0] + (/[/}]$/.test(whole) ? "" : "/"),
+            ),
+        ),
+        `${file} has ${whole}`,
+      );
+    }
+});
+
+test("Only the code of the command talks to the service", () => {
+  const allowed: Record<string, string> = {
+    "command/doors.ts":
+      "It looks if another service answers, and asks nothing.",
+  };
+  const asks = files("{before,browser,command,server,shared}/**/*.{ts,tsx}")
+    .filter(({ text }) => /socketPath|\bconnect\(path\)/.test(text))
+    .map(({ file }) => file);
+  assert.deepEqual(asks.sort(), [
+    ...[...Object.keys(allowed), "command/service.ts"].sort(),
+  ]);
+});

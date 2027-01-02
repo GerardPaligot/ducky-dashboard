@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { buffer } from "node:stream/consumers";
 import { type Route } from "./route.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { type Services } from "./services.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
@@ -197,7 +197,7 @@ export async function explains(
         const place = folder("outage");
         cpSync(dirname(scene.w.dbPath), place, { recursive: true });
         const dbPath = join(place, basename(scene.w.dbPath));
-        const ducky = createDucky({ ...watched(), dbPath }, phone);
+        const ducky = openPage({ ...watched(), dbPath }, phone);
         const { local, remote } = ducky;
         for (const server of [local, remote!]) {
           server.listen(0, "127.0.0.1");

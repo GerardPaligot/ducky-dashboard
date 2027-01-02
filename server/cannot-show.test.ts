@@ -4,13 +4,13 @@ import { once } from "node:events";
 import { type AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
 import { createCannotShow } from "./cannot-show.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 
 type Tools = Parameters<typeof createCannotShow>[0];
 
 async function overview(t: TestContext, tools?: Tools) {
-  const { local } = createDucky({
+  const { local } = openPage({
     ...fakeServices,
     cannotShow: tools && createCannotShow(tools),
   });

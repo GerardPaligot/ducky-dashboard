@@ -1,9 +1,10 @@
 import "../testing/setup.ts";
 import { fakeServices } from "./services.fixture.ts";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
+import { type AddressInfo } from "node:net";
 import {
   instructionLimit,
   formatLimit,
@@ -12,7 +13,7 @@ import {
 } from "../shared/schema/launch.ts";
 import { callerHeader } from "../shared/caller.ts";
 import { commandVersion, versionHeader } from "../shared/command-version.ts";
-import { admit } from "./access.ts";
+import { admit, type Gate } from "./access.ts";
 import { ok, type Route } from "./route.ts";
 import { createDucky } from "./server.ts";
 import { pairing, start, type Asked } from "./access.fixture.ts";
@@ -106,9 +107,8 @@ test("Every change needs the page token, except pairing", async (t) => {
 });
 
 test("The command reaches only its own changes, and never one of the page", async (t) => {
-  const { send, token, routes } = await start(t);
+  const { send, routes } = await start(t);
   const headers = {
-    ...token,
     [versionHeader]: String(commandVersion),
     // No agent runs it.
     [callerHeader]: "none",
@@ -116,7 +116,7 @@ test("The command reaches only its own changes, and never one of the page", asyn
   const reached = new Set<string>();
   for (const route of routes.filter(isChange)) {
     if (needsKey(route) || onlyDevices.includes(route.path)) continue;
-    const { status, error } = await send("mac", route, headers);
+    const { status, error } = await send("command", route, headers);
     if (error !== "The command cannot use this address. Use ducky help.")
       reached.add(route.path);
     else assert.equal(status, 403, name(route));
@@ -317,102 +317,109 @@ test("Only these routes have rules of their own", async (t) => {
   assert.equal(new Set(routes.map(name)).size, routes.length);
 });
 
-test("A route that says nothing about access gets the strict rules", async (t) => {
-  const path = "/sample/:id";
-  const routes: Route[] = [
-    { method: "GET", path, answer: () => ok() },
-    { method: "POST", path, answer: () => ok() },
-  ];
-  const ask = async (
-    asDevice: boolean,
-    method: string,
-    headers: Record<string, string> = {},
-  ) => {
-    const server = createServer(async (req, res) => {
-      const own = "http://" + req.headers.host;
-      const admitted = await admit(req, {
-        publicOrigin: asDevice ? own : undefined,
-        csrf: "token",
-        findDevice: (token) => (token === "paired" ? "phone" : undefined),
-        findLead: () => undefined,
-        findName: () => undefined,
-        findCheck: () => undefined,
-        findLesson: () => undefined,
-        findCompass: () => undefined,
-        findGarden: () => undefined,
-        findBlock: () => undefined,
-        findChoice: () => undefined,
-        findDesignCheck: () => undefined,
-        findEnd: () => undefined,
-        findJudge: () => undefined,
-        findComparison: () => undefined,
-        findSplit: () => undefined,
-        findStarter: () => undefined,
-        findTalk: () => undefined,
-        findReview: () => undefined,
-        findFix: () => undefined,
-        // Anybody can reach the address of the devices.
-        judge: async () => (asDevice ? assert.fail() : undefined),
-        routes,
-      });
-      res.writeHead("status" in admitted ? admitted.status : 200).end();
-    }).listen(0, "127.0.0.1");
-    t.after(() => server.close());
-    await once(server, "listening");
-    const address = server.address();
-    assert.ok(address && typeof address === "object");
-    const origin = "http://127.0.0.1:" + address.port;
-    const { status } = await fetch(origin + "/sample/1", {
-      method,
-      headers: { origin, "content-type": "application/json", ...headers },
-      body: method === "POST" ? "{}" : undefined,
-    });
-    return status;
-  };
-  const token = { "x-ducky-token": "token" };
-  const cookie = { cookie: "__Host-ducky=paired" };
-  assert.equal(await ask(true, "GET"), 401);
-  assert.equal(await ask(true, "GET", { cookie: "__Host-ducky=other" }), 401);
-  assert.equal(await ask(true, "GET", cookie), 200);
-  assert.equal(await ask(true, "POST", token), 401);
-  assert.equal(await ask(true, "POST", cookie), 403);
-  assert.equal(await ask(true, "POST", { ...cookie, ...token }), 200);
-  assert.equal(await ask(false, "GET"), 200);
-  assert.equal(await ask(false, "POST"), 403);
-  assert.equal(await ask(false, "POST", token), 200);
-});
-
-test("No kind of key opens what the command shows, or sends an event", async (t) => {
-  const { routes } = createDucky(fakeServices);
-  // Each key is the name of the only question that knows it.
+// What a service answers that has these routes, and knows one device and one key.
+async function doorOf(t: TestContext, door: Gate["door"], routes: Route[]) {
   const finders = [
     ...["findLead", "findName", "findCheck", "findLesson", "findCompass"],
     ...["findGarden", "findBlock", "findChoice", "findDesignCheck", "findEnd"],
     ...["findJudge", "findComparison", "findSplit", "findTalk", "findReview"],
     ...["findFix", "findStarter"],
   ];
-  const given = {
-    ...{ csrf: "token", routes },
-    findDevice: () => undefined,
-    judge: async () => undefined,
+  const gate = {
+    ...{ door, routes, judge: async () => undefined },
+    findDevice: (token: string) => (token === "paired" ? "phone" : undefined),
+    // Each key is the name of the only question that knows it.
     ...Object.fromEntries(
       finders.map((kind) => [
         kind,
         (key: string) => (key === kind ? { id: "one" } : undefined),
       ]),
     ),
-  } as unknown as Parameters<typeof admit>[1];
+  } as unknown as Gate;
   const server = createServer(async (req, res) => {
-    const admitted = await admit(req, given);
+    const admitted = await admit(req, gate);
     const [status, body] =
       "status" in admitted ? [admitted.status, admitted.body] : [200, {}];
     res.writeHead(status).end(JSON.stringify(body));
   }).listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
-  const address = server.address();
-  assert.ok(address && typeof address === "object");
-  const origin = "http://127.0.0.1:" + address.port;
+  const { port } = server.address() as AddressInfo;
+  const ask = async (
+    method: string,
+    path: string,
+    headers: Record<string, string> = {},
+  ) => {
+    const sent = request({
+      ...{ host: "127.0.0.1", port, method, path, agent: false },
+      headers: { "content-type": "application/json", ...headers },
+    });
+    sent.end(method === "POST" ? "{}" : undefined);
+    const [response] = await once(sent, "response");
+    let text = "";
+    for await (const part of response) text += part;
+    const { error } = JSON.parse(text) as { error?: string };
+    return { status: response.statusCode as number, error };
+  };
+  return { ask, finders };
+}
+
+const any: Route[] = (["GET", "POST"] as const).map((method) => ({
+  ...{ method, path: "/sample/:id", answer: () => ok() },
+}));
+
+test("A route that says nothing about access gets the strict rules", async (t) => {
+  const { ask } = await doorOf(t, "dashboard", any);
+  const from = (kind: string, device?: string) => ({
+    "x-ducky-from": kind,
+    ...(device && { "x-ducky-device": device }),
+  });
+  for (const method of ["GET", "POST"])
+    for (const [headers, expected] of [
+      [from("mac"), 200],
+      [from("device", "paired"), 200],
+      [from("device", "other"), 401],
+      [from("device"), 401],
+      // What it says about itself counts, and not the rest.
+      [from("newcomer", "paired"), 401],
+      [from("owner"), 403],
+      [{}, 403],
+      [{ ...from("mac"), origin: "http://127.0.0.1" }, 403],
+      [{ ...from("mac"), "sec-fetch-site": "same-origin" }, 403],
+    ] as const)
+      assert.equal(
+        (await ask(method, "/sample/1", headers)).status,
+        expected,
+        JSON.stringify(headers),
+      );
+});
+
+test("The socket of the command refuses what only the dashboard or a browser says", async (t) => {
+  const { ask } = await doorOf(t, "command", any);
+  const command = { [versionHeader]: "1", [callerHeader]: "none" };
+  assert.equal((await ask("GET", "/sample/1", command)).status, 200);
+  const wrong: Record<string, string>[] = [
+    { "x-ducky-from": "mac" },
+    { "x-ducky-device": "paired" },
+    { "x-ducky-remember": "paired" },
+    { origin: "http://127.0.0.1" },
+    { "sec-fetch-site": "none" },
+  ];
+  for (const more of wrong)
+    assert.equal(
+      (await ask("GET", "/sample/1", { ...command, ...more })).status,
+      403,
+      JSON.stringify(more),
+    );
+  // Not the command, so nothing says who asks. A false key does not help.
+  for (const headers of [undefined, { authorization: "Bearer false" }])
+    for (const method of ["GET", "POST"])
+      assert.equal((await ask(method, "/sample/1", headers)).status, 403);
+});
+
+test("No kind of key opens what the command shows, or sends an event", async (t) => {
+  const { routes } = createDucky(fakeServices);
+  const { ask, finders } = await doorOf(t, "command", routes);
   for (const kind of finders)
     for (const [method, path] of [
       ["GET", "here"],
@@ -422,11 +429,15 @@ test("No kind of key opens what the command shows, or sends an event", async (t)
       ["GET", "events"],
       ["POST", "events"],
     ]) {
-      const response = await fetch(`${origin}/api/${path}`, {
-        method,
-        headers: { authorization: "Bearer " + kind, "x-ducky-token": "token" },
+      const { error, status } = await ask(method, "/api/" + path, {
+        ...{ authorization: "Bearer " + kind, [versionHeader]: "1" },
       });
-      assert.equal(response.status, 403, `${kind} ${method} ${path}`);
-      assert.match((await response.json()).error, /^This key can only /);
+      assert.equal(status, 403, `${kind} ${method} ${path}`);
+      assert.match(
+        error!,
+        method === "POST"
+          ? /^The command cannot|^This key can only /
+          : /^This key can only /,
+      );
     }
 });

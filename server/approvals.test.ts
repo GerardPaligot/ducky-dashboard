@@ -408,6 +408,7 @@ test("After a crash in the start without a design, somebody still decides", asyn
 
 test("A pause of the project holds a design for as long as it lasts", async (t) => {
   const s = await approving(t);
+  s.byMinute();
   await s.reading();
   await s.answer(change);
   for (const role of ["code", "tasks"]) {
@@ -445,7 +446,6 @@ test("The key of a design opens nothing else, and no other key opens it", async 
       {
         method,
         headers: {
-          ...{ origin: s.page().origin, "x-ducky-token": s.page().csrf },
           authorization: "Bearer " + key,
           ...(method === "POST" && { "content-type": "application/json" }),
         },

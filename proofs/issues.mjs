@@ -85,7 +85,6 @@ const snapshot = {
   projects: [app, notes],
   sources: [source("app"), source("notes")],
   errors: {},
-  csrf: "proof",
 };
 const scoped = (tasks, errors = {}) => ({
   ...snapshot,

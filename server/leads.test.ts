@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { firstLimits } from "../shared/limits.ts";
-import { leadBlanks, leadJob } from "../shared/chat.ts";
+import { leadBlanks, leadJob, leadPath } from "../shared/chat.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { describe } from "./leads.ts";
 import { createDucky } from "./server.ts";
@@ -36,8 +36,6 @@ test("The key opens only the state of its project and a proposal", async (t) => 
   const { origin, csrf } = l.w.page();
   assert.equal((await l.propose([step(1)])).status, 200);
   const { id, version } = (await l.proposed())!;
-  // Also with what the page has.
-  const page = { origin, "x-ducky-token": csrf };
   const { routes } = createDucky(l.w.services);
   const others = routes.filter((r) => r.path !== "/api/lead");
   assert.ok(others.length > 30);
@@ -46,7 +44,7 @@ test("The key opens only the state of its project and a proposal", async (t) => 
     const { status, body } = await l.ask(
       method as "GET",
       method === "GET" ? undefined : { type: "approve", id, version },
-      page,
+      {},
       sample,
     );
     // They take a key too, but only the one of a look, of a final check or of what
@@ -64,7 +62,9 @@ test("The key opens only the state of its project and a proposal", async (t) => 
   }
   assert.equal((await l.proposed())!.state.kind, "proposed");
   // Without its key, the page token does not open its way either.
-  const none = await l.ask("GET", undefined, { ...page, authorization: "" });
+  const none = await fetch(origin + leadPath, {
+    headers: { origin, "x-ducky-token": csrf },
+  });
   assert.equal(none.status, 401);
   const wrong = { authorization: "Bearer " + "x".repeat(43) };
   assert.equal((await l.ask("GET", undefined, wrong)).status, 401);

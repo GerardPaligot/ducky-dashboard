@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { historyReads, historyWorld } from "../server/history.fixture.ts";
 import { memory } from "../server/repositories.fixture.ts";
-import { createDucky } from "../server/server.ts";
+import { openPage } from "../server/page.fixture.ts";
 import { fakeServices } from "../server/services.fixture.ts";
 import { createSources } from "../server/sources/sources.ts";
 import { withPaths } from "../shared/history.ts";
@@ -37,7 +37,7 @@ const { needs } = (await import(here(rules).href)) as {
 const at = folder("measure");
 const world = historyWorld(at, memory, { history });
 const answer = historyReads(history);
-const { local } = createDucky({
+const { local } = openPage({
   ...fakeServices,
   ...createSources((command, args, heard) =>
     Promise.resolve(answer(command, args, heard)),
@@ -73,7 +73,7 @@ await get(page + "?now");
 const [overview, listed] = [await get("/api/snapshot"), await get(page)];
 
 const kept = JSON.parse(overview.text) as Snapshot & { refresh?: unknown };
-const { csrf: _, refresh: __, ...only } = kept;
+const { refresh: _, ...only } = kept;
 // The path of the folder has another length in each place.
 const bytes = Buffer.byteLength(
   JSON.stringify(only).replaceAll(world.root, "/".padEnd(93, "x")),

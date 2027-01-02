@@ -1,7 +1,14 @@
 // The one place that knows where Ducky is and with what this command may ask it, and the
 // only code that calls it.
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
-import { request, type OutgoingHttpHeaders } from "node:http";
+import {
+  Agent,
+  request,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type OutgoingHttpHeaders,
+  type ServerResponse,
+} from "node:http";
 import { z } from "zod";
 import {
   actionHeader,
@@ -9,7 +16,12 @@ import {
   writeCaller,
   type Signs,
 } from "../shared/caller.ts";
-import { commandVersion, versionHeader } from "../shared/command-version.ts";
+import {
+  addressHeader,
+  commandVersion,
+  versionHeader,
+} from "../shared/command-version.ts";
+import { doorsOf, isOwn } from "./doors.ts";
 import { clean } from "./text.ts";
 
 // The exit code: 1 for a refusal or no answer, 2 for wrong arguments.
@@ -63,6 +75,23 @@ function readKey(path: string, name: string) {
   return key;
 }
 
+export const noDatabase =
+  "Set DUCKY_DB to the database of this Ducky, so that the command does not ask another one.";
+
+// An empty variable counts as not set.
+function socketOf(env: Env) {
+  if (env.DUCKY_SOCKET) return env.DUCKY_SOCKET;
+  if (!env.DUCKY_DB && (env.DUCKY_PORT || env.DUCKY_ADDRESS))
+    throw new Failed(2, noDatabase);
+  const { command } = doorsOf(env.DUCKY_DB || undefined, env.HOME || undefined);
+  if (!isOwn(command))
+    throw new Failed(
+      1,
+      "Another account of this computer has the folder of the socket of Ducky, so nothing was sent.",
+    );
+  return command;
+}
+
 export function where(env: Env, keyFile?: string) {
   const address =
     env.DUCKY_ADDRESS || `http://127.0.0.1:${env.DUCKY_PORT || 4179}`;
@@ -75,13 +104,15 @@ export function where(env: Env, keyFile?: string) {
       2,
       "DUCKY_ADDRESS must look like http://127.0.0.1:4179, without a path.",
     );
+  const socket = socketOf(env);
   const file = keyFile ?? (env.DUCKY_KEY_FILE || undefined);
   const name = keyFile === undefined ? "DUCKY_KEY_FILE" : "--key";
   let known: string | undefined;
   return {
     address,
-    // The private one on a computer that Ducky reaches with SSH.
-    socket: env.DUCKY_SOCKET || undefined,
+    // Without a variable that says it, only Ducky knows the address of its page.
+    isGuess: !env.DUCKY_ADDRESS && !env.DUCKY_PORT,
+    socket,
     hasKey: file !== undefined,
     // Read only when something is sent, so that a wrong path never reads it.
     key: () =>
@@ -104,7 +135,8 @@ const seconds = 1000;
 const refusal = z.object({ error: z.string() });
 
 export function openService(env: Env, { action, keyFile, signs }: Asking) {
-  const { address, hasKey, key, socket } = where(env, keyFile);
+  const { address, hasKey, isGuess, key, socket } = where(env, keyFile);
+  let page = address;
   const silent = () =>
     new Failed(
       1,
@@ -119,12 +151,10 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
     path: string,
     {
       body,
-      headers,
       isRead,
       limit = 30 * seconds,
     }: {
       body?: string | Buffer;
-      headers?: OutgoingHttpHeaders;
       // Everybody may read it, so nobody has to look for the agent. This costs time on a Mac.
       isRead?: true;
       limit?: number;
@@ -139,14 +169,13 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
           socketPath: socket,
           method: body === undefined ? "GET" : "POST",
           headers: {
-            // Ducky compares it with its own address, also behind a socket.
+            // The Ducky of another computer compares it with its own address.
             host: new URL(address).host,
             [versionHeader]: commandVersion,
             ...(caller && { [callerHeader]: caller }),
             [actionHeader]: action,
             ...(authorization && { authorization }),
             ...(body !== undefined && { "content-type": "application/json" }),
-            ...headers,
           },
           signal: AbortSignal.timeout(limit),
         },
@@ -155,6 +184,8 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
             const parts: Buffer[] = [];
             for await (const part of response) parts.push(part);
             const said = response.headers[versionHeader.toLowerCase()];
+            const own = response.headers[addressHeader.toLowerCase()];
+            if (isGuess && typeof own === "string") page = own;
             resolve({
               status: response.statusCode ?? 0,
               bytes: Buffer.concat(parts),
@@ -210,13 +241,15 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
     return { value: data, raw };
   }
 
-  // Rejects when an agent runs this that Ducky started. Gives the token for a change.
+  // Rejects when an agent runs this that Ducky started.
   const mayAct = async () =>
-    (await parsed(await send("/api/command"), z.object({ csrf: z.string() })))
-      .value.csrf;
+    void (await parsed(await send("/api/command"), z.object({})));
 
   return {
-    address,
+    // Of the page, for a link.
+    get address() {
+      return page;
+    },
     hasKey,
     mayAct,
     // What Ducky knows, and the same as it came.
@@ -237,19 +270,15 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
         );
       return send(url.pathname + url.search, { body, limit: 300 * seconds });
     },
-    // Changes something, as the page does when there is no key.
+    // Changes something.
     async change<Schema extends z.ZodType>(
       path: string,
       body: unknown,
       schema: Schema,
       limit?: number,
     ): Promise<z.infer<Schema>> {
-      const headers: OutgoingHttpHeaders = {};
-      if (!hasKey) {
-        headers["x-ducky-token"] = await mayAct();
-        headers.origin = address;
-      }
-      const sent = { body: JSON.stringify(body), headers, limit };
+      if (!hasKey) await mayAct();
+      const sent = { body: JSON.stringify(body), limit };
       try {
         return (await parsed(await send(path, sent), schema)).value;
       } catch (error) {
@@ -264,3 +293,75 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
 }
 
 export type Service = ReturnType<typeof openService>;
+
+// How a request of the dashboard ended without an answer: it never left, or nobody knows.
+export type Away = "not sent" | "lost";
+
+// These are about one connection.
+const ofConnection = ["connection", "keep-alive", "transfer-encoding"];
+
+const open = new Agent({ keepAlive: true });
+
+// Gives a request to the service as it came, and its answer back, without reading either. A
+// change has a connection of its own, because one that was kept can close just as it is sent,
+// and then nobody knows if it arrived.
+export function pass(
+  req: IncomingMessage,
+  res: ServerResponse,
+  {
+    headers,
+    path,
+    receive = (given) => given,
+    socket,
+  }: {
+    headers: OutgoingHttpHeaders;
+    path: string;
+    // What the answer says to the browser.
+    receive?: (
+      given: IncomingHttpHeaders,
+      status: number,
+    ) => OutgoingHttpHeaders;
+    socket: string;
+  },
+): Promise<Away | undefined> {
+  const isRead = req.method === "GET";
+  const once = (again: boolean) =>
+    new Promise<Away | undefined>((resolve) => {
+      let arrived = false;
+      const sent = request({
+        ...{ socketPath: socket, path, headers, method: req.method },
+        agent: isRead ? open : false,
+      });
+      const stop = () => sent.destroy();
+      sent.on("socket", (to) => {
+        if (to.connecting) to.once("connect", () => (arrived = true));
+        else arrived = true;
+      });
+      sent.on("response", (answer) => {
+        const given = Object.fromEntries(
+          Object.entries(answer.headers).filter(
+            ([name]) => !ofConnection.includes(name),
+          ),
+        );
+        const status = answer.statusCode ?? 502;
+        res.writeHead(status, receive(given, status));
+        answer.pipe(res);
+        // A part of an answer must not look like a whole one.
+        answer.on("error", () => res.destroy());
+        answer.on("end", () => resolve(undefined));
+        answer.on("close", () => resolve(undefined));
+      });
+      sent.on("error", () => {
+        res.off("close", stop);
+        if (res.headersSent) {
+          res.destroy();
+          resolve(undefined);
+        } else if (again && sent.reusedSocket) resolve(once(false));
+        else resolve(arrived ? "lost" : "not sent");
+      });
+      res.once("close", stop);
+      if (isRead) sent.end();
+      else req.pipe(sent);
+    });
+  return once(isRead);
+}

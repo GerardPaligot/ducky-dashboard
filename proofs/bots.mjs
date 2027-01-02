@@ -385,7 +385,6 @@ await prove(async (tools) => {
     prs: server.prs,
     tasks: [task],
     errors: {},
-    csrf: "proof",
     bots: server.bots,
     projects: [
       withServices({

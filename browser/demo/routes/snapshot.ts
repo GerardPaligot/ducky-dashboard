@@ -141,7 +141,6 @@ export function overview(): Snapshot {
   ).map((t) => ({ ...t, linkedOnly: !own.has(t.id) || undefined }));
   return {
     ...data,
-    csrf: "demo",
     designs,
     held: projects.map((p) =>
       heldBy(p.id, view(p), {

@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { leadPath } from "../shared/chat.ts";
 import { commandVersion } from "../shared/command-version.ts";
+import { answering } from "../command/socket.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { openCommand } from "./command.ts";
 import { diskHere } from "./computers/disk.ts";
@@ -40,6 +41,7 @@ function world(t: TestContext) {
   const open = (at = address) =>
     openCommand({
       ...{ address: at, computers, dbPath, home: folder("home") },
+      socket: "/door/command.sock",
       note: (text) => notes.push(text),
     });
   const writes = () =>
@@ -48,12 +50,12 @@ function world(t: TestContext) {
 }
 
 // Runs a launcher as the shell of an agent does.
-const use = (launcher: string, args: string[], input = "") =>
+const use = (launcher: string, args: string[], input = "", env = {}) =>
   new Promise<{ code: unknown; out: string; err: string }>((resolve) => {
     const child = execFile(
       launcher,
       args,
-      { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } },
+      { encoding: "utf8", env: { PATH: "/usr/bin:/bin", ...env } },
       (error, out, err) => resolve({ code: error?.code ?? 0, out, err }),
     );
     child.stdin!.on("error", () => {});
@@ -133,13 +135,13 @@ test("The launcher runs the whole command here, and says when Node.js is gone", 
   const l = await leadWorld(t);
   l.w.services.shared = true;
   await l.w.restart();
-  const { origin } = l.w.page();
+  const { origin, socket } = l.w.page();
   const home = folder("home");
   // Neither a space nor a quote in a path can end a word of the shell.
   const dbPath = join(folder("command"), "a 'b", "ducky.sqlite");
   mkdirSync(dirname(dbPath));
   const command = openCommand({
-    ...{ address: origin, dbPath, home, note: assert.fail },
+    ...{ address: origin, dbPath, home, note: assert.fail, socket },
   });
   const launcher = (await command.at())!;
   assert.equal(launcher, join(dirname(dbPath), "ducky-command", "ducky"));
@@ -177,6 +179,25 @@ test("The launcher runs the whole command here, and says when Node.js is gone", 
   });
 });
 
+test("Two copies never reach each other, also when the shell names another one", async (t) => {
+  const copy = async (name: string) => {
+    const env = await answering(t, (_, res) => res.end(JSON.stringify(name)));
+    const command = openCommand({
+      ...{ address, home: folder("home"), note: assert.fail },
+      ...{ dbPath: join(folder(name), "a.sqlite"), socket: env.DUCKY_SOCKET },
+    });
+    return (await command.at())!;
+  };
+  const one = await copy("one");
+  const two = await copy("two");
+  const key = join(folder("key"), "one.header");
+  writeFileSync(key, `Authorization: Bearer ${"k".repeat(43)}\n`);
+  const env = { DUCKY_DB: dirname(two), DUCKY_PORT: "1" };
+  const ask = async (launcher: string) =>
+    (await use(launcher, ["ask", leadPath, "--key", key], "", env)).out;
+  assert.deepEqual(await Promise.all([ask(one), ask(two)]), ['"one"', '"two"']);
+});
+
 test("On another computer, the command goes through the private socket", async (t) => {
   const l = await leadWorld(t);
   const { origin } = l.w.page();
@@ -198,7 +219,7 @@ test("On another computer, the command goes through the private socket", async (
     state: () => ({ since: "" }),
   } as unknown as Link;
   const launcher = (await openCommand({
-    ...{ address: origin, dbPath: join(top, "x.sqlite"), home: top },
+    ...{ address: origin, dbPath: join(top, "x.sqlite"), home: top, socket },
     computers: { link: () => link, saved: () => [] },
     note: assert.fail,
   }).at("computer-1a2b3c4d"))!;
