@@ -15,6 +15,7 @@ import {
 import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { leadPath } from "../shared/chat.ts";
 import { commandVersion } from "../shared/command-version.ts";
 import { answering } from "../command/socket.fixture.ts";
@@ -22,6 +23,7 @@ import { folder } from "../testing/folder.ts";
 import { openCommand } from "./command.ts";
 import { ComputerAway } from "./computers/away.ts";
 import { diskHere } from "./computers/disk.ts";
+import { until } from "./computers/helper.fixture.ts";
 import { type Link } from "./computers/link.ts";
 import { computersWith, pretend } from "./computers/pretend.fixture.ts";
 import { type Command, runHere } from "./computers/run.ts";
@@ -74,9 +76,9 @@ test("Another computer gets the command once, and again when it changes", async 
     ducky.at(w.there.computer),
   ]);
   assert.deepEqual(paths, [w.launcher, w.launcher]);
-  assert.equal(w.writes(), 2);
+  assert.equal(w.writes(), 3);
   const files = readdirSync(w.there.path(w.agents)).sort();
-  assert.deepEqual(files, ["ducky", "ducky.mjs", "keys"]);
+  assert.deepEqual(files, ["ducky", "ducky.mjs", "keys", "no-key.header"]);
   const mode = (name: string) =>
     statSync(w.there.path(join(w.agents, name))).mode & 0o777;
   assert.deepEqual([mode("ducky"), mode("ducky.mjs")], [0o700, 0o600]);
@@ -88,14 +90,14 @@ test("Another computer gets the command once, and again when it changes", async 
   w.there.become("ready");
   assert.equal(await ducky.at(w.there.computer), w.launcher);
   assert.equal(await w.open().at(w.there.computer), w.launcher);
-  assert.equal(w.writes(), 2);
+  assert.equal(w.writes(), 3);
   // Another address of Ducky changes the launcher.
   await w.open("http://127.0.0.1:4001").at(w.there.computer);
-  assert.equal(w.writes(), 4);
+  assert.equal(w.writes(), 6);
   assert.notEqual(text(), first);
   rmSync(w.there.path(join(w.agents, "ducky.mjs")));
   await w.open("http://127.0.0.1:4001").at(w.there.computer);
-  assert.equal(w.writes(), 6);
+  assert.equal(w.writes(), 9);
   assert.deepEqual(w.notes, []);
 });
 
@@ -161,6 +163,75 @@ test("The command runs once a minute for the starts, and a refusal says that it 
   await assert.rejects(at, NotStarted);
 });
 
+test("An open page keeps the command ready, and a start still says why it cannot run", async (t) => {
+  const w = world(t);
+  let now = 0;
+  const ducky = w.open(address, () => now);
+  const ran = () =>
+    w.there.state.asked.filter((asked) => asked.startsWith(w.launcher)).length;
+  const runs = w.there.programs[w.launcher];
+  const at = () => ducky.at(w.there.computer, "/keys/one.header");
+  // The start shares the check that runs.
+  ducky.keepReady();
+  await at();
+  assert.equal(ran(), 1);
+  // A page asks every 15 seconds.
+  for (const [time, count] of [
+    [15_000, 1],
+    [30_000, 2],
+    [45_000, 2],
+    [60_000, 3],
+  ]) {
+    now = time;
+    ducky.keepReady();
+    await at();
+    assert.equal(ran(), count, String(time));
+  }
+
+  // A check that fails takes back the success of before, and the start says why.
+  w.there.programs[w.launcher] = fails();
+  now = 90_000;
+  ducky.keepReady();
+  await until(() => ran() === 4, "the check");
+  assert.deepEqual(w.notes, []);
+  await assert.rejects(at, NotStarted);
+  assert.equal(w.notes.length, 1);
+  // Its refusal stays for a minute, and then the page makes the command ready again.
+  w.there.programs[w.launcher] = runs;
+  now = 149_999;
+  ducky.keepReady();
+  await setImmediate();
+  await assert.rejects(at, NotStarted);
+  now = 180_000;
+  ducky.keepReady();
+  await at();
+
+  // Nothing runs on one that is away.
+  const before = w.there.state.asked.length;
+  w.there.become("away");
+  now = 240_000;
+  ducky.keepReady();
+  await setImmediate();
+  assert.equal(w.there.state.asked.length, before);
+});
+
+test("A computer where the files cannot be written is tried again at the start", async (t) => {
+  const w = world(t);
+  const ducky = w.open();
+  const { node } = w.there.programs;
+  let asked = 0;
+  w.there.programs.node = () => (asked++, fails()());
+  ducky.keepReady();
+  await until(() => asked === 1, "the files");
+  await setImmediate();
+  w.there.programs.node = node;
+  assert.equal(
+    await ducky.at(w.there.computer, "/keys/one.header"),
+    w.launcher,
+  );
+  assert.deepEqual(w.notes, []);
+});
+
 test("A computer that is away is tried again, and nothing is said about it", async (t) => {
   const w = world(t);
   const ducky = w.open();
@@ -191,10 +262,18 @@ test("The launcher runs the whole command here, and says when Node.js is gone", 
   const key = join(folder("key"), "one.header");
   writeFileSync(key, `Authorization: Bearer ${l.key}\n`);
   assert.equal(await command.at(undefined, key), launcher);
+  const none = join(dirname(launcher), "no-key.header");
+  assert.match(
+    (await use(launcher, ["ask", "/api/none", "--key", none])).out,
+    /error/,
+  );
   const read = await use(launcher, ["ask", leadPath, "--key", key]);
   assert.equal(read.code, 0, read.err);
   assert.deepEqual(JSON.parse(read.out), (await l.ask("GET")).body);
+  let asked = 0;
+  l.w.services.command = { ...command, keepReady: () => void asked++ };
   await l.w.get("snapshot");
+  assert.equal(asked, 1);
   const status = await use(launcher, ["status", "--all"]);
   assert.match(status.out, /Nothing needs you|Needs you/, status.err);
 

@@ -26,6 +26,8 @@ export const snapshot: Routes = ({ work, services, run }) => [
     path: "/api/snapshot",
     async answer({ device, query, remember }) {
       if (device) remember(device.token);
+      // A page that is open can start an agent or send a message at any time.
+      services.command?.keepReady();
       if (isNow(query)) services.pace.clicked(!device);
       return shown(run, await work.show(isNow(query)));
     },

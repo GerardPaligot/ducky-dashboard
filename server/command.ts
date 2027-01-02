@@ -20,6 +20,11 @@ const program = "ducky.mjs";
 const limit = 10_000;
 const leastNode = 22;
 const lasts = 60_000;
+// An open page asks every 15 seconds, so the last check is never older than a minute.
+const isFresh = 30_000;
+// What the check without a start gives as its key. No key of an agent is like it, and Ducky
+// answers it with a refusal.
+const noKey = "no-key.header";
 
 // Without a wait for the other work of the server.
 async function pack() {
@@ -85,7 +90,7 @@ export function openCommand({
   let packed: Promise<string> | undefined;
   const code = () => (packed ??= pack());
 
-  // Two files that the agents of one computer use, written again only when they change.
+  // The files that the agents of one computer use, written again only when they change.
   async function write(
     { disk, run }: Pick<Link, "disk" | "run">,
     folder: string,
@@ -110,8 +115,9 @@ export function openCommand({
       ...{ node: quoted(node), socket: socket && quoted(socket) },
     });
     if (known !== text || !isThere)
-      // The launcher last, because it names the other one.
+      // The launcher last, because it names the program.
       for (const [path, content, mode] of [
+        [join(folder, noKey), "Authorization: Bearer none\n", 0o600],
         [file, await code(), 0o600],
         [launcher, text, 0o700],
       ] as const) {
@@ -162,7 +168,14 @@ export function openCommand({
       failedAt?: number;
       // When the command last reached Ducky from there.
       reachedAt?: number;
+      // A check that no start asked for. It never rejects.
+      checking?: Promise<void>;
     }
+  >();
+  // When the last check that no start asked for began, for each connection.
+  const checks = new Map<
+    ComputerId | undefined,
+    { since: string; at: number }
   >();
 
   const isRecent = (at?: number) => at !== undefined && now() - at < lasts;
@@ -224,6 +237,7 @@ export function openCommand({
       const { run } = computer ? computers!.link(computer)! : { run: runHere };
       const version = () =>
         run({ argv: [launcher, "version"], timeout: limit });
+      if (keyFile && !isRecent(mine?.reachedAt)) await mine?.checking;
       if (!keyFile) await version();
       else if (!isRecent(mine?.reachedAt)) {
         runs = () =>
@@ -253,9 +267,50 @@ export function openCommand({
     }
   }
 
+  // Runs the command before a click needs it. It refuses nothing and says nothing: after a
+  // failure, the next start runs the command itself and says why.
+  function check(computer?: ComputerId) {
+    const path = written(computer);
+    const mine = tries.get(computer);
+    if (!mine) return void path.catch(() => {});
+    mine.checking = (async () => {
+      let launcher: string;
+      try {
+        launcher = await path;
+      } catch {
+        // The next start writes the files again.
+        if (mine.failedAt === undefined && tries.get(computer) === mine)
+          tries.delete(computer);
+        return;
+      }
+      try {
+        const { run } = computer
+          ? computers!.link(computer)!
+          : { run: runHere };
+        await reaches(run, launcher, join(dirname(launcher), noKey));
+        mine.reachedAt = now();
+      } catch {
+        mine.reachedAt = undefined;
+      }
+    })();
+  }
+
+  // For each place where an agent can work. Nobody waits for it, and one that is away refuses.
+  function keepReady() {
+    const others = (computers?.saved() ?? []).map(({ id }) => id);
+    for (const id of [undefined, ...others]) {
+      const since = (id && computers!.link(id)?.state().since) ?? "";
+      const last = checks.get(id);
+      if (last?.since === since && now() - last.at < isFresh) continue;
+      checks.set(id, { since, at: now() });
+      void check(id);
+    }
+  }
+
   let installed: LinkState | undefined;
   return {
     at,
+    keepReady,
     // For the terminal of the owner. Only the installed version does this.
     async install() {
       const launcher = await at().catch(() => undefined);
