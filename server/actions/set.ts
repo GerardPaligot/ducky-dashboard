@@ -107,6 +107,7 @@ export const set = defineShared({
   path: [
     ...["/api/projects/services", "/api/computers/runs-on"],
     ...["/api/task-places", "/api/harness", ...editPaths],
+    ...["/api/relay", "/api/update/repository"],
   ],
   input: z.strictObject({
     setting: text.min(1).max(200),

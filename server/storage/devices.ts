@@ -4,7 +4,7 @@ import { devices, type Device } from "../../shared/schema/devices.ts";
 import { type NotificationChoices } from "../../shared/schema/notifications.ts";
 import { createKeys, type Keys, type Subscription } from "../push.ts";
 
-const keyLifetime = 10 * 60 * 1000;
+export const keyLifetime = 10 * 60 * 1000;
 
 // No I, L, O or U, which are easy to misread.
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

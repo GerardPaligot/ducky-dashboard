@@ -19,16 +19,9 @@ const routes: Route[] = Object.values(features).flatMap((open) =>
 
 const posts = routes.filter((r) => r.method === "POST");
 
-// The setup of Ducky, which has no command yet. See #320.
-const ofSetup = [
-  ...["/api/accounts"],
-  ...["/api/task-commands", "/api/task-commands/try", "/api/stand-ins"],
-  ...["/api/computers", "/api/computers/check", "/api/tools"],
-  ...[],
-  ...["/api/notifications", "/api/devices/key", "/api/devices/remove"],
-  ...["/api/pair", "/api/relay", "/api/relay/remove", "/api/update"],
-  ...["/api/update/repository"],
-];
+// Another device uses these for itself, so the owner has no command for them.
+const isElsewhere = ({ access }: Route) =>
+  access?.only === "device" || access?.only === "newcomer";
 
 // Only a click confirms a text from outside.
 const ofPage = ["/api/outside"];
@@ -55,9 +48,11 @@ test("Each action has a route of the page and a command", () => {
 });
 
 test("Each change of the owner has an action, or a reason to have none", () => {
-  const own = posts.filter(isForOwner).map((r) => r.path);
+  const own = posts
+    .filter((r) => isForOwner(r) && !isElsewhere(r))
+    .map((r) => r.path);
   const used = new Set(actions.flatMap((a) => a.path));
-  const known = [...ofSetup, ...ofPage, ...ofCommand];
+  const known = [...ofPage, ...ofCommand];
   assert.deepEqual(
     own.filter((path) => !used.has(path) && !known.includes(path)),
     [],

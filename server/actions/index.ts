@@ -8,6 +8,11 @@ import { learnedActions } from "./learned.ts";
 import { markActions } from "./marks.ts";
 import { goOn, pause, planActions } from "./plan.ts";
 import { set } from "./set.ts";
+import { accountActions } from "./setup-accounts.ts";
+import { computerActions } from "./setup-computers.ts";
+import { deviceActions } from "./setup-devices.ts";
+import { listActions } from "./setup-lists.ts";
+import { updateActions } from "./setup-update.ts";
 import { botActions } from "./setup-bots.ts";
 import { projectActions } from "./setup-projects.ts";
 import { teamActions } from "./setup-teams.ts";
@@ -22,6 +27,8 @@ export const actions: Action[] = [
   ...[...planActions, ...chatActions, ...markActions, ...learnedActions],
   ...compassActions,
   ...[merge, complete, clean, ...endActions],
+  ...[...computerActions, ...deviceActions, ...accountActions],
+  ...[...listActions, ...updateActions],
   ...[
     openWork,
     set,

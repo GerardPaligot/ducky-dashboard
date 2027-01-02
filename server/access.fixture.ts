@@ -20,10 +20,14 @@ const sample = (path: string) =>
 
 export type Answer = { status: number; error?: string; cookie?: string };
 
-export async function start(t: TestContext) {
+export async function start(
+  t: TestContext,
+  more: Partial<typeof fakeServices> = {},
+) {
   const { local, remote, routes } = createDucky(
     {
       ...fakeServices,
+      ...more,
       readSources: async () => ({ tasks: [], prs: [], errors: {} }),
     },
     publicOrigin,
@@ -96,5 +100,5 @@ export async function start(t: TestContext) {
     assert.ok(cookie);
     return { cookie };
   }
-  return { send, token, pair, routes };
+  return { send, token, pair, routes, origin: origins.mac };
 }

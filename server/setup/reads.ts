@@ -3,6 +3,10 @@ import { taskServices } from "../../services/index.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { linkOf } from "../../shared/follow-sync.ts";
 import { noSsh, toolsOn, wayName } from "../../shared/schema/computers.ts";
+import {
+  notificationChoices,
+  notificationNames,
+} from "../../shared/schema/notifications.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   type SetupAnswer,
@@ -12,7 +16,7 @@ import {
   type SetupValue,
 } from "../../shared/schema/setup.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
-import { writers } from "../../shared/schema/task-commands.ts";
+import { writerNames } from "../../shared/schema/task-commands.ts";
 import { teamNameOf } from "../../shared/team.ts";
 import { sourceLink } from "../../shared/tasks.ts";
 import { toolName } from "../../shared/tool-names.ts";
@@ -312,12 +316,11 @@ function devices(
             note: "This device receives nothing. Only its own page can turn them on.",
           }),
           rows: now
-            ? [
-                row("agents", "Agents", onOff(now.agents)),
-                row("prs", "Pull requests", onOff(now.prs)),
-                row("titles", "With the titles", onOff(now.titles)),
-                row("remind", "Remind me", onOff(now.remind)),
-              ]
+            ? notificationChoices
+                .keyof()
+                .options.map((key) =>
+                  row(key, notificationNames[key], onOff(now[key])),
+                )
             : [],
         },
       ],
@@ -416,12 +419,6 @@ async function accounts(ducky: Context, asked: Asked): Promise<SetupAnswer> {
   };
 }
 
-const writersNames: Record<(typeof writers.options)[number], string> = {
-  me: "only me",
-  team: "my team",
-  others: "others too",
-};
-
 function lists({ taskCommands }: Context, { name }: Asked): SetupAnswer {
   const all = taskCommands.all();
   const label =
@@ -432,7 +429,7 @@ function lists({ taskCommands }: Context, { name }: Asked): SetupAnswer {
       sections: [
         {
           ...(!all.length && { note: "Ducky has no list of yours yet." }),
-          rows: all.map((l) => row(l.id, l.name, writersNames[l.writers])),
+          rows: all.map((l) => row(l.id, l.name, writerNames[l.writers])),
         },
       ],
     };
@@ -445,7 +442,7 @@ function lists({ taskCommands }: Context, { name }: Asked): SetupAnswer {
           row("id", "ID", list.id),
           row("list", "Command that lists the tasks", list.list),
           row("done", "Command that marks one as done", list.done ?? none),
-          row("writers", "Who can write in it", writersNames[list.writers]),
+          row("writers", "Who can write in it", writerNames[list.writers]),
         ],
       },
     ],

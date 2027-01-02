@@ -79,3 +79,12 @@ export const choice = (names: Record<string, string>): Allowed => ({
 export const switched = (
   names: Record<"on" | "off", string> = { on: "On", off: "Off" },
 ) => choice({ on: names.on, off: names.off });
+
+// A higher number, or none at all.
+export const isRaised = (before: SetupValue, after: SetupValue) =>
+  (Number(after) || Infinity) > (Number(before) || Infinity);
+
+export const raised: Setting["asks"] = (_, before, after) =>
+  isRaised(before, after)
+    ? "More agents can then work at the same time, and use more of your subscription."
+    : undefined;

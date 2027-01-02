@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, CircleX, Plus, RefreshCw } from "lucide-react";
 import { useId, useState } from "react";
 import {
+  computerAllows,
   computerList,
   computerName,
   isPaired,
@@ -111,11 +112,7 @@ function ToolFields({
 
 // What the owner allows by turning it on.
 const Allows = ({ name }: { name: string }) => (
-  <small>
-    When it is on, agents work there with the files, the accounts and the
-    commands of your account on {name}. They get your tasks, and a key for their
-    answers to Ducky.
-  </small>
+  <small>{computerAllows(name)}</small>
 );
 
 function SshField({

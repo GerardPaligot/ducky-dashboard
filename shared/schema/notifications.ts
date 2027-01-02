@@ -12,6 +12,14 @@ export const notificationChoices = z.strictObject({
 
 export type NotificationChoices = z.infer<typeof notificationChoices>;
 
+// The words of the page.
+export const notificationNames: Record<keyof NotificationChoices, string> = {
+  agents: "Agents",
+  remind: "Remind me",
+  prs: "Pull requests",
+  titles: "Show titles",
+};
+
 export const notificationSettings = z.object({
   key: z.string(),
   // Absent when this device receives nothing.

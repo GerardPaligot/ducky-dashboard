@@ -13,6 +13,7 @@ import {
 import { type Places } from "../../shared/team.ts";
 import { type Context } from "../context.ts";
 import { actions } from "../actions/index.ts";
+import { markOf } from "../actions/setup-lists.ts";
 import { testActions } from "../actions/setup-tests.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { lookFor, seenOf } from "./again.ts";
@@ -22,11 +23,15 @@ import { invented } from "./setup.fixture.ts";
 const ofTests = testActions.map((a) => a.name);
 
 const setup = ({ command, name }: { command: string; name: string }) =>
-  ["set", "project", "bot", "team"].includes(command) || ofTests.includes(name);
+  [
+    ...["set", "project", "bot", "team", "computer", "device"],
+    ...["account", "list", "update"],
+  ].includes(command) || ofTests.includes(name);
 
 // Those that never ask for a code. Nothing looks for their lost answer.
 const never = [
   ...["bot-keep", "bot-keep-names", "team-rename"],
+  ...["computer-off", "computer-rename", "computer-check", "computer-try"],
   ...["bug-test-stop", "bug-test-mark", "bug-test-bug"],
 ];
 
@@ -41,7 +46,7 @@ test("Each new action that can have a code says later if it happened", () => {
 const look = (name: string, ducky: Context, seen: Record<string, string>) =>
   actions.find((a) => a.name === name)!.happened!(ducky, {
     seen,
-    takenAt: "2026-01-02",
+    takenAt: "2026-01-02T00:00:00.000Z",
   } as Confirmation);
 
 const ducky = (more: Record<string, unknown> = {}) =>
@@ -159,4 +164,117 @@ test("A bug test is there, and its change is dropped, or not", async () => {
   assert.equal(await at("bug-test-start"), "nothing");
   assert.equal(await at("bug-test-drop", { dropped: true }), "done");
   assert.equal(await at("bug-test-drop", {}), "nothing");
+});
+
+test("A computer is there as the owner chose it", async () => {
+  const at = (name: string, saved: object[], seen: Record<string, string>) =>
+    look(
+      name,
+      ducky({ services: { computers: { saved: () => saved } } }),
+      seen,
+    );
+  const tower = {
+    ...{ id: "computer-1", name: "Tower", ssh: "tower", on: false },
+    paseo: true,
+  };
+  const kept = (on: boolean) => ({
+    ...{ name: "Tower", ssh: "tower", paseo: true, on },
+  });
+  const added = seenOf({ name: "tower" }, undefined, kept(false));
+  assert.equal(await at("computer-add", [tower], added), "done");
+  assert.equal(await at("computer-add", [], added), "nothing");
+  for (const name of ["computer-on", "computer-tools"]) {
+    const on = seenOf({ id: tower.id }, kept(false), kept(true));
+    assert.equal(await at(name, [{ ...tower, on: true }], on), "done");
+    assert.equal(await at(name, [tower], on), "nothing");
+    assert.equal(await at(name, [], on), undefined);
+  }
+  const paired = (pairings: object[]) =>
+    ducky({ services: { relay: { look: () => ({ pairings }) } } });
+  const gone = lookFor({ id: "one" });
+  assert.equal(await look("computer-unpair", paired([]), gone), "done");
+  const still = paired([{ id: "one" }]);
+  assert.equal(await look("computer-unpair", still, gone), "nothing");
+});
+
+test("A device is there, or has the notifications of the change", async () => {
+  const choices = { agents: true, prs: true, titles: false, remind: true };
+  const devices = {
+    list: () => [{ id: id(60) }],
+    subscriptions: () => [{ deviceId: id(60), choices }],
+  };
+  const at = (name: string, seen: Record<string, string>) =>
+    look(name, ducky({ devices }), seen);
+  assert.equal(await at("device-pair", {}), "nothing");
+  assert.equal(await at("device-remove", lookFor({ id: id(60) })), "nothing");
+  assert.equal(await at("device-remove", lookFor({ id: id(61) })), "done");
+  const before = { ...choices, titles: true };
+  const changed = seenOf({ id: id(60) }, before, choices);
+  assert.equal(await at("device-notifications", changed), "done");
+  const other = seenOf({ id: id(60) }, before, null);
+  assert.equal(await at("device-notifications", other), undefined);
+});
+
+test("An account is the one of the change, or the one before", async () => {
+  const ref = { orchestrator: "paseo", provider: "codex" };
+  const of = { ...ref, sourceId: app };
+  const projects = { ...ducky().projects, preferredAccount: () => "work" };
+  const first = (before?: string, after?: string) =>
+    look("account-default", ducky({ projects }), seenOf(of, before, after));
+  assert.equal(await first(undefined, "work"), "done");
+  assert.equal(await first("work", undefined), "nothing");
+  const key = { ...ref, account: "home", computer: "computer-1a2b3c4d" };
+  const standIns = { get: () => undefined };
+  const allowed = (before?: string, after?: string) =>
+    look("account-allow", ducky({ standIns }), seenOf(key, before, after));
+  assert.equal(await allowed("work", undefined), "done");
+  assert.equal(await allowed(undefined, "work"), "nothing");
+});
+
+test("A list is confirmed since the code, or has the commands before", async () => {
+  const list = { name: "Chores", list: "cat chores", writers: "me" };
+  const row = (confirmedAt?: string) => ({
+    ...{ ...list, id: id(70), revision: 1, confirmedAt },
+  });
+  const at = (name: string, rows: object[], seen: Record<string, string>) =>
+    look(
+      name,
+      ducky({ taskCommands: { all: () => rows, get: () => rows[0] } }),
+      seen,
+    );
+  const digest = markOf({ ...list, writers: "me" });
+  const added = (confirmedAt: string) =>
+    at("list-add", [row(confirmedAt)], lookFor({ digest }));
+  assert.equal(await added("2026-01-03T00:00:00.000Z"), "done");
+  // The same list from before is not the new one.
+  assert.equal(await added("2026-01-01T00:00:00.000Z"), "nothing");
+  const kept = { ...list, done: undefined, isConfirmed: true };
+  const changed = seenOf({ id: id(70) }, { ...kept, name: "Old" }, kept);
+  assert.equal(await at("list-change", [row("2026")], changed), "done");
+  assert.equal(await at("list-change", [row()], changed), undefined);
+  assert.equal(await at("list-try", [row()], {}), undefined);
+});
+
+test("An update counts from the code on, also when it fails later", async () => {
+  const commit = "b".repeat(40);
+  const at = (live: string, run?: object) =>
+    look(
+      "update-install",
+      ducky({
+        services: {
+          updates: { lastRun: () => run, status: async () => ({ live }) },
+        },
+      }),
+      lookFor({ commit }),
+    );
+  const old = { commit: "a".repeat(40) } as never;
+  const began = { commit, at: "2026-01-03T00:00:00.000Z", step: "check" };
+  assert.equal(await at(old, began), "done");
+  const failed = { ...began, step: "failed" };
+  assert.equal(await at(old, { ...failed, during: "check" }), "done");
+  assert.equal(await at(old, { ...failed, during: "start" }), "nothing");
+  const before = { ...began, at: "2026-01-01T00:00:00.000Z" };
+  assert.equal(await at(old, before), "nothing");
+  assert.equal(await at(old), "nothing");
+  assert.equal(await at({ commit } as never), "done");
 });

@@ -349,6 +349,8 @@ export function openUpdates({
   return {
     status,
     lastRun,
+    // The repository of Ducky itself, without a choice of the owner.
+    usual: own,
     // Changes where the updates come from, and installs nothing. Resolves with the reason
     // when it does not change.
     async follow(wanted: string | null) {

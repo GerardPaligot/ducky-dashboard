@@ -75,6 +75,7 @@ import {
   wordsIn,
   type At,
   type Setting,
+  raised,
 } from "./setting.ts";
 
 export const workflowAt = ({ places, sourceId }: At) =>
@@ -446,12 +447,6 @@ const starts: Setting[] = [
       sent({ type: "refining", sourceId, on: isOn(value) }),
   },
 ];
-
-// A higher number, or none at all.
-const raised = (_: At, before: SetupValue, after: SetupValue) =>
-  (Number(after) || Infinity) > (Number(before) || Infinity)
-    ? "More agents can then work at the same time, and use more of your subscription."
-    : undefined;
 
 const limits: Setting[] = [
   {

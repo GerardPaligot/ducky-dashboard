@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import {
+  notificationNames,
   notificationSettings,
   type NotificationChoices,
 } from "../../shared/schema/notifications.ts";
@@ -14,25 +15,18 @@ const path = "/api/notifications";
 
 const initial: NotificationChoices = { agents: true, prs: true, titles: false };
 
-const options: [keyof NotificationChoices, string, string][] = [
+const options: [keyof NotificationChoices, string][] = [
   [
     "agents",
-    "Agents",
     "An agent finishes, fails or needs input. A planned agent starts or needs you.",
   ],
   [
     "remind",
-    "Remind me",
     "Ducky tells you again after 15 minutes and after 4 hours, not between 22:00 and 8:00.",
   ],
-  [
-    "prs",
-    "Pull requests",
-    "CI fails, changes are requested or your review is requested.",
-  ],
+  ["prs", "CI fails, changes are requested or your review is requested."],
   [
     "titles",
-    "Show titles",
     "Include the title of the agent or pull request. It can appear on your lock screen.",
   ],
 ];
@@ -102,7 +96,7 @@ export function Notifications() {
           </p>
           {choices && (
             <div className="panel notification-choices">
-              {options.map(([id, label, text]) => (
+              {options.map(([id, text]) => (
                 <label key={id} className="row select-project">
                   <input
                     type="checkbox"
@@ -113,7 +107,7 @@ export function Notifications() {
                     }
                   />
                   <span>
-                    <b>{label}</b>
+                    <b>{notificationNames[id]}</b>
                     <small>{text}</small>
                   </span>
                 </label>

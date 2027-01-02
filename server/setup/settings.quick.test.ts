@@ -109,12 +109,24 @@ const changes: Change[] = [
   ["limits.running", "2", "3", true],
   ["limits.running", "2", "same", true],
   ["limits.running", "same", "3", false],
+  ["limits.agents", "3", "4", true],
+  ["limits.agents", "3", "none", true],
+  ["limits.agents", "none", "3", false],
+  ["limits.agents.Tower", "3", "4", true],
+  ["limits.account", "90", "none", true],
+  ["limits.account", "90", "80", false],
+  ["relay.address", "none", "https://relay.example.com", true],
+  ["relay.address", "https://relay.example.com", "none", true],
+  ["updates.repository", "example/ducky", "sample/ducky", true],
   ["harness", "ducky", ["build: write"], true],
   ["harness", ["build: write"], "ducky", true],
 ];
 
 test("A change needs a code when it gives a right, spends more or removes something", () => {
-  const at = placeIn(app);
+  const tower = { id: "computer-1a2b3c4d", name: "Tower" };
+  const at = placeIn(app, {
+    more: { services: { computers: { saved: () => [tower] } } },
+  });
   for (const [key, before, after, asks] of changes) {
     const setting = allSettings(at.ducky).find((s) => s.key === key);
     assert.ok(setting && (setting.request ?? setting.edit), key);
@@ -160,4 +172,26 @@ test("Each choice about the workflow of a project has a setting", async () => {
   }
   // A bot has the rule of its review. See `bot-fields.quick.test.ts`.
   assert.deepEqual([...sent, "rule"].sort(), [...ofPlace].sort());
+});
+
+test("The address of the relay and of the updates is one that Ducky can use", async () => {
+  const services = { relay: {}, updates: { usual: "example/ducky" } };
+  const at = placeIn("", { more: { services } });
+  const sent = async (key: string, given: string) => {
+    const setting = settingsAt(at).find((s) => s.key === key)!;
+    const value = await setting.normal!(at, given);
+    return (await setting.request!(at, value, given)).request;
+  };
+  const relay = "https://relay.example.com";
+  assert.deepEqual(await sent("relay.address", relay + "/"), { url: relay });
+  assert.deepEqual(await sent("relay.address", "none"), { url: null });
+  await assert.rejects(
+    sent("relay.address", relay + "/path"),
+    /without a path/,
+  );
+  const from = (name: string) => sent("updates.repository", name);
+  for (const name of ["usual", "Example/Ducky"])
+    assert.deepEqual(await from(name), { repository: null });
+  assert.deepEqual(await from("sample/ducky"), { repository: "sample/ducky" });
+  await assert.rejects(from("sample"), /owner\/name/);
 });

@@ -158,6 +158,8 @@ type Group = {
   options: Option[];
   // The options that only its actions take.
   takes?: Option[];
+  // It has nothing to show by its name.
+  single?: true;
 };
 
 const groups: Group[] = [
@@ -180,6 +182,7 @@ const groups: Group[] = [
   {
     ...{ name: "computer", part: "computers", one: "Studio", near: ofDucky },
     ...{ about: "Shows your other computers, or one of them.", options: [] },
+    takes: ["computer"],
   },
   {
     ...{ name: "device", part: "devices", one: "iPhone", near: ofDucky },
@@ -189,11 +192,17 @@ const groups: Group[] = [
     ...{ name: "account", part: "accounts", one: "work", near: nearProject },
     about: "Shows the accounts of each tool, or one of them.",
     options: ["project"],
+    takes: ["tool"],
   },
   {
     ...{ name: "list", part: "lists", one: "Chores", near: ofDucky },
     about: "Shows the task lists that your own commands read, or one of them.",
     options: [],
+  },
+  {
+    ...{ name: "update", part: "update", one: "install", near: ofDucky },
+    about: "Shows the version of Ducky, and the one that you can install.",
+    ...{ options: [], single: true },
   },
 ];
 
@@ -215,20 +224,21 @@ const group = ({
   one,
   options,
   part,
+  single,
   takes = [],
   ...rest
 }: Group): Command => ({
   ...rest,
   about: `${rest.about} With another word, changes them: ducky ${rest.name} help lists the words.`,
-  usage: `${usageFor(`${rest.name} [show <name> | <action> <values>]`, options)}
+  usage: `${usageFor(`${rest.name} [${single ? "" : "show <name> | "}<action>${single ? "" : " <values>"}]`, options)}
       ${[...takes.map((o) => `[--${o} <${o === "where" ? "here or team" : o}>]`), actionUsage].join(" ")}`,
-  example: `ducky ${rest.name} show ${one}`,
+  example: `ducky ${rest.name} ${single ? one : "show " + one}`,
   answers: jsonAnswer,
   options: [...new Set([...actionOptions, ...options, ...takes])],
   kind: "owner",
   async run(given, tools) {
     const [word, ...words] = given.values;
-    if (word !== undefined && word !== "show") {
+    if (word !== undefined && (single || word !== "show")) {
       const rows = await actionsFor(tools, rest.name);
       if (word === "help") return rows.map(actionText).join("\n");
       const row = rows.find((a) => a.name === `${rest.name}-${word}`);
@@ -296,19 +306,6 @@ export const setupCommands: Command[] = [
     async run(given, tools) {
       nothing(given);
       return shown(given, tools, "learned", await ofProject(given, tools));
-    },
-  },
-  {
-    name: "update",
-    usage: usageFor("update", []),
-    about: "Shows the version of Ducky, and the one that you can install.",
-    example: "ducky update",
-    answers: jsonAnswer,
-    options: ["json"],
-    kind: "owner",
-    async run(given, tools) {
-      nothing(given);
-      return shown(given, tools, "update", {});
     },
   },
 ];

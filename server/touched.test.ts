@@ -12,6 +12,7 @@ const expected: Record<string, "ducky" | "everything" | "named"> = {};
 const ducky = [
   ...["/api/bots", "/api/stars", "/api/limits", "/api/quiet"],
   ...["/api/show-again", "/api/notifications", "/api/devices/remove"],
+  "/api/devices/notifications",
   ...[
     "/api/harness",
     "/api/pair",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { notificationChoices } from "../../shared/schema/notifications.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
 // One device must not manage the others.
@@ -32,6 +33,29 @@ export const devices: Routes = ({ devices, publicOrigin }) => [
       const parsed = z.object({ id: z.uuid() }).safeParse(value);
       if (!parsed.success) return refuse(400, "Choose a paired device.");
       devices.remove(parsed.data.id);
+      return ok();
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/devices/notifications",
+    touches: "ducky",
+    access,
+    answer({ value }) {
+      const { data } = z
+        .strictObject({ id: z.uuid(), choices: notificationChoices.nullable() })
+        .safeParse(value);
+      if (!data) return refuse(400, "Choose a paired device and what it gets.");
+      const { choices, id } = data;
+      const now = devices.subscriptions().find((s) => s.deviceId === id);
+      // Its browser alone has the address for them.
+      if (!now)
+        return refuse(
+          409,
+          "This device receives nothing. Only its own page can turn them on.",
+        );
+      if (choices) devices.subscribe(id, now.to, choices);
+      else devices.unsubscribe(id);
       return ok();
     },
   },
