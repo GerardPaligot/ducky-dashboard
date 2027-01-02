@@ -9,7 +9,9 @@ import {
 } from "../shared/schema/launch.ts";
 import { promptsOf } from "../shared/start-prompts.ts";
 import { stable } from "../shared/team.ts";
+import { NotStarted } from "./refusal.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
+import { outsideIn, written } from "./outside.fixture.ts";
 import { studio } from "./designs.fixture.ts";
 import { onGitHub, uuid, world, type World } from "./workflows.fixture.ts";
 
@@ -122,10 +124,17 @@ test("ducky start sends what the form of the page sends for the same choices", a
     condition: { type: "task", id: "example/app#2" },
   });
   assert.equal(s.state.started.length, 0, "Nothing started for a look");
+
+  // Somebody who works there now matters only for later, when Ducky asks.
+  await s.launch();
+  const note =
+    /already works on this task.*Ducky asks you again when it is time to start/;
+  const busy = await propose({ task: "1", bot, after: "2" });
+  assert.match(busy.shown.warnings.join(), note);
 });
 
 test("ducky start takes the work of a pull request", async (t) => {
-  const w = await world(t);
+  const w = await world(t, {}, "orca");
   const { confirm, propose, same } = commands(w);
   const first = await w.launch({ ...w.approved(), workflow: undefined });
   w.write(first);
@@ -165,10 +174,11 @@ test("ducky start takes the work of a pull request", async (t) => {
 
   // The agent that wrote it solves its conflicts, until the owner names a bot.
   const solve = { pull: 7, use: "conflict-fixer" };
-  await sends(solve, {
+  const solved = await sends(solve, {
     ...{ ...pull, profile: "conflict-fixer", existingAgentId: writer },
     ...{ bot: undefined, account: undefined },
   });
+  assert.match(solved.shown.warnings.join(), /^Orca also uses this account/);
   await sends(
     { ...solve, bot: "Bot 4" },
     { ...fields("conflict-fixer", 4), worktreeId },
@@ -200,11 +210,70 @@ test("Ducky saves the text of an idea only with the code, just before its agent"
   assert.equal(hired.status, 200, JSON.stringify(hired.body));
   const { confirm, propose } = commands(w);
   const idea = { idea: "Cache the list\nIt is slow with many notes." };
+  const saved = () => {
+    const db = new DatabaseSync(w.dbPath, { readOnly: true });
+    const rows = db.prepare("SELECT record FROM writtenWorks").all();
+    db.close();
+    return rows.length;
+  };
+  const lost = await propose(idea);
+  assert.equal(saved(), 0);
+  // The agent does not start, and the next try uses the text that is saved.
+  const { answer } = w.state;
+  w.state.answer = () => Promise.reject(new NotStarted("Nothing came."));
+  const ended = await confirm(idea, lost.code);
+  assert.ok(ended.state === "refused", JSON.stringify(ended));
+  assert.match(ended.says, /Ducky saved your text/);
+  assert.equal(saved(), 1);
+  w.state.answer = answer;
   const thought = await propose(idea);
-  const saved = async () => (await w.read()).tasks.map((task) => task.title);
-  assert.ok(!(await saved()).includes("Cache the list"));
   const started = await confirm(idea, thought.code);
-  assert.equal(started.state, "done", JSON.stringify(started));
-  assert.equal(w.state.started.length, 1);
-  assert.ok(started.state === "done" && started.ids.task);
+  assert.equal(saved(), 1);
+  assert.ok(started.state === "done", JSON.stringify(started));
+  assert.deepEqual(
+    w.state.started.map(({ taskId }) => taskId),
+    [started.ids.task, started.ids.task],
+  );
+});
+
+test("ducky start warns about an account over its limit, as the form does", async (t) => {
+  const w = await world(t);
+  const at = new Date().toISOString();
+  const windows = [{ kind: "week" as const, used: 97 }];
+  w.state.quotas.paseo = [{ provider: "codex", account: "codex", at, windows }];
+  // Ducky asks for these numbers at most once a minute.
+  await w.restart();
+  // The record of the code leaves it out, because it changes alone.
+  const { body } = await w.post("confirmations/propose", {
+    ...{ action: "start", projectId: w.project.id },
+    input: { task: "1", bot: "Bot 1" },
+  });
+  const asked = body as Outcome;
+  assert.ok(asked.state === "shown", JSON.stringify(asked));
+  assert.match(
+    asked.shown.warnings.join(),
+    /used 97% of its limit for the week, .*The agent can stop before/,
+  );
+});
+
+test("A text that Ducky gives to the agent is shown, and a change of it needs a new code", async (t) => {
+  const w = await world(t);
+  const texts = outsideIn(w);
+  const given = (body: string) =>
+    written({ body, standing: "team", given: true });
+  texts.all = given("Show a map.");
+  const { confirm, propose } = commands(w);
+  const input = { task: "1", bot: "Bot 1" };
+  const first = await propose(input);
+  assert.ok(first.shown.lines.includes("Text of example/app#1: Show a map."));
+  assert.match(first.shown.prompts!.at(-1)!.text, /> Show a map\./);
+  texts.all = given("Show a list.");
+  const changed = await confirm(input, first.code);
+  assert.ok(changed.state === "changed", JSON.stringify(changed));
+  assert.ok(
+    changed.shown.lines.includes("Text of example/app#1: Show a list."),
+  );
+  assert.equal(w.state.started.length, 0);
+  assert.equal((await confirm(input, changed.code)).state, "done");
+  assert.match(w.state.started[0].prompt, /> Show a list\./);
 });

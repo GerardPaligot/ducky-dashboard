@@ -1,4 +1,5 @@
 // What the terminal prints.
+import { adviceText } from "../shared/asking.ts";
 import {
   type Base,
   type Need,
@@ -50,9 +51,18 @@ const paragraphs = (...parts: string[][]) =>
     .join("\n\n");
 
 // The ID names what has no task number in another command.
-const needLine = ({ id, projects, reason, since, taskId, title }: Need) => {
+const needLine = ({
+  id,
+  projects,
+  reason,
+  since,
+  taskId,
+  title,
+  ...asks
+}: Need) => {
+  const { detail, recommend } = asks;
   const where = projects.map((p) => p.name).join(", ");
-  return `  ${title}: ${reason}${lasting(since)}${where && ` (${where})`}${!taskId && id ? `, ID ${id}` : ""}`;
+  return `  ${title}: ${reason}${lasting(since)}${where && ` (${where})`}${!taskId && id ? `, ID ${id}` : ""}${recommend ? `${detail ? `\n    ${detail}` : ""}\n    ${adviceText(recommend)}` : ""}`;
 };
 
 // The number is the one of the page, which does not count what is in no project.
@@ -133,7 +143,10 @@ export function taskText(task: TaskAnswer) {
       ...(project ? [`Project: ${project.name}`] : []),
       `State: ${state.label}${lasting(state.since)}`,
       ...(state.detail ? [state.detail] : []),
-      ...needs.map(({ reason }) => `Needs you: ${reason}`),
+      ...needs.flatMap(({ reason, recommend }) => [
+        `Needs you: ${reason}`,
+        ...(recommend ? [adviceText(recommend)] : []),
+      ]),
       ...(next ? [`Next: ${next.name}`] : []),
     ],
     steps.length

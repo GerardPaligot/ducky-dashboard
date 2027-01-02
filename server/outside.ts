@@ -138,14 +138,14 @@ export function createOutside({
       if (!fromOutside(origin)) {
         const { body, digest, title } = origin;
         const text = givenPrompt({ taskId, title, body });
-        return [{ taskId, digest, text, isOutside: false }];
+        return [{ taskId, body, digest, text, isOutside: false }];
       }
       const confirmed = confirmedOf(taskId, origin);
       if (confirmed) {
         asked.delete(taskId);
-        const { digest } = confirmed;
+        const { body, digest } = confirmed;
         const text = confirmedPrompt(confirmed);
-        return [{ taskId, digest, text, isOutside: true }];
+        return [{ taskId, body, digest, text, isOutside: true }];
       }
       const { author, title } = origin;
       const at = new Date().toISOString();
@@ -251,15 +251,9 @@ export function createOutside({
 
   return {
     guard,
-    // The digest of each text from outside that an agent of this task gets. It throws when the
-    // owner did not confirm one, and then only the page can go on.
-    async digestsOf(taskId: string) {
-      const found = await pass({ taskIds: [taskId] }, undefined, true);
-      return found
-        .filter((text) => text.isOutside)
-        .map((text) => text.digest)
-        .join();
-    },
+    // Each text that Ducky gives to an agent of this task. It throws when the owner did not
+    // confirm one from outside, and then only the page can go on.
+    textsOf: (taskId: string) => pass({ taskIds: [taskId] }, undefined, true),
     // What the owner reads before the confirmation, with what it hides.
     async text(taskId: string): Promise<OutsideText> {
       const origin = await readOutside(taskId);

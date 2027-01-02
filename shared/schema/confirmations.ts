@@ -43,6 +43,8 @@ export const outcome = z.discriminatedUnion("state", [
     shown: shownAction,
     // What the last same action did, or that nobody knows.
     before: text.optional(),
+    // The task that `--wait` can follow. Without one, it has nothing to wait for.
+    task: text.optional(),
   }),
   z.object({
     ...{ state: z.literal("done"), says: text, ids },

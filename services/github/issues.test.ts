@@ -66,4 +66,16 @@ test("Every pull request of an issue is read, in any state and on every page", a
   await assert.rejects(
     readLinkedPulls(answers(own.replace("app", "other")), "example/app#12"),
   );
+  const asked = queries.length;
+  for (const id of ["example/app#1)", "example#12", "example/app"])
+    await assert.rejects(readLinkedPulls(answers(own), id), /Invalid issue/);
+  assert.equal(queries.length, asked);
+  // Without the place of the next page, the list is not whole.
+  const pages = [true, false].map((hasNextPage) => ({
+    ...{ nodes: [], pageInfo: { hasNextPage, endCursor: null } },
+  }));
+  const cut = async () => ({
+    data: { repository: { issue: { url: own, linked: pages.shift() } } },
+  });
+  await assert.rejects(readLinkedPulls(cut, "example/app#12"), /Incomplete/);
 });

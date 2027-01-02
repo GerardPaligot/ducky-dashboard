@@ -14,7 +14,18 @@ import {
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { compassNotice } from "../../shared/state/compass.ts";
 import { type Context } from "../context.ts";
-import { bodyOf, checkStart, doing, oneOf, quoted, wrong } from "./doing.ts";
+import { digest } from "../roadmaps-shape.ts";
+import {
+  beganIn,
+  bodyOf,
+  checkStart,
+  doing,
+  doneIf,
+  idIn,
+  oneOf,
+  quoted,
+  wrong,
+} from "./doing.ts";
 
 const compass = (request: CompassRequest) => ({
   request,
@@ -59,6 +70,8 @@ export const compassActions = [
         target: "compass " + project.id,
       };
     },
+    happened: async ({ compass }, record) =>
+      beganIn(compass.proposals.of(record.projectId), record),
   }),
   ofCompass({
     name: "compass-decide",
@@ -93,8 +106,22 @@ export const compassActions = [
           `${line.kind === "goals" ? "Goal" : "Principle"}, ${line.change}`,
           ...fieldLines(fields ?? line.fields),
         ],
+        seen: {
+          ...{ proposal: proposal.id, answer: answer ?? "" },
+          ...(fields && { fields: digest(fields) }),
+        },
         target: "line " + line.id,
       };
+    },
+    happened: async ({ compass }, { seen, target }) => {
+      const proposal = compass.proposals.get(seen.proposal);
+      const line =
+        proposal && linesOf(proposal).find((l) => "line " + l.id === target);
+      return doneIf(
+        line &&
+          (line.answer ?? "") === seen.answer &&
+          (!seen.fields || digest(line.fields) === seen.fields),
+      );
     },
   }),
   ofCompass({
@@ -118,9 +145,16 @@ export const compassActions = [
           ...asked.options.map((o) => "- " + o),
           "Your answer: " + input.text,
         ],
-        target: "question " + asked.id,
+        ...{ seen: { proposal: id }, target: "question " + asked.id },
       };
     },
+    // Ducky takes one answer only.
+    happened: async ({ compass }, { seen, target }) =>
+      doneIf(
+        compass.proposals
+          .get(seen.proposal)
+          ?.questions.find((q) => "question " + q.id === target)?.answer,
+      ),
   }),
   ofCompass({
     name: "compass-test",
@@ -147,6 +181,8 @@ export const compassActions = [
         target: "compass " + project.id,
       };
     },
+    happened: async ({ compass }, record) =>
+      beganIn(compass.tests.of(record.projectId), record),
   }),
   ofCompass({
     name: "compass-judge",
@@ -174,9 +210,18 @@ export const compassActions = [
           "The bot chose: " + one.bot,
           ...(one.principle ? ["Principle: " + one.principle] : []),
         ],
+        seen: { test: test!.id, wrong: input.wrong },
         target: "case " + one.id,
       };
     },
+    happened: async ({ compass }, { seen, target }) =>
+      doneIf(
+        compass.tests
+          .get(seen.test)
+          ?.cases.some(
+            (c) => "case " + c.id === target && c.judged === seen.wrong,
+          ),
+      ),
   }),
   ofCompass({
     name: "compass-close",
@@ -194,6 +239,8 @@ export const compassActions = [
         target: "proposal " + value.id,
       };
     },
+    happened: async ({ compass }, record) =>
+      doneIf(compass.proposals.get(idIn(record))?.state.kind === "closed"),
   }),
   ofCompass({
     name: "compass-order",

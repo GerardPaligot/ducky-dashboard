@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   alwaysReviews,
   conditionOf,
+  reviewsWhen,
   examplesOf,
   exceptDocumentation,
   isInList,
@@ -126,6 +127,10 @@ test("The page says a rule in words", () => {
     "more than documentation changed and at least 50 lines changed",
   );
   assert.equal(conditionOf({ files: ["a"] }), "a changed file is in its list");
+  assert.equal(
+    reviewsWhen("Bee", { byLead: true, rule: { files: ["a"] } }),
+    "Bee reviews only when a changed file is in its list. Bee reviews only if the Chief of Staff says that it is needed.",
+  );
 });
 
 test("A control says a rule in a few words", () => {

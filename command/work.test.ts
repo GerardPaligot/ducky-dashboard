@@ -6,7 +6,7 @@ import { studio } from "../server/designs.fixture.ts";
 import { inFix, local } from "../server/local.fixture.ts";
 import { splitWorld } from "../server/splits.fixture.ts";
 import { automatic, review, world } from "../server/workflows.fixture.ts";
-import { refuses, terminal, twice } from "./flow.fixture.ts";
+import { confirms, refuses, terminal, twice } from "./flow.fixture.ts";
 
 test("start begins one agent, and only with the code", async (t) => {
   const w = await world(t);
@@ -33,6 +33,11 @@ test("message and check use the answer of the last final check", async (t) => {
   await refuses(act, ["check", "1"], /no answer of a final check/);
   await answer(w, question);
   await w.observe();
+  // What the page puts in the field of the answer.
+  const asks =
+    /asks you: Is this fine\? Recommended answer: Keep the old rows\. .*ducky message/;
+  await refuses(act, ["message", "1"], asks);
+  await refuses(act, ["answer", "1", "Yes."], asks);
   const { shown } = await twice(act, "message", "1", "Yes, rename it.");
   assert.ok(shown.lines.includes("Your text: Yes, rename it."));
   await w.observe();
@@ -76,8 +81,9 @@ test("stop ends an agent without a workflow, also by its ID", async (t) => {
   const stopped: string[] = [];
   w.services.orchestrators[0].stop = async ({ id }) => void stopped.push(id);
   await w.restart();
-  await twice(act, "stop", "1");
-  await twice(act, "stop", agent);
+  // Nothing says later who ended it.
+  await confirms(act, "stop", "1");
+  await confirms(act, "stop", agent);
   assert.deepEqual(stopped, [agent, agent]);
 });
 

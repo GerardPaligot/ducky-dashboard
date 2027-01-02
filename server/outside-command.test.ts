@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { refuses, shown, terminal, twice } from "../command/flow.fixture.ts";
 import { judging } from "./completions.fixture.ts";
-import { written } from "./final.fixture.ts";
+import { answer, checking, question, written } from "./final.fixture.ts";
 import { confirm, outsideIn } from "./outside.fixture.ts";
 import { strangersIn } from "./strangers.fixture.ts";
 import { taskId } from "./workflows.fixture.ts";
@@ -57,6 +57,20 @@ test("The command merges nothing with a text from outside, also when it comes at
 
   // It comes after the code.
   strangers.at = [];
+  // Another pull request of the same work has it.
+  strangers.linked = ["https://github.com/example/app/pull/3"];
+  strangers.at = [3];
+  await page(/wrote a part of the pull request #3/);
+  strangers.at = [];
+  const both = await propose();
+  strangers.looks = [];
+  strangers.looked = () => {
+    if (strangers.looks.filter((look) => look === 3).length === 2)
+      strangers.at = [3];
+  };
+  await page(/#3/, "--confirm", both);
+  Object.assign(strangers, { looked: undefined, linked: [], at: [] });
+
   const code = await propose();
   strangers.at = [7];
   await page(/#7/, "--confirm", code);
@@ -84,6 +98,29 @@ test("The command merges nothing with a text from outside, also when it comes at
   assert.equal(answers[0].code, 0, answers[0].text);
   assert.deepEqual(answers[0], answers[1]);
   assert.equal(w.state.merges.length, 1);
+});
+
+test("The command sends nothing that can lead to a merge with a text from outside", async (t) => {
+  const w = await checking(t);
+  await answer(w, question);
+  await w.observe();
+  const strangers = strangersIn(w);
+  await shown(w);
+  const { act } = terminal(w);
+  const run = await w.run();
+  for (const args of [
+    ["check", "1"],
+    ["check", "1", "It is fine."],
+    ["message", "1", "It is fine."],
+  ]) {
+    strangers.at = [];
+    const { code } = JSON.parse((await act(...args, "--json")).text);
+    strangers.at = [7];
+    for (const more of [[], ["--confirm", code]])
+      await refuses(act, [...args, ...more], /#7.*only a click on the page/);
+  }
+  assert.deepEqual((await w.run()).checks, run.checks);
+  assert.deepEqual([w.state.sent, w.state.merges], [[], []]);
 });
 
 test("The command completes no task with a text from outside on its merged pull request", async (t) => {

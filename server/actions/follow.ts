@@ -14,6 +14,7 @@ import {
 } from "../../shared/publish.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { words } from "../../shared/schema/checks.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type ShownSplit } from "../../shared/schema/splits.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
@@ -42,36 +43,21 @@ import {
 import { stepNames } from "../../shared/workflows-words.ts";
 import { define, type Draft } from "../confirmations.ts";
 import { type Context } from "../context.ts";
-import { checkOn, idIn, wrong } from "./doing.ts";
+import { checkOn, idIn, madeDraft, ofTask, wrong } from "./doing.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { taskRef } from "./common.ts";
+import { whyOnPage } from "./why-page.ts";
 import {
   launchEnd,
   ofWork,
   onlyAgent,
+  questionOf,
   workOf,
   type WorkOf,
 } from "./work-of.ts";
 
-const ofTask = z.strictObject({ task: taskRef });
-const withText = ofTask.extend({ text: words.optional() });
-
-// What every draft here has in common.
-const draftOf = (
-  { taskId }: Pick<WorkOf, "taskId">,
-  {
-    lines = [],
-    warnings = [],
-    prompts,
-    title,
-    ...draft
-  }: Omit<Draft, "shown" | "seen"> &
-    Partial<Draft["shown"]> & { title: string; seen?: Draft["seen"] },
-): Draft => ({
-  ...draft,
-  shown: { title, lines, warnings, prompts },
-  seen: { ...draft.seen, ...(taskId && { task: taskId }) },
-});
+const aTask = z.strictObject({ task: taskRef });
+const withText = aTask.extend({ text: words.optional() });
 
 const about = ({ title }: Pick<WorkOf, "title">) => "Work: " + title;
 
@@ -123,11 +109,11 @@ function startsIn(split: ShownSplit, { overview, part }: WorkOf) {
     : [];
 }
 
-export const stop = define<z.infer<typeof ofTask>>({
+export const stop = define<z.infer<typeof aTask>>({
   ...{ name: "stop", command: "stop", values: ["task"], needsCode: true },
   about: "Stops the work of a task, or one agent.",
   path: ["/api/workflows", "/api/designs", "/api/splits", "/api/action"],
-  input: ofTask,
+  input: aTask,
   async draft(ducky, project, { task }) {
     const work = await workOf(ducky, project, task);
     const { design, overview, run, split } = work;
@@ -142,8 +128,8 @@ export const stop = define<z.infer<typeof ofTask>>({
         overview.assignments?.some(
           (a) => a.requestId === design.builder.requestId,
         );
-      return draftOf(work, {
-        ...{ path: "/api/designs", request: { type: "stop", id } },
+      return madeDraft("/api/designs", {
+        request: { type: "stop", id },
         title: "Stops the design of this task.",
         lines: [
           about(work),
@@ -152,27 +138,29 @@ export const stop = define<z.infer<typeof ofTask>>({
             : `If you stop, ${next} does not start.`,
         ],
         ...{ target: "design " + id, done: "Design stopped" },
+        seen: ofTask(work),
       });
     }
     if (split) {
       const { id, version } = split;
-      return draftOf(work, {
-        ...{ path: "/api/splits", request: { type: "stop", id, version } },
+      return madeDraft("/api/splits", {
+        request: { type: "stop", id, version },
         title: "Stops the split of this task.",
         lines: [about(work), ...stopSplitNotes(split, overview)],
         ...{
           target: "split " + id,
           done: "Split stopped. Nothing new starts.",
         },
+        seen: ofTask(work),
       });
     }
     if (run && canStop(run))
-      return draftOf(work, {
-        path: "/api/workflows",
+      return madeDraft("/api/workflows", {
         request: { type: "stop", id: run.id },
         title: "Stops the workflow of this task.",
         lines: [about(work), stopNote(run)],
         ...{ target: "run " + run.id, done: workflowNotices.stop },
+        seen: ofTask(work),
       });
     const agent = onlyAgent(
       work.agents.filter((a) => a.status === "running" && a.canStop),
@@ -180,14 +168,14 @@ export const stop = define<z.infer<typeof ofTask>>({
     );
     if (!agent) throw wrong("Nothing that works on this can be stopped now.");
     checkAgent(agent, work);
-    return draftOf(work, {
-      path: "/api/action",
+    return madeDraft("/api/action", {
       request: { type: "stop", id: agent.id },
       title: "Stops this agent.",
       lines: [
         `Agent: ${agent.title} · ${orchestratorNames[agent.orchestrator]}`,
       ],
       ...{ target: "agent " + agent.id, done: "Stop requested" },
+      seen: ofTask(work),
     });
   },
   async happened({ designs, splits, workflows }, record) {
@@ -203,11 +191,11 @@ export const stop = define<z.infer<typeof ofTask>>({
   result: ofWork,
 });
 
-export const resume = define<z.infer<typeof ofTask>>({
+export const resume = define<z.infer<typeof aTask>>({
   ...{ name: "resume", command: "resume", values: ["task"], needsCode: true },
   about: "Continues a workflow that stopped.",
   path: "/api/workflows",
-  input: ofTask,
+  input: aTask,
   async draft(ducky, project, { task }) {
     const work = await workOf(ducky, project, task);
     const { overview, run } = work;
@@ -216,8 +204,8 @@ export const resume = define<z.infer<typeof ofTask>>({
     checkOn(run.projectId, work.overview);
     const { state, unsure = [] } = run;
     const { back, checks, restored } = resumeNotes(run, overview);
-    return draftOf(work, {
-      ...{ path: "/api/workflows", request: resumeOf(run) },
+    return madeDraft("/api/workflows", {
+      request: resumeOf(run),
       title: "Continues the workflow of this task from where it stopped.",
       lines: [
         about(work),
@@ -230,7 +218,10 @@ export const resume = define<z.infer<typeof ofTask>>({
             ...checks,
           ]
         : [],
-      seen: { at: (state.kind === "stopped" && state.at) || "" },
+      seen: {
+        ...ofTask(work),
+        at: (state.kind === "stopped" && state.at) || "",
+      },
       ...{ target: "run " + run.id, done: workflowNotices.resume },
     });
   },
@@ -244,22 +235,21 @@ export const resume = define<z.infer<typeof ofTask>>({
   result: ofWork,
 });
 
-export const retry = define<z.infer<typeof ofTask>>({
+export const retry = define<z.infer<typeof aTask>>({
   ...{ name: "retry", command: "retry", values: ["task"], needsCode: true },
   about: "Sends the findings again, or starts a sub task again.",
   path: ["/api/workflows", "/api/splits"],
-  input: ofTask,
+  input: aTask,
   async draft(ducky, project, { task }) {
     const work = await workOf(ducky, project, task);
     const { part, run } = work;
     const send = run?.local?.unanswered && run.local.sends.at(-1);
     if (run && send)
-      return draftOf(work, {
-        path: "/api/workflows",
+      return madeDraft("/api/workflows", {
         request: { type: "resend", id: run.id, send },
         title: "Sends the findings without an answer again.",
         lines: [about(work)],
-        ...{ seen: { send }, target: "run " + run.id },
+        ...{ seen: { ...ofTask(work), send }, target: "run " + run.id },
         done: workflowNotices.resend,
       });
     const split = work.split ?? part?.split;
@@ -274,8 +264,7 @@ export const retry = define<z.infer<typeof ofTask>>({
       );
     checkOn(split.projectId, work.overview);
     const [{ launchId, reason, state, title }] = starts;
-    return draftOf(work, {
-      path: "/api/splits",
+    return madeDraft("/api/splits", {
       request: { type: "retry", id: split.id, launchId },
       title: `Tries “${title}” again.`,
       lines: [
@@ -284,7 +273,10 @@ export const retry = define<z.infer<typeof ofTask>>({
         startsAgain(state.kind === "held"),
       ],
       warnings: state.kind === "unconfirmed" ? [maybeRunning()] : [],
-      ...{ seen: { launch: launchId }, target: "split " + split.id },
+      ...{
+        seen: { ...ofTask(work), launch: launchId },
+        target: "split " + split.id,
+      },
       done: "Ducky starts it again",
     });
   },
@@ -321,21 +313,39 @@ export const check = define<z.infer<typeof withText>>({
     if (!run || !last)
       throw wrong("This task has no answer of a final check to check again.");
     checkOn(run.projectId, work.overview);
-    return draftOf(work, {
-      path: "/api/workflows",
+    const page = await whyNotNow(ducky, project, work, run);
+    if (page) return page;
+    return madeDraft("/api/workflows", {
       request: { type: "recheck", id: run.id, check: last.requestId, text },
       title: "Asks for a new final check of this task.",
       lines: [
         ...[about(work), ...(text ? ["Your text: " + text] : [])],
         ...[afterCheck, ...(mergesNextIn(run, overview) ? [mergesNext] : [])],
       ],
-      ...{ seen: { check: checkSeen(run)! }, target: "run " + run.id },
+      ...{
+        seen: { ...ofTask(work), check: checkSeen(run)! },
+        target: "run " + run.id,
+      },
       done: workflowNotices.recheck,
     });
   },
   happened: checkMoved,
   result: ofWork,
 });
+
+// Ducky can merge because of what the command sends, without another look of the owner.
+const whyNotNow = async (
+  ducky: Context,
+  project: DuckyProject,
+  { overview }: WorkOf,
+  run: ShownRun,
+) =>
+  mergesNextIn(run, overview)
+    ? whyOnPage(ducky, project, overview, {
+        taskIds: run.taskId ? [run.taskId] : [],
+        pulls: run.pull ? [run.pull.url] : [],
+      })
+    : undefined;
 
 const mergesNextIn = (run: ShownRun, overview: WorkOf["overview"]) =>
   !run.local?.stays && mergesAlone(run, overview);
@@ -356,8 +366,7 @@ async function opinionOf(
   const designer =
     overview.bots?.find((b) => b.id === design.designer?.botId)?.name ??
     "The designer";
-  return draftOf(work, {
-    path: "/api/designs",
+  return madeDraft("/api/designs", {
     request: { type: "send", id: design.id, requestId, version, message },
     title: `Sends the second opinion to ${designer}.`,
     lines: [
@@ -366,6 +375,7 @@ async function opinionOf(
     ],
     prompts: [{ name: "Message", text: message }],
     ...{ target: "design " + design.id, done: "Sent to " + designer },
+    seen: ofTask(work),
   });
 }
 
@@ -385,8 +395,7 @@ function publishing(work: WorkOf, requestId: string): Draft | undefined {
   const { branch, draft, files, prNumber } = unsent;
   const prompt = publishPrompt(unsent, draft);
   const mayDiffer = toolOf(agent.orchestrator).activeAccount && !agent.account;
-  return draftOf(work, {
-    path: "/api/publish",
+  return madeDraft("/api/publish", {
     request: {
       ...{ requestId, agentId: agent.id, updatedAt: agent.updatedAt },
       ...{ draft, prompt },
@@ -401,6 +410,7 @@ function publishing(work: WorkOf, requestId: string): Draft | undefined {
     ],
     prompts: [{ name: "Message", text: prompt }],
     ...{ target: "agent " + agent.id, done: "Request sent" },
+    seen: ofTask(work),
   });
 }
 
@@ -410,12 +420,12 @@ export function talking(work: WorkOf, id: string): Draft | undefined {
   if (!talk?.start) return;
   checkOn(talk.projectId, work.overview);
   const { replaces, work: of } = talk.start;
-  return draftOf(work, {
-    path: "/api/talks",
+  return madeDraft("/api/talks", {
     request: { work: of, id, replaces },
     title: `Starts ${replaces ? "another" : "a"} conversation with the ${chiefName} about this task.`,
     lines: [about(work), "It uses a part of your subscription."],
     ...{ target: "talk " + of, done: "The conversation starts" },
+    seen: ofTask(work),
   });
 }
 
@@ -439,18 +449,25 @@ export const message = define<z.infer<typeof withText>>({
               ? "Its design waits for you. Use ducky refuse to send your text to who writes it."
               : "No agent of this task can get a text from Ducky now. Without a text, this command sends what the page offers.",
         );
-      return draftOf(work, {
-        path: "/api/workflows",
+      const page = await whyNotNow(ducky, project, work, run);
+      if (page) return page;
+      return madeDraft("/api/workflows", {
         request: { type: "reply", id: run.id, check: last.requestId, text },
         title: "Sends your text to the author of this work.",
         lines: [
           ...[about(work), "Your text: " + text, afterCheck],
           ...(mergesNextIn(run, overview) ? [mergesNext] : []),
         ],
-        ...{ seen: { check: checkSeen(run)! }, target: "run " + run.id },
+        ...{
+          seen: { ...ofTask(work), check: checkSeen(run)! },
+          target: "run " + run.id,
+        },
         done: workflowNotices.reply,
       });
     }
+    // The page puts the answer first too. ducky do talk still starts a conversation.
+    const question = questionOf(run);
+    if (question) throw wrong(question);
     const draft =
       (await opinionOf(ducky, work, id("message"))) ??
       publishing(work, id("message")) ??

@@ -23,15 +23,18 @@ const nothing = " Nothing was merged.";
 export type Decider =
   | { by: "owner" }
   | { by: "ducky"; taskId?: string }
-  | { by: "command"; projectId: string; taskIds: string[] };
+  // `pulls` are the others of the same work.
+  | { by: "command"; projectId: string; taskIds: string[]; pulls: string[] };
 
 // Why only the owner can decide it, whatever the check said.
 async function whyOwner(services: Services, decider: Decider, facts: Facts) {
   const closes = facts.closes.map((issue) => issue.id);
   if (decider.by === "command") {
-    const { projectId, taskIds } = decider;
+    const { projectId, pulls, taskIds } = decider;
+    const url = facts.url.toLowerCase();
+    const others = pulls.filter((other) => other.toLowerCase() !== url);
     const found = await askWhyPage(services, {
-      ...{ projectId, pulls: [facts.url] },
+      ...{ projectId, pulls: [facts.url, ...others] },
       taskIds: [...taskIds, ...closes],
     });
     return found && new FromOutside(found.says + nothing, found.page);

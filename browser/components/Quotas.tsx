@@ -5,6 +5,9 @@ import {
   accountKey,
   overQuota,
   quotaOf,
+  quotaWarnings,
+  silentNote,
+  type UsedAccount,
   windowNames,
   windowsOf,
 } from "../../shared/quotas.ts";
@@ -19,17 +22,13 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { limitForm, useLimitChange } from "../lib/limits.ts";
-import { useQuotas, whenText } from "../lib/quotas.ts";
+import { useQuotas } from "../lib/quotas.ts";
+import { whenText } from "../../shared/when.ts";
 import { ago } from "../../shared/state/work.ts";
 import { AccountReason, useAccountName } from "./Accounts.tsx";
-import { type AgentChoice } from "./AgentFields.tsx";
 
 // An older number says its age.
 const fresh = 5 * 60_000;
-
-// For a window without a reset.
-const silent = ({ orchestrator }: AccountRef) =>
-  orchestratorNames[orchestrator] + " does not say when it starts again";
 
 // What an account used in each window, and when each one starts again.
 function Windows({
@@ -74,7 +73,7 @@ function Windows({
                 <small>
                   {resetsAt
                     ? `${past ? "Started" : "Starts"} again ${whenText(resetsAt)}`
-                    : !past && silent(quota)}
+                    : !past && silentNote(quota)}
                 </small>
               </li>
             </Fragment>
@@ -112,42 +111,7 @@ export function AccountUse({
   );
 }
 
-export type UsedAccount = {
-  ref: AccountRef & { model?: string };
-  name: string;
-};
-
-// The accounts that a start uses. Ducky does not know the one of every agent.
-export function usedAccounts(
-  choices: AgentChoice[],
-  // The agent that exists and gets the work instead.
-  agent?: Omit<AccountRef, "account"> & { account?: string },
-): UsedAccount[] {
-  if (agent)
-    return agent.account
-      ? [
-          {
-            name: "The account of this agent",
-            ref: { ...agent, account: agent.account },
-          },
-        ]
-      : [];
-  return choices.flatMap(
-    ({ accounts: { account, orchestrator, provider }, computer, value }) =>
-      // Ducky does not read what the accounts of another computer used.
-      account && !computer
-        ? {
-            name: account.name,
-            ref: {
-              ...{ orchestrator, provider, account: account.id },
-              model: value.model,
-            },
-          }
-        : [],
-  );
-}
-
-// Warns about the accounts of a start that are over the limit. The owner still decides.
+// Warns about the accounts of a start that are over the limit.
 export function QuotaWarnings({
   accounts,
   later,
@@ -156,35 +120,16 @@ export function QuotaWarnings({
   // It is planned, so it waits by itself.
   later: boolean;
 }) {
-  const { data } = useQuotas();
+  const { data: quotas } = useQuotas();
   const limit = useLimit();
-  if (!data) return null;
-  // A designer and a builder can have the same one, with the same model.
-  const once = new Map(
-    accounts.map((used) => [
-      [accountKey(used.ref), used.ref.model].join(" "),
-      used,
-    ]),
+  if (!quotas) return null;
+  return quotaWarnings(accounts, { quotas, limit, later }).map(
+    ({ key, text }) => (
+      <p key={key} className="waiting" role="status">
+        {text}
+      </p>
+    ),
   );
-  return [...once].map(([key, { ref, name }]) => {
-    const over = overQuota(quotaOf(data, ref), limit, undefined, ref.model);
-    return (
-      over && (
-        <p key={key} className="waiting" role="status">
-          {name} used {Math.floor(over.used)}% of its limit for the{" "}
-          {windowNames[over.kind].toLowerCase()}
-          {over.group && ` (${over.group})`}, and planned work waits from{" "}
-          {limit}%.{" "}
-          {later
-            ? "If this is still so when it can start, it waits for the reset."
-            : "The agent can stop before its work is done."}
-          {over.resetsAt
-            ? ` The reset is ${whenText(over.resetsAt)}.`
-            : ` ${silent(ref)}.`}
-        </p>
-      )
-    );
-  });
 }
 
 // When a start that waits for its account goes on. The reason is before it.
@@ -204,7 +149,7 @@ export const GoesOn = ({ queue }: { queue?: Queue }) =>
       <>
         {queue.account.until
           ? `It goes on by itself after the reset, ${whenText(queue.account.until)}.`
-          : `${silent(queue.account)}. It goes on by itself once the account is under the limit.`}{" "}
+          : `${silentNote(queue.account)}. It goes on by itself once the account is under the limit.`}{" "}
       </>
     )
   );

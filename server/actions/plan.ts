@@ -37,7 +37,6 @@ import { asPlan, numberIn } from "../../shared/state/splits.ts";
 import { projectProblem } from "../../shared/state/work.ts";
 import { define } from "../confirmations.ts";
 import { type Context } from "../context.ts";
-import { digest } from "../roadmaps-shape.ts";
 import { startFacts } from "../start-facts.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { named, taskRef } from "./common.ts";
@@ -46,9 +45,12 @@ import {
   byTask,
   checkOn,
   doing,
+  doneIf,
   idIn,
   madeDraft,
   ofProject,
+  ofSplit,
+  ofTask,
   oneOf,
   quoted,
   wrong,
@@ -242,9 +244,6 @@ const designRows = [
   }),
 ];
 
-const ofTask = ({ taskId }: { taskId?: string }): Record<string, string> =>
-  taskId ? { task: taskId } : {};
-
 const planIn = ({ overview, project }: Place, wanted: string) => {
   const all = (overview.plans?.list ?? [])
     .filter((p) => p.request.projectId === project.id)
@@ -357,13 +356,6 @@ function partIn(split: ShownSplit, wanted: string) {
 
 const part = text.min(1).max(300);
 
-// A click counts only for the version that the owner saw.
-const seenSplit = (split: ShownSplit, request: SplitRequest) => ({
-  request,
-  seen: { task: split.taskId, clicked: digest(request) },
-  target: "split " + split.id,
-});
-
 const splitDone = {
   happened: async ({ splits }: Context, record: Confirmation) =>
     splits.get(idIn(record))?.clicked === record.seen.clicked
@@ -377,6 +369,16 @@ const aboutPart = (
   { key, title }: ShownSplit["parts"][0],
 ) => [`Work: ${split.title}`, `Sub task ${numberIn(split, key)}: ${title}`];
 
+const hasLeft = (
+  steps: { launch: { requestId: string }; state: { kind: string } }[] = [],
+  { seen }: Confirmation,
+) =>
+  doneIf(
+    steps.some(
+      (s) => s.launch.requestId === seen.launch && s.state.kind === "left",
+    ),
+  );
+
 const splitRows = [
   ofSplits({
     ...{ name: "split-goal", about: "Changes the goal of a split." },
@@ -385,7 +387,7 @@ const splitRows = [
       const split = splitIn(place, input.task);
       const { goal, id, version } = split;
       return {
-        ...seenSplit(split, { type: "goal", id, version, goal: input.goal }),
+        ...ofSplit(split, { type: "goal", id, version, goal: input.goal }),
         title: "Changes the goal that every agent of a sub task reads.",
         lines: [
           `Work: ${split.title}`,
@@ -415,7 +417,7 @@ const splitRows = [
         ),
       };
       return {
-        ...seenSplit(split, { type: "edit", id, version, key, ...next }),
+        ...ofSplit(split, { type: "edit", id, version, key, ...next }),
         title: "Changes this sub task.",
         lines: [
           ...aboutPart(split, known),
@@ -443,7 +445,7 @@ const splitRows = [
       if (!second) throw wrong("No sub task comes after this one.");
       const { id, version } = split;
       return {
-        ...seenSplit(split, { type: "merge", id, version, key: first.key }),
+        ...ofSplit(split, { type: "merge", id, version, key: first.key }),
         title: "Makes one sub task of these two.",
         lines: [...aboutPart(split, first), aboutPart(split, second)[1]],
         done: "Two sub tasks are one now",
@@ -459,7 +461,7 @@ const splitRows = [
       const gone = partIn(split, input.part);
       const { id, version } = split;
       return {
-        ...seenSplit(split, { type: "remove", id, version, key: gone.key }),
+        ...ofSplit(split, { type: "remove", id, version, key: gone.key }),
         title: "Removes this sub task.",
         lines: aboutPart(split, gone),
         done: "Sub task removed",
@@ -481,7 +483,7 @@ const splitRows = [
           `This sub task is already the ${to === "up" ? "first" : "last"} one.`,
         );
       return {
-        ...seenSplit(split, { type: "move", id, version, key: moved.key, to }),
+        ...ofSplit(split, { type: "move", id, version, key: moved.key, to }),
         title: `Moves this sub task ${to}, ${to === "up" ? "before" : "after"} ${quoted(other.title)}.`,
         lines: aboutPart(split, moved),
         done: "Order changed",
@@ -498,7 +500,7 @@ const splitRows = [
       const split = splitIn(place, input.task);
       const { id, version } = split;
       return {
-        ...seenSplit(split, { type: "whole", id, version }),
+        ...ofSplit(split, { type: "whole", id, version }),
         title: "Starts this work as one task, without a split.",
         lines: [
           `Work: ${split.title}`,
@@ -518,7 +520,7 @@ const splitRows = [
       const { changed, id, version } = split;
       if (!changed) throw wrong("The task of this split did not change.");
       return {
-        ...seenSplit(split, { type: "goOn", id, version, digest: changed }),
+        ...ofSplit(split, { type: "goOn", id, version, digest: changed }),
         title: "Goes on with this split as planned.",
         lines: [
           `Work: ${split.title}`,
@@ -532,7 +534,6 @@ const splitRows = [
   ofSplits({
     name: "split-leave",
     about: "Leaves out a sub task that could not go on.",
-    needsCode: false,
     input: { task: taskRef, part },
     make({ input, ...place }) {
       const split = splitIn(place, input.task);
@@ -540,11 +541,20 @@ const splitRows = [
       const next = waitingFor(left.key, asPlan(split));
       return {
         request: { type: "leave", id: split.id, launchId: left.launchId },
-        title: "Leaves this sub task out.",
-        target: "split " + split.id,
-        done: `Sub task left out. ${next.length ? `These then start without its work: ${next.map((s) => s.title).join(", ")}.` : "No other sub task waits for it."}`,
+        title: "Leaves this sub task out. Nothing takes this back.",
+        lines: [
+          ...aboutPart(split, left),
+          next.length
+            ? `These then start without its work: ${next.map((s) => s.title).join(", ")}.`
+            : "No other sub task waits for it.",
+        ],
+        seen: { task: split.taskId, launch: left.launchId },
+        ...{ target: "split " + split.id, done: "Sub task left out" },
       };
     },
+    happened: async ({ splits }, record) =>
+      hasLeft(splits.get(idIn(record))?.parts, record),
+    result: ofWork,
   }),
 ];
 
@@ -564,6 +574,9 @@ function stepIn({ steps }: ShownRoadmap, wanted: string) {
 }
 
 const planId = resourceId;
+
+const whoDoes = (steps: { key: string; botId: string }[]) =>
+  JSON.stringify(steps.map(({ botId, key }) => [key, botId]));
 
 const lostSteps = (plan: ShownRoadmap, data: Snapshot, key?: string) =>
   losers(plan, data, key).map(
@@ -610,9 +623,18 @@ const roadmapRows = [
             ? [`The message to ${message.title} is removed.`]
             : []),
         ],
+        seen: { version: String(version), steps: whoDoes(input.steps) },
         target: "plan " + id,
         done: "Plan changed. It waits for your approval.",
       };
+    },
+    happened: async ({ roadmaps }, record) => {
+      const now = roadmaps.get(idIn(record));
+      return doneIf(
+        now &&
+          String(now.version) !== record.seen.version &&
+          whoDoes(now.steps) === record.seen.steps,
+      );
     },
   }),
   ofRoadmaps({
@@ -683,32 +705,41 @@ const roadmapRows = [
         request: { type: "without", id: plan.id, launchId },
         title: `Goes on with ${quoted(title)} without the other plan.`,
         lines: [`Plan: ${nameOf(plan)}`, state.reason],
-        target: "plan " + plan.id,
+        ...{ seen: { launch: launchId }, target: "plan " + plan.id },
         done: "The step goes on without the other plan",
       };
+    },
+    happened: async ({ roadmaps }, record) => {
+      const state = roadmaps
+        .get(idIn(record))
+        ?.steps.find((s) => s.launch.requestId === record.seen.launch)?.state;
+      return doneIf(state && !(state.kind === "stopped" && state.lost));
     },
   }),
   ofRoadmaps({
     ...{ name: "roadmap-leave", about: "Leaves a step of a plan out." },
-    needsCode: false,
     input: { plan: planId, step: part },
     make({ input, ...place }) {
       const plan = roadmapIn(place, input.plan);
-      const { key, launchId } = stepIn(plan, input.step);
+      const { key, launchId, title } = stepIn(plan, input.step);
       const next = waitingFor(key, plan);
-      const says = [
-        next.length
-          ? `These steps start without its work: ${next.map((s) => s.title).join(", ")}.`
-          : "No step of this plan waits for it.",
-        ...lostSteps(plan, place.overview, key),
-      ];
       return {
         request: { type: "leave", id: plan.id, launchId },
-        title: "Leaves this step out.",
-        target: "plan " + plan.id,
-        done: ["Step left out.", ...says].join(" "),
+        title: "Leaves this step out. Nothing takes this back.",
+        lines: [
+          `Plan: ${nameOf(plan)}`,
+          "Step: " + title,
+          next.length
+            ? `These steps start without its work: ${next.map((s) => s.title).join(", ")}.`
+            : "No step of this plan waits for it.",
+        ],
+        warnings: lostSteps(plan, place.overview, key),
+        seen: { launch: launchId },
+        ...{ target: "plan " + plan.id, done: "Step left out" },
       };
     },
+    happened: async ({ roadmaps }, record) =>
+      hasLeft(roadmaps.get(idIn(record))?.steps, record),
   }),
   ofRoadmaps({
     ...{ name: "roadmap-rename", about: "Gives a plan another name." },

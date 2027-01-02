@@ -94,6 +94,11 @@ test("A text of somebody outside of the project is found wherever it is", async 
       true,
     ],
     ["a change of the owner", of(changedBy(member, "sample-owner")), false],
+    [
+      "a change of the owner, who wrote nothing",
+      changedBy(member, "sample-owner"),
+      false,
+    ],
     ["a change of its author", of(changedBy(member, "ada")), false],
     ["a change of a known member", of(changedBy(owner, "Ada"), member), false],
     ["a change of somebody unknown", of(changedBy(owner, "bob")), true],

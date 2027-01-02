@@ -1,7 +1,15 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isAbout, overQuota, quotaNote, quotaOf, windowsOf } from "./quotas.ts";
+import {
+  isAbout,
+  overQuota,
+  quotaNote,
+  quotaOf,
+  quotaWarnings,
+  usedAccounts,
+  windowsOf,
+} from "./quotas.ts";
 import { type Quota, type QuotaWindow } from "./schema/quotas.ts";
 
 const now = Date.parse("2026-05-01T12:00:00.000Z");
@@ -133,4 +141,36 @@ test("A reason names the group of models, but only for a limit of a group", () =
     quotaNote(quota(), { ...week(93), group: "Fable" }),
     "The Claude account in Orca used 93% of its limit for the week (Fable).",
   );
+});
+
+test("A start warns once about each account over the limit, except on another computer", () => {
+  const over = { ...quota({ kind: "week", used: 97.6 }) };
+  over.at = new Date().toISOString();
+  const { orchestrator, provider } = over;
+  const one = {
+    accounts: {
+      ...{ orchestrator, provider },
+      account: { id: "one", name: "me@example.com" },
+    },
+    value: { model: "m" },
+  };
+  const warns = (accounts: ReturnType<typeof usedAccounts>, later = false) =>
+    quotaWarnings(accounts, {
+      ...{ quotas: { accounts: [over] }, limit: 90, later },
+    }).map(({ text }) => text);
+  const begins =
+    "me@example.com used 97% of its limit for the week, and planned work waits from 90%. ";
+  const silent = " Orca does not say when it starts again.";
+  assert.deepEqual(warns(usedAccounts([one, one])), [
+    begins + "The agent can stop before its work is done." + silent,
+  ]);
+  assert.deepEqual(warns(usedAccounts([one]), true), [
+    begins +
+      "If this is still so when it can start, it waits for the reset." +
+      silent,
+  ]);
+  assert.deepEqual(warns(usedAccounts([{ ...one, computer: "far" }])), []);
+  const known = usedAccounts([], { orchestrator, provider, account: "one" });
+  assert.match(warns(known)[0], /^The account of this agent used 97%/);
+  assert.deepEqual(usedAccounts([one], { orchestrator, provider }), []);
 });

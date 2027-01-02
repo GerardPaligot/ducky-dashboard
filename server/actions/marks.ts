@@ -42,6 +42,7 @@ import {
   checkOn,
   count,
   doing,
+  doneIf,
   idIn,
   ofProject,
   onOff,
@@ -109,8 +110,14 @@ const runRows = [
         request: { type: "review", id: run.id, requestId },
         title: `Starts ${name} anyway.`,
         lines: [workLine(run), "Skipped: " + reason],
-        ...{ ...about, done: workflowNotices.review },
+        ...about,
+        seen: { ...about.seen, reviewer: requestId },
+        done: workflowNotices.review,
       };
+    },
+    happened: async ({ workflows }, record) => {
+      const run = workflows.run(idIn(record));
+      return doneIf(run && !run.skipped?.reasons[record.seen.reviewer]);
     },
     result: ofWork,
   }),
@@ -151,7 +158,7 @@ const runRows = [
     },
     happened: async ({ workflows }, record) =>
       (workflows.run(idIn(record))?.improved ?? []).some(
-        ({ at }) => at > record.takenAt!,
+        ({ at }) => at >= record.takenAt!,
       )
         ? "done"
         : undefined,
@@ -202,7 +209,7 @@ const runRows = [
     },
     happened: async ({ workflows }, record) => {
       const at = workflows.run(idIn(record))?.local?.anyway;
-      return at && at > record.takenAt! ? "done" : undefined;
+      return at && at >= record.takenAt! ? "done" : undefined;
     },
     result: ofWork,
   }),
@@ -401,9 +408,21 @@ const markRows = [
           `Project: ${project.name}, ${found.branch} at ${found.commit.slice(0, 7)}`,
           `Ducky then writes to ${codeOf(project.repository).name}: it asks to run the checks of this commit again, with your account. It changes no code.`,
         ],
+        seen: { commit: found.commit },
         target: "health " + project.id,
         done: "The checks run again",
       };
+    },
+    // Its service says what the checks of this commit do now.
+    async happened(ducky, { projectId, seen }) {
+      const project = ducky.projects.list().find((p) => p.id === projectId);
+      const now = healthOf(
+        project?.repository,
+        await startFacts(ducky).overview(),
+      );
+      return doneIf(
+        now?.commit === seen.commit && now.state.kind !== "untested",
+      );
     },
   }),
   doing<StarRequest>("/api/stars")({

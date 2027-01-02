@@ -4,6 +4,10 @@ import { z } from "zod";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
+  type ShownSplit,
+  type SplitRequest,
+} from "../../shared/schema/splits.ts";
+import {
   define,
   type Action,
   type Draft,
@@ -11,6 +15,7 @@ import {
 } from "../confirmations.ts";
 import { type Context } from "../context.ts";
 import { Refusal } from "../refusal.ts";
+import { digest } from "../roadmaps-shape.ts";
 import { errorIn, type Answer } from "../route.ts";
 import { startFacts } from "../start-facts.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
@@ -164,6 +169,35 @@ export function bodyOf<Schema extends z.ZodType>(
     );
   return schema.parse(answer.body);
 }
+
+// The task that a record keeps for its result.
+export const ofTask = ({
+  taskId,
+}: {
+  taskId?: string;
+}): Record<string, string> => (taskId ? { task: taskId } : {});
+
+// A click counts only for the version that the owner saw. The digest finds it again when its
+// answer was lost.
+export const ofSplit = (split: ShownSplit, request: SplitRequest) => ({
+  request,
+  seen: { task: split.taskId, clicked: digest(request) },
+  target: "split " + split.id,
+});
+
+// For `happened`: what the record of the action says now. Anything else stays unknown.
+export const doneIf = (is: unknown) => (is ? ("done" as const) : undefined);
+
+// Whether the owner started one of these with this code, or later. Ducky starts some by itself.
+export const beganIn = (
+  all: { createdAt: string; auto?: true; weekly?: true }[],
+  { takenAt }: Confirmation,
+) =>
+  doneIf(
+    all.some(
+      (o) => !o.auto && !o.weekly && !!takenAt && o.createdAt >= takenAt,
+    ),
+  );
 
 // The work that a record is about, as in "run <id>".
 export const idIn = ({ target }: Pick<Confirmation, "target">) =>

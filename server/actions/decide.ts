@@ -32,7 +32,6 @@ import { teamLessonsPath } from "../../shared/team-lessons.ts";
 import { mergesItself } from "../../shared/workflows-deciders.ts";
 import { define, type Draft } from "../confirmations.ts";
 import { type Context } from "../context.ts";
-import { digest } from "../roadmaps-shape.ts";
 import { startFacts } from "../start-facts.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { taskIdOf, taskRef } from "./common.ts";
@@ -42,10 +41,11 @@ import {
   checkOn,
   madeDraft,
   ofProject,
+  ofSplit,
   quoted,
   wrong,
 } from "./doing.ts";
-import { launchEnd, ofWork, workOf } from "./work-of.ts";
+import { launchEnd, ofWork, questionOf, workOf } from "./work-of.ts";
 
 const splits = "/api/splits";
 const designs = "/api/designs";
@@ -219,16 +219,6 @@ const leftOut = (split: ShownSplit) => {
       ]
     : [];
 };
-
-// The digest finds a click again whose answer was lost.
-const ofSplit = (
-  split: ShownSplit,
-  request: { type: string; id: string; version: number },
-) => ({
-  request,
-  seen: { task: split.taskId, clicked: digest(request) },
-  target: "split " + split.id,
-});
 
 const pausedStarts = ({ plans }: Snapshot) =>
   plans?.paused ? ["Planned starts are paused, so nothing of it starts."] : [];
@@ -627,7 +617,8 @@ export const answer = define<z.infer<typeof answerInput>>({
     }
     if (!asking)
       throw wrong(
-        "No agent of this task waits for an answer. ducky needs lists what waits for you.",
+        questionOf(run) ??
+          "No agent of this task waits for an answer. ducky needs lists what waits for you.",
       );
     const { asks, block } = asking;
     const all = answersTo(asking, given);

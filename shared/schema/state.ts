@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { text } from "./basics.ts";
+import { recommendation } from "./checks.ts";
 import { localReport } from "./reports.ts";
 import { taskId } from "./tasks.ts";
 
@@ -34,6 +35,14 @@ const base = {
 
 const named = z.strictObject({ id: text, name: text });
 
+// What Ducky recommends for the question of a final check. `own` is for an earlier text of the
+// owner.
+const advice = z.union([
+  recommendation.options[0],
+  recommendation.options[1].extend({ own: z.literal(true).optional() }),
+  z.strictObject({ do: z.literal("check") }),
+]);
+
 const needItem = z.strictObject({
   // The one of the page and of its notification.
   key: text,
@@ -48,6 +57,7 @@ const needItem = z.strictObject({
   projects: z.array(named),
   taskId: taskId.optional(),
   url: text.optional(),
+  recommend: advice.optional(),
 });
 
 export type NeedItem = z.infer<typeof needItem>;
@@ -122,7 +132,12 @@ export const taskAnswer = z.strictObject({
   ...workItem.shape,
   // Absent for a task that no project has.
   project: named.optional(),
-  needs: z.array(z.strictObject({ key: text, reason: text, tone: text })),
+  needs: z.array(
+    z.strictObject({
+      ...{ key: text, reason: text, tone: text },
+      recommend: advice.optional(),
+    }),
+  ),
   steps: z.array(
     z.strictObject({ ...named.shape, state: text, bot: text.optional() }),
   ),

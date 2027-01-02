@@ -2,19 +2,42 @@
 // the form.
 import { codeName } from "../../services/index.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
+import { type Condition } from "../../shared/schema/plans.ts";
 import { type Commenter } from "../../shared/schema/comments.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type buildStart, type StartFacts } from "../../shared/start-build.ts";
-import { readersInShort, startNotes } from "../../shared/start-notes.ts";
-import { plansOf, planSummary } from "../../shared/state/planned.ts";
-import { blockers } from "../../shared/state/work.ts";
+import {
+  type buildStart,
+  type StartFacts,
+} from "../../shared/start-defaults.ts";
+import { thereNote } from "../../shared/occupied.ts";
+import { reviewsWhen } from "../../shared/rules.ts";
+import {
+  accountNote,
+  leftOutNote,
+  readersInShort,
+  startNotes,
+} from "../../shared/start-notes.ts";
+import { plannedNote, plannedOn } from "../../shared/state/planned.ts";
+import { blockers, uncheckedNote } from "../../shared/state/work.ts";
+import { taskName } from "../../shared/tasks.ts";
 import { taskTitle } from "./common.ts";
 
 const byId = (bots: Bot[] = [], id?: string) => bots.find((b) => b.id === id);
 
 export const namesOf = (bots: Pick<Bot, "name">[]) =>
   bots.map((b) => b.name).join(", ");
+
+const shownLength = 300;
+
+// The text of a task that Ducky gives to the agent, because no command of the agent reads it.
+export function textLine({ body, taskId }: { body: string; taskId: string }) {
+  const text = body.trim();
+  if (!text) return [];
+  return text.length > shownLength
+    ? `Text of ${taskName(taskId)}: ${text.slice(0, shownLength).trim()}… --prompts prints all of it.`
+    : `Text of ${taskName(taskId)}: ${text}`;
+}
 
 type Team = ReturnType<typeof buildStart>["team"];
 
@@ -60,7 +83,7 @@ export function teamLines(
       .join(", then ")}.`,
     ...team.conditional
       .filter(({ bot }) => !team.always.includes(bot.id))
-      .map(({ bot }) => `${bot.name} reviews only when the change needs it.`),
+      .map(({ bot, ...when }) => reviewsWhen(bot.name, when)),
     ...(team.posting && comments
       ? [
           `The reviews are posted on ${codeName()} as ${comments.account}, and ${readersInShort[comments.audience]}.`,
@@ -71,14 +94,20 @@ export function teamLines(
 
 // What the owner reads before the code, beside what starts.
 export function warningsOf(
-  { overview, task, view }: StartFacts,
+  { overview, pr, project, task, view }: StartFacts,
   {
+    author,
+    awaited,
     evaluated,
     profile,
     shared,
     team,
     undesigned,
   }: {
+    // The agent that exists and gets the work.
+    author: Parameters<typeof accountNote>[0] | undefined;
+    // What it waits for, if it starts later.
+    awaited: Condition | undefined;
     evaluated: boolean;
     profile: ProfileId;
     shared: boolean;
@@ -87,27 +116,28 @@ export function warningsOf(
   },
 ) {
   const blocked = task && blockers(task);
-  const planned = task
-    ? plansOf(task, overview.agents, overview, view.prs)
-    : [];
+  const there =
+    awaited &&
+    thereNote({ project, task, pr, condition: awaited }, overview, view.prs);
+  const account = author && accountNote(author);
   return [
     ...(blocked
       ? [
-          blocked.open.length
-            ? `This task waits for ${blocked.open.map(taskTitle).join(", ")}.`
-            : "This task waits for another one that Ducky could not read.",
+          [
+            ...(blocked.open.length
+              ? [`Blocked by ${blocked.open.map(taskTitle).join(", ")}.`]
+              : ["This task may be blocked."]),
+            ...(blocked.unchecked ? [uncheckedNote(blocked.unchecked)] : []),
+          ].join(" "),
         ]
       : []),
-    ...planned.map((plan) => {
-      const { detail, label } = planSummary(plan, overview);
-      return `${label} for this task. ${detail.replace(/\.$/, "")}.`;
-    }),
+    ...plannedOn(task, overview, view.prs).map((plan) =>
+      plannedNote(plan, overview),
+    ),
+    ...(there ? [there] : []),
+    ...(account ? [account] : []),
     ...startNotes({ evaluated, profile, shared }),
     ...(undesigned ? ["This task starts without a design."] : []),
-    ...(team.withoutDesign.length
-      ? [
-          `${namesOf(team.withoutDesign)} ${team.withoutDesign.length > 1 ? "are" : "is"} left out, because there is no design.`,
-        ]
-      : []),
+    ...(team.withoutDesign.length ? [leftOutNote(team.withoutDesign)] : []),
   ];
 }

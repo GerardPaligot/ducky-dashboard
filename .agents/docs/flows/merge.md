@@ -10,7 +10,7 @@
 
 ## With the command
 
-`ducky merge` shows what the dialog shows, with the sentences of `shared/state/merging.ts`, and then needs [a code](confirmations.md). `mergeFor` in `server/merge.ts` does points 3 to 7 for the button and for the command. Only the decider differs: for `command`, [a text from outside](outside.md#the-command) gives the page. The commit is in the code, so a push in between asks for a new one. After a lost answer, GitHub says if the pull request is merged at that commit.
+`ducky merge` shows what the dialog shows, with the sentences of `shared/state/merging.ts`, and then needs [a code](confirmations.md). `mergeFor` in `server/merge.ts` does points 3 to 7 for the button and for the command. Only the decider differs: for `command`, [a text from outside](outside.md#the-command) in the task, in its sub tasks or in any of its pull requests gives the page. The commit is in the code, so a push in between asks for a new one. After a lost answer, GitHub says if the pull request is merged at that commit.
 
 ## Without a click
 

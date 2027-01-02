@@ -1,15 +1,17 @@
 import { botOf } from "./bots.ts";
 import { justLaunched } from "./launch.ts";
 import { agentIdOf, agentOf, endOf } from "./launches.ts";
-import { assignedTaskIds, repositoryOf, taskPRs } from "./links.ts";
+import { assignedTaskIds, linksTask, repositoryOf, taskPRs } from "./links.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Assignment } from "./schema/launch.ts";
 import { type ShownDesign } from "./schema/designs.ts";
 import { type Condition, type Plan } from "./schema/plans.ts";
 import { type DuckyProject } from "./schema/projects.ts";
+import { type PR } from "./schema/pulls.ts";
 import { type Publication } from "./schema/publish.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
+import { type Task } from "./schema/tasks.ts";
 import { orchestratorNames } from "./schema/tools.ts";
 import { type Run } from "./schema/workflows.ts";
 import { talkJob } from "./talks.ts";
@@ -210,4 +212,46 @@ export function whoIsOn(
     const found = occupiedBy(id, facts);
     if (found) return found;
   }
+}
+
+// What the owner reads when somebody works where they plan an agent, because Ducky asks then.
+export function thereNote(
+  {
+    condition,
+    pr,
+    project,
+    task,
+  }: {
+    project: Pick<DuckyProject, "id">;
+    task?: Pick<Task, "id">;
+    pr?: PR;
+    // What the planned agent waits for, once the owner chose it.
+    condition?: Condition;
+  },
+  overview: Snapshot,
+  pulls: PR[],
+) {
+  const { agents, assignments, bots, projects, tasks, workflows } = overview;
+  const reason = whoIsOn(
+    {
+      ...{ id: "", condition },
+      request: {
+        projectId: project.id,
+        prNumber: pr?.number,
+        taskId: task?.id,
+      },
+      taskIds: pr && tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
+    },
+    {
+      ...{ agents, prs: pulls, tasks },
+      assignments: assignments ?? [],
+      bots: bots ?? [],
+      projects: projects ?? [],
+      runs: workflows?.runs ?? [],
+    },
+  );
+  return (
+    reason &&
+    `${reason} Ducky asks you again when it is time to start, if this is still true.`
+  );
 }

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 import { projectHash } from "../shared/page-address.ts";
-import { stable } from "../shared/team.ts";
 import {
   createConfirmations,
   define,
@@ -15,49 +14,13 @@ import { type Context } from "./context.ts";
 import { NotConfirmed } from "./orchestrators/guarded.ts";
 import { FromOutside, NotStarted, Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer, type Call, type Route } from "./route.ts";
-import { codeTime, type Confirmation } from "./storage/confirmations.ts";
-import { type Stores } from "./storage/index.ts";
+import { memory } from "./confirmations.fixture.ts";
+import { codeTime } from "./storage/confirmations.ts";
 
 const projectId = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
 const path = "/api/sample";
 const link = "http://ducky.test/#there";
-
-// The store without its database.
-function memory(): Stores["confirmations"] {
-  const all = new Map<string, Confirmation>();
-  const at = (now: number) => new Date(now).toISOString();
-  const change = (code: string, more: Partial<Confirmation>) =>
-    all.set(code, { ...all.get(code)!, ...more });
-  return {
-    add: (one) => void all.set(one.code, one),
-    get: (code) => all.get(code),
-    take(code, now = 0) {
-      if (all.get(code)?.state !== "shown") return false;
-      change(code, { state: "taken", takenAt: at(now) });
-      return true;
-    },
-    end(code, end, now = 0) {
-      const { prompts: _, ...shown } = all.get(code)!.shown;
-      change(code, { ...end, shown, request: undefined, endedAt: at(now) });
-    },
-    recent: ({ action, input, projectId }, now = 0) =>
-      [...all.values()].findLast(
-        (c) =>
-          c.action === action &&
-          c.projectId === projectId &&
-          stable(c.input) === stable(input) &&
-          !!c.takenAt &&
-          now - Date.parse(c.takenAt) < codeTime,
-      ),
-    takenSince: (target, since) =>
-      [...all.values()].some(
-        (c) => c.target === target && !!c.takenAt && c.takenAt > since,
-      ),
-    clean() {},
-    close() {},
-  };
-}
 
 const call = { query: new URLSearchParams(), remember() {} } as unknown as Call;
 
@@ -67,23 +30,32 @@ function world({
   ...more
 }: {
   answer?: () => Answer | Promise<Answer>;
-} & Partial<Pick<Action, "happened" | "needsCode" | "result">> = {}) {
+} & Partial<Pick<Action, "happened" | "keeps" | "needsCode" | "result">> = {}) {
   const now = { time: Date.parse("2026-01-02T10:00:00Z") };
   const asked: unknown[] = [];
   const changes: unknown[] = [];
-  const fact = { head: "one", fails: undefined as Error | undefined };
+  const fact = {
+    head: "one",
+    fails: undefined as Error | undefined,
+    passing: [] as string[],
+    page: undefined as { page: string; says: string } | undefined,
+    path,
+  };
   const store = memory();
   const confirmations = createConfirmations(store, () => now.time);
   const action = define<{ text: string }>({
     ...{ name: "sample", command: "sample", about: "", values: ["text"] },
     ...{ needsCode: true, path },
     input: z.strictObject({ text: z.string() }),
-    async draft(_, __, { text }, id): Promise<Draft> {
+    async draft(_, __, { text }, id) {
       if (fact.fails) throw fact.fails;
+      if (fact.page) return fact.page;
       return {
-        ...{ path, target: "pull 1", done: "It is done." },
+        ...{ path: fact.path, target: "pull 1", done: "It is done." },
+        ...(more.keeps && { first: { path, request: { saves: id("text") } } }),
         request: { id: id("launch"), text },
         seen: { head: fact.head },
+        passing: fact.passing,
         shown: {
           ...{ title: "It does this.", lines: [], warnings: [] },
           prompts: [{ name: "Start", text: "Invented." }],
@@ -105,7 +77,17 @@ function world({
     touchOf: () => "touched",
     changed: (what: unknown) => changes.push(what),
   } as unknown as Context;
-  confirmations.open(ducky, [action, { ...action, name: "twin" }], [route]);
+  // The page reads the same address.
+  const reads: Route = {
+    method: "GET",
+    path,
+    answer: () => refuse(405, "No."),
+  };
+  confirmations.open(
+    ducky,
+    [action, { ...action, name: "twin" }],
+    [reads, route],
+  );
   const ask = { action: "sample", projectId, input: { text: "Hello" } };
   async function code(more: Partial<typeof ask> = {}) {
     const shown = await confirmations.propose({ ...ask, ...more });
@@ -142,6 +124,17 @@ test("A code does what was shown once, and then gives its result again", async (
   // A prompt can have a text of the task.
   const { request, shown } = store.get(given)!;
   assert.deepEqual([request, shown.prompts], [undefined, undefined]);
+});
+
+test("A warning that changes alone is shown, and the code still counts", async () => {
+  const { ask, asked, confirm, confirmations, fact } = world();
+  fact.passing = ["It used 97%."];
+  const shown = await confirmations.propose(ask);
+  assert.ok(shown.state === "shown");
+  assert.deepEqual(shown.shown.warnings, ["It used 97%."]);
+  fact.passing = ["It used 98%."];
+  assert.equal((await confirm(shown.code)).state, "done");
+  assert.equal(asked.length, 1);
 });
 
 test("A code counts only for its action, its project and its values", async () => {
@@ -323,13 +316,69 @@ test("A lost answer is looked up, and never done again", async () => {
   assert.equal(asked.length, 1);
 });
 
+test("A new try saves the same text again, until the action is done", async () => {
+  let works = false;
+  const { asked, code, confirm } = world({
+    keeps: ["text"],
+    answer: () =>
+      works || asked.length % 2 ? ok() : refuse(504, "No answer."),
+    happened: async () => "saved",
+  });
+  const lost = await confirm(await code());
+  assert.ok(lost.state === "refused");
+  assert.match(lost.says, /^No answer\. Nothing started, but Ducky saved/);
+  works = true;
+  assert.equal((await confirm(await code())).state, "done");
+  await confirm(await code());
+  const [first, , second, , third] = asked;
+  assert.deepEqual(second, first);
+  assert.notDeepEqual(third, first);
+});
+
+test("An action does not run when what comes before it failed", async () => {
+  const fails = [
+    [() => refuse(409, "It changed."), /^It changed\.$/],
+    [() => refuse(504, "No answer."), /^No answer\./],
+  ] as const;
+  for (const [answer, says] of fails) {
+    const { asked, code, confirm } = world({ keeps: ["text"], answer });
+    const ended = await confirm(await code());
+    assert.ok(ended.state === "refused");
+    assert.match(ended.says, says);
+    assert.equal(asked.length, 1);
+  }
+});
+
+test("A draft can send the owner to the page, and has only the paths of its action", async () => {
+  const { ask, asked, confirmations, fact } = world();
+  fact.page = { page: link, says: "Choose it there." };
+  assert.deepEqual(await confirmations.propose(ask), {
+    ...{ state: "page", says: "Choose it there.", link },
+  });
+  fact.page = undefined;
+  fact.path = "/api/other";
+  assert.equal((await confirmations.propose(ask)).state, "refused");
+  assert.deepEqual(asked, []);
+});
+
 test("An action without a code runs at once, and one with a code never does", async () => {
-  const { ask, asked, confirmations } = world({ needsCode: false });
+  const { ask, asked, confirmations, fact } = world({ needsCode: false });
   assert.partialDeepStrictEqual(await confirmations.runNow(ask, call), {
     state: "done",
     says: "It is done.",
   });
   assert.equal((await confirmations.propose(ask)).state, "refused");
+  assert.equal(asked.length, 1);
+  const wrong = await confirmations.runNow(
+    { ...ask, input: { text: 1 } },
+    call,
+  );
+  assert.ok(wrong.state === "refused");
+  assert.match(wrong.says, /^Check the values of this command: text\. /);
+  fact.fails = new Refusal(502, "It cannot be read.");
+  assert.partialDeepStrictEqual(await confirmations.runNow(ask, call), {
+    ...{ state: "refused", says: "It cannot be read." },
+  });
   assert.equal(asked.length, 1);
   const strict = world();
   await assert.rejects(strict.confirmations.runNow(strict.ask, call), {

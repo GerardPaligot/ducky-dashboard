@@ -173,7 +173,7 @@ const looking: Record<string, number> = Object.fromEntries(
   components/TaskCard.tsx 5
   components/TaskEnd.tsx 2
   components/TaskLines.tsx 3
-  components/TaskPlans.tsx 9
+  components/TaskPlans.tsx 6
   components/TaskWorkflow.tsx 6
   components/ToAssistant.tsx 1
   components/TryIt.tsx 1

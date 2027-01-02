@@ -11,8 +11,10 @@ import {
   evaluatesIdea,
 } from "../../shared/evaluations.ts";
 import { canFixFeedback, lacksInstructions } from "../../shared/launch.ts";
+import { firstLimits } from "../../shared/limits.ts";
 import { linksTask } from "../../shared/links.ts";
 import { computerOf } from "../../shared/places.ts";
+import { quotaWarnings, usedAccounts } from "../../shared/quotas.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { botUse } from "../../shared/schema/kinds.ts";
 import {
@@ -36,13 +38,15 @@ import {
 } from "../../shared/schema/tools.ts";
 import { type WrittenRequest } from "../../shared/schema/written.ts";
 import {
-  buildStart,
   designersOf,
   firstTeam,
   reviewersOf,
+} from "../../shared/start-build.ts";
+import {
+  buildStart,
   startDefaults,
   type StartFacts,
-} from "../../shared/start-build.ts";
+} from "../../shared/start-defaults.ts";
 import { readersInShort } from "../../shared/start-notes.ts";
 import {
   formProblem,
@@ -64,7 +68,7 @@ import { startFacts, type StartReads } from "../start-facts.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { computerLine, named, taskIdOf, taskRef, taskTitle } from "./common.ts";
 import { computerAsked, setupOf } from "./start-setup.ts";
-import { namesOf, teamLines, warningsOf } from "./start-shown.ts";
+import { namesOf, teamLines, textLine, warningsOf } from "./start-shown.ts";
 import { launchEnd } from "./work-of.ts";
 
 const name = z.string().trim().min(1).max(200);
@@ -90,6 +94,9 @@ export const startInput = z.strictObject({
 });
 
 type Input = z.infer<typeof startInput>;
+
+const hashOf = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
 
 const wrong = (says: string) => new Refusal(400, says);
 
@@ -146,8 +153,10 @@ async function subjectOf(
       ...(isIdea && { idea: true }),
     };
     const task = toTask({ ...written, sourceId: project.sourceId });
+    // An earlier try can have saved it.
+    const others = view.tasks.filter((t) => t.id !== task.id);
     return {
-      view: { ...view, tasks: [...view.tasks, task] },
+      view: { ...view, tasks: [...others, task] },
       ...{ prs: [], task, written },
     };
   }
@@ -265,15 +274,14 @@ async function draft(
   const { pr, task, view } = facts;
 
   // Before everything else, because only the page can go on then.
-  const texts: Record<string, string> = {};
+  const texts: Awaited<ReturnType<Context["outside"]["textsOf"]>> = [];
   const about = task
     ? [task.id]
     : view.tasks.filter((t) => pr && linksTask(pr, t)).map((t) => t.id);
   if (!written)
-    for (const one of about) {
-      const digest = await ducky.outside.digestsOf(one);
-      if (digest) texts["text " + one] = digest;
-    }
+    for (const one of about) texts.push(...(await ducky.outside.textsOf(one)));
+  // The owner confirmed the other ones on the page.
+  const given = texts.filter((one) => !one.isOutside);
 
   const ask = askOf(overview, project, asked, wanted);
   const author =
@@ -406,7 +414,22 @@ async function draft(
     );
 
   // Ducky has the text of an idea only after the code, so it cannot check its start before.
-  const account = written ? undefined : await look(ducky, built.call);
+  const [account, quotas] = await Promise.all([
+    written ? undefined : look(ducky, built.call),
+    reads.quotas(),
+  ]);
+  const used = usedAccounts(
+    [drawer, worker].flatMap((one) =>
+      one
+        ? {
+            accounts: { ...one.value, account: one.account },
+            computer,
+            value: one.value,
+          }
+        : [],
+    ),
+    author,
+  );
   const mate = bot?.name ?? "The agent that wrote it";
   const on = task
     ? written
@@ -455,22 +478,38 @@ async function draft(
           : []),
         ...(asked.related ? ["It also reads the related tasks."] : []),
         ...(note ? [`Note: ${note}`] : []),
+        ...given.flatMap((one) => textLine(one)),
         ...teamLines(built.team, overview, mate, { comments: poster, steps }),
       ],
       warnings: warningsOf(facts, {
-        ...{ evaluated, profile, team: built.team },
+        ...{ author, awaited, evaluated, profile, team: built.team },
         shared: !!worktreeId,
         undesigned,
       }),
-      prompts: built.prompts.map(({ name, text }) => ({ name, text })),
+      prompts: [
+        ...built.prompts.map(({ name, text }) => ({ name, text })),
+        // Ducky adds it to the prompt of each agent.
+        ...given.map(({ taskId, text }) => ({
+          ...{ name: "Text of " + taskName(taskId), text },
+        })),
+      ],
     },
+    passing: quotas
+      ? quotaWarnings(used, {
+          ...{ quotas, later: !!awaited },
+          limit: (overview.limits ?? firstLimits).account,
+        }).map(({ text }) => text)
+      : [],
     seen: {
-      ...texts,
+      // A digest can be the text itself, and a record keeps what was seen for a day.
+      ...Object.fromEntries(
+        texts.map((one) => ["text " + one.taskId, hashOf(one.digest)]),
+      ),
       ...(account && { account }),
       ...(pr && { head: pr.headRefOid }),
     },
     target: written
-      ? `idea ${project.id} ${createHash("sha256").update(written.text).digest("hex")}`
+      ? `idea ${project.id} ${hashOf(written.text)}`
       : task
         ? "task " + task.id
         : "pull " + pr!.url,
@@ -495,15 +534,20 @@ export const start = define<Input>({
   ],
   input: startInput,
   draft,
-  async happened({ plans, projects, splits }, record) {
-    const launch = projects.assignment(launchOf(record));
-    if (launch) return launchEnd(launch);
+  keeps: ["work"],
+  async happened({ plans, projects, splits, written }, record) {
     const { ids, path } = record;
-    return (path === "/api/plans" && plans.get(ids.launch)) ||
-      (path === "/api/splits" &&
-        splits.list().some((s) => s.asked === ids.launch))
-      ? "done"
-      : "nothing";
+    const launch = projects.assignment(launchOf(record));
+    const end = launch
+      ? launchEnd(launch)
+      : (path === "/api/plans" && plans.get(ids.launch)) ||
+          (path === "/api/splits" &&
+            splits.list().some((s) => s.asked === ids.launch))
+        ? "done"
+        : "nothing";
+    return end === "nothing" && ids.work && written.get(workId(ids.work))
+      ? "saved"
+      : end;
   },
   result(record, answer) {
     const { ids, target } = record;

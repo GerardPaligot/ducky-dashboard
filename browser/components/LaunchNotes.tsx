@@ -1,4 +1,3 @@
-import { toolOf } from "../../services/index.ts";
 import { evaluationOf } from "../../shared/completions.ts";
 import { redOf } from "../../shared/health.ts";
 import { type Health } from "../../shared/schema/health.ts";
@@ -10,10 +9,9 @@ import { type ProfileId, profileOf } from "../../shared/schema/profiles.ts";
 import { forkRefused } from "../../shared/testing.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Provider } from "../../shared/schema/tools.ts";
-import { mayUseActive } from "../../shared/start-notes.ts";
-import { ActiveAccountNote } from "./Accounts.tsx";
-import { startNotes } from "../../shared/start-notes.ts";
-import { QuotaWarnings, type UsedAccount } from "./Quotas.tsx";
+import { accountNote, startNotes } from "../../shared/start-notes.ts";
+import { type UsedAccount } from "../../shared/quotas.ts";
+import { QuotaWarnings } from "./Quotas.tsx";
 
 // What the agent does about a branch whose checks failed.
 export const RepairNotice = ({ broken }: { broken?: Health }) =>
@@ -71,6 +69,7 @@ export function LaunchNotes({
         c.projectId === request.projectId &&
         evaluationOf(c),
     );
+  const active = agent && accountNote(agent);
   return (
     <>
       {unchecked && (
@@ -91,18 +90,7 @@ export function LaunchNotes({
           )}
         </p>
       )}
-      {agent &&
-        toolOf(agent.orchestrator).activeAccount &&
-        (agent.account ? (
-          <ActiveAccountNote
-            {...{ orchestrator: agent.orchestrator, provider: agent.provider }}
-          />
-        ) : (
-          <small>
-            Ducky does not know the account of this agent.{" "}
-            {mayUseActive(agent.orchestrator)}
-          </small>
-        ))}
+      {active && <small>{active}</small>}
       <QuotaWarnings accounts={accounts} later={later} />
       {fork && <p role="alert">{forkRefused}</p>}
       {startNotes({ evaluated, profile, shared }).map((note) => (

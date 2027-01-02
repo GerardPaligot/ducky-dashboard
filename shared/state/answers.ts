@@ -16,6 +16,7 @@ import {
 import { type Task } from "../schema/tasks.ts";
 import { type ShownRun } from "../schema/workflows.ts";
 import { author } from "../schema/workflows.ts";
+import { recommendationOf } from "../asking.ts";
 import { isOpen } from "../designs.ts";
 import { progressLabel, progressTone } from "../progress.ts";
 import { nameOf } from "../roadmaps.ts";
@@ -240,6 +241,8 @@ function needItem(
     since: waitsSince(item, overview) || undefined,
     taskId: taskIn(entry),
     url: addressOf(entry) || undefined,
+    recommend:
+      entry.kind === "Workflow" ? recommendationOf(entry.value) : undefined,
   };
 }
 
@@ -490,8 +493,9 @@ export async function taskAnswer(
     ...base(overview, read ? [read] : without, now, read?.project.id),
     ...workItem(subject),
     project: read && named(read.project),
-    needs: needsOf(subject).map(({ id, reason, tone }) => ({
+    needs: needsOf(subject).map(({ id, now, reason, tone }) => ({
       ...{ key: id, reason, tone },
+      recommend: now.kind === "run" ? recommendationOf(now.run) : undefined,
     })),
     steps: stepsIn(subject),
     agents: subject.agents.map((agent) => ({

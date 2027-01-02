@@ -5,12 +5,14 @@ import { gardenerOf } from "../../shared/garden.ts";
 import { learnerOf, noLearner } from "../../shared/lessons.ts";
 import { isOwnBot } from "../../shared/own-bots.ts";
 import { pausedNote } from "../../shared/plans.ts";
+import { pullAt } from "../../shared/links.ts";
 import { importanceNames } from "../../shared/results.ts";
 import { resourceId, text } from "../../shared/schema/basics.ts";
 import { ownCorrection } from "../../shared/schema/choices.ts";
 import { words } from "../../shared/schema/checks.ts";
 import { startsAfter, type GardenRequest } from "../../shared/schema/garden.ts";
 import { type GoalRequest } from "../../shared/schema/goals.ts";
+import { type CausedItem } from "../../shared/schema/merge-days.ts";
 import { type LessonRequest } from "../../shared/schema/lessons.ts";
 import {
   triedSentence,
@@ -33,9 +35,11 @@ import {
   ownBotsOf,
   subjectText,
 } from "../../shared/state/own-bots.ts";
+import { digest } from "../roadmaps-shape.ts";
 import { startFacts } from "../start-facts.ts";
 import { findTask, named, taskRef } from "./common.ts";
 import {
+  beganIn,
   bodyOf,
   botName,
   byTask,
@@ -43,6 +47,8 @@ import {
   checkStart,
   count,
   doing,
+  doneIf,
+  idIn,
   ofProject,
   onOff,
   oneOf,
@@ -89,6 +95,8 @@ const lessonRows = [
         target: "lessons " + project.id,
       };
     },
+    happened: async ({ lessons }, record) =>
+      beganIn(lessons.of(record.projectId), record),
   }),
   ofLessons({
     name: "lesson-close",
@@ -109,6 +117,8 @@ const lessonRows = [
         target: "lesson " + last.id,
       };
     },
+    happened: async ({ lessons }, record) =>
+      doneIf(lessons.get(idIn(record))?.state.kind === "closed"),
   }),
   ofLessons({
     name: "lesson-never",
@@ -135,9 +145,16 @@ const lessonRows = [
           ? "Asks for a rule about this correction."
           : "Takes this correction as one of several again.",
         lines: ["You wrote: " + said],
+        seen: { correction: id, on: input.on ? "on" : "" },
         target: "correction " + id,
       };
     },
+    happened: async ({ correctionEngine }, { projectId, seen }) =>
+      doneIf(
+        correctionEngine
+          .shown(projectId)
+          .some((c) => c.id === seen.correction && !!c.never === !!seen.on),
+      ),
   }),
   ofLessons({
     name: "weekly",
@@ -189,6 +206,9 @@ const cleanupIn = ({ overview, project }: Place, wanted?: string) =>
 
 const cleanup = resourceId.optional();
 
+const wordsOf = ({ rule, what }: { what: string; rule?: { text: string } }) =>
+  digest([what, rule?.text ?? ""]);
+
 const gardenRow = (
   name: "garden-leave" | "garden-reopen",
   about: string,
@@ -223,6 +243,8 @@ const gardenRows = [
         target: "garden " + project.id,
       };
     },
+    happened: async ({ garden }, record) =>
+      beganIn(garden.looks.of(record.projectId), record),
   }),
   ofGarden({
     name: "garden-change",
@@ -244,8 +266,18 @@ const gardenRows = [
           "New: " + input.what,
           ...(input.rule ? ["New rule: " + input.rule] : []),
         ],
+        seen: {
+          words: wordsOf({
+            what: input.what,
+            rule: rule && { text: input.rule ?? rule.text },
+          }),
+        },
         target: "cleanup " + id,
       };
+    },
+    happened: async ({ garden }, record) => {
+      const now = garden.cleanups.get(idIn(record));
+      return doneIf(now && wordsOf(now) === record.seen.words);
     },
   }),
   ofGarden({
@@ -259,8 +291,13 @@ const gardenRows = [
         title: input.on
           ? "Refuses this cleanup."
           : "Lets this cleanup wait for you again.",
-        ...{ lines: [what], target: "cleanup " + id },
+        lines: [what],
+        ...{ seen: { on: input.on ? "on" : "" }, target: "cleanup " + id },
       };
+    },
+    happened: async ({ garden }, record) => {
+      const now = garden.cleanups.get(idIn(record));
+      return doneIf(now && !!now.refused === !!record.seen.on);
     },
   }),
   ofGarden({
@@ -278,6 +315,8 @@ const gardenRows = [
         target: "look " + look.id,
       };
     },
+    happened: async ({ garden }, record) =>
+      doneIf(garden.looks.get(idIn(record))?.state.kind === "closed"),
   }),
   ofGarden({
     name: "garden-starts",
@@ -356,6 +395,16 @@ const answerRow = (
         ...{ target: "start " + start.id, done },
       };
     },
+    happened: async ({ ownBots }, record) => {
+      const start = ownBots.starts.get(idIn(record));
+      if (!start) return;
+      const { startedAt, state } = start;
+      if (name === "own-refuse") return doneIf(state.kind === "over");
+      // One that is over before its agent was refused, or ended by itself.
+      return doneIf(
+        state.kind !== "asks" && (state.kind !== "over" || startedAt),
+      );
+    },
   });
 
 const ownRows = [
@@ -392,6 +441,14 @@ const ownRows = [
         ...{ target: `own ${bot.id} ${on}`, done: `${bot.name} starts` },
       };
     },
+    happened: async ({ ownBots }, record) => {
+      const [, bot, on] = record.target.split(" ");
+      const own = ownBots.starts.of(record.projectId);
+      return beganIn(
+        own.filter((s) => s.by === "you" && s.botId === bot && s.on === on),
+        record,
+      );
+    },
   }),
   answerRow(
     "own-allow",
@@ -424,6 +481,11 @@ const ownRows = [
         done: "The Chief of Staff reads the sentence",
       };
     },
+    happened: async ({ ownBots }, record) =>
+      beganIn(
+        ownBots.questions.of(record.projectId).filter((q) => q.trial),
+        record,
+      ),
   }),
   ofOwn({
     name: "own-pause",
@@ -460,6 +522,10 @@ const pullIn = (value: string) => {
   throw wrong(`${value} is not the number of a pull request.`);
 };
 
+const causeSeen = (item: CausedItem, cause: string | number = "") => ({
+  ...{ item: JSON.stringify(item), cause: String(cause) },
+});
+
 const lastRows = [
   doing<GoalRequest>("/api/goals")({
     name: "goal",
@@ -483,6 +549,17 @@ const lastRows = [
         ...{ target: "goal " + value.id, done: "The bot gets your text" },
       };
     },
+    happened: async ({ completions }, record) =>
+      doneIf(
+        completions
+          .get(idIn(record))
+          ?.events.some(
+            (e) =>
+              e.kind === "sent" &&
+              e.about === "goal" &&
+              e.at >= record.takenAt!,
+          ),
+      ),
     result: ofWork,
   }),
   doing<ResultsRequest>("/api/results")({
@@ -510,22 +587,29 @@ const lastRows = [
               ...(value && { cause: pullIn(value) }),
             },
             ...shown,
+            seen: causeSeen({ pull }, value && pullIn(value)),
           };
         const item = { taskId: await findTask(ducky, project, of) };
+        if (hasCode(project)) {
+          const cause = value ? pullIn(value) : undefined;
+          return {
+            request: { type: "cause", projectId, item, cause },
+            ...{ ...shown, seen: causeSeen(item, cause) },
+          };
+        }
+        const cause = value && (await findTask(ducky, project, value));
         return {
-          request: hasCode(project)
-            ? {
-                ...{ type: "cause", projectId, item },
-                ...(value && { cause: pullIn(value) }),
-              }
-            : {
-                ...{ type: "cause-work", projectId, item },
-                ...(value && { cause: await findTask(ducky, project, value) }),
-              },
-          ...shown,
+          request: {
+            type: "cause-work",
+            projectId,
+            item,
+            ...(cause && { cause }),
+          },
+          ...{ ...shown, seen: causeSeen(item, cause) },
         };
       }
       const pull = pullIn(of);
+      const seen = { pull: pullAt(project.repository, pull).toLowerCase() };
       const { findings } = await ducky.resultEngine.show(project);
       const own = findings.filter((f) => f.pull === pull);
       const one = oneOf(own, finding, {
@@ -545,7 +629,7 @@ const lastRows = [
             ? "Says that these two findings are about the same problem."
             : "Says that this finding is about a problem of its own.",
           lines: [one.url],
-          ...{ target: "finding " + one.id, done: "Findings changed" },
+          ...{ seen, target: "finding " + one.id, done: "Findings changed" },
         };
       }
       const { data: worth } = importance.safeParse(value);
@@ -563,8 +647,31 @@ const lastRows = [
             ? ["Now: " + importanceNames[one.importance]]
             : []),
         ],
-        ...{ target: "finding " + one.id, done: "Importance saved" },
+        ...{ seen, target: "finding " + one.id, done: "Importance saved" },
       };
+    },
+    happened: async ({ projects, results }, record) => {
+      const { cause, item, pull } = record.seen;
+      // Each answer of the owner about a finding has its time.
+      if (pull)
+        return doneIf(
+          results
+            .judgments(pull)
+            .some(
+              (j) =>
+                j.by === "you" &&
+                j.id === record.target.slice("finding ".length) &&
+                j.at >= record.takenAt!,
+            ),
+        );
+      const project = projects.list().find((p) => p.id === record.projectId);
+      if (!project) return;
+      const { sourceId } = project;
+      const now = [
+        ...results.causes(sourceId),
+        ...results.workCauses(sourceId),
+      ].find((c) => JSON.stringify(c.item) === item);
+      return doneIf(String(now?.cause ?? "") === cause);
     },
   }),
 ];

@@ -1,4 +1,7 @@
 // The work of a task as its page shows it, for what the owner asks about it in a terminal.
+import { adviceText, recommendationOf } from "../../shared/asking.ts";
+import { finalAnswer } from "../../shared/workflows-runs.ts";
+import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -89,6 +92,18 @@ export function onlyAgent(agents: Agent[], command: string) {
     409,
     `Several agents fit. Give the ID of one in place of the task, as in ducky ${command} <ID>: ${list}.`,
   );
+}
+
+// The question of the last final check, with what its page puts in the field of the answer.
+export function questionOf(run?: ShownRun) {
+  const asks = run && finalAnswer(run);
+  if (asks?.kind !== "asks") return;
+  const advice = recommendationOf(run!);
+  return [
+    `The final check asks you: ${asks.question ?? asks.reason}`,
+    ...(advice ? [adviceText(advice)] : []),
+    "Write your answer after the task, with ducky message.",
+  ].join(" ");
 }
 
 // What the record of a launch says about a lost answer.

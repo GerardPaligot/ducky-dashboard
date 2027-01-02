@@ -1,5 +1,5 @@
-// What a start of an agent is made of, and what it has before the owner changes anything. The
-// form of the page and the command use the same functions, so both send the same request.
+// What a start of an agent is made of, and the first choices of it. The form of the page and the
+// command use the same functions, so both send the same request.
 import { chiefOf } from "./blocked.ts";
 import { botsOf } from "./bots.ts";
 import { designJob } from "./designs.ts";
@@ -14,8 +14,12 @@ import { type AccountChoices } from "./schema/accounts.ts";
 import { type Bot, type BotSettings } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
 import { type DesignRequest } from "./schema/designs.ts";
-import { hasUse, kindFor, kindsWith, type KindId } from "./schema/kinds.ts";
-import { type ApprovedLaunch, type LaunchRequest } from "./schema/launch.ts";
+import { hasUse, kindFor, type KindId } from "./schema/kinds.ts";
+import {
+  type ApprovedLaunch,
+  type LaunchRequest,
+  type NextSteps,
+} from "./schema/launch.ts";
 import { onPull, type ReviewPlace } from "./schema/local.ts";
 import { type Condition, type PlanRequest } from "./schema/plans.ts";
 import { canPost, profileOf, type ProfileId } from "./schema/profiles.ts";
@@ -29,11 +33,10 @@ import { runsOnOf } from "./state/computers.ts";
 import { promptsOf } from "./start-prompts.ts";
 import { hasCode } from "./tasks.ts";
 import { toolName } from "./tool-names.ts";
-import { mostUseful, usesHere, withoutDesign } from "./uses.ts";
+import { usesHere, withoutDesign } from "./uses.ts";
 import {
   botsAt,
   designerAt,
-  designRequest,
   onlyWithDesign,
   useAt,
   workflowOf,
@@ -82,6 +85,35 @@ export const offeredBots = (
   opened: Opened,
 ) => botsOf(bots, sourceId).filter((b) => usesFor(b.kind, opened).length);
 
+// The bot of a start before the owner chooses one.
+export const firstBot = (offered: Bot[]) =>
+  offered.length === 1 ? offered[0] : undefined;
+
+// What can come before the work of a bot on this task.
+export function firstSteps(
+  opened: Opened,
+  { profile, task }: { profile?: ProfileId; task?: Pick<Task, "id"> },
+) {
+  const can = isSwitched(opened) && !!profile;
+  return {
+    design: can && canFollow({ profile, taskId: task?.id }),
+    refine: can && !!task && canPlan(profile),
+  };
+}
+
+// Where a review goes. The bots of its task review in Ducky, so a review of its pull request
+// goes there too.
+export const reviewGoes = (
+  profile: ProfileId | undefined,
+  pr: Pick<PR, "url"> | undefined,
+  overview: Parameters<typeof reviewedHere>[1],
+) =>
+  !profile || !canPost(profile)
+    ? undefined
+    : pr && reviewedHere(pr.url, overview)
+      ? "ducky"
+      : "pull";
+
 // Who can write the design of a task, and who does it unless the owner chooses.
 export function designersOf(
   data: Pick<Snapshot, "bots" | "workflows">,
@@ -96,7 +128,9 @@ export function designersOf(
   const approver = sourceId ? approverOf(sourceId, data).by : "you";
   return {
     ...{ designers, usual },
-    first: usual ?? (designers.length === 1 ? designers[0] : undefined),
+    first: usual ?? firstBot(designers),
+    // What the start says when the owner wants none, although the workflow does.
+    undesigned: usual && withoutUsual,
     // Who approves it, unless the owner does.
     lead:
       sourceId && approver === "lead"
@@ -107,7 +141,7 @@ export function designersOf(
   };
 }
 
-export const withoutUsual = "You started this task without a design.";
+const withoutUsual = "You started this task without a design.";
 
 // Whether two agents read a big task before anybody writes code. On its own for a task with
 // many criteria, until the owner decides for this task.
@@ -589,173 +623,37 @@ export function usualComputer(
   return author ? computerOf(author.id) : runsOnOf(data, sourceId);
 }
 
-// What both sides know before a start.
-export type StartFacts = {
-  project: DuckyProject;
-  // Every project, and what this one shows.
-  overview: Snapshot;
-  view: Snapshot;
-  // The pull request that it is about, and those that its prompt can name.
-  pr?: PR;
-  prs: PR[];
-  // As its service has it now.
-  task?: Task;
-};
-
-// What the owner said. Everything else is as the form opens.
-export type StartAsk = {
-  // The ID of a bot.
-  bot?: string;
-  use?: ProfileId;
-  // The ID of who writes a design first. False for none.
-  design?: string | false;
-  refine?: boolean;
-  // It starts later.
-  later?: boolean;
-  // Reviewers to add and to leave out, by ID.
-  with?: string[];
-  without?: string[];
-  byYou?: boolean;
-};
-
-const byId = (bots: Bot[], id?: string) => bots.find((b) => b.id === id);
-
-// What a start has when the owner changes nothing but this. With `reason`, the owner has to
-// choose first, in the words of the form.
-export function startDefaults(facts: StartFacts, ask: StartAsk = {}) {
-  const { overview, pr, project, task } = facts;
-  const { sourceId } = project;
-  const opened = { project, pr, number: pr?.number };
-  const offered = offeredBots(overview, sourceId, opened).filter(
-    (b) => !ask.use || usesFor(b.kind, opened).includes(ask.use),
-  );
-  const bot = ask.bot
-    ? byId(offered, ask.bot)
-    : offered.length === 1
-      ? offered[0]
-      : undefined;
-  const profile = bot && (ask.use ?? mostUseful(usesFor(bot.kind, opened), pr));
-  const who = designersOf(overview, sourceId);
-  const canDesign =
-    isSwitched(opened) && !!profile && canFollow({ profile, taskId: task?.id });
-  const isDesigned = canDesign && ask.design !== false;
-  const designer = !isDesigned
-    ? undefined
-    : ask.design
-      ? byId(who.designers, ask.design)
-      : who.usual;
-  const refine = refineOf(overview, {
-    ...{ sourceId, profile, task, chosen: ask.refine, later: !!ask.later },
-    offered: isSwitched(opened) && !!task && !!profile && canPlan(profile),
-  });
-  const added = (ask.with ?? []).map((id) => [id, true] as const);
-  const left = (ask.without ?? []).map((id) => [id, false] as const);
-  const reviewing = !!profile && canPost(profile);
-  const reasons: [applies: unknown, reason: string | undefined][] = [
-    [
-      !bot,
-      offered.length
-        ? "Choose a teammate."
-        : ask.use
-          ? `This needs ${kindsWith([ask.use])}, and this project has none.`
-          : "Create a bot first.",
-    ],
-    [
-      typeof ask.design === "string" && !designer,
-      canDesign
-        ? "This bot writes no design."
-        : "This work cannot start with a design.",
-    ],
-    [
-      ask.refine && !refine.on,
-      ask.later
-        ? "Ducky does not refine a task first with a later start."
-        : "Ducky cannot refine this work first.",
-    ],
-    [refine.reason, refine.reason],
-    [
-      ask.later && profile && !canPlan(profile),
-      `“${profile && profileOf(profile).use}” can push, so it cannot be planned. It only starts when you start it.`,
-    ],
-  ];
-  return {
-    ...{ bot, offered, profile, designer },
-    undesigned: canDesign && !designer && who.usual ? withoutUsual : undefined,
-    refine: refine.on,
-    // The bots of its task review in Ducky, so its review goes there too.
-    posts:
-      reviewing && !!bot.comments && !(pr && reviewedHere(pr.url, overview)),
-    team: {
-      ...firstTeam,
-      chosen: Object.fromEntries([...added, ...left]),
-      byHand: added.map(([id]) => id),
-      byYou: !!ask.byYou,
-    } satisfies TeamChoices,
-    reason: reasons.find(([applies]) => applies)?.[1],
-  };
-}
-
-// The whole start: where it goes, what it sends, and every prompt that the owner can read.
-export function buildStart(
-  choices: {
-    agent: Omit<StartChoices, "design" | "requestId">;
-    // Who writes the design that comes first, with what the owner has to say about it.
-    design?: {
-      bot: Pick<Bot, "format" | "id" | "instructions"> & { settings: Setup };
-      direction: string;
-    };
+// What a start sends for its agent and for who writes its design, with every prompt that the
+// owner can read.
+export function finalOf(
+  {
+    designing,
+    designs,
+    request,
+    undesigned,
+    workflow,
+  }: {
+    request: LaunchRequest;
+    workflow?: NextSteps;
     undesigned?: string;
-    team: TeamChoices;
-    refine?: boolean;
-    awaited?: Condition;
+    // Whether a design comes first, and the launch of its bot once there is one.
+    designs: boolean;
+    designing?: LaunchRequest;
   },
-  {
-    base,
-    comments,
-    ...facts
-  }: StartFacts & {
-    // The default branch, and who posts the reviews.
-    base?: string;
-    comments?: Commenter;
-  },
-  {
-    design: designId,
-    launch: requestId,
-    ...ids
-  }: StepIds & {
-    launch: string;
-    design: string;
-  },
+  facts: Parameters<typeof promptFor>[1] & { overview: Pick<Snapshot, "bots"> },
 ) {
-  const { agent, awaited, design, refine, undesigned } = choices;
-  const { overview, project, task } = facts;
-  const request = requestOf(
-    { ...agent, requestId, design: design && "first" },
-    facts,
-  );
-  const team = teamOf(project, request, {
-    ...{ data: overview, designed: !!design, choices: choices.team, ids },
-    tasks: task && [task],
-  });
-  // A reviewer that cannot post never starts in silence.
-  const isReady = !team.on || (!!base && (!team.posting || !!comments));
-  const workflow = team.on ? team.after(base ?? "", comments) : undefined;
-  const designing =
-    design && designRequest(request, design.bot, design.direction, designId);
   const prompt = promptFor(request, facts);
   const designer = designing && {
     ...designing,
     prompt: promptFor(designing, facts),
   };
   return {
-    ...{ isReady, request, team },
-    call: callOf(
-      { ...request, prompt, workflow, undesigned },
-      { ...(workflow && team.beside), designer, refine, awaited },
-    ),
+    launch: { ...request, prompt, workflow, undesigned },
+    designer,
     prompts: promptsOf(
-      ...([prompt, longestPrompt(request), workflow, overview.bots] as const),
-      designer?.prompt,
+      ...([prompt, longestPrompt(request), workflow] as const),
+      facts.overview.bots,
+      designs ? (designer?.prompt ?? "") : undefined,
     ),
   };
 }
