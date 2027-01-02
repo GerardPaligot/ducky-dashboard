@@ -34,6 +34,11 @@ export function doorsOf(
 
 export const beside = (door: string) => inFolder(dirname(door));
 
+// The one of the dashboard for the paired devices. It is not in `Doors`, because the service
+// opens all of those.
+export const devicesBeside = (door: string) =>
+  join(dirname(door), "devices.sock");
+
 const folderOf = (door: string) =>
   lstatSync(dirname(door), { throwIfNoEntry: false });
 
@@ -59,7 +64,26 @@ const answers = (path: string) =>
 export const inUse =
   "Another Ducky already uses this database. Stop it, or set DUCKY_DB to another file.";
 
-// Opens every door, or none. What a service that stopped left is removed.
+// What a program that stopped left is removed.
+async function listen(path: string, server: Server) {
+  rmSync(path, { force: true });
+  await new Promise<void>((done, fail) => {
+    server.once("error", fail);
+    server.listen(path, () => {
+      server.off("error", fail);
+      done();
+    });
+  });
+  chmodSync(path, 0o600);
+}
+
+export async function openDoor(path: string, server: Server) {
+  openPrivate(dirname(path));
+  if (await answers(path)) throw Error(inUse);
+  await listen(path, server);
+}
+
+// Opens every door, or none.
 export async function openDoors(
   doors: Doors,
   servers: Record<DoorName, Server>,
@@ -67,15 +91,5 @@ export async function openDoors(
   openPrivate(dirname(doors.command));
   const names = Object.keys(doors) as DoorName[];
   for (const name of names) if (await answers(doors[name])) throw Error(inUse);
-  for (const name of names) {
-    rmSync(doors[name], { force: true });
-    await new Promise<void>((done, fail) => {
-      servers[name].once("error", fail);
-      servers[name].listen(doors[name], () => {
-        servers[name].off("error", fail);
-        done();
-      });
-    });
-    chmodSync(doors[name], 0o600);
-  }
+  for (const name of names) await listen(doors[name], servers[name]);
 }

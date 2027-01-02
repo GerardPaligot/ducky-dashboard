@@ -32,7 +32,7 @@ shared/             Schemas, prompts and link rules used by both sides
   state/              What needs the owner, and the state of a task
 relay/              The program on a server that joins Ducky and the paired computers
 command/            The `ducky` command, and the service of a computer that joined
-  dashboard/          Serves the page on its ports, and passes what it asks to the service
+  dashboard/          Serves the page on its port, and on a socket for the paired devices, and passes what it asks to the service
 before/             What agents, plans and pages from before a change still need
 plugin/             The plugin for the own conversations of the owner in Claude Code and Codex
 proofs/             Browser checks with sample data, one file for each topic
@@ -59,7 +59,7 @@ To run your own changes, use `npm ci`, `npm run build` and `npm start`, with ano
 
 The last versions that Ducky was tested with are `gh` 2.103.3, Paseo 0.23.0, Orca 1.4.322, Claude Code 2.1.356 and Codex 0.177.4.
 
-GitHub runs every check, every test and every proof on each pull request and on `main`, so `npm run check` is enough before a push. On one computer, one full run works at a time, and a full run that passed is not repeated for the same files. [Quality](.agents/docs/quality.md#what-to-run-and-when) says more. A commit of `main` with exactly the files of a pull request that passed does not run them again. Its result links to that run. The release tests need macOS, so GitHub skips them, and a release does not run them either. After a change in `deploy/`, run them on a Mac with `npm test -- deploy/setup.test.ts deploy/install.test.ts deploy/release.test.ts deploy/release-repository.test.ts deploy/remote.test.ts`. There, `npm run check` includes them when `deploy/release.mjs` changed.
+GitHub runs every check, every test and every proof on each pull request and on `main`, so `npm run check` is enough before a push. On one computer, one full run works at a time, and a full run that passed is not repeated for the same files. [Quality](.agents/docs/quality.md#what-to-run-and-when) says more. A commit of `main` with exactly the files of a pull request that passed does not run them again. Its result links to that run. The release tests need macOS, so GitHub skips them, and a release does not run them either. After a change in `deploy/`, run them on a Mac with `npm test -- deploy/setup.test.ts deploy/install.test.ts deploy/release.test.ts deploy/release-repository.test.ts deploy/remote.test.ts deploy/tunnel-mac.test.ts`. There, `npm run check` includes them when `deploy/release.mjs` changed.
 
 Coding agents start from [AGENTS.md](AGENTS.md). Claude Code reads the same skills as Codex through `.claude/skills`.
 

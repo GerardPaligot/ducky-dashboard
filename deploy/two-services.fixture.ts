@@ -20,8 +20,15 @@ const server = "local.ducky.server";
 const both = ["local.ducky.dashboard", server];
 const broken = 'throw Error("broken");';
 
-// The release script of a version from before the dashboard, which knows one service.
-function older(f: Newcomer) {
+const withoutDashboard: [string, string][] = [
+  ["existsSync(dashboardIn(join(releases, commit)))", "false"],
+  ["await manager.stop(labels.dashboard);", ""],
+  ["await manager.forget(labels.dashboard)", "false"],
+];
+
+// The release script of an older version, with these changes. Without them, it is the one of a
+// version from before the dashboard, which knows one service.
+export function older(f: Newcomer, changes = withoutDashboard) {
   const folder = join(f.root, "older");
   mkdirSync(folder);
   for (const name of readdirSync(f.ducky))
@@ -30,15 +37,11 @@ function older(f: Newcomer) {
     else symlinkSync(join(f.ducky, name), join(folder, name));
   const script = join(folder, "deploy/release.mjs");
   const text = readFileSync(script, "utf8");
-  const changed = [
-    "existsSync(dashboardIn(join(releases, commit)))",
-    "await manager.stop(labels.dashboard);",
-    "await manager.forget(labels.dashboard)",
-  ].reduce((now, one) => {
+  const changed = changes.reduce((now, [one, other]) => {
     assert.ok(now.includes(one), one);
-    return now.replace(one, "false;");
+    return now.replace(one, other);
   }, text);
-  writeFileSync(script, changed.replaceAll("false;;", "false;"));
+  writeFileSync(script, changed);
   return script;
 }
 

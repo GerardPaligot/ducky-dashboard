@@ -36,7 +36,6 @@ import {
   key,
   labels,
   live,
-  moveTunnel,
   readService,
   serverEnv,
   stillSending,
@@ -182,7 +181,8 @@ export async function install({ orca } = {}) {
   });
   await writeServer(env);
   const names = Object.keys(kept).filter(
-    (name) => name !== "PATH" && kept[name] === env[name],
+    (name) =>
+      !["PATH", "DUCKY_REMOTE_PORT"].includes(name) && kept[name] === env[name],
   );
   if (names.length) say(`Kept from the old service: ${names.join(", ")}`);
   const code = await exitOf(before ? "restart" : "latest");
@@ -192,7 +192,6 @@ export async function install({ orca } = {}) {
   const ready = `Ducky is ready at http://127.0.0.1:${env.DUCKY_PORT ?? 4179}/`;
   if (existsSync(files().tunnel))
     try {
-      await moveTunnel(env.DUCKY_REMOTE_PORT);
       await manager.stop(labels.tunnel);
       await manager.start(labels.tunnel);
     } catch {

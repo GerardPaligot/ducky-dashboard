@@ -1,10 +1,8 @@
 // The services of Ducky: their names, their files and their variables. Nothing else writes
 // them. `service.mjs` gives them to the system. `mac-services.mjs` did it for older versions,
 // which compare that file with their own.
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { doorsOf } from "../command/doors.ts";
 import { manager } from "./service.mjs";
 
@@ -17,9 +15,6 @@ export const labels = {
 export const live = join(homedir(), ".ducky");
 // `npm run release` puts the live version there.
 const current = join(live, "current");
-// The gateway on the server forwards to this port. The Mac may use another one.
-const gatewayPort = 4180;
-const silence = 20;
 
 export const key = join(homedir(), ".ssh", "ducky_tunnel");
 
@@ -49,7 +44,6 @@ const passed = [
   "DUCKY_ORCHESTRATORS",
   "DUCKY_DB",
   "DUCKY_PORT",
-  "DUCKY_REMOTE_PORT",
   "DUCKY_ASANA_WORKSPACE",
   "DUCKY_PUBLIC_ORIGIN",
   "ORCA_CLI_COMMAND",
@@ -100,6 +94,7 @@ export const writeServer = (env) =>
 export const dashboardIn = (folder) =>
   join(folder, "dist/command/dashboard.mjs");
 
+// Only a return to an older version needs `DUCKY_REMOTE_PORT`.
 const ofDashboard = ["DUCKY_PORT", "DUCKY_REMOTE_PORT", "DUCKY_PUBLIC_ORIGIN"];
 
 // From the variables of the server, which is the one that the owner sets up.
@@ -110,50 +105,3 @@ export const writeDashboard = (env) =>
     ),
     DUCKY_DASHBOARD_SOCKET: doorsOf(env.DUCKY_DB || undefined).dashboard,
   });
-
-// The tunnel of today with another port of this Mac. One that somebody else wrote, or that has
-// this port, stays.
-export async function moveTunnel(localPort = String(gatewayPort)) {
-  const { args } = readService("tunnel");
-  const start = `127.0.0.1:${gatewayPort}:127.0.0.1:`;
-  const forward = args.find((text) => text.startsWith(start));
-  if (forward && forward !== start + localPort)
-    await writeTunnel(args.at(-1), localPort);
-}
-
-// Gives the line that the server of the owner needs.
-export async function writeTunnel(server, localPort = String(gatewayPort)) {
-  mkdirSync(dirname(key), { recursive: true, mode: 0o700 });
-  if (!existsSync(key))
-    execFileSync("ssh-keygen", [
-      ...["-q", "-t", "ed25519", "-N", "", "-C", "ducky-tunnel", "-f", key],
-    ]);
-  // The server closes the tunnel when these lines stop, which frees the port
-  // for the next connection after the Mac sleeps.
-  // macOS keeps /bin/sh out of Documents, so the tunnel does not start there.
-  await write("tunnel", live, [
-    "/bin/sh",
-    "-c",
-    'while echo; do sleep 5; done | exec /usr/bin/ssh "$@"',
-    "tunnel",
-    "-T",
-    ...[
-      "BatchMode=yes",
-      "IdentitiesOnly=yes",
-      "StrictHostKeyChecking=yes",
-      "ExitOnForwardFailure=yes",
-      "ConnectTimeout=8",
-      "ServerAliveInterval=5",
-      "ServerAliveCountMax=3",
-    ].flatMap((option) => ["-o", option]),
-    "-i",
-    key,
-    "-R",
-    `127.0.0.1:${gatewayPort}:127.0.0.1:${localPort}`,
-    server,
-  ]);
-  const watchdog = `exec bash -c 'while read -r -t ${silence} _; do :; done; kill $PPID'`;
-  // permitopen has no "none" here, so it names a port nothing listens on.
-  const limits = `restrict,port-forwarding,permitlisten="127.0.0.1:${gatewayPort}",permitopen="127.0.0.1:1",command="${watchdog}"`;
-  return `${limits} ${readFileSync(key + ".pub", "utf8").trim()}`;
-}

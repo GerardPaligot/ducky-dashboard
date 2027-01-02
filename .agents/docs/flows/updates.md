@@ -57,6 +57,17 @@ When the two differ, the status has `other`, and the offer is the first version 
 - That script asks `GET /api/snapshot` on the port of the page, without what each browser sends. `before/requests.ts` then says only that the service answers.
 - **A page that stayed open.** It says its entry script in `X-Ducky-Page`. When that is not the one of the installed page, the dashboard passes nothing and answers 409 with "Ducky was updated. Load this page again." Only the read of the update works for every page, so an open page still loads itself again.
 
+## The tunnel
+
+The tunnel of the paired devices ends at `devices.sock`, beside the sockets of the service. A version from before this socket opens a port instead. `deploy/tunnel.mjs` has all that knows the tunnel.
+
+- **A version has the socket if it has `command/dashboard/devices.ts`.** So this file must not move.
+- **When it follows.** `change` in `release.mjs` calls `followTunnel` once the version answers, before the step `done`. This is also true for a return. A version that fails never moves it. If the tunnel cannot change, the update still counts, and `message` in `update.json` says what to do.
+- **The first update.** The script of a version from before does not know the socket. So `server/tunnel-service.ts` calls `followTunnel` at each start of the service, once that script is done. `server/after-update.ts` waits for it, also for the dashboard. With a tunnel that is right, this only reads a file.
+- **One that somebody else wrote stays**, also one of Ducky that the owner edited. `followTunnel` compares all its arguments with those that Ducky writes, and gives the value for the option `-R`.
+- **An installed service keeps its old variable for the port**, because only a return to an older version reads it.
+- On Linux, its service has `whole`, because its first process is a shell and not SSH.
+
 ## The plans after a return
 
 An older release does not know what a newer one started or left open in a plan. So each return changes the current database while Ducky is stopped. `server/storage/starts-return.ts` has all of it, and `activate` in `deploy/release.mjs` only calls it.
@@ -91,7 +102,7 @@ An older release does not know what a newer one started or left open in a plan. 
 1. `deploy/setup.mjs` imports only what Node has and files that do the same: `basics.mjs`, `port.mjs`, the layer, and `find.mjs` and `places.mjs` of `services/orca/`. This is because it runs before `npm ci` and on an old Node. It names everything that is missing, then loads `setup-run.mjs`.
 2. `setup-run.mjs` writes the file of the service, then runs `release.mjs`: `latest` without a current version, or else `restart`. These commands take `release.lock`, so setup only checks it before. `quiet` asks the socket of the server that runs, from the `DUCKY_DB` that launchd or `/proc` says, because the file can already have another one. For a version without a dashboard, it asks the port in the same way (`runningPort`). The port check skips only that port.
 3. A failure depends on what was there before. Without a current version, setup stops the service, removes the link `current` and puts the old file back, or removes the new one. With a version and a file, the old file returns and `restart` runs. With a version and no file, such as after a removal, it stops the service and removes the file. When a launch did not finish, `release.mjs` ends with `stillSending`: nothing stopped, so only the old file returns.
-4. After a start that worked, `moveTunnel` writes the tunnel again if `DUCKY_REMOTE_PORT` changed, then setup starts it.
+4. After a start that worked, setup starts [the tunnel](#the-tunnel) again. `release.mjs` already moved it.
 5. `stop` always comes before the file goes, and the dashboard stops before the service. The system keeps a service whose file is gone, starts it again and again, and holds its port.
 6. `current` without `previous` and without the record `services` is a first installation that was interrupted. Setup forgets it and installs the latest version.
 

@@ -6,7 +6,16 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { test, type TestContext } from "node:test";
 import { folder } from "../testing/folder.ts";
-import { beside, doorsOf, inUse, isOwn, isTaken, openDoors } from "./doors.ts";
+import {
+  beside,
+  devicesBeside,
+  doorsOf,
+  inUse,
+  isOwn,
+  isTaken,
+  openDoor,
+  openDoors,
+} from "./doors.ts";
 import { askSocket, where } from "./service.ts";
 
 // Short, because a socket cannot have a long path.
@@ -73,6 +82,22 @@ test("A second service stops, and the file of one that is gone does not", async 
   for (const path of Object.values(left)) writeFileSync(path, "");
   await open(t, left, "new");
   assert.equal(await ask(left.dashboard), "new dashboard");
+});
+
+test("One more socket opens alone, with the same rules", async (t) => {
+  const path = devicesBeside(doorsHere().dashboard);
+  const openOne = async (says: string) => {
+    const server = createServer((_, res) => res.end(says));
+    t.after(() => server.close());
+    await openDoor(path, server);
+  };
+  mkdirSync(join(path, ".."), { mode: 0o755 });
+  writeFileSync(path, "");
+  await openOne("first");
+  assert.equal(statSync(join(path, "..")).mode & 0o777, 0o700);
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  await assert.rejects(openOne("second"), { message: inUse });
+  assert.equal(await ask(path), "first");
 });
 
 test("A link in the place of the folder is refused", async (t) => {
