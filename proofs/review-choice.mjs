@@ -95,6 +95,7 @@ await proveDemo(async (demo) => {
   await visit("settings");
   await map
     .getByLabel("Agents at the same time")
+    .first()
     .selectOption({ label: "No limit" });
   await page.locator(".toast").getByText("Limit saved").waitFor();
   await go(task);
