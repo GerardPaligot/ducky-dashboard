@@ -26,7 +26,11 @@ import { test, type TestContext } from "node:test";
 import { approvePath } from "../shared/approval.ts";
 import { cannotWork, fileBlank } from "../shared/designs.ts";
 import { withoutSkill } from "../shared/launch-methods.ts";
-import { asBefore, beforeHelpers } from "../shared/project-first.ts";
+import {
+  asBefore,
+  beforeHelpers,
+  beforeSharing,
+} from "../shared/project-first.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 
 // A start of the form with a design, that waits for another agent.
@@ -103,6 +107,11 @@ test("A planned start from before the update keeps its prompt without the skill,
 test("A planned start from before the project came first keeps its exact prompt", async (t) => {
   const older = await startedAs(t, asBefore);
   assert.match(older, /^\$workbench:build Build the approved design/);
+});
+
+test("A planned start from when helpers only read keeps its exact prompt", async (t) => {
+  const older = await startedAs(t, beforeSharing);
+  assert.match(older, /give no code to another agent\./);
 });
 
 test("A planned start from before a builder had helpers keeps its exact prompt", async (t) => {
