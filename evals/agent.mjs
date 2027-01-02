@@ -195,10 +195,13 @@ for (const signal of ["SIGINT", "SIGTERM"])
 
 // With `own`, the agent has the instructions and the skills of its project, as a real one. Those
 // of the owner of this computer stay out in both ways.
-const commandOf = ({ root }, { model, more = [], own, tools }) => [
+const commandOf = (
+  { root },
+  { mode = "auto", model, more = [], own, tools },
+) => [
   ...["-p", "--strict-mcp-config", "--model", model],
   ...(own ? ["--setting-sources", "project"] : ["--safe-mode"]),
-  ...["--no-session-persistence", "--permission-mode", "auto"],
+  ...["--no-session-persistence", "--permission-mode", mode],
   ...["--add-dir", root, "--allowedTools", tools.join(","), ...more],
 ];
 
@@ -259,7 +262,7 @@ export async function runAgent(prompt, built, options) {
 }
 
 // One conversation with a real agent. `reply` gets each answer, and gives the next message
-// of the owner, or nothing to end.
+// of the owner, or nothing to end. `seen` gets each line that the agent prints.
 export async function converse(prompt, built, options, reply) {
   const more = [
     ...["--input-format", "stream-json", "--output-format", "stream-json"],
@@ -278,6 +281,7 @@ export async function converse(prompt, built, options, reply) {
     );
   say(prompt);
   for await (const line of createInterface({ input: agent.stdout })) {
+    options.seen?.(line);
     const { result, type } = JSON.parse(line);
     if (type !== "result") continue;
     const next = reply(result ?? "");

@@ -109,6 +109,26 @@ test("An answer inside a turn cannot have a key", async () => {
   assert.equal(replies.length, 1);
 });
 
+test("No agent gets the name of the plugin of the owner", async () => {
+  const text = "Read $ducky:x";
+  const safe = "Read $ ducky:x";
+  for (const withKey of [false, true])
+    for (const place of [0, 1, 2]) {
+      const { tool, got } = guarded();
+      const prompt = withKey ? `${text}\n${prompts.end[0](newKey())}` : text;
+      await all(tool, () => prompt)[place]();
+      const given = JSON.stringify(got[0]);
+      assert.ok(given.includes(safe) && !given.includes(text), given);
+      assert.equal(given.includes(".header"), withKey);
+    }
+  const replies: unknown[][] = [];
+  const { tool } = guarded({
+    reply: async (...args) => void replies.push(args),
+  });
+  await tool.reply!("$ducky:a", "$ducky:b", { "$ducky:c": text });
+  assert.deepEqual(replies, [["$ducky:a", "$ducky:b", { "$ducky:c": safe }]]);
+});
+
 test("A tool without answers stays without them", () => {
   assert.equal(guarded().tool.reply, undefined);
   assert.equal(

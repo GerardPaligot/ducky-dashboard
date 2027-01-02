@@ -71,6 +71,11 @@ npm run setup
 
 Open the address printed by setup and follow the [guide to your first project](docs/guide.md#install-ducky).
 
+To [use Ducky from your own conversations](docs/guide.md#use-ducky-from-claude-code-and-codex), install its plugin.
+
+- **Claude Code**: `claude plugin marketplace add GerardPaligot/ducky-dashboard`, then `claude plugin install ducky@ducky`
+- **Codex**: `codex plugin marketplace add GerardPaligot/ducky-dashboard`, then `codex plugin add ducky@ducky`
+
 ## Before you start
 
 ![The Guardian and Chief of Staff check a harbour gate before a boat leaves.](docs/images/safety.webp)
