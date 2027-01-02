@@ -68,7 +68,6 @@ function Question({ project, ...props }: Props & { project: DuckyProject }) {
           </label>
         ),
         words: { about: props.about, question },
-        ready: true,
         again: { kind: "discuss", ...props },
         sendName: "Send to the Assistant",
         arrived,

@@ -5,8 +5,9 @@ import { createServer, request } from "node:http";
 import { join } from "node:path";
 import { once } from "node:events";
 import { test, type TestContext } from "node:test";
-import { folder, temporary } from "../testing/folder.ts";
-import { beside, doorsOf, inUse, isOwn, openDoors } from "./doors.ts";
+import { folder } from "../testing/folder.ts";
+import { beside, doorsOf, inUse, isOwn, isTaken, openDoors } from "./doors.ts";
+import { askSocket, where } from "./service.ts";
 
 // Short, because a socket cannot have a long path.
 const doorsHere = () => beside(join(folder("d"), "x-door", "any"));
@@ -46,9 +47,9 @@ test("The sockets are beside the database, and a long path gets a short one", ()
   const at = (bytes: number) => "/" + "é".repeat((bytes - rest - 1) / 2);
   assert.equal(doorsOf(at(99)).command, at(99) + "-door/command.sock");
   const long = doorsOf(at(101)).command;
-  const name = long.slice(temporary.length);
-  assert.ok(long.startsWith(temporary));
-  assert.match(name, /^\/ducky-[0-9a-f]{16}\/command\.sock$/);
+  // Not in the temporary folder of the tests, because a terminal and a service can have
+  // different ones, and must find the same sockets.
+  assert.match(long, /^\/tmp\/ducky-\d+-[0-9a-f]{16}\/command\.sock$/);
   assert.notEqual(doorsOf(at(103)).command, long);
 });
 
@@ -78,5 +79,21 @@ test("A link in the place of the folder is refused", async (t) => {
   const doors = doorsHere();
   symlinkSync(folder("other"), join(doors.command, ".."));
   await assert.rejects(open(t, doors));
-  assert.equal(isOwn(doors.command), false);
+  assert.ok(isTaken(doors.command));
+});
+
+// A test has one account, so a link stands for the folder of another one.
+test("Nothing is sent to a folder that is not of this account, also when a variable names it", async (t) => {
+  const real = await open(t);
+  const doors = doorsHere();
+  symlinkSync(join(real.command, ".."), join(doors.command, ".."));
+  assert.throws(
+    () => where({ DUCKY_SOCKET: doors.command }),
+    /so nothing was sent/,
+  );
+  const asked = { path: "/", socket: doors.dashboard };
+  await assert.rejects(askSocket(asked));
+  assert.ok(await askSocket({ ...asked, socket: real.dashboard }));
+  // A service that is not there is no other account.
+  assert.ok(where({ DUCKY_SOCKET: doorsHere().command }));
 });

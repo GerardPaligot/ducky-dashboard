@@ -22,7 +22,7 @@ import {
   commandVersion,
   versionHeader,
 } from "../shared/command-version.ts";
-import { doorsOf, isOwn } from "./doors.ts";
+import { doorsOf, isOwn, isTaken } from "./doors.ts";
 import { clean } from "./clean.ts";
 
 // The exit code: 1 for a refusal or no answer, 2 for wrong arguments.
@@ -81,11 +81,16 @@ export const noDatabase =
 
 // An empty variable counts as not set.
 function socketOf(env: Env) {
-  if (env.DUCKY_SOCKET) return env.DUCKY_SOCKET;
-  if (!env.DUCKY_DB && (env.DUCKY_PORT || env.DUCKY_ADDRESS))
+  if (
+    !env.DUCKY_SOCKET &&
+    !env.DUCKY_DB &&
+    (env.DUCKY_PORT || env.DUCKY_ADDRESS)
+  )
     throw new Failed(2, noDatabase);
-  const { command } = doorsOf(env.DUCKY_DB || undefined, env.HOME || undefined);
-  if (!isOwn(command))
+  const command =
+    env.DUCKY_SOCKET ||
+    doorsOf(env.DUCKY_DB || undefined, env.HOME || undefined).command;
+  if (isTaken(command))
     throw new Failed(
       1,
       "Another account of this computer has the folder of the socket of Ducky, so nothing was sent.",
@@ -164,6 +169,7 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
     const authorization = key();
     const caller = isRead ? undefined : writeCaller(await signs());
     return new Promise<Reply>((resolve, reject) => {
+      if (!isOwn(socket)) return reject(silent());
       const sent = request(
         address + path,
         {
@@ -316,6 +322,7 @@ export async function askSocket({
   signal?: AbortSignal;
   socket: string;
 }): Promise<{ ok: boolean; text: string }> {
+  if (!isOwn(socket)) throw Error("No socket of this account is there.");
   const sent = request({
     ...{ socketPath: socket, path, signal },
     headers: { [versionHeader]: commandVersion, ...headers },
@@ -364,6 +371,7 @@ export function pass(
   const isRead = req.method === "GET";
   const attempt = (again: boolean) =>
     new Promise<Away | undefined>((resolve) => {
+      if (!isOwn(socket)) return resolve("not sent");
       let arrived = false;
       const sent = request({
         ...{ socketPath: socket, path, headers, method: req.method },

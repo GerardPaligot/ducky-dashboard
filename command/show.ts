@@ -69,11 +69,11 @@ const overview = async (service: Service) =>
 
 const works = z.object({ runs: z.array(z.object({ id: z.string() })) });
 
-// The last workflow of a task, or the one with this ID.
+// The last workflow of a task, which comes first, or the one with this ID.
 async function workOf({ service, task, values: [wanted] }: Asked) {
   const of = await task(wanted);
   const { runs } = await service.readOwn("/api/history" + query({ of }), works);
-  const last = runs.at(-1);
+  const [last] = runs;
   if (!last) throw new Failed(1, "Ducky knows no workflow of this task.");
   return last.id;
 }

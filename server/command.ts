@@ -19,7 +19,7 @@ import { NotStarted } from "./refusal.ts";
 const program = "ducky.mjs";
 const limit = 10_000;
 const leastNode = 22;
-const failureLasts = 60_000;
+const lasts = 60_000;
 
 // Without a wait for the other work of the server.
 async function pack() {
@@ -156,8 +156,16 @@ export function openCommand({
   // keeps the command from running counts for a minute.
   const tries = new Map<
     ComputerId | undefined,
-    { since: string; path: Promise<string>; failedAt?: number }
+    {
+      since: string;
+      path: Promise<string>;
+      failedAt?: number;
+      // When the command last reached Ducky from there.
+      reachedAt?: number;
+    }
   >();
+
+  const isRecent = (at?: number) => at !== undefined && now() - at < lasts;
 
   function written(computer?: ComputerId) {
     const link = computer === undefined ? undefined : computers?.link(computer);
@@ -166,8 +174,7 @@ export function openCommand({
       return Promise.reject(new ComputerAway(computer));
     const since = link?.state().since ?? "";
     const known = tries.get(computer);
-    const isOver =
-      known?.failedAt !== undefined && now() - known.failedAt >= failureLasts;
+    const isOver = known?.failedAt !== undefined && !isRecent(known.failedAt);
     if (known?.since === since && !isOver) return known.path;
     const path =
       link && there ? writeThere(link, there.keys, there.socket) : writeHere();
@@ -176,10 +183,10 @@ export function openCommand({
   }
 
   // Why no agent can work there. The note has no name, because others can read the log.
-  function problem(computer: ComputerId | undefined, reaches: boolean) {
+  function problem(computer: ComputerId | undefined, isBroken: boolean) {
     const saved = computers?.saved() ?? [];
     const at = saved.findIndex((c) => c.id === computer);
-    const what = reaches ? "cannot run" : "cannot reach Ducky";
+    const what = isBroken ? "cannot run" : "cannot reach Ducky";
     note(
       `The command of Ducky ${what} on ${at < 0 ? "this computer" : "computer " + (at + 1)}, so no agent starts there.`,
     );
@@ -187,7 +194,7 @@ export function openCommand({
     const todo =
       at < 0
         ? "Run `npm run setup`"
-        : reaches
+        : isBroken
           ? "Install Node.js 22 or later there"
           : `Turn ${where} off and on again in the settings of Ducky`;
     return new NotStarted(
@@ -205,18 +212,28 @@ export function openCommand({
       if (isAway(error) || !(error as { stdout?: string }).stdout) throw error;
     });
 
-  // The path of the launcher where this agent works, which just ran there. With the file of a
-  // key, it also reached Ducky. Rejects with what the owner can do.
+  // The path of the launcher where this agent works, which ran there. With the file of a key, it
+  // reached Ducky within the last minute, because a program takes longer than a click should.
+  // Rejects with what the owner can do.
   async function at(computer?: ComputerId, keyFile?: string) {
-    let isRunning = false;
+    let runs = async () => false;
     const path = written(computer);
     const mine = tries.get(computer);
     try {
       const launcher = await path;
       const { run } = computer ? computers!.link(computer)! : { run: runHere };
-      await run({ argv: [launcher, "version"], timeout: limit });
-      isRunning = true;
-      if (keyFile) await reaches(run, launcher, keyFile);
+      const version = () =>
+        run({ argv: [launcher, "version"], timeout: limit });
+      if (!keyFile) await version();
+      else if (!isRecent(mine?.reachedAt)) {
+        runs = () =>
+          version().then(
+            () => true,
+            () => false,
+          );
+        await reaches(run, launcher, keyFile);
+        if (mine) mine.reachedAt = now();
+      }
       return launcher;
     } catch (error) {
       // It says nothing about the command.
@@ -225,7 +242,7 @@ export function openCommand({
         throw error;
       }
       if (error instanceof NotStarted) throw error;
-      const why = problem(computer, !isRunning);
+      const why = problem(computer, !(await runs()));
       // The next starts do not wait for the same failure.
       if (mine && mine.failedAt === undefined) {
         mine.failedAt = now();

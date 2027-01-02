@@ -12,9 +12,11 @@ export function shown(
 ): Picture {
   const refresh = { age, running, run, startedAt, checking, unanswered };
   const first = JSON.stringify({ refresh }).slice(0, -1);
+  const lasting = json();
   return {
     type: "application/json",
-    content: Buffer.from(first + "," + json().slice(1)),
+    content: Buffer.from(first + "," + lasting.slice(1)),
+    lasting,
   };
 }
 

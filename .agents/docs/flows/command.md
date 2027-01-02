@@ -21,7 +21,7 @@ The command runs apart from the server, also on another computer. It imports onl
 ## How it gets on a computer
 
 1. `server/command.ts` packs `command/` into `ducky.mjs` with esbuild, and writes the launcher `ducky` beside it. The launcher has the socket and the path of Node.js, and on another computer the address too. Its second line is a hash of all of them, so the same one is not written again elsewhere.
-2. `at(computer, keyFile)` gives the path of the launcher. Each start and each message with a key first runs `version` there, then `ask /api/none`, which shows that it reaches the service. If one of them fails, it throws `NotStarted` with what to do, and nothing starts. It remembers a failure for one minute. A computer that is away is a wait, as everywhere.
+2. `at(computer, keyFile)` gives the path of the launcher. Each start and each message with a key first runs `ask /api/none` there, which shows that the command runs and reaches the service. If it fails, `version` says which of the two is wrong. Then it throws `NotStarted` with what to do, and nothing starts. It remembers a success and a failure for one minute. A computer that is away is a wait, as everywhere.
 3. `install()` adds the link `~/.local/bin/ducky`. Only the installed version calls it. `server/command-link.ts` replaces and removes only a link of Ducky. `deploy/setup-run.mjs` uses it for a removal and for a first installation that failed.
 
 The folder is `<database>-command`, so a copy with its own database has its own command.

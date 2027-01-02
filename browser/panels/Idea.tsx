@@ -43,7 +43,9 @@ function NewIdea({ project }: Props) {
           </label>
         ),
         words: { idea: words },
-        ready: !!words.trim(),
+        missing: words.trim()
+          ? undefined
+          : "Write your idea to preview the prompt.",
         again: { kind: "idea", project },
         sendName: "Send idea",
         arrived: () => forget(),

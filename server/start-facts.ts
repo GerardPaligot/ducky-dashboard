@@ -30,6 +30,10 @@ const params = (values: Record<string, string | undefined>) =>
     ),
   );
 
+// The last overview and the last project that a form asked about, by the address. Each change in
+// a form asks again, and a large one takes long to check.
+const parsed = new Map<string, { text: string; value: unknown }>();
+
 // Without `waits`, it takes what the pages have now, and reads no source again first.
 export function startFacts(ducky: Context, { waits = true } = {}) {
   async function read<Schema extends z.ZodType>(
@@ -46,8 +50,16 @@ export function startFacts(ducky: Context, { waits = true } = {}) {
       remember() {},
     };
     const answer = await route.answer(call);
-    if ("content" in answer)
-      return schema.parse(JSON.parse(answer.content.toString("utf8")));
+    if ("content" in answer) {
+      const { content, lasting } = answer;
+      const last = parsed.get(path);
+      // Only its age can be another one, which no prompt has.
+      if (!waits && last && last.text === lasting)
+        return last.value as z.infer<Schema>;
+      const value = schema.parse(JSON.parse(content.toString("utf8")));
+      if (!waits && lasting) parsed.set(path, { text: lasting, value });
+      return value;
+    }
     if (answer.status !== 200)
       throw new Refusal(
         answer.status,

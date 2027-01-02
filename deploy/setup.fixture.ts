@@ -15,9 +15,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { doorsOf } from "../command/doors.ts";
 import { mainAnswer } from "../server/fixture.ts";
 import { gitId } from "../server/storage/release.ts";
 
@@ -163,11 +164,12 @@ export async function pretend(
     DUCKY_PORT: String(await freePort()),
     DUCKY_RELEASE_SECONDS: "20",
     DUCKY_RELEASE_WAIT_SECONDS: "1",
-    // A socket cannot have the long path of this home.
+    // What it makes there goes with the tests.
     [temporaryName]: temporary,
     ...system.env?.(root),
   };
   const children: { stop(): void; ended: Promise<unknown> }[] = [];
+  const databases = new Set<string | undefined>([undefined]);
   const control = (...args: string[]) =>
     spawnSync(join(bin, system.command), args, { env, encoding: "utf8" });
   const loaded = () =>
@@ -178,6 +180,11 @@ export async function pretend(
     for (const { stop } of children) stop();
     await Promise.all(children.map(({ ended }) => ended));
     for (const label of loaded()) control(...system.end(label));
+    // The path of this home is too long for a socket, so they are not in `root`.
+    for (const database of databases)
+      rmSync(dirname(doorsOf(database, home).command), {
+        ...{ recursive: true, force: true },
+      });
     rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   });
   const live = join(home, ".ducky");
@@ -189,6 +196,7 @@ export async function pretend(
     // Starts a script of the folder that somebody downloaded.
     start(file: string, args: string[], more: NodeJS.ProcessEnv = {}) {
       const given = { ...env, ...more };
+      databases.add(given.DUCKY_DB);
       // What a test loads comes after what the system loads.
       if (env.NODE_OPTIONS && more.NODE_OPTIONS)
         given.NODE_OPTIONS = `${env.NODE_OPTIONS} ${more.NODE_OPTIONS}`;

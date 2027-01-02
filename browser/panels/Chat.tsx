@@ -32,7 +32,7 @@ import { ChatName } from "../components/ChatName.tsx";
 import { FormNote } from "../components/ClickNotes.tsx";
 import { LaunchDetails, useWorktree } from "../components/LaunchDetails.tsx";
 import { type About } from "../components/ToAssistant.tsx";
-import { PromptProblem } from "../components/Prompts.tsx";
+import { Preparing, PromptProblem } from "../components/Prompts.tsx";
 import { isTooLong, TooLong } from "../components/TooLong.tsx";
 import { ActButton, Empty, Reason } from "../components/ui.tsx";
 import {
@@ -257,19 +257,21 @@ function WithNewBot({
   );
 }
 
-export function PromptPreview({ prompts, waits }: Asking) {
+export function PromptPreview({
+  missing = "There is no prompt to show.",
+  prompts,
+  waits,
+}: Asking & {
+  // What the owner has to do before there is one.
+  missing?: string;
+}) {
   const text = prompts.at(0)?.text ?? "";
   return (
     <details>
       <summary>
         Prompt preview <code>{text.length} characters</code>
       </summary>
-      <pre>
-        {text ||
-          (waits
-            ? "Preparing the prompt…"
-            : "Choose a teammate to preview the prompt.")}
-      </pre>
+      <pre>{text || (waits ? "Preparing the prompt…" : missing)}</pre>
     </details>
   );
 }
@@ -310,7 +312,7 @@ export function Start({
   });
   const asking = usePrompts<"chat">(
     bot &&
-      (about?.ready ?? true) && {
+      !about?.missing && {
         ...{ kind: "chat", words: about?.words ?? written },
         request: {
           ...{ ...choice.value, type: "start", id, projectId, bot },
@@ -374,7 +376,14 @@ export function Start({
             )}
             <TooLong {...asking} />
             <PromptProblem {...asking} />
-            <PromptPreview {...asking} />
+            <PromptPreview
+              {...asking}
+              missing={
+                bot
+                  ? about?.missing
+                  : "Choose a teammate to preview the prompt."
+              }
+            />
           </fieldset>
           {problem === agentsOff ? (
             <Reason projectId={projectId}>{problem}</Reason>
@@ -610,14 +619,18 @@ function Rules({ project, bot }: { project: DuckyProject; bot?: Bot }) {
   return (
     <>
       <p>{chatWords.linked}</p>
-      <details>
-        <summary>
-          {bot
-            ? `Rules and instructions of ${bot.name}`
-            : "Rules of a project chat"}
-        </summary>
-        <pre>{rules}</pre>
-      </details>
+      {rules ? (
+        <details>
+          <summary>
+            {bot
+              ? `Rules and instructions of ${bot.name}`
+              : "Rules of a project chat"}
+          </summary>
+          <pre>{rules}</pre>
+        </details>
+      ) : (
+        <Preparing {...asking} />
+      )}
       <PromptProblem {...asking} />
       <button
         className="secondary mb-4"

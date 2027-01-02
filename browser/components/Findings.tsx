@@ -10,7 +10,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { launchedOf, launchNotice } from "../lib/launch.ts";
 import { usePrompts } from "../lib/prompts.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { PromptProblem } from "./Prompts.tsx";
+import { Preparing, PromptProblem } from "./Prompts.tsx";
 import {
   findingOf,
   prEntry,
@@ -159,6 +159,7 @@ function Send({
           " " + mayUseActive(agent.orchestrator)}
       </p>
       <PromptProblem {...asking} />
+      <Preparing {...asking} />
       {text && (
         <details>
           <summary>

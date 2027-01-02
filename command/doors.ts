@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, lstatSync, rmSync } from "node:fs";
 import { type Server } from "node:http";
 import { connect } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { openPrivate } from "./private-folder.ts";
 
@@ -28,16 +28,23 @@ export function doorsOf(
   const doors = inFolder(path + "-door");
   if (Buffer.byteLength(doors.dashboard) <= longest) return doors;
   const hash = createHash("sha256").update(path).digest("hex").slice(0, 16);
-  return inFolder(join(tmpdir(), "ducky-" + hash));
+  // Not the folder of TMPDIR, which a terminal and a service can have different.
+  return inFolder(`/tmp/ducky-${process.getuid!()}-${hash}`);
 }
 
 export const beside = (door: string) => inFolder(dirname(door));
 
-// Another account can make a folder with this name among the temporary ones.
+const folderOf = (door: string) =>
+  lstatSync(dirname(door), { throwIfNoEntry: false });
+
+// Only then is the other end a program of this account. Nobody else can replace its folder.
 export function isOwn(door: string) {
-  const found = lstatSync(dirname(door), { throwIfNoEntry: false });
-  return !found || (found.isDirectory() && found.uid === process.getuid!());
+  const found = folderOf(door);
+  return !!found?.isDirectory() && found.uid === process.getuid!();
 }
+
+// Another account can make a folder with this name among the temporary ones.
+export const isTaken = (door: string) => !!folderOf(door) && !isOwn(door);
 
 const answers = (path: string) =>
   new Promise<boolean>((done) => {

@@ -26,7 +26,6 @@ import { LaunchNotes, RepairNotice } from "./LaunchNotes.tsx";
 import { LaunchTitle } from "./LaunchTitle.tsx";
 import { designerOf } from "../lib/new-agent.ts";
 import { usePrompts } from "../lib/prompts.ts";
-import { firstWords } from "../../shared/state/first-words.ts";
 import { waitsInForm } from "../../shared/state/outside.ts";
 import { useNextSteps } from "./NextSteps.tsx";
 import { OutsideNotice, ReadInForm } from "./Outside.tsx";
@@ -249,14 +248,24 @@ export function NewAgent(props: AgentProps) {
     "includeRelated",
     plan?.request.includeRelated ?? false,
   );
-  const [instructions, setInstructions] = useKept(
+  // Null until the owner writes, when the service has words for this pull request.
+  const [written, setInstructions] = useKept<string | null>(
     "instructions",
     () =>
       plan?.request.instructions ??
       outside?.kept.current.text ??
-      firstWords(entry),
+      (entry?.kind === "PR" ? null : ""),
     { text: true },
   );
+  const [subject] = useState(entry?.kind === "PR" ? entry.value : undefined);
+  const first = usePrompts(
+    written === null &&
+      subject && {
+        kind: "first",
+        pull: { url: subject.url, headRefOid: subject.headRefOid },
+      },
+  );
+  const instructions = written ?? first.prompts.at(0)?.text ?? "";
   const [requestId] = useKept("requestId", () => crypto.randomUUID(), {
     text: true,
   });
@@ -347,20 +356,22 @@ export function NewAgent(props: AgentProps) {
   const { designer, undesigned } = design;
   const designing = request ? design.requestFor(request) : undefined;
   const asking = usePrompts<StartCall["kind"] | "action">(
-    !project
-      ? {
-          ...{ kind: "run", computer },
-          request: { ...global, type: "start", sourceId: from.id },
-        }
-      : request && !next.missing && !work?.missing
+    first.waits
+      ? undefined
+      : !project
         ? {
-            ...{ kind: "start", launch: request, designer: designing },
-            ...{ undesigned, team: next.asked, refine: refine.on },
-            awaited: schedule.awaited?.condition,
-            ...{ replaces: plan?.id, challenges: challenge?.design.id },
-            written: work?.request,
+            ...{ kind: "run", computer },
+            request: { ...global, type: "start", sourceId: from.id },
           }
-        : undefined,
+        : request && !next.missing && !work?.missing
+          ? {
+              ...{ kind: "start", launch: request, designer: designing },
+              ...{ undesigned, team: next.asked, refine: refine.on },
+              awaited: schedule.awaited?.condition,
+              ...{ replaces: plan?.id, challenges: challenge?.design.id },
+              written: work?.request,
+            }
+          : undefined,
   );
   const { call, prompts } = asking;
   const skills = useSkills({
@@ -443,6 +454,7 @@ export function NewAgent(props: AgentProps) {
     [skills.problem, skills.problem],
     [clash, "They need the same tool."],
     [schedule.problem, schedule.problem],
+    [first.waits, "Preparing the prompts…"],
     [required && !instructions.trim(), "Write what it must do."],
     [prompts.some((p) => p.excess > 0), "A prompt is too long."],
     [

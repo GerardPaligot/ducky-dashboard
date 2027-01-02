@@ -58,3 +58,32 @@ test("The service writes the prompts of a form, and its click takes them as they
   assert.equal(started.status, 200, JSON.stringify(started.body));
   assert.equal(w.state.started.length, 1);
 });
+
+test("The service gives the first words of a run on a pull request", async (t) => {
+  const w = await world(t);
+  const url = "https://github.com/owner/app/pull/7";
+  const first = async (pull: object) => {
+    const { body } = await w.post("prompts", { kind: "first", pull });
+    return (body as Written).prompts?.map((p) => p.text);
+  };
+  assert.deepEqual(await first({ url, headRefOid: "abc" }), [
+    `Review ${url} at abc using gh.`,
+  ]);
+  assert.deepEqual(await first({ url }), [`Review ${url} using gh.`]);
+  assert.equal(await first({ url, title: "Secret" }), undefined);
+});
+
+test("The prompts have what changed since the last ones", async (t) => {
+  const w = await world(t);
+  const asked = choicesOf(w.approved());
+  const names = async () => {
+    const { body, status } = await w.post("prompts", asked);
+    assert.equal(status, 200, JSON.stringify(body));
+    return (body as Written).prompts.map((p) => p.name);
+  };
+  const before = await names();
+  assert.deepEqual(await names(), before);
+  const gone = w.bots.find((b) => b.kind === "reviewer")!;
+  await w.post("bots", { type: "delete", id: gone.id });
+  assert.deepEqual([before.length, (await names()).length], [3, 1]);
+});

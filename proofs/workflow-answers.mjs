@@ -54,7 +54,7 @@ await prove(async (tools) => {
   assert(await launch.isDisabled());
   await dialog.getByText("The prompts are not ready.").waitFor();
   server.noBase = false;
-  await button("Retry").click();
+  await button("Try again").click();
   await launch.click({ trial: true });
   const steps = dialog.getByRole("list", { name: "Next steps" });
   assert.match(

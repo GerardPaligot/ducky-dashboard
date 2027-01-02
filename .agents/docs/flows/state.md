@@ -1,12 +1,12 @@
 # What needs the owner and where each task is, as answers
 
-Three addresses say in words what the page shows. A script, or a conversation that the owner has with an agent, can read them without knowing a rule. They only read, and they have the strict access rules: this Mac or a paired device, never the key of a bot.
+Three commands say in words what the page shows. A script, or a conversation that the owner has with an agent, can read them with `--json` without knowing a rule. They only read. The command asks the addresses below through its own socket, which only the account of Ducky can open. The page and a paired device have no call for them, and the key of a bot does not open them.
 
-| Address                          | What it answers                                                                                                                                      |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/needs?project=<id>`    | What needs the owner. Without `project`, the panel **Needs you**                                                                                     |
-| `GET /api/work?project=<id>`     | The open tasks of each project, in the order of its page, and those that none has                                                                    |
-| `GET /api/work/<task>?project=…` | One task: also its needs, its steps, its agents and its last report. The ID of the task is one part of the address, so `/` is `%2F` and `#` is `%23` |
+| Command               | Address                          | What it answers                                                                                                                                      |
+| --------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ducky needs`         | `GET /api/needs?project=<id>`    | What needs the owner. Without `project`, the panel **Needs you**                                                                                     |
+| `ducky tasks`         | `GET /api/work?project=<id>`     | The open tasks of each project, in the order of its page, and those that none has                                                                    |
+| `ducky task <number>` | `GET /api/work/<task>?project=…` | One task: also its needs, its steps, its agents and its last report. The ID of the task is one part of the address, so `/` is `%2F` and `#` is `%23` |
 
 ## Where it is
 

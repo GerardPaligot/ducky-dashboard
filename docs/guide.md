@@ -2537,7 +2537,7 @@ To set it up:
 3. Follow the printed steps. Allow access if macOS asks whether `node` can read your folders.
 4. On the Mac, open [Devices](http://127.0.0.1:4179/#devices) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
 
-The local address keeps working without pairing. Keys and paired devices can only be managed there. **Open in Paseo** opens the agent in the Paseo app of the device, if the app is connected to your Mac. **Open in Orca** is hidden there, because Orca's phone app has no link that Ducky can build. Logs are in `~/.ducky/server.log` and `~/.ducky/tunnel.log`.
+The local address keeps working without pairing. Keys and paired devices can only be managed there. **Open in Paseo** opens the agent in the Paseo app of the device, if the app is connected to your Mac. **Open in Orca** is hidden there, because Orca's phone app has no link that Ducky can build. Logs are in `~/.ducky/server.log`, `~/.ducky/dashboard.log` (the page) and `~/.ducky/tunnel.log`.
 
 ### Write the files of the gateway
 

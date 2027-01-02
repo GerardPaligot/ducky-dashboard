@@ -17,6 +17,7 @@ import { ownBotsRequest } from "../../shared/schema/own-bots.ts";
 import { planRequest } from "../../shared/schema/plans.ts";
 import { resultsRequest } from "../../shared/schema/results.ts";
 import { roadmapRequest } from "../../shared/schema/roadmaps.ts";
+import { type PageCall, pageCalls } from "../../shared/page-calls.ts";
 import { action } from "../../shared/schema/runs.ts";
 import { splitRequest } from "../../shared/schema/splits.ts";
 import { taskEndRequest } from "../../shared/schema/task-ends.ts";
@@ -230,6 +231,23 @@ test("Each thing that an address does has an action", () => {
   }
 });
 
+// What the page reads with a name of its own, by the command that gives the same. What `show`
+// gives is in `show.quick.test.ts`. Look at the command before you add a line.
+const gives: Record<string, string[]> = {
+  ...{ status: ["overview"], tasks: ["known", "project", "pulls"] },
+  ...{ task: ["task"], update: ["update"] },
+  ...{ device: ["devices", "notifications"] },
+  ...{ merge: ["merge-offer"], approve: ["design", "roadmap-prompts"] },
+  ...{ set: ["can-stack"], project: ["folder"], list: ["task-commands"] },
+  ...{ settings: ["task-places", "relay"], clean: ["worktrees"] },
+  ...{ account: ["accounts", "stand-ins"], computer: ["computers"] },
+  start: [...["models", "author", "worktree", "commenter", "tools", "quotas"]],
+  learned: [
+    ...["learned-rules", "team-lessons", "principles", "open-work"],
+    "bug-tests",
+  ],
+};
+
 // Nothing asks it. Tests read the worktrees there, without the sizes.
 const onlyInTests = "/api/worktrees";
 
@@ -262,6 +280,19 @@ test("Each thing that the page reads is in a command, or has a reason to be only
   assert.deepEqual(
     pages.filter((path) => !isAsked(path) && !named.includes(path)),
     [],
+  );
+  const inOthers = Object.entries(addresses).flatMap(([call, address]) =>
+    "command" in address &&
+    pageCalls[call as PageCall].method === "GET" &&
+    !address.command.startsWith("show ")
+      ? [`${address.command}: ${call}`]
+      : [],
+  );
+  assert.deepEqual(
+    inOthers.sort(),
+    Object.entries(gives)
+      .flatMap(([command, calls]) => calls.map((c) => `${command}: ${c}`))
+      .sort(),
   );
   // A reason is over as soon as a command reads it.
   assert.deepEqual(

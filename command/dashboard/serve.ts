@@ -29,7 +29,7 @@ import {
   signedIn,
   type Listener,
 } from "./guard.ts";
-import { builtPage, entryOf, pageHeaders, readPage } from "./pages.ts";
+import { builtPage, entryIn, pageHeaders, readPage } from "./pages.ts";
 
 // The address of the service for a request of the page, or nothing when there is none.
 export type Find = (asked: { method: string; url: URL }) => Found | undefined;
@@ -80,6 +80,7 @@ export function createDashboard({
   socket: string;
 }) {
   const token = randomBytes(32).toString("hex");
+  const entryNow = entryIn(pages);
 
   async function serve(
     req: IncomingMessage,
@@ -151,7 +152,7 @@ export function createDashboard({
     if (
       !isForAnyPage &&
       !(isRead && entry === undefined) &&
-      entry !== (await entryOf(pages))
+      entry !== (await entryNow())
     )
       return json(isOlder);
     if (!isRead) {

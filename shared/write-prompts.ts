@@ -23,6 +23,7 @@ import { type Snapshot } from "./schema/snapshot.ts";
 import { type Task } from "./schema/tasks.ts";
 import { type StartCall, teamFor, writeStart } from "./start-build.ts";
 import { promptsOf, type Prompt } from "./start-prompts.ts";
+import { firstWords } from "./state/first-words.ts";
 import { toTask } from "./written.ts";
 
 type Of<Kind> = Extract<PromptsRequest, { kind: Kind }>;
@@ -191,6 +192,8 @@ export async function writePrompts(
       return writePublish(asked, reads);
     case "chat":
       return writeChat(asked, reads);
+    case "first":
+      return { prompts: promptsOf(firstWords(asked.pull), promptLimit.global) };
     case "rules":
       return writeRules(asked, reads);
   }

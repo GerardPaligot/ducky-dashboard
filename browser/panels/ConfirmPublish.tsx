@@ -11,7 +11,7 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { usePrompts } from "../lib/prompts.ts";
-import { PromptProblem } from "../components/Prompts.tsx";
+import { Preparing, PromptProblem } from "../components/Prompts.tsx";
 import { warningIn } from "../lib/launch.ts";
 import { withAgent, type Popup } from "../lib/popup.ts";
 import { type Entry } from "../../shared/state/work.ts";
@@ -49,6 +49,7 @@ function ConfirmPublish({ agent: asked, source }: Props) {
     },
   );
   const { call } = asking;
+  const text = asking.prompts.at(0)?.text;
   function send() {
     if (!call) return;
     const accepted = act({
@@ -94,7 +95,7 @@ function ConfirmPublish({ agent: asked, source }: Props) {
         <p>{mayUseActive(asked.orchestrator)}</p>
       )}
       <PromptProblem {...asking} />
-      <pre className="whole">{asking.prompts.at(0)?.text}</pre>
+      {text ? <pre className="whole">{text}</pre> : <Preparing {...asking} />}
       {!ready && (
         <p role="alert">
           {agent?.unsent?.blocked ??

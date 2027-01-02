@@ -18,7 +18,12 @@ import { type Context } from "./context.ts";
 export type Answer = { status: number; body: unknown };
 
 // An image, instead of JSON.
-export type Picture = { type: string; content: Buffer };
+export type Picture = {
+  type: string;
+  content: Buffer;
+  // The part of it that stays the same while nothing changed.
+  lasting?: string;
+};
 
 export const ok = (body: unknown = { ok: true }): Answer => ({
   status: 200,

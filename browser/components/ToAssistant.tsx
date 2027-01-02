@@ -38,7 +38,8 @@ export type About = {
   // What the owner writes.
   field: ReactNode;
   words: Words;
-  ready: boolean;
+  // What the owner has to write before there is a prompt.
+  missing?: string;
   // What Try again opens.
   again: Again;
   // The button that writes to an open conversation.
@@ -143,7 +144,7 @@ function Ask({
   )?.chat;
   const asking = usePrompts<"chat">(
     bot &&
-      about.ready && {
+      !about.missing && {
         ...{ kind: "chat", words: about.words },
         request: { type: "ask", id, projectId: project.id, chat: chatId },
       },
@@ -174,7 +175,7 @@ function Ask({
         )}
         <TooLong {...asking} />
         <PromptProblem {...asking} />
-        <PromptPreview {...asking} />
+        <PromptPreview {...asking} missing={about.missing} />
       </fieldset>
       {lost ? (
         <p>Try again here. This does not send it twice.</p>

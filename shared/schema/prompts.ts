@@ -10,6 +10,7 @@ import { reviewPlace } from "./local.ts";
 import { condition } from "./plans.ts";
 import { lessonRule } from "./lessons.ts";
 import { publishRequest } from "./publish.ts";
+import { pr } from "./pulls.ts";
 import { action } from "./runs.ts";
 import { teamLesson } from "./team-lessons.ts";
 import { writtenRequest } from "./written.ts";
@@ -116,6 +117,11 @@ export const promptsRequest = z.discriminatedUnion("kind", [
       ask.omit({ prompt: true, instructions: true }),
     ]),
     words,
+  }),
+  // What the field of a run on a pull request says before the owner writes there.
+  z.strictObject({
+    kind: z.literal("first"),
+    pull: z.strictObject(pr.pick({ url: true, headRefOid: true }).shape),
   }),
   // What the owner gives to a conversation that Ducky did not start.
   z.strictObject({

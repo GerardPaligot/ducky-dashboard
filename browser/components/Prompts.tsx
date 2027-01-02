@@ -36,13 +36,17 @@ export const LongPrompts = ({
 // Why the service wrote none, next to the button that waits for them.
 export const PromptProblem = ({ problem, refetch }: Asking) =>
   problem && (
-    <p role="alert">
+    <p role="alert" className="failed">
       {problem}{" "}
       <button type="button" className="inline-action" onClick={refetch}>
-        Retry
+        Try again
       </button>
     </p>
   );
+
+// In the place of a prompt that is on its way.
+export const Preparing = ({ waits }: Pick<Asking, "waits">) =>
+  waits && <p role="status">Preparing the prompt…</p>;
 
 // Nothing can be written before the form is filled.
 const none: Prompt[] = [{ id: "start", name: "Start", text: "", excess: 0 }];

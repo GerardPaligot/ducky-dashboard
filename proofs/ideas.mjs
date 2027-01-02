@@ -37,6 +37,9 @@ await proveDemo(async (demo) => {
   await field.and(page.locator(":focus")).waitFor();
   assert(await send.isDisabled());
   assert(await mate("Assistant").isChecked());
+  await dialog.getByText("Prompt preview").click();
+  await says("Write your idea to preview the prompt.");
+  await field.focus();
   await page.keyboard.type("Remember the last search");
   await says("It goes to the open conversation in Orca.");
   await views("open");

@@ -37,12 +37,21 @@ test("show-design and show-agent ask the tool to open a window", async (t) => {
   const s = await studio(t, { tool: "orca" });
   await s.designed();
   const { act } = terminal(s);
-  const open = await act("do", "show-design", "1");
-  assert.deepEqual(
-    [open.code, open.text],
-    [0, "It is open on the computer of Ducky.\n"],
-  );
-  assert.equal(s.state.opened.length, 1);
+  const agent = s.state.agents.at(-1)!.id;
+  const orca = s.services.orchestrators.find((o) => o.id === "orca")!;
+  orca.open = async ({ id }) => void s.state.opened.push([id]);
+  for (const [count, args] of [
+    ["show-design", "1"],
+    ["show-agent", agent],
+  ].entries()) {
+    const open = await act("do", ...args);
+    assert.deepEqual(
+      [open.code, open.text],
+      [0, "It is open on the computer of Ducky.\n"],
+    );
+    assert.equal(s.state.opened.length, count + 1);
+  }
+  assert.deepEqual(s.state.opened.at(-1), [agent]);
   await refuses(act, ["do", "show-agent", "nobody"], /agent/);
 });
 

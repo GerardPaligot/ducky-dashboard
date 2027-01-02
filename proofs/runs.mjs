@@ -12,7 +12,12 @@ await proveDemo(async (demo) => {
       .getByRole("group", { name: "What does the agent do?" })
       .getByRole("radio", { name: new RegExp("^" + name) });
   await runOutside();
-  assert.match(await dialog.getByRole("textbox").inputValue(), /\/pull\/8421/);
+  // The service gives these words, so the form can open before them.
+  await page.waitForFunction(() =>
+    document
+      .querySelector('[role="dialog"] textarea')
+      .value.includes("/pull/8421"),
+  );
   await use("Write the design").check();
   await adjust();
   await model.selectOption("demo-codex");

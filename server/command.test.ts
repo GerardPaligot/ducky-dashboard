@@ -138,19 +138,27 @@ test("A computer that cannot run the command says why, and is asked again after 
     assert.match(note, /on computer 1, so no agent starts there\.$/);
 });
 
-test("Each start runs the command again, and a refusal says that it reached Ducky", async (t) => {
+test("The command runs once a minute for the starts, and a refusal says that it reached Ducky", async (t) => {
   const w = world(t);
-  const ducky = w.open();
+  let now = 0;
+  const ducky = w.open(address, () => now);
   const ran = () =>
     w.there.state.asked.filter((asked) => asked.startsWith(w.launcher));
   w.there.programs[w.launcher] = ({ argv }) =>
     argv[1] === "ask" ? fails({ code: 1, stdout: "{}" })() : "1";
-  for (const count of [2, 4]) {
-    await ducky.at(w.there.computer, "/keys/one.header");
+  const at = () => ducky.at(w.there.computer, "/keys/one.header");
+  for (const [time, count] of [
+    [0, 1],
+    [59_999, 1],
+    [60_000, 2],
+  ]) {
+    now = time;
+    await at();
     assert.equal(ran().length, count);
   }
   w.there.programs[w.launcher] = fails();
-  await assert.rejects(ducky.at(w.there.computer), NotStarted);
+  now = 120_000;
+  await assert.rejects(at, NotStarted);
 });
 
 test("A computer that is away is tried again, and nothing is said about it", async (t) => {
