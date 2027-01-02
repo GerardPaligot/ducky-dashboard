@@ -46,9 +46,12 @@ export async function launch(
   if (!parsed.success)
     return error(400, "Check the launch options and instructions.");
 
-  const request = parsed.data;
-  const { requestId, projectId, taskId, prNumber, repair, existingAgentId } =
-    request;
+  const { existingAgentId } = parsed.data;
+  // Here for every message, so that none of its senders can forget where its agent is.
+  const computer =
+    parsed.data.computer ?? (existingAgentId && computerOf(existingAgentId));
+  const request = { ...parsed.data, computer };
+  const { requestId, projectId, taskId, prNumber, repair } = request;
   const job = jobOf(request, planning);
   const notAsked = refuseRequest(request, planning, job);
   if (notAsked) return notAsked;
@@ -75,7 +78,6 @@ export async function launch(
   if (existing) return existing;
   if (!request.existingAgentId && !usesTool(project, request.orchestrator))
     return error(409, toolOff(request.orchestrator, project));
-  const { computer } = request;
   const work = planning.workflow ?? planning.design?.branchOf ?? requestId;
   const { worktreeId } = request;
   const place = existingAgentId ?? worktreeId;
