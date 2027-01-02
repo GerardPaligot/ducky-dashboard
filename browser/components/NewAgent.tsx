@@ -523,7 +523,7 @@ export function NewAgent(props: AgentProps) {
       {target && unconfirmed && (
         <OutsideNotice task={target} read={() => reading.read(target.id)} />
       )}
-      <AlreadyPlanned task={target} view={data} except={plan} />
+      <AlreadyPlanned task={target} except={plan} />
       {project && schedule.planning && (
         <AlreadyThere
           project={project}

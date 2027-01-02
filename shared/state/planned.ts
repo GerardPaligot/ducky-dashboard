@@ -1,5 +1,5 @@
 import { botOf } from "../bots.ts";
-import { assignedTaskIds, linksTask, repositoryOf } from "../links.ts";
+import { assignedTaskIds, linksTask, repositoryOf, taskIds } from "../links.ts";
 import { nobodyThere } from "../plans.ts";
 import { needsOwner, progressOf } from "../progress.ts";
 import { type Agent } from "../schema/agents.ts";
@@ -89,6 +89,22 @@ export const stepsOf = (
             : [];
         }),
   );
+
+// What is planned on a task, before another agent starts there.
+export function plannedOn(
+  task: Pick<Task, "id" | "prUrls"> | undefined,
+  overview: Snapshot,
+  pulls: PR[],
+): Planned[] {
+  if (!task) return [];
+  const agents = overview.agents.filter((a) =>
+    taskIds(a, overview).includes(task.id),
+  );
+  return [
+    ...plansOf(task, agents, overview, pulls),
+    ...stepsOf(task, agents, overview),
+  ];
+}
 
 // The other steps of its plan have only a title here, because no number is on screen.
 export const namesFor = ({ roadmap }: PlannedStep) =>

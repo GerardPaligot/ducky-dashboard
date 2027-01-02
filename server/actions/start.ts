@@ -482,7 +482,7 @@ async function draft(
         ...teamLines(built.team, overview, mate, { comments: poster, steps }),
       ],
       warnings: warningsOf(facts, {
-        ...{ evaluated, profile, team: built.team },
+        ...{ author, awaited, evaluated, profile, team: built.team },
         shared: !!worktreeId,
         undesigned,
       }),

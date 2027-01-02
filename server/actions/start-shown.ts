@@ -2,6 +2,7 @@
 // the form.
 import { codeName } from "../../services/index.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
+import { type Condition } from "../../shared/schema/plans.ts";
 import { type Commenter } from "../../shared/schema/comments.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -9,13 +10,15 @@ import {
   type buildStart,
   type StartFacts,
 } from "../../shared/start-defaults.ts";
+import { thereNote } from "../../shared/occupied.ts";
 import { reviewsWhen } from "../../shared/rules.ts";
 import {
+  accountNote,
   leftOutNote,
   readersInShort,
   startNotes,
 } from "../../shared/start-notes.ts";
-import { plannedNote, plansOf } from "../../shared/state/planned.ts";
+import { plannedNote, plannedOn } from "../../shared/state/planned.ts";
 import { blockers, uncheckedNote } from "../../shared/state/work.ts";
 import { taskName } from "../../shared/tasks.ts";
 import { taskTitle } from "./common.ts";
@@ -91,14 +94,20 @@ export function teamLines(
 
 // What the owner reads before the code, beside what starts.
 export function warningsOf(
-  { overview, task, view }: StartFacts,
+  { overview, pr, project, task, view }: StartFacts,
   {
+    author,
+    awaited,
     evaluated,
     profile,
     shared,
     team,
     undesigned,
   }: {
+    // The agent that exists and gets the work.
+    author: Parameters<typeof accountNote>[0] | undefined;
+    // What it waits for, if it starts later.
+    awaited: Condition | undefined;
     evaluated: boolean;
     profile: ProfileId;
     shared: boolean;
@@ -107,9 +116,10 @@ export function warningsOf(
   },
 ) {
   const blocked = task && blockers(task);
-  const planned = task
-    ? plansOf(task, overview.agents, overview, view.prs)
-    : [];
+  const there =
+    awaited &&
+    thereNote({ project, task, pr, condition: awaited }, overview, view.prs);
+  const account = author && accountNote(author);
   return [
     ...(blocked
       ? [
@@ -121,7 +131,11 @@ export function warningsOf(
           ].join(" "),
         ]
       : []),
-    ...planned.map((plan) => plannedNote(plan, overview)),
+    ...plannedOn(task, overview, view.prs).map((plan) =>
+      plannedNote(plan, overview),
+    ),
+    ...(there ? [there] : []),
+    ...(account ? [account] : []),
     ...startNotes({ evaluated, profile, shared }),
     ...(undesigned ? ["This task starts without a design."] : []),
     ...(team.withoutDesign.length ? [leftOutNote(team.withoutDesign)] : []),

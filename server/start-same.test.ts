@@ -124,10 +124,17 @@ test("ducky start sends what the form of the page sends for the same choices", a
     condition: { type: "task", id: "example/app#2" },
   });
   assert.equal(s.state.started.length, 0, "Nothing started for a look");
+
+  // Somebody who works there now matters only for later, when Ducky asks.
+  await s.launch();
+  const note =
+    /already works on this task.*Ducky asks you again when it is time to start/;
+  const busy = await propose({ task: "1", bot, after: "2" });
+  assert.match(busy.shown.warnings.join(), note);
 });
 
 test("ducky start takes the work of a pull request", async (t) => {
-  const w = await world(t);
+  const w = await world(t, {}, "orca");
   const { confirm, propose, same } = commands(w);
   const first = await w.launch({ ...w.approved(), workflow: undefined });
   w.write(first);
@@ -167,10 +174,11 @@ test("ducky start takes the work of a pull request", async (t) => {
 
   // The agent that wrote it solves its conflicts, until the owner names a bot.
   const solve = { pull: 7, use: "conflict-fixer" };
-  await sends(solve, {
+  const solved = await sends(solve, {
     ...{ ...pull, profile: "conflict-fixer", existingAgentId: writer },
     ...{ bot: undefined, account: undefined },
   });
+  assert.match(solved.shown.warnings.join(), /^Orca also uses this account/);
   await sends(
     { ...solve, bot: "Bot 4" },
     { ...fields("conflict-fixer", 4), worktreeId },

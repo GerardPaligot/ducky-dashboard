@@ -1,9 +1,15 @@
 // What the owner has to read before a start. The form shows it, and the command before its code.
-import { codeName, toolNames } from "../services/index.ts";
+import { codeName, toolNames, toolOf } from "../services/index.ts";
 import { evaluatesIdea } from "./evaluations.ts";
 import { type Commenter } from "./schema/comments.ts";
 import { type ProfileId } from "./schema/profiles.ts";
-import { orchestratorNames, type OrchestratorId } from "./schema/tools.ts";
+import { type Agent } from "./schema/agents.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+  type ToolRef,
+} from "./schema/tools.ts";
+import { toolName } from "./tool-names.ts";
 
 export const feedback = `The agent reads the latest PR comments and applies valid fixes. It can push to the PR branch only if verification passes. Then it can answer and resolve robot comments with your ${codeName()} account. It never answers a person.`;
 
@@ -54,3 +60,16 @@ export const leftOutNote = (bots: { name: string }[], work = "task") =>
 // For an agent of such a tool that Ducky sent no work to.
 export const mayUseActive = (tool: OrchestratorId) =>
   `${orchestratorNames[tool]} may use its active account.`;
+
+// For a tool with one active account.
+export const alsoActive = (ref: ToolRef) =>
+  `${orchestratorNames[ref.orchestrator]} also uses this account for the next ${toolName(ref)} agents that you start there by hand.`;
+
+// The account of an agent that exists and gets the work.
+export function accountNote(agent: Pick<Agent, "account"> & ToolRef) {
+  const { account, orchestrator } = agent;
+  if (!toolOf(orchestrator).activeAccount) return;
+  return account
+    ? alsoActive(agent)
+    : `Ducky does not know the account of this agent. ${mayUseActive(orchestrator)}`;
+}

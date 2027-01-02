@@ -1,6 +1,7 @@
 import { toolOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode } from "react";
+import { alsoActive } from "../../shared/start-notes.ts";
 import { accountThere, whyNoAccount } from "../../shared/start-build.ts";
 import { accountChoices } from "../../shared/schema/accounts.ts";
 import { type AccountRef } from "../../shared/schema/quotas.ts";
@@ -124,20 +125,6 @@ export function useAccount({
   };
 }
 
-// For a tool with one active account.
-export const ActiveAccountNote = ({
-  orchestrator,
-  provider,
-}: {
-  orchestrator: OrchestratorId;
-  provider: Provider;
-}) => (
-  <small>
-    {orchestratorNames[orchestrator]} also uses this account for the next{" "}
-    {toolName({ orchestrator, provider })} agents that you start there by hand.
-  </small>
-);
-
 // What to say about the account that a form cannot use.
 export function accountProblem({
   orchestrator,
@@ -239,7 +226,7 @@ export function AccountField({
         </small>
       )}
       {toolOf(orchestrator).activeAccount && (
-        <ActiveAccountNote {...{ orchestrator, provider }} />
+        <small>{alsoActive({ orchestrator, provider })}</small>
       )}
       {query.data.sourceId && (
         <div className="defaults">
