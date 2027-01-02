@@ -19,6 +19,7 @@ const allowed: Record<string, string> = {
   "server/command-link.ts": "links the command of the terminal",
   "server/computers/disk.ts": "is the disk of this Mac",
   "server/computers/ssh.ts": "reads the helper of Ducky",
+  "server/dashboard-service.ts": "looks for the dashboard of Ducky",
   "server/index.ts": "makes the folder of the database",
   "server/keys-end.ts": "removes the files of the keys",
   "server/keys.ts": "writes the files of the keys",

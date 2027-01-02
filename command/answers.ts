@@ -1,7 +1,7 @@
 // Only the fields that a text prints, so a newer Ducky can add some. Every text goes through
 // `clean` here, because a title can hold what moves the cursor of a terminal.
 import { z } from "zod";
-import { clean } from "./text.ts";
+import { clean } from "./clean.ts";
 
 const text = z.string().transform(clean);
 const named = z.object({ id: z.string(), name: text });

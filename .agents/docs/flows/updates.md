@@ -47,6 +47,15 @@ When the two differ, the status has `other`, and the offer is the first version 
 7. `restore` in `server/storage/backups.ts` first compares the copy with the database that it replaces, in `server/storage/starts.ts`. See the [workflows](workflows.md) and the [plans](plans.md). If the release does not start on the copy either, the first database comes back with `tried`. It then takes only the records of what the attempt asked for.
 8. During the step `restart`, `server/observe.ts` saves and sends no news, because the version may not stay. After an update that went back, `wentBack` in `update.json` makes it send one message to every device. It also speaks for the workflows that the restore stopped.
 
+## The two services
+
+`local.ducky.server` is the service, and `local.ducky.dashboard` is the page. Only the owner sets up the first one: `writeDashboard` in `deploy/services.mjs` copies what the second one needs from its variables, at each start of a version.
+
+- **A version has a dashboard if it has `dist/command/dashboard.mjs`.** `scripts/pack-dashboard.mjs` makes it after the build of the page.
+- `release.mjs` stops the dashboard first and starts it last. An update works only when the page and the overview answer. Otherwise both go back. A version without a dashboard gets its old service alone, and the file of the other one goes.
+- **The first update.** The script of a version from before knows one service. So the service starts the dashboard itself, as a child, which ends with it and gives the port back. Once `update.json` says `done` and the script let its lock go, `server/dashboard-service.ts` stops the child, then installs and starts the real one. After a failure, the child comes back, the log has one line, and the next start tries again. `npm start` uses the same child.
+- That script asks `GET /api/snapshot` on the port of the page, without what each browser sends. `before/requests.ts` then says only that the service answers.
+
 ## The plans after a return
 
 An older release does not know what a newer one started or left open in a plan. So each return changes the current database while Ducky is stopped. `server/storage/starts-return.ts` has all of it, and `activate` in `deploy/release.mjs` only calls it.
@@ -79,10 +88,10 @@ An older release does not know what a newer one started or left open in a plan. 
 **`deploy/mac-services.mjs` never changes, and nothing runs it.** Every version compares the ID of this file on GitHub with the one in `~/.ducky/services`, or with the one of its own release. When they differ, the page refuses the update and gives commands. So a change of one character would stop the update of every installation. It stays as a marker, also on Linux, and setup records its ID. #213 has to decide what replaces it.
 
 1. `deploy/setup.mjs` imports only what Node has and files that do the same: `basics.mjs`, `port.mjs`, the layer, and `find.mjs` and `places.mjs` of `services/orca/`. This is because it runs before `npm ci` and on an old Node. It names everything that is missing, then loads `setup-run.mjs`.
-2. `setup-run.mjs` writes the file of the service, then runs `release.mjs`: `latest` without a current version, or else `restart`. These commands take `release.lock`, so setup only checks it before. `quiet` asks the port that the running server has now (`runningPort`), from launchd or from `/proc`, because the file can already have the next one. The port check skips only that port.
+2. `setup-run.mjs` writes the file of the service, then runs `release.mjs`: `latest` without a current version, or else `restart`. These commands take `release.lock`, so setup only checks it before. `quiet` asks the socket of the server that runs, from the `DUCKY_DB` that launchd or `/proc` says, because the file can already have another one. For a version without a dashboard, it asks the port in the same way (`runningPort`). The port check skips only that port.
 3. A failure depends on what was there before. Without a current version, setup stops the service, removes the link `current` and puts the old file back, or removes the new one. With a version and a file, the old file returns and `restart` runs. With a version and no file, such as after a removal, it stops the service and removes the file. When a launch did not finish, `release.mjs` ends with `stillSending`: nothing stopped, so only the old file returns.
 4. After a start that worked, `moveTunnel` writes the tunnel again if `DUCKY_REMOTE_PORT` changed, then setup starts it.
-5. `stop` always comes before the file goes. The system keeps a service whose file is gone, starts it again and again, and holds its port.
+5. `stop` always comes before the file goes, and the dashboard stops before the service. The system keeps a service whose file is gone, starts it again and again, and holds its port.
 6. `current` without `previous` and without the record `services` is a first installation that was interrupted. Setup forgets it and installs the latest version.
 
 `restart` and `stop` of `release.mjs` are only for setup. `stop` works without a file and without a version.

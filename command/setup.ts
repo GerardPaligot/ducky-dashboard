@@ -16,7 +16,7 @@ import { confirmed } from "./confirm.ts";
 import { readFields } from "./input.ts";
 import { findProject, projectHere, SeveralHere } from "./project.ts";
 import { Failed, Refused } from "./service.ts";
-import { clean } from "./text.ts";
+import { clean } from "./clean.ts";
 import { rowText as actionText, usageOf, wordsFor, type Row } from "./work.ts";
 
 const wrong = (sentence: string) => new Failed(2, sentence);

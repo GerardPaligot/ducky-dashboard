@@ -18,7 +18,7 @@ import { gitOf } from "./computers/git.ts";
 import { openComputers, openLink } from "./computers/index.ts";
 import { openJoined } from "./computers/joined.ts";
 import { realGit } from "./git.ts";
-import { runDashboard } from "./dashboard-service.ts";
+import { openDashboard, runDashboard } from "./dashboard-service.ts";
 import { createDucky } from "./server.ts";
 import { sendPush } from "./push.ts";
 import { openRecords } from "./records.ts";
@@ -134,4 +134,8 @@ ducky.watch();
 // The launcher is the same file for the agents that started before, so they get the socket too.
 // Nobody waits for it, and it never rejects.
 void (services.updates ? services.command.install() : services.command.at());
-runDashboard({ socket: doors.dashboard, note: failures.note });
+openDashboard({
+  isInstalled: !!services.updates,
+  note: failures.note,
+  run: () => runDashboard({ socket: doors.dashboard, note: failures.note }),
+});

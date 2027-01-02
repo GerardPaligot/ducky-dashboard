@@ -1,5 +1,5 @@
 import "../testing/setup.ts";
-import { folder } from "../testing/folder.ts";
+import { folder, temporary, temporaryName } from "../testing/folder.ts";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -85,7 +85,7 @@ if (command === "bootout") {
   // Only the variables of the file, as for the real service.
   // Nothing connects: the tunnel only waits.
   const args = service.ProgramArguments.map((text) => text.replace('exec /usr/bin/ssh "$@"', "exec cat >/dev/null"));
-  const told = { args, cwd: service.WorkingDirectory, env: { ...service.EnvironmentVariables, HOME: process.env.HOME }, keeps: service.KeepAlive ?? false };
+  const told = { args, cwd: service.WorkingDirectory, env: { ...service.EnvironmentVariables, HOME: process.env.HOME, ${temporaryName}: process.env.${temporaryName} }, keeps: service.KeepAlive ?? false };
   writeFileSync(at(label), JSON.stringify(told));
   const log = openSync(service.StandardErrorPath, "a");
   const child = spawn(process.execPath, [process.argv[1], "keep", label], { detached: true, stdio: ["ignore", log, log] });
@@ -94,7 +94,7 @@ if (command === "bootout") {
 } else process.exit(64);
 `;
 
-export type Name = "server" | "tunnel";
+export type Name = "dashboard" | "server" | "tunnel";
 type Script = (name: string, text: string) => void;
 
 // What differs from one system to another.
@@ -163,6 +163,8 @@ export async function pretend(
     DUCKY_PORT: String(await freePort()),
     DUCKY_RELEASE_SECONDS: "20",
     DUCKY_RELEASE_WAIT_SECONDS: "1",
+    // A socket cannot have the long path of this home.
+    [temporaryName]: temporary,
     ...system.env?.(root),
   };
   const children: { stop(): void; ended: Promise<unknown> }[] = [];
@@ -180,6 +182,8 @@ export async function pretend(
   });
   const live = join(home, ".ducky");
   const plist = (name: Name) => system.file(home, name);
+  const page = async (port = env.DUCKY_PORT) =>
+    (await fetch(`http://127.0.0.1:${port}/`)).text();
   return {
     ...{ root, home, bin, env, live, tool, script, plist, control, loaded },
     // Starts a script of the folder that somebody downloaded.
@@ -220,17 +224,36 @@ export async function pretend(
     // What the system read of the file at its last start.
     told: (name: Name) =>
       JSON.parse(readFileSync(join(state, "local.ducky." + name), "utf8")),
-    page: async (port = env.DUCKY_PORT) =>
-      (await fetch(`http://127.0.0.1:${port}/`)).text(),
+    page,
+    // Once another process has the port.
+    async shows(version: string) {
+      let shown = "";
+      for (const end = Date.now() + 15_000; Date.now() < end;) {
+        shown = await page().catch(() => "");
+        if (shown === version) return;
+        await new Promise((done) => setTimeout(done, 50));
+      }
+      throw Error(`The page never showed ${version}, but: ${shown}`);
+    },
   };
 }
 
-// A small Ducky, as a version of GitHub. `broken` is code that runs at its start.
-const app = (version: string, { broken = "", sending = 0 }) => `
+type How = {
+  // Code that runs at the start of the service, and of its dashboard.
+  broken?: string;
+  brokenPage?: string;
+  sending?: number;
+  // A version from before the dashboard, which serves its page itself.
+  old?: boolean;
+};
+
+// A small Ducky, as a version of GitHub.
+const app = (version: string, { broken = "", old, sending = 0 }: How) => `
 import { createServer } from "node:http";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { commandFolder, link } from ${JSON.stringify(join(worktree, "server/command-link.ts"))};
+import { doorsOf, openDoors } from ${JSON.stringify(join(worktree, "command/doors.ts"))};
 const { env } = process;
 appendFileSync(env.HOME + "/starts", ${JSON.stringify(version)} + "\\n");
 const file = env.DUCKY_DB || env.HOME + "/.ducky/projects.sqlite";
@@ -241,11 +264,42 @@ link(env.HOME, command + "/ducky");
 ${broken}
 const db = new DatabaseSync(file);
 db.exec("CREATE TABLE IF NOT EXISTS note (value TEXT)");
-createServer((req, res) => {
+const open = () => createServer((req, res) => {
   if (req.url === "/api/update") return res.end('{"sending":${sending}}');
   res.end(readFileSync("dist/index.html"));
-}).listen(env.DUCKY_PORT || 4179, "127.0.0.1");
+});
+if (${!!old}) open().listen(env.DUCKY_PORT || 4179, "127.0.0.1");
+else {
+  await openDoors(doorsOf(env.DUCKY_DB), { command: open(), dashboard: open() });
+  const { openDashboard, runDashboard } = await import(${JSON.stringify(join(worktree, "server/dashboard-service.ts"))});
+  const note = (line) => console.error(line);
+  openDashboard({
+    isInstalled: true,
+    note,
+    run: () => runDashboard({ entry: "dist/command/dashboard.mjs", note, socket: doorsOf(env.DUCKY_DB).dashboard }),
+  });
+}
 `;
+
+// Its dashboard, which passes everything but the page.
+const page = ({ brokenPage = "" }: How) => `
+import { createServer, request } from "node:http";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+const { env } = process;
+${brokenPage}
+const html = fileURLToPath(new URL("../index.html", import.meta.url));
+createServer((req, res) => {
+  if (req.url === "/") return res.end(readFileSync(html));
+  request({ socketPath: env.DUCKY_DASHBOARD_SOCKET, path: req.url }, (answer) => {
+    res.statusCode = answer.statusCode;
+    answer.pipe(res);
+  }).on("error", () => ((res.statusCode = 503), res.end())).end();
+}).listen(env.DUCKY_PORT || 4179, "127.0.0.1");
+if (process.send) process.on("disconnect", () => process.exit(0));
+`;
+
+const sources = ["deploy", "server", "services", "shared"];
 
 // The folder that somebody downloaded, on a computer without Ducky.
 export async function newcomer(
@@ -255,7 +309,7 @@ export async function newcomer(
   const mac = await on(t);
   const ducky = join(mac.root, "ducky");
   mkdirSync(ducky);
-  for (const name of ["deploy", "server", "services", "shared"])
+  for (const name of ["before", "command", ...sources])
     cpSync(join(worktree, name), join(ducky, name), {
       recursive: true,
       filter: (path) => !/\.(test|fixture)\.ts$/.test(path),
@@ -288,7 +342,7 @@ case "$PWD $1" in '${ducky} ci') ln -s '${worktree}/node_modules' node_modules ;
         ? readFileSync(join(mac.root, "npm-calls"), "utf8").trim().split("\n")
         : [],
     // A new commit of main that passed its CI.
-    publish(version: string, how: { broken?: string; sending?: number } = {}) {
+    publish(version: string, how: How = {}) {
       const oid = String(++count).repeat(40).slice(0, 40);
       const at = join(commits, oid);
       const write = (path: string, text: string) => {
@@ -296,6 +350,7 @@ case "$PWD $1" in '${ducky} ci') ln -s '${worktree}/node_modules' node_modules ;
         writeFileSync(join(at, path), text);
       };
       cpSync(join(worktree, "deploy"), join(at, "deploy"), { recursive: true });
+      if (!how.old) write("dist/command/dashboard.mjs", page(how));
       write("package.json", '{"type":"module"}');
       write("dist/index.html", version);
       write("node_modules/tsx/dist/cli.mjs", app(version, how));

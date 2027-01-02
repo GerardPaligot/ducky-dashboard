@@ -7,7 +7,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { type AddressInfo } from "node:net";
-import { asAgent } from "../../before/requests.ts";
+import { asAgent, isOldUpdate } from "../../before/requests.ts";
 import { addressHeader } from "../../shared/command-version.ts";
 import {
   deviceHeader,
@@ -17,7 +17,7 @@ import {
 } from "../../shared/dashboard-headers.ts";
 import { giver } from "../../shared/give.ts";
 import { beside } from "../doors.ts";
-import { pass, type Away } from "../service.ts";
+import { askSocket, pass, type Away } from "../service.ts";
 import { createAccount, type IsOwn } from "./account.ts";
 import {
   askerOf,
@@ -46,9 +46,11 @@ const notForPage = [rememberHeader, addressHeader].map((name) =>
   name.toLowerCase(),
 );
 
+const notHere = refuse(503, "The service of Ducky does not answer.");
+
 const away = (kind: Away, isRead: boolean) =>
   isRead
-    ? refuse(503, "The service of Ducky does not answer.")
+    ? notHere
     : kind === "not sent"
       ? refuse(409, "Nothing was sent. Try again.")
       : refuse(502, "Ducky did not confirm it. Look before you try again.");
@@ -56,12 +58,15 @@ const away = (kind: Away, isRead: boolean) =>
 export function createDashboard({
   find,
   isOwn = createAccount(),
+  isUpdate = isOldUpdate,
   pages = builtPage,
   publicOrigin,
   socket,
 }: {
   find: Find;
   isOwn?: IsOwn;
+  // A question of the script of an older version, which gets no more than a yes.
+  isUpdate?: (req: IncomingMessage) => boolean;
   pages?: string;
   publicOrigin?: string;
   // The one of the service for the dashboard.
@@ -91,6 +96,13 @@ export function createDashboard({
     const isRead = req.method === "GET";
     const url = new URL(req.url ?? "/", origin);
     const isCall = url.pathname.startsWith("/api/");
+    if (!isRemote && isUpdate(req)) {
+      const { ok } = await askSocket({
+        ...{ path: url.pathname, socket },
+        headers: { [fromHeader]: "mac" },
+      }).catch(() => ({ ok: false }));
+      return json(ok ? { status: 200, body: { ok } } : notHere);
+    }
     const agent = isCall && !isRemote ? asAgent(req, origin) : undefined;
     if (agent) {
       const lost = await pass(req, res, {

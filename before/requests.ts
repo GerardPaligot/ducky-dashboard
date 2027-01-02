@@ -29,3 +29,12 @@ export function asAgent(
     ),
   };
 }
+
+// The update script of a version from before asks this to know if the new one works. A browser
+// always says from which site a request comes.
+export const isOldUpdate = ({ headers, method, url }: IncomingMessage) =>
+  method === "GET" &&
+  url === "/api/snapshot" &&
+  ["sec-fetch-site", "origin", "cookie", "authorization"].every(
+    (name) => headers[name] === undefined,
+  );

@@ -16,10 +16,12 @@ import { describe, test } from "node:test";
 import { gitId, lockReleases } from "../server/storage/release.ts";
 import { skip, until } from "./release.fixture.ts";
 import { freePort, newcomer, worktree } from "./setup.fixture.ts";
+import { goesBackWithBoth, updatesFromOlder } from "./two-services.fixture.ts";
 
 type Newcomer = Awaited<ReturnType<typeof newcomer>>;
 
-const labels = ["local.ducky.server", "local.ducky.tunnel"];
+const [dashboard, server] = ["local.ducky.dashboard", "local.ducky.server"];
+const labels = [dashboard, server, "local.ducky.tunnel"];
 const broken = 'throw Error("broken");';
 // Works, except with this value of a variable.
 const picky = 'if (env.DUCKY_ASANA_WORKSPACE === "bad") throw Error("broken");';
@@ -235,8 +237,8 @@ describe("setup", { concurrency: 6, skip }, () => {
       note(join(f.live, "projects.sqlite"), "kept");
       // One start of the service, and no restart after it.
       assert.deepEqual(f.calls(), [
-        "bootstrap " + labels[0],
-        "bootout " + labels[0],
+        ...["bootstrap " + server, "bootstrap " + dashboard],
+        ...["bootout " + dashboard, "bootout " + server],
       ]);
 
       const two = f.publish("two");
@@ -255,7 +257,7 @@ describe("setup", { concurrency: 6, skip }, () => {
     await until(() => f.starts().length > 0);
     killed.stop();
     await killed.done;
-    assert.deepEqual(f.loaded(), [labels[0]]);
+    assert.ok(f.loaded().includes(server));
     const two = f.publish("two");
     const next = await f.setup();
     assert.ok(next.ok, next.text);
@@ -305,7 +307,9 @@ describe("setup", { concurrency: 6, skip }, () => {
     }
     assert.equal(await f.page(), "one");
     assert.deepEqual(f.starts(), ["one"]);
-    assert.deepEqual(f.calls(), ["bootstrap " + labels[0]]);
+    assert.deepEqual(f.calls(), [
+      ...["bootstrap " + server, "bootstrap " + dashboard],
+    ]);
   });
 
   test("Another port is checked before Ducky stops", async (t) => {
@@ -358,6 +362,13 @@ describe("setup", { concurrency: 6, skip }, () => {
     assert.deepEqual(f.loaded().sort(), labels);
   });
 
+  test("An older version updates to one with a dashboard, and comes back", async (t) => {
+    await updatesFromOlder(t);
+  });
+
+  test("A version whose page does not start goes back with both services", (t) =>
+    goesBackWithBoth(t));
+
   test("Nothing changes during an update", async (t) => {
     const f = await newcomer(t);
     f.publish("one");
@@ -394,7 +405,7 @@ describe("setup", { concurrency: 6, skip }, () => {
     assert.ok(removed.text.includes(f.live) && removed.text.includes(db));
     await isGone(f);
     assert.equal(f.terminal(), undefined);
-    for (const name of ["server", "tunnel"] as const)
+    for (const name of ["dashboard", "server", "tunnel"] as const)
       assert.equal(existsSync(f.plist(name)), false);
     assert.deepEqual([f.current(), note(db)], [one, ["kept"]]);
     const again = await f.setup(["remove"]);
@@ -423,6 +434,7 @@ describe("setup", { concurrency: 6, skip }, () => {
     f.control("bootstrap", "gui/0", f.plist("tunnel"));
     assert.deepEqual(f.loaded().sort(), labels);
     for (const file of [
+      f.plist("dashboard"),
       f.plist("server"),
       f.plist("tunnel"),
       join(f.live, "current"),

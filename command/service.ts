@@ -1,5 +1,6 @@
 // The one place that knows where Ducky is and with what this command may ask it, and the
 // only code that calls it.
+import { once } from "node:events";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import {
   Agent,
@@ -22,7 +23,7 @@ import {
   versionHeader,
 } from "../shared/command-version.ts";
 import { doorsOf, isOwn } from "./doors.ts";
-import { clean } from "./text.ts";
+import { clean } from "./clean.ts";
 
 // The exit code: 1 for a refusal or no answer, 2 for wrong arguments.
 export class Failed extends Error {
@@ -294,6 +295,33 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
 
 export type Service = ReturnType<typeof openService>;
 
+// What only needs to know if the service answers, and with what. It waits for nothing else.
+export async function askSocket({
+  headers = {},
+  path,
+  signal,
+  socket,
+}: {
+  headers?: OutgoingHttpHeaders;
+  path: string;
+  signal?: AbortSignal;
+  socket: string;
+}): Promise<{ ok: boolean; text: string }> {
+  const sent = request({
+    ...{ socketPath: socket, path, signal },
+    headers: { [versionHeader]: commandVersion, ...headers },
+  }).end();
+  try {
+    const [answer] = (await once(sent, "response")) as [IncomingMessage];
+    let text = "";
+    for await (const part of answer.setEncoding("utf8")) text += part;
+    return { ok: answer.statusCode === 200, text };
+  } catch (error) {
+    // Its own error hides that the time was over.
+    throw signal?.aborted ? signal.reason : error;
+  }
+}
+
 // How a request of the dashboard ended without an answer: it never left, or nobody knows.
 export type Away = "not sent" | "lost";
 
@@ -325,7 +353,7 @@ export function pass(
   },
 ): Promise<Away | undefined> {
   const isRead = req.method === "GET";
-  const once = (again: boolean) =>
+  const attempt = (again: boolean) =>
     new Promise<Away | undefined>((resolve) => {
       let arrived = false;
       const sent = request({
@@ -356,12 +384,12 @@ export function pass(
         if (res.headersSent) {
           res.destroy();
           resolve(undefined);
-        } else if (again && sent.reusedSocket) resolve(once(false));
+        } else if (again && sent.reusedSocket) resolve(attempt(false));
         else resolve(arrived ? "lost" : "not sent");
       });
       res.once("close", stop);
       if (isRead) sent.end();
       else req.pipe(sent);
     });
-  return once(isRead);
+  return attempt(isRead);
 }

@@ -11,7 +11,7 @@ description: Run, test and visually check Ducky. Use before calling any code cha
 
    ```sh
    DUCKY_PORT=4199 DUCKY_DB=$(mktemp -d)/test.sqlite npm start
-   curl -s http://127.0.0.1:4199/api/snapshot | jq '{errors, agents: (.agents | length), tasks: (.tasks | length), prs: (.prs | length)}'
+   curl -s -H 'Sec-Fetch-Site: same-origin' http://127.0.0.1:4199/api/snapshot | jq '{errors, agents: (.agents | length), tasks: (.tasks | length), prs: (.prs | length)}'
    ```
 
    A scratch database uses the public `asana-cli`, with the token of the shell. To check with the launcher of the owner, write `{"services":{"asana":{"launcher":{"command":"<its whole path>","skill":"<its skill>"}}}}` in a `settings.json` beside the scratch database before the start.

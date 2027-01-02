@@ -10,7 +10,8 @@ import { type Given } from "./arguments.ts";
 import { type Output, type Own } from "./commands.ts";
 import { findProject } from "./project.ts";
 import { Failed, Lost, Refused } from "./service.ts";
-import { clean, isPlanned, isWorking } from "./text.ts";
+import { clean } from "./clean.ts";
+import { isPlanned, isWorking } from "./text.ts";
 
 type Asked = {
   action: string;

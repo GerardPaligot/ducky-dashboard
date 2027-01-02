@@ -17,6 +17,8 @@ export function openPage(services: Services, publicOrigin?: string) {
       path: pathname + search,
       isPairing: pathname === "/api/pair",
     }),
+    // `fetch` of Node.js does not say from where it asks.
+    isUpdate: () => false,
     // Its own test asks the system.
     isOwn: async () => true,
   });
