@@ -139,8 +139,8 @@ const textsOf = (of: DuckyProject, taskId?: string) => {
         ...{ ...given, principles: "P.md", repository: of.repository },
       }),
       "job to clean": finderMethod({ ...given, principles: "P.md" }),
-      "job of the compass": compass.finderMethod("", "", ownLists),
-      "situations of the compass": compass.writerMethod("", "", ownLists),
+      "job of the compass": compass.finderMethod("", ownLists),
+      "situations of the compass": compass.writerMethod("", ownLists),
       "check without a task": judgeMethod(ownLists),
     }),
   };
@@ -206,7 +206,7 @@ test("A title says that it is from a list of the owner only when it is", () => {
 test("The longest prompts of a project with a list of the owner still fit", () => {
   const instructions = long(instructionLimit.project);
   const filled = {
-    ...{ address: "http://127.0.0.1:41790", commit: revision },
+    ...{ commit: revision },
     ...{ key: "k".repeat(43), fixKey: "k".repeat(43), pull: "#123456" },
   };
   const fits = (name: string, text: string, most = promptLimit.project) =>

@@ -241,12 +241,11 @@ await eachCase("own-bots", cases, 4, async (one, built) => {
     return problems.length > 0 && { error: problems.join(" ") };
   });
   const text = chooserPrompt({
-    ...{ bots: asked, events, now: ago(0) },
-    ...{ address: ducky.address, key },
+    ...{ bots: asked, events, now: ago(0), key },
   });
   const started = Date.now();
   const { stdout } = await runAgent(promptOf() + "\n" + text, built, {
-    ...{ longest: 5 * minute, model, tools: sending.tools },
+    ...{ ducky, longest: 5 * minute, model, tools: sending.tools },
     more: ["--output-format", "json", ...sending.more(built)],
   });
   ducky.close();

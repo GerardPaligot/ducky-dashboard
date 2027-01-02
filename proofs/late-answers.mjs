@@ -44,7 +44,7 @@ await prove(async (tools) => {
   const toast = page.locator(".toast");
 
   await page.goto(base + "/" + project);
-  const launch = await hold("/api/launch", {
+  const launch = await hold("/api/page/launch", {
     json: { assignment: { status: "started", orchestrator: "paseo" } },
   });
   await map.getByText("Example task").first().click();
@@ -54,7 +54,7 @@ await prove(async (tools) => {
   await launch.asked;
   await leave("#agents");
   await dialog.waitFor({ state: "hidden" });
-  const reread = page.waitForRequest("**/api/snapshot");
+  const reread = page.waitForRequest("**/api/page/overview");
   launch.release();
   await toast.getByText("Agent launched").waitFor();
   await reread;
@@ -71,7 +71,7 @@ await prove(async (tools) => {
   await dialog.getByLabel("Start later").check();
   await tools.field("Start when").selectOption("agent");
   await tools.field("Agent to wait for").selectOption("other");
-  const no = await hold("/api/plans", {
+  const no = await hold("/api/page/change-plan", {
     status: 409,
     json: { error: "This is already done. Start the agent now." },
   });
@@ -82,7 +82,7 @@ await prove(async (tools) => {
   await dialog.getByText(/This is already done\./).waitFor();
   await tools.adjust();
   assert.equal(await tools.field("Agent to wait for").inputValue(), "other");
-  const late = await hold("/api/plans", { json: { ok: true } });
+  const late = await hold("/api/page/change-plan", { json: { ok: true } });
   await button("Plan Builder").click();
   await late.asked;
   await leave("#devices");
@@ -101,7 +101,7 @@ await prove(async (tools) => {
     status: 409,
     json: { error: "This agent already started." },
   };
-  const start = await hold("/api/plans", refused);
+  const start = await hold("/api/page/change-plan", refused);
   await map.getByText("Sample plan").click();
   await dialog.getByRole("button", { name: "Start now" }).click();
   await start.asked;
@@ -120,8 +120,8 @@ await prove(async (tools) => {
   await dialog.getByText("Choose what the start waits for.").waitFor();
   page.off("request", note);
   const count = (path) => reads.filter((read) => read === path).length;
-  assert.equal(count("/api/projects/" + projectId), 1);
-  assert.equal(count("/api/snapshot"), 0);
+  assert.equal(count("/api/page/project"), 1);
+  assert.equal(count("/api/page/overview"), 0);
   await button("Cancel").click();
   await map.getByText("Sample plan").click();
   await dialog.getByText("Approved prompt").waitFor();
@@ -133,7 +133,7 @@ await prove(async (tools) => {
   await shot("plan-gone");
 
   // The gateway says why, when it answers for the Mac.
-  await page.route("**/api/accounts?**", (route) =>
+  await page.route("**/api/page/accounts?**", (route) =>
     route.fulfill({ status: 503, json: { error: "No answer from your Mac." } }),
   );
   await page.reload();

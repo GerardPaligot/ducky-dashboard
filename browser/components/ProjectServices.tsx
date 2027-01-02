@@ -1,3 +1,7 @@
+import {
+  pauseWords,
+  withoutInShort,
+} from "../../shared/state/project-words.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { ChevronDown, Pause, Play } from "lucide-react";
 import { useId, useState } from "react";
@@ -30,12 +34,6 @@ const stateOf = ({ pausedAt, problem, readAt }: ServiceStatus) =>
         ? `Read ${since(readAt)}`
         : "Not read yet";
 
-// What a pause stops, as the button says it.
-const effects = {
-  tasks: "No task is read, and no planned agent starts.",
-  code: "Workflows, planned agents and merges wait.",
-};
-
 function Service({
   project,
   service,
@@ -63,7 +61,7 @@ function Service({
           <button
             className="secondary"
             aria-label={`${pausedAt ? "Turn on" : "Pause"} ${name.toLowerCase()}`}
-            title={pausedAt ? undefined : effects[part]}
+            title={pausedAt ? undefined : pauseWords[part]}
             onClick={() =>
               act({
                 ...{ kind: "pause", title: project.name, scope },
@@ -80,7 +78,7 @@ function Service({
       </div>
       {problem && <small className="waiting">{problem}</small>}
       {state && <small>{state}</small>}
-      {pausedAt && part && <small>{effects[part]}</small>}
+      {pausedAt && part && <small>{pauseWords[part]}</small>}
       <ClickNote scope={scope} />
     </li>
   );
@@ -91,14 +89,12 @@ const missingIn = (
   project: LinkedProject,
   on: string,
 ): Partial<Record<Role, string>> => ({
-  ...(!hasAgents(project) && { agents: "Nothing starts an agent." }),
+  ...(!hasAgents(project) && { agents: withoutInShort.agents }),
   ...(!hasList(project) && {
-    tasks: hasAgents(project)
-      ? "You write each piece of work, and there are no plans of the Chief of Staff."
-      : "Without an agent tool, there is no work to write.",
+    tasks: withoutInShort.tasks(hasAgents(project)),
   }),
   ...(!hasCode(project) && {
-    code: `The work ends on ${on}, without a pull request or CI.`,
+    code: withoutInShort.code(on),
   }),
 });
 

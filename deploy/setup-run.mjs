@@ -108,6 +108,7 @@ function readServer() {
 // never answered, so it is not one to restart.
 async function forgetInterrupted() {
   if (linked(live, "previous") || existsSync(join(live, "services"))) return;
+  await manager.stop(labels.dashboard);
   await manager.stop(labels.server);
   rmSync(current, { force: true });
 }
@@ -145,7 +146,9 @@ async function cleanUp(before, old, env) {
   }
   try {
     // First, because the system keeps a service whose file is gone, and starts it again and again.
+    await manager.stop(labels.dashboard);
     await manager.stop(labels.server);
+    await manager.forget(labels.dashboard);
     // Only the link. The data and the versions stay.
     if (!before) {
       rmSync(current, { force: true });

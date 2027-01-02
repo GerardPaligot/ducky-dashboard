@@ -1,14 +1,17 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { aboutKeys } from "./keys.ts";
+import { commandBlank } from "../shared/call.ts";
+import { aboutCommand } from "./keys.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 
 // The prompt as it was before Ducky put its keys in files.
 export const withKeys = (prompt: string) =>
   prompt
-    .replace(aboutKeys, "")
-    .replace(/@([^"]+\.header)/g, (_, path: string) =>
-      readFileSync(path, "utf8").trimEnd(),
+    .replace(aboutCommand("ducky"), "")
+    .replace(
+      /"ducky" ask (\S+(?: --send)?) --key "([^"]+\.header)"/g,
+      (_, call: string, path: string) =>
+        `"${commandBlank}" ask ${call} --key "${readFileSync(path, "utf8").trimEnd()}"`,
     );
 
 const check = (prompt: string) => {
@@ -16,7 +19,7 @@ const check = (prompt: string) => {
   return withKeys(prompt);
 };
 
-// A fake tool that reads the files, as an agent does with `curl`. It also refuses a prompt
+// A fake tool that reads the files, as the command does. It also refuses a prompt
 // that has a key itself, so each test that starts an agent checks this rule.
 export const reading = (tool: Orchestrator) =>
   new Proxy(tool, {

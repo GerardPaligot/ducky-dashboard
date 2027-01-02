@@ -209,7 +209,7 @@ await prove(async (tools) => {
     ],
     leftOut: { [projectId]: 3 },
   };
-  await page.route("**/api/merge?**", (route) =>
+  await page.route("**/api/page/merge-offer?**", (route) =>
     route.fulfill({
       json: {
         ...{ url: prs[0].url, number: 42, title: prs[0].title },
@@ -277,7 +277,7 @@ await prove(async (tools) => {
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     synthetic.overlaps = overlaps;
-    const answer = page.waitForResponse("**/api/snapshot*");
+    const answer = page.waitForResponse("**/api/page/overview*");
     await button("Refresh").click();
     await answer;
     await task.click();

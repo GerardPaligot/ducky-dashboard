@@ -202,8 +202,7 @@ export function createCompassTest(
           askedAt: now(),
           gate: () => (working(launch) ? undefined : "It was cancelled."),
         },
-        (prompt, address, key) =>
-          prompt + "\n" + method(address, key, meetsOwnLists(project)),
+        (prompt, key) => prompt + "\n" + method(key, meetsOwnLists(project)),
       );
     } finally {
       starting.delete(test.id);

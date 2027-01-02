@@ -293,7 +293,11 @@ await proveDemo(async (demo) => {
   await button("Start a conversation").click();
   await says("only to read the state of this project and to propose a plan");
   assert.match(
-    await dialog.locator("pre").last().textContent(),
+    await dialog
+      .locator("pre")
+      .filter({ hasNotText: "Preparing the prompt…" })
+      .last()
+      .textContent(),
     /<key of this conversation>/,
   );
   await shot("lead-start");

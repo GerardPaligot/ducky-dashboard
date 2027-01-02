@@ -12,8 +12,7 @@ export const commandsOf = (id = "") => lists.get(id);
 
 export const taskCommands: Route[] = [
   {
-    method: "GET",
-    path: "/api/task-commands",
+    call: "task-commands",
     answer({ query }) {
       const found = commandsOf(query.get("id") ?? "");
       if (!found) throw new Refusal(404, "These commands are not there.");
@@ -21,8 +20,7 @@ export const taskCommands: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/task-commands",
+    call: "save-commands",
     answer({ value }: Call<CommandsRequest>) {
       const { confirmed: _, id = crypto.randomUUID(), ...rest } = value;
       const old = lists.get(id);
@@ -47,8 +45,7 @@ export const taskCommands: Route[] = [
   },
   // Nothing runs. Each command gives the same sample.
   {
-    method: "POST",
-    path: "/api/task-commands/try",
+    call: "try-commands",
     answer: () => own.sample,
   },
 ];

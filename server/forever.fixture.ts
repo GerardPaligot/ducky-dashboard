@@ -680,15 +680,15 @@ export const createEngine = (
   own: {
     services?: Services;
     stores?: Stores;
-    lastSeen?: Engine[10];
-    designers?: Engine[11];
+    lastSeen?: Engine[9];
+    designers?: Engine[10];
     does?: Outside;
   } = {},
 ) =>
   createWorkflows(
     ...([own.services ?? services, own.stores ?? stores] as const),
     ...([slots, linkedAgents, async () => catalog()] as const),
-    ...([overview, readOf(overview), () => "http://127.0.0.1:1"] as const),
+    ...([overview, readOf(overview)] as const),
     ...([() => {}, talks, own.lastSeen ?? (() => undefined)] as const),
     own.designers ?? {
       follow: async () => undefined,

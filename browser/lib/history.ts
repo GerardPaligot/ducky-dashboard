@@ -5,7 +5,7 @@ import { history, type History } from "../../shared/schema/history.ts";
 import { read } from "./connection.ts";
 
 export const readHistory = (of: string, signal?: AbortSignal) =>
-  read("/api/history?of=" + encodeURIComponent(of), history, { signal });
+  read("history", history, { values: { of }, signal });
 
 export const historyQuery = (of?: string) => ({
   queryKey: ["history", of],

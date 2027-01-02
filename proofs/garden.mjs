@@ -255,8 +255,8 @@ await prove(async (demo) => {
       );
     });
   const work = [{ pull: 42, branch: "demo", files: ["src/old.ts"] }];
-  await answer("**/api/garden?*", "No open work.", { work, unread: 0 });
-  await answer("**/api/lessons/corrections?*", "No corrections.", [
+  await answer("**/api/page/open-work?*", "No open work.", { work, unread: 0 });
+  await answer("**/api/page/corrections?*", "No corrections.", [
     {
       ...{ id: "check:1", at, kind: "check", said: "Use one zone." },
       ...{ never: false, used: false, runId: ended },

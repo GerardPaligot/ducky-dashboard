@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { asCurl } from "../before/prompts.ts";
 import { setWays } from "../services/ways.ts";
 import { runNothing } from "./final.ts";
 import { earlier } from "../server/storage/harnesses.ts";
@@ -116,8 +117,12 @@ const owning = {
   "start-chooser": "61ee0c3da6508d91",
 };
 
-// Without what the order of the project added since.
-const asItWas = ([name, text]: [string, string]) => [name, asBefore(text)];
+// Without what the order of the project added since, and with `curl` in the place of the
+// command, as a version from before the dashboard writes it.
+const asItWas = ([name, text]: [string, string]) => [
+  name,
+  asCurl(asBefore(text)),
+];
 
 test("The prompt of each use stays as the owner knows it", () => {
   const uses: Record<string, unknown[]> = {};

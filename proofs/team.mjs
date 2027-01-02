@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
 import { viewsOf } from "./lib/views.mjs";
+import { seePrompts } from "./lib/bots.mjs";
 
 const recipe = "projects/recipes/tasks/example%2Frecipes%2331";
 
@@ -49,7 +50,7 @@ await proveDemo(async (demo) => {
   // The prompts take the place of the form, which keeps everything.
   await known.fill("Use whole numbers.");
   await taster.click();
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.deepEqual(await dialog.getByRole("tab").allInnerTexts(), [
     "Start",
     "Open PR",

@@ -4,7 +4,7 @@ import { withServices } from "../shared/services.ts";
 import { architectureMethod } from "../shared/architecture.ts";
 import { kinds } from "../shared/schema/kinds.ts";
 import { allParts } from "../shared/schema/parts.ts";
-import { bot } from "./lib/bots.mjs";
+import { bot, seePrompts } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
@@ -285,7 +285,7 @@ await proveDemo(async (demo) => {
   const review = await readPrompt();
   assert(review.includes(architectureMethod(codeOf(), allParts)));
   assert(review.endsWith("\nThe rules of the kitchen are in `docs/rules.md`."));
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.deepEqual(
     await dialog.getByRole("tabpanel").locator("mark").allInnerTexts(),
     ["<how to read the approved design>"],
@@ -385,7 +385,6 @@ await prove(async (tools) => {
     prs: server.prs,
     tasks: [task],
     errors: {},
-    csrf: "proof",
     bots: server.bots,
     projects: [
       withServices({
@@ -417,7 +416,7 @@ await prove(async (tools) => {
       server.posts.push([pathname, body]);
       if (server.refused)
         return route.fulfill({ status: 409, json: { error: server.refused } });
-      if (pathname !== "/api/bots")
+      if (pathname !== "/api/page/change-bots")
         return route.fulfill({
           json: {
             id: "new",
@@ -431,20 +430,21 @@ await prove(async (tools) => {
       server.bots = [...server.bots, ...body.bots];
       return route.fulfill({ json: { ok: true } });
     }
-    if (pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (pathname === "/api/models")
+    if (pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
+    if (pathname === "/api/page/models")
       return route.fulfill({ json: server.models });
-    if (pathname === "/api/accounts")
+    if (pathname === "/api/page/accounts")
       return route.fulfill({
         json: { accounts: server.accounts, sourceId: root, preferred: "work" },
       });
-    if (pathname.endsWith("/commenter"))
+    if (pathname === "/api/page/commenter")
       return route.fulfill({
         json: { account: "sample-owner", audience: "private" },
       });
-    if (pathname.includes("/tasks/"))
+    if (pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs: server.prs } });
-    if (pathname === "/api/snapshot") server.snapshots++;
+    if (pathname === "/api/page/overview") server.snapshots++;
     return route.fulfill({ json: overview() });
   };
   await page.route("**/api/**", answer);
@@ -480,7 +480,7 @@ await prove(async (tools) => {
   await button("Start Coder").click();
   await page.locator(".toast").getByText("Agent launched").waitFor();
   const [path, sent] = server.posts[0];
-  assert.equal(path, "/api/launch");
+  assert.equal(path, "/api/page/launch");
   assert.deepEqual(sent.bot, { id: coder.id, instructions: "Own words." });
   for (const [name, value] of Object.entries(settings))
     assert.equal(sent[name], value, name);

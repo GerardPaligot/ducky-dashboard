@@ -28,7 +28,7 @@ function leaving(more: (judge: string, writer: string) => Partial<Snapshot>) {
     (name) => named(places, site, name).id,
   );
   const data = {
-    ...{ agents: [], tasks: [], prs: [], errors: {}, csrf: "" },
+    ...{ agents: [], tasks: [], prs: [], errors: {} },
     ...places,
     ...more(judge, writer),
   } as Snapshot;

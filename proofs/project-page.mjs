@@ -18,7 +18,7 @@ await prove(async (proof) => {
     const { pathname } = new URL(r.url());
     if (pathname.startsWith("/api/")) asked.push(pathname);
   });
-  await page.route("**/api/results?*", (route) =>
+  await page.route("**/api/page/results?*", (route) =>
     route.fulfill({
       json: {
         ...{ since: new Date().toISOString(), repository: "example/android" },
@@ -154,13 +154,13 @@ await prove(async (proof) => {
   await enter(named("Results"));
   for (const name of ["Costs", "How the work goes", "What the reviewers bring"])
     await area(name).waitFor();
-  assert(reads(/costs\/project/) > 0);
+  assert(reads(/project-costs/) > 0);
   assert(reads(/results/) > 0);
   assert.equal(reads(/worktrees$/), 0);
   await enter(named("Code"));
   await map.getByRole("heading", { name: /^Worktrees/ }).waitFor();
   await page.waitForRequest(/worktrees$/).catch(() => {});
-  assert(reads(/projects\/[^/]+\/worktrees$/) > 0);
+  assert(reads(/page\/worktrees$/) > 0);
 
   // The full plan, from its card. What needs the owner is open, the rest is one line.
   await narrow();
@@ -319,7 +319,7 @@ await prove(async (proof) => {
   // The button of the board has no count before the project answers, or without it.
   let answer;
   const answered = new Promise((resolve) => (answer = resolve));
-  const path = "**/api/projects/" + projectId;
+  const path = "**/api/page/project?id=" + projectId;
   await page.route(path, async (route) => {
     await answered;
     return route.abort();

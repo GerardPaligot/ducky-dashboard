@@ -1,3 +1,10 @@
+import {
+  addWords,
+  serviceWords,
+  toolList,
+  withoutAgents,
+  withoutTasks,
+} from "../../shared/state/project-words.ts";
 import { useId, useState } from "react";
 import { Choice } from "./Choice.tsx";
 import {
@@ -26,9 +33,6 @@ import {
   LostList,
   taskOptions,
   TasksChoice,
-  toolList,
-  withoutAgents,
-  withoutTasks,
   type Listed,
 } from "./ServiceChoices.tsx";
 import { ListCommandsForm, useListCommands } from "./ListCommands.tsx";
@@ -264,7 +268,7 @@ export function AddProjectChoices({
               </small>
               {folder.moved && (
                 <small className="waiting">
-                  {movedWords[folder.moved]} Ducky uses the main checkout.
+                  {movedWords[folder.moved]} {addWords.moved}
                 </small>
               )}
               {added && (
@@ -312,7 +316,7 @@ export function AddProjectChoices({
                   </small>
                 )}
                 {adding.length > 0 && (
-                  <small>Ducky adds the folder to {toolList(adding)}.</small>
+                  <small>{serviceWords.adds(adding)}</small>
                 )}
               </>
             }
@@ -359,10 +363,7 @@ export function AddProjectChoices({
                       {unchosen ?? noTasks}
                     </b>
                     {!unchosen && !kept.length && (
-                      <small>
-                        Ducky adds only the folder. You choose its tasks later,
-                        on its card.
-                      </small>
+                      <small>{addWords.folderOnly}</small>
                     )}
                   </>
                 ) : (
@@ -420,15 +421,9 @@ export function AddProjectChoices({
               place === "main" ? (
                 <>
                   <b>Main checkout</b>
-                  {idle && (
-                    <small>
-                      A project without an agent tool uses no other place.
-                    </small>
-                  )}
+                  {idle && <small>{addWords.idle}</small>}
                   {opens && opener && (
-                    <small>
-                      Ducky opens it as a workspace in {opener.name}.
-                    </small>
+                    <small>{addWords.opens(opener.name)}</small>
                   )}
                 </>
               ) : place === "new" ? (
@@ -506,9 +501,7 @@ export function AddProjectChoices({
           </Choice>
         )}
         {teamLine}
-        <small className="add-note">
-          It starts no agent and changes no file of the project.
-        </small>
+        <small className="add-note">{addWords.nothing}</small>
         {conflict && (
           <p role="alert" className="waiting">
             {conflict}

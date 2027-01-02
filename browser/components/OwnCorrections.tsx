@@ -40,15 +40,10 @@ export function OwnCorrections({
     retry: false,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
-      read(
-        "/api/lessons/corrections?" +
-          new URLSearchParams({
-            project: projectId,
-            ...(works && { works: works.join() }),
-          }),
-        z.array(ownCorrection),
-        { signal, failure: "Ducky could not read your corrections." },
-      ),
+      read("corrections", z.array(ownCorrection), {
+        values: { project: projectId, works: works?.join() },
+        ...{ signal, failure: "Ducky could not read your corrections." },
+      }),
   });
   const mutationKey = ["never", projectId];
   const { mutate, ...change } = useMutation({
@@ -56,7 +51,7 @@ export function OwnCorrections({
     // One after the other, so that a quick second choice is not lost.
     scope: { id: "never " + projectId },
     async mutationFn(request: Never) {
-      await send("/api/lessons", request, "Nothing was changed.");
+      await send("change-lesson", request, "Nothing was changed.");
       await client.invalidateQueries({ queryKey: key });
     },
     onSuccess: (_, { on }) =>

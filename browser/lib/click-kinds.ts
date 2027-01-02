@@ -1,4 +1,5 @@
 // The actions that show at the click: the address of each one, and what it changes.
+import { type PageChange } from "../../shared/page-calls.ts";
 import { withClick } from "../../shared/completions.ts";
 import { withCorrection } from "../../shared/goals.ts";
 import { withLimit } from "../../shared/limits.ts";
@@ -112,7 +113,7 @@ export type Requests = {
 export type ClickKind = keyof Requests;
 
 export type Kind<Request> = {
-  path: string;
+  call: PageChange;
   // A small choice: its new value shows at the click, without words.
   isChoice?: (request: Request) => boolean;
   // The same for the same input, apart from new IDs and times.
@@ -220,22 +221,22 @@ const changesWorkflow: WorkflowRequest["type"][] = [
 // One line for each kind. A new action adds its own, and its words in `click-words.ts`.
 export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
   merge: {
-    path: "/api/merge",
+    call: "merge",
     settle(request, at) {
       learnEnd(request.url, at);
       // The answer of an open task still has it.
       void client.invalidateQueries({ queryKey: ["task"] });
     },
   },
-  action: { path: "/api/action", missed: refreshAccounts },
+  action: { call: "act", missed: refreshAccounts },
   launch: {
-    path: "/api/launch",
+    call: "launch",
     missed: readForm,
     doubt: launchDoubt,
     happened: (data, { requestId }) => started(data, requestId),
   },
   design: {
-    path: "/api/designs",
+    call: "change-design",
     missed: readForm,
     doubt: (body, { type }) =>
       type === "start" || type === "challenge"
@@ -248,7 +249,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
           started(data, request.requestId),
   },
   plan: {
-    path: "/api/plans",
+    call: "change-plan",
     missed: readForm,
     isChoice: ({ type }) => type === "pause",
     apply: (data, request) =>
@@ -266,7 +267,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
         : request.type === "start" && startedPlan(data, request.id),
   },
   workflow: {
-    path: "/api/workflows",
+    call: "change-workflow",
     isChoice: ({ type }) => changesWorkflow.includes(type),
     apply: (data, request) => ({
       ...data,
@@ -275,7 +276,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     }),
   },
   result: {
-    path: "/api/completions",
+    call: "change-result",
     apply: (data, request) => ({
       ...data,
       completions: withClick(
@@ -283,9 +284,9 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
       ),
     }),
   },
-  roadmap: { path: "/api/roadmaps" },
+  roadmap: { call: "change-roadmap" },
   split: {
-    path: "/api/splits",
+    call: "change-split",
     missed: readForm,
     happened: ({ splits = [] }, request) => {
       if (request.type === "start")
@@ -300,24 +301,24 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
       );
     },
   },
-  taskEnd: { path: "/api/task-ends", apply: withEnd },
-  publish: { path: "/api/publish", doubt: publishDoubt },
-  finished: { path: "/api/finished" },
-  written: { path: "/api/written/done" },
+  taskEnd: { call: "end-task", apply: withEnd },
+  publish: { call: "publish", doubt: publishDoubt },
+  finished: { call: "finish" },
+  written: { call: "finish-text" },
   goal: {
-    path: "/api/goals",
+    call: "correct-goal",
     apply: (data, request) => ({
       ...data,
       goals: withCorrection(data.goals, request, new Date().toISOString()),
     }),
   },
   rerun: {
-    path: "/api/health/rerun",
+    call: "rerun-checks",
     apply: (data, { commit }) => withRerun(data, commit),
   },
-  removeProject: { path: "/api/projects/remove" },
+  removeProject: { call: "remove-project" },
   star: {
-    path: "/api/stars",
+    call: "star",
     isChoice: always,
     apply: (data, request) => ({
       ...data,
@@ -325,36 +326,36 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     }),
   },
   limit: {
-    path: "/api/limits",
+    call: "change-limit",
     isChoice: always,
     apply: (data, request) => ({
       ...data,
       limits: withLimit(data.limits, request),
     }),
   },
-  pause: { path: "/api/projects/pause", isChoice: always, apply: withPause },
+  pause: { call: "pause-project", isChoice: always, apply: withPause },
   lesson: {
-    path: "/api/lessons",
+    call: "change-lesson",
     isChoice: ({ type }) => type === "decide" || type === "weekly",
     apply: withLesson,
   },
   garden: {
-    path: "/api/garden",
+    call: "change-garden",
     isChoice: ({ type }) => type === "starts",
     apply: withGarden,
   },
   ownBot: {
-    path: "/api/own-bots",
+    call: "change-own-bot",
     isChoice: ({ type }) => type === "pause",
     apply: withOwnBots,
     happened: isAnswered,
   },
   refusal: {
-    path: "/api/refusals/seen",
+    call: "seen-refusal",
     apply: (data, { agentId }) => withSeen(data, agentId),
   },
   chat: {
-    path: "/api/chats",
+    call: "chat",
     missed: refreshAccounts,
     doubt: chatDoubt,
     happened: (data, { id, type }) =>
@@ -363,17 +364,17 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
         : (type === "start" || type === "ask") && started(data, id),
   },
   talk: {
-    path: "/api/talks",
+    call: "talk",
     missed: refreshAccounts,
     happened: (data, { id }) => started(data, id),
   },
   removal: {
-    path: "/api/worktrees/remove",
+    call: "remove-worktrees",
     body: (request) => removalBody(request),
     own: (request, body) => ownRemoval(request, body),
   },
   notices: {
-    path: "/api/notifications",
+    call: "change-notifications",
     isChoice: ({ isChange }) => !!isChange,
     body: ({ choices, subscription }) =>
       choices ? { choices, subscription } : null,
@@ -382,16 +383,16 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
   },
   // The switch and the tools of a computer change without words.
   computer: {
-    path: "/api/computers",
+    call: "change-computer",
     isChoice: ({ id }) => !!id,
     own: () => readOwn(["computers"]),
   },
   checkComputer: {
-    path: "/api/computers/check",
+    call: "check-computer",
     own: () => readOwn(["computers"]),
   },
   clone: {
-    path: "/api/computers/clone",
+    call: "clone",
     happened: (data, { computer, projectId }) => {
       const project = data.projects?.find((p) => p.id === projectId);
       return !!data.checkouts?.some(
@@ -400,7 +401,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     },
   },
   runsOn: {
-    path: "/api/computers/runs-on",
+    call: "choose-computer",
     isChoice: always,
     apply: (data, { computer, sourceId }) => ({
       ...data,
@@ -410,24 +411,24 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     }),
   },
   account: {
-    path: "/api/accounts",
+    call: "choose-account",
     isChoice: always,
     own: ({ orchestrator, provider }) =>
       readOwn(["accounts", orchestrator, provider]),
   },
   standIn: {
-    path: "/api/stand-ins",
+    call: "choose-stand-in",
     isChoice: always,
     settle: () => void refreshAccounts(),
     own: ({ computer }) => readOwn(["stand-ins", computer]),
   },
   taskPlace: {
-    path: "/api/task-places",
+    call: "choose-place",
     isChoice: always,
     own: ({ tracker }) => readOwn(["task-places", tracker]),
   },
   verdict: {
-    path: "/api/results",
+    call: "judge-result",
     isChoice: always,
     own: ({ projectId }) => readOwn(["results", projectId]),
   },

@@ -93,14 +93,14 @@ await prove(async (live) => {
   const [claude, codex] = toolList.tools;
   let chosen = { ...codex, problem: old };
   const sent = [];
-  await page.route("**/api/tools**", (route) => {
+  await page.route(/\/api\/page\/(check-tool$|tools\?)/, (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON());
       chosen = codex;
     }
     return route.fulfill({ json: { tools: [claude, chosen] } });
   });
-  await page.route("**/api/accounts?**", (route) =>
+  await page.route("**/api/page/accounts?**", (route) =>
     chosen.problem
       ? route.fulfill({ status: 409, json: { error: old } })
       : route.fallback(),
@@ -121,7 +121,7 @@ await prove(async (live) => {
   assert(await fits(dialog));
   await problem.scrollIntoViewIfNeeded();
   await shot("too-old-phone");
-  const accounts = page.waitForRequest("**/api/accounts?**");
+  const accounts = page.waitForRequest("**/api/page/accounts?**");
   await button("Check again").click();
   await problem.waitFor({ state: "hidden" });
   assert.deepEqual(sent, [{ orchestrator: "paseo", provider: "codex" }]);
@@ -133,7 +133,7 @@ await prove(async (live) => {
   const { page, base, dialog, button, provider, narrow, fits, shot } = live;
   await answerProject(page);
   let fails = true;
-  await page.route("**/api/tools?**", (route) =>
+  await page.route("**/api/page/tools?**", (route) =>
     fails
       ? route.fulfill({
           status: 502,
@@ -163,7 +163,7 @@ await prove(async (live) => {
   const { page, base, dialog, provider } = live;
   await answerProject(page);
   const [claude, codex] = toolList.tools;
-  await page.route("**/api/tools?**", (route) =>
+  await page.route("**/api/page/tools?**", (route) =>
     route.fulfill({
       json: { tools: [claude, { ...codex, unread: true }] },
     }),

@@ -248,7 +248,7 @@ const changed = prove(async (proof) => {
   });
   const sent = [];
   let refuse = true;
-  await page.route("**/api/completions", (route) => {
+  await page.route("**/api/page/change-result", (route) => {
     const request = completionRequest.parse(route.request().postDataJSON());
     sent.push(request);
     if (refuse)
@@ -302,7 +302,7 @@ const changed = prove(async (proof) => {
   await now.getByText("This result changed.").waitFor();
   refuse = false;
   const leave = () => button("Leave it open").click();
-  await sends(page, "/api/completions", leave);
+  await sends(page, "/api/page/change-result", leave);
   await button("Leave it open").waitFor({ state: "detached" });
   assert.deepEqual(sent.at(-1), { type: "leave", id, at });
 
@@ -328,12 +328,15 @@ const writes = prove(async (proof) => {
     .fill("Some people cannot look at the page.");
   const start = dialog.getByRole("button", { name: "Start Doubter" });
   await later(start.and(page.locator(":enabled")));
-  await sends(page, "/api/launch", () => start.click());
+  await sends(page, "/api/page/launch", () => start.click());
   await dialog
     .getByRole("heading", { name: "Evaluate an idea" })
     .waitFor({ state: "detached" });
   const [[first, text], [second, launch]] = server.posts;
-  assert.deepEqual([first, second], ["/api/written", "/api/launch"]);
+  assert.deepEqual(
+    [first, second],
+    ["/api/page/save-text", "/api/page/launch"],
+  );
   assert.equal(writtenRequest.parse(text).idea, true);
   assert.equal(launch.profile, "idea-evaluator");
   assert.equal(launch.taskId, text.id);
@@ -377,7 +380,7 @@ const builds = prove(async (proof) => {
     },
   ];
   let fails = true;
-  await page.route("**/tasks/work*", (route) =>
+  await page.route("**/api/page/task?*task=work*", (route) =>
     fails
       ? route.fulfill({ status: 502, json: { error: "Not now." } })
       : route.fulfill({
@@ -413,9 +416,9 @@ const builds = prove(async (proof) => {
   await dialog.getByRole("radio", { name: /^Builder/ }).check();
   const start = dialog.getByRole("button", { name: "Start Builder" });
   await later(start.and(page.locator(":enabled")));
-  await sends(page, "/api/launch", () => start.click());
+  await sends(page, "/api/page/launch", () => start.click());
   await start.waitFor({ state: "detached" });
-  const launch = server.posts.find(([to]) => to === "/api/launch")[1];
+  const launch = server.posts.find(([to]) => to === "/api/page/launch")[1];
   assert.equal(launch.taskId, taskId);
   assert.ok(launch.prompt.includes(text));
   assert.ok(JSON.stringify(launch.workflow).includes(text));

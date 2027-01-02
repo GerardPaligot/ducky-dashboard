@@ -13,11 +13,10 @@ export function Events({ projectId }: { projectId: string }) {
   const { data, error } = useQuery({
     queryKey: ["events", projectId],
     queryFn: ({ signal }) =>
-      read(
-        "/api/events?project=" + encodeURIComponent(projectId),
-        eventsAnswer,
-        { signal, failure: "Cannot read the events." },
-      ),
+      read("events", eventsAnswer, {
+        values: { project: projectId },
+        ...{ signal, failure: "Cannot read the events." },
+      }),
     refetchInterval: 60_000,
     retry: false,
   });

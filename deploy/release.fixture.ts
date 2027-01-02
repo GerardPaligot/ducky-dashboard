@@ -87,6 +87,11 @@ done
   writeFileSync(
     join(bin, "launchctl"),
     `#!/bin/sh
+# It knows one service, and the cleanup of a test names none.
+case "$1 $2" in
+  *" "gui/*/local.ducky.server | bootout\\ | bootstrap*) ;;
+  *) exit 113 ;;
+esac
 case $1 in
   print)
     [ -f ${pid} ] || exit 1

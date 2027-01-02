@@ -1,8 +1,16 @@
 import { type z } from "zod";
 import { setWays } from "../../services/ways.ts";
 import { setToolNames } from "../../shared/tool-names.ts";
+import { pageHeader, tokenHeader } from "../../shared/dashboard-headers.ts";
+import {
+  addressOf,
+  type PageChange,
+  type PageRead,
+  type Values,
+} from "../../shared/page-calls.ts";
 import { accountRef, type AccountRef } from "../../shared/schema/quotas.ts";
 import { snapshot } from "../../shared/schema/snapshot.ts";
+import { screenshotPath } from "../../shared/screenshots.ts";
 import { answer } from "../demo/server.ts";
 
 // Ducky listens on 127.0.0.1 for the Mac and on a public address for paired devices.
@@ -60,7 +68,7 @@ export const failureOf = (error: unknown) => ({
 // Nobody answered. The gateway answers 503 when the Mac does not.
 export class Unreachable extends Error {}
 
-// The page token. The server wants it with every change.
+// The page token, which comes with each answer to a read. Every change needs it.
 let token = "";
 
 // Whether each part on screen is from before the restart of Ducky.
@@ -71,14 +79,27 @@ export function setChecking(part: keyof typeof checking, value?: boolean) {
 }
 
 // These change nothing that the page could show wrong.
-const whileChecking = [
-  ...["/api/pair", "/api/devices/remove", "/api/notifications"],
-  "/api/update",
+const whileChecking: PageChange[] = [
+  "pair",
+  "remove-device",
+  "change-notifications",
+  "install-update",
+  "prompts",
 ];
 
 // Every request of the page passes here, so the demo needs no other switch.
-const ask = (path: string, init: RequestInit) =>
-  demoMode ? answer(path, init) : fetch(path, init);
+const ask = (address: string, { headers, ...init }: RequestInit) =>
+  demoMode
+    ? answer(address, init)
+    : fetch(address, { ...init, headers: { ...headers, ...version() } });
+
+// The dashboard refuses a page that an update replaced.
+function version(): Record<string, string> {
+  const entry = globalThis.document
+    ?.querySelector('script[type="module"][src]')
+    ?.getAttribute("src");
+  return entry ? { [pageHeader]: entry } : {};
+}
 
 // Absent in the demo, and when no route ran.
 function changedOf({ headers }: Response): Changed | undefined {
@@ -103,28 +124,29 @@ async function bodyOf(response: Response, failure: string) {
       });
 }
 
-export async function read<Schema extends z.ZodType>(
-  path: string,
+export async function read<Schema extends z.ZodType, Name extends PageRead>(
+  call: Name,
   schema: Schema,
   {
+    values,
     signal,
     failure = "Cannot read this from Ducky.",
-  }: { signal?: AbortSignal; failure?: string } = {},
+  }: { values?: Values<Name>; signal?: AbortSignal; failure?: string } = {},
 ): Promise<z.infer<Schema>> {
-  const response = await ask(path, { signal }).catch((error) => {
-    throw signal?.aborted ? error : new Unreachable(error.message);
-  });
+  const response = await ask(addressOf(call, values), { signal }).catch(
+    (error) => {
+      throw signal?.aborted ? error : new Unreachable(error.message);
+    },
+  );
   const body = await bodyOf(response, failure);
+  token = response.headers.get(tokenHeader) ?? token;
   // The projects of the demo have names for IDs, which the schemas refuse.
   return demoMode ? body : schema.parse(body);
 }
 
 // With `now`, Ducky reads its sources again before it answers.
 export async function readSnapshot(signal: AbortSignal, now: boolean) {
-  const data = await read("/api/snapshot" + (now ? "?now" : ""), snapshot, {
-    signal,
-  });
-  token = data.csrf ?? "";
+  const data = await read("overview", snapshot, { values: { now }, signal });
   setChecking("overview", data.refresh?.checking);
   // Before the page writes a prompt.
   setWays(data.ways ?? {});
@@ -134,19 +156,19 @@ export async function readSnapshot(signal: AbortSignal, now: boolean) {
 
 // Sends a change, and says when Ducky made it. Nothing else in the page sends one.
 export async function sendChange(
-  path: string,
+  call: PageChange,
   value: unknown,
   failure = "Could not save your changes.",
   signal?: AbortSignal,
 ) {
-  if ((checking.overview || checking.project) && !whileChecking.includes(path))
+  if ((checking.overview || checking.project) && !whileChecking.includes(call))
     throw new Refused(
       409,
       "Ducky is still checking what changed. Try again in a moment.",
     );
-  const response = await ask(path, {
+  const response = await ask(addressOf(call), {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Ducky-Token": token },
+    headers: { "Content-Type": "application/json", [tokenHeader]: token },
     body: JSON.stringify(value),
     signal,
   });
@@ -156,5 +178,14 @@ export async function sendChange(
   };
 }
 
-export const send = async (path: string, value: unknown, failure?: string) =>
-  (await sendChange(path, value, failure)).body;
+export const send = async (
+  call: PageChange,
+  value: unknown,
+  failure?: string,
+) => (await sendChange(call, value, failure)).body;
+
+// Where the browser loads an image or a video. Those of the demo are its own.
+export const sourceOf = (src: string) =>
+  src.startsWith(screenshotPath)
+    ? addressOf("screenshot", { id: src.slice(screenshotPath.length) })
+    : src;

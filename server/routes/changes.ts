@@ -14,6 +14,7 @@ export const changes: Routes = ({
   {
     method: "GET",
     path: "/api/changes",
+    owned: true,
     async answer({ query }) {
       const id = query.get("id");
       const file = query.get("file");

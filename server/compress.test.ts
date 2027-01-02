@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request, type IncomingHttpHeaders, type Server } from "node:http";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
-import { compress } from "./compress.ts";
-import { createDucky } from "./server.ts";
+import { compress } from "../shared/compress.ts";
+import { openPage } from "./page.fixture.ts";
 import { join } from "node:path";
 import { folder } from "../testing/folder.ts";
 import { linkProject } from "./whole-page.fixture.ts";
@@ -16,7 +16,7 @@ const publicOrigin = "https://ducky.example.com";
 async function start(t: TestContext) {
   const dbPath = join(folder("compress"), "db");
   linkProject(dbPath);
-  const { local, remote } = createDucky(
+  const { local, remote } = openPage(
     {
       ...fakeServices,
       dbPath,
@@ -106,7 +106,7 @@ test("A device that is not paired gets no data, compressed or not", async (t) =>
     );
     assert.equal(status, 401);
     assert.equal(headers["cache-control"], "no-store");
-    assert.doesNotMatch(content.toString(), /csrf|Task/);
+    assert.doesNotMatch(content.toString(), /refresh|Task/);
   }
 });
 

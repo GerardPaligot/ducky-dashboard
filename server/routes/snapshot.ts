@@ -8,25 +8,28 @@ export const isNow = (query: URLSearchParams) => query.has("now");
 // what changes with each answer.
 export function shown(
   run: string,
-  csrf: string,
   { age, running, startedAt, checking, unanswered, json }: Shown<unknown>,
 ): Picture {
   const refresh = { age, running, run, startedAt, checking, unanswered };
-  const first = JSON.stringify({ csrf, refresh }).slice(0, -1);
+  const first = JSON.stringify({ refresh }).slice(0, -1);
+  const lasting = json();
   return {
     type: "application/json",
-    content: Buffer.from(first + "," + json().slice(1)),
+    content: Buffer.from(first + "," + lasting.slice(1)),
+    lasting,
   };
 }
 
-export const snapshot: Routes = ({ work, services, run, csrf }) => [
+export const snapshot: Routes = ({ work, services, run }) => [
   {
     method: "GET",
     path: "/api/snapshot",
     async answer({ device, query, remember }) {
       if (device) remember(device.token);
+      // A page that is open can start an agent or send a message at any time.
+      services.command?.keepReady();
       if (isNow(query)) services.pace.clicked(!device);
-      return shown(run, csrf, await work.show(isNow(query)));
+      return shown(run, await work.show(isNow(query)));
     },
   },
 ];

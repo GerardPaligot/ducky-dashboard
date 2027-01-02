@@ -434,18 +434,16 @@ function handle(data: Snapshot, request: RoadmapRequest): Snapshot {
 
 export const roadmaps: Route[] = [
   {
-    method: "POST",
-    path: "/api/roadmaps",
+    call: "change-roadmap",
     answer({ value }: Call<RoadmapRequest>) {
       change((old) => handle(old, value));
     },
   },
   {
-    method: "GET",
-    path: "/api/roadmaps/:id/prompts",
-    answer({ params }): RoadmapPrompts {
+    call: "roadmap-prompts",
+    answer({ query }): RoadmapPrompts {
       const data = read();
-      const roadmap = data.roadmaps?.find((r) => r.id === params.id);
+      const roadmap = data.roadmaps?.find((r) => r.id === query.get("id")!);
       if (!roadmap)
         throw new Refusal(404, "This plan is not on the page any more.");
       return {

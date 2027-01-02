@@ -1,3 +1,8 @@
+import {
+  serviceWords,
+  toolList,
+  withoutCode,
+} from "../../shared/state/project-words.ts";
 import { toolsIn, type Tools } from "../../shared/add-project.ts";
 import { chooseTools } from "../../shared/services.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -7,10 +12,7 @@ import { z } from "zod";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { codeName, tasksIn } from "../../services/index.ts";
 import { foundList, type FoundList } from "../../shared/schema/tasks.ts";
-import {
-  orchestratorNames,
-  type OrchestratorId,
-} from "../../shared/schema/tools.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
   isParentTask,
   isRepositoryList,
@@ -32,30 +34,6 @@ const placesFound = z.object({
   chosen: z.string().optional(),
   fixed: z.boolean(),
 });
-
-export const toolList = (ids: OrchestratorId[]) =>
-  ids.map((id) => orchestratorNames[id]).join(" and ");
-
-const listed = (names: (string | false)[]) =>
-  new Intl.ListFormat("en").format(names.filter((name) => name !== false));
-
-// What a project without a service of a role still does.
-export const withoutAgents = (has: { list: boolean; code: boolean }) =>
-  "Nothing starts an agent." +
-  (has.list || has.code
-    ? ` You can still read the ${listed([
-        has.list && "tasks",
-        has.code && "pull requests",
-      ])}.`
-    : "");
-
-export const withoutTasks = (agents: boolean) =>
-  agents
-    ? "You write the title and the text of each piece of work. There are no plans of the Chief of Staff."
-    : "Without an agent tool, there is no work to write.";
-
-const withoutCode = (on: string) =>
-  `The work ends on ${on}, on its own branch, and you merge it. The bots review in Ducky. There is no pull request and no CI.`;
 
 // The service of the tasks. `lost` is the one that went away with the code.
 export type Listed = { tracker: Tracker | "none"; lost?: Tracker };
@@ -81,8 +59,7 @@ export const taskOptions = (repository: string): [Tracker, string][] => [
 export const LostList = ({ lost }: Pick<Listed, "lost">) =>
   lost && (
     <small role="status" className="waiting">
-      The tasks in {tasksIn({ tracker: lost }).label} need the code there too,
-      so Tasks is None now.
+      {serviceWords.lostList(tasksIn({ tracker: lost }).label)}
     </small>
   );
 
@@ -190,13 +167,7 @@ function usePlaces(tracker: Listed["tracker"], enabled: boolean) {
     enabled,
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/task-places?" + new URLSearchParams({ tracker }),
-        placesFound,
-        {
-          signal,
-        },
-      ),
+      read("task-places", placesFound, { values: { tracker }, signal }),
     select: (data) => (last ? { ...data, chosen: last.id } : data),
   });
   const { places = [], fixed, chosen } = found.data ?? {};
@@ -276,11 +247,10 @@ export function TasksChoice({
     enabled: !!lists && open && where.ready,
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/task-lists?" + new URLSearchParams({ tracker, q: term }),
-        listsFound,
-        { signal },
-      ).then(
+      read("task-lists", listsFound, {
+        values: { tracker, q: term },
+        signal,
+      }).then(
         ({ lists }) => lists,
         (error) => {
           // Ducky did not understand the text.

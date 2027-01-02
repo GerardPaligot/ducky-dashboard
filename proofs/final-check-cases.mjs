@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { bot } from "./lib/bots.mjs";
+import { bot, seePrompts } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerCheck } from "./lib/final-check.mjs";
 import { answerProject } from "./lib/server.mjs";
@@ -34,7 +34,7 @@ await proveDemo(async (demo) => {
   assert.equal(await end(), "You merge");
   // Its prompts can be read, also those for what it sends back.
   const names = () => dialog.getByRole("tab").allTextContents();
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.deepEqual((await names()).slice(-2), [
     "Final check",
     "Sent back · Finish the work",
@@ -58,7 +58,7 @@ await proveDemo(async (demo) => {
   assert.equal(await group.getByRole("checkbox").isChecked(), false);
   assert.equal(await end(), "You merge");
   assert.equal(await own.count(), 0);
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.equal((await names()).includes("Final check"), false);
   await button("Back").click();
   await views("form-without");
@@ -79,7 +79,7 @@ await prove(async (tools) => {
     merging: [{ sourceId, by: "lead", since, guarded: [] }],
   };
   const changes = [];
-  await page.route("**/api/workflows", (route) => {
+  await page.route("**/api/page/change-workflow", (route) => {
     const request = route.request().postDataJSON();
     changes.push(request);
     const { by } = request;
@@ -158,7 +158,7 @@ await prove(async (tools) => {
     await keyboard.press("Enter");
   };
   const refused = async () => {
-    const sent = page.waitForRequest("**/api/workflows");
+    const sent = page.waitForRequest("**/api/page/change-workflow");
     await press(again);
     await sent;
     await alert.waitFor();
@@ -302,7 +302,7 @@ await prove(async (tools) => {
   await reopen();
   await notSent.getByText("The first text.").waitFor();
   assert.equal(await field.inputValue(), old);
-  const answered = page.waitForResponse("**/api/workflows");
+  const answered = page.waitForResponse("**/api/page/change-workflow");
   await press(again);
   await again.waitFor({ state: "detached" });
   await answered;

@@ -24,8 +24,9 @@ test("Each command says who can use it", () => {
       ...{ settings: "owner", project: "owner", bot: "owner", team: "owner" },
       ...{ computer: "owner", device: "owner", account: "owner" },
       ...{ list: "owner", learned: "owner", update: "owner", set: "owner" },
-      setup: "owner",
+      ...{ setup: "owner", run: "owner", show: "owner" },
       ...{ join: "owner, here", leave: "owner, here" },
+      dashboard: "owner, here",
     },
   );
 });

@@ -305,7 +305,7 @@ await prove(async ({ page, map, base }) => {
   const repository = folderRepository(project.sourceId);
   Object.assign(project, { repository });
   project.services.code = { repository };
-  await page.route("**/api/results*", (route) =>
+  await page.route("**/api/page/results?*", (route) =>
     route.fulfill({
       json: {
         ...{ since: new Date().toISOString(), repository },
@@ -315,7 +315,7 @@ await prove(async ({ page, map, base }) => {
     }),
   );
   let asked = 0;
-  await page.route("**/api/costs/project*", (route) => {
+  await page.route("**/api/page/project-costs*", (route) => {
     asked++;
     return route.fulfill({ status: 500, json: { error: "It did not work." } });
   });

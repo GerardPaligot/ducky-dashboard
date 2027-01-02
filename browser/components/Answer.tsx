@@ -58,7 +58,8 @@ export function Answer({ agent }: { agent: Agent }) {
     // Keep nothing once the panel is closed.
     gcTime: 0,
     queryFn: ({ signal }) =>
-      read("/api/answer?" + new URLSearchParams({ id }), agentAnswer, {
+      read("answer", agentAnswer, {
+        values: { id },
         signal,
         failure: "Cannot read the answer.",
       }),

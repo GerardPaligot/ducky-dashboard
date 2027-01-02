@@ -13,16 +13,13 @@ const access = {
 
 const none = () => refuse(409, "This Ducky cannot use a relay.");
 
-export const relay: Routes = ({ services: { relay }, csrf }) => [
+export const relay: Routes = ({ services: { relay } }) => [
   {
     method: "GET",
     path: "/api/relay",
     access,
     answer: () =>
-      ok({
-        csrf,
-        ...(relay?.look() ?? { allow: "", state: "off", pairings: [] }),
-      }),
+      ok(relay?.look() ?? { allow: "", state: "off", pairings: [] }),
   },
   {
     method: "POST",

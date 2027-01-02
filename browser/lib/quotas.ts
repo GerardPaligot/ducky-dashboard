@@ -9,7 +9,7 @@ export const useQuotas = () =>
     retry: false,
     refetchInterval: 60_000,
     queryFn: ({ signal }) =>
-      read("/api/quotas", quotas, {
+      read("quotas", quotas, {
         signal,
         failure: "Cannot read what the accounts used.",
       }),

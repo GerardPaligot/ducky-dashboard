@@ -119,14 +119,14 @@ test("The prompt is the one of a review in Ducky, and one more sentence", async 
     ...{ profile: "reviewer", requestId, repository: "example/app" },
     ...{ where: "ducky", corrects: "all" },
   });
-  const plain = prompt
-    .replace(/Bearer [\w-]{43}"/g, 'Bearer <key of this review>"')
-    .replace(/http:\/\/127\.0\.0\.1:\d+/g, "<address of Ducky>");
-  const address = /<[^<>]*address[^<>]*>/.exec(normal)![0];
+  const plain = prompt.replace(
+    /Authorization: Bearer [\w-]{43}"/g,
+    '<key of this review>"',
+  );
   assert.equal(
     plain,
     [
-      normal.replaceAll(address, "<address of Ducky>"),
+      normal,
       rules,
       `Judge the code as it is at \`${commit}\`. Read no comment and no review of this change, and no commit that came after it, here or on GitHub.`,
     ].join("\n"),

@@ -38,9 +38,9 @@ try {
     await page.route("**/api/**", (route) => {
       const { pathname } = new URL(route.request().url());
       const body =
-        pathname === "/api/snapshot"
+        pathname === "/api/page/overview"
           ? snapshot
-          : pathname === "/api/projects/" + id
+          : pathname === "/api/page/project"
             ? project
             : undefined;
       return body

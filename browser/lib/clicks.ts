@@ -1,6 +1,7 @@
 // The one way to show, confirm and take back a click. The page keeps a list of them, and
 // lays it over every answer of Ducky until an answer that Ducky built after the action. It
 // knows no window and no React, so that a test can give it another world.
+import { type PageChange } from "../../shared/page-calls.ts";
 import { type AccountRef } from "../../shared/schema/quotas.ts";
 import {
   type ShownClick,
@@ -91,7 +92,7 @@ export type Act = {
 type World = {
   kindOf: (name: ClickKind) => Kind<any> | undefined;
   send: (
-    path: string,
+    call: PageChange,
     value: unknown,
     failure: string,
     signal: AbortSignal,
@@ -318,7 +319,7 @@ export function createClicks(world: World) {
     try {
       const { body, changed } = await inTime((signal) =>
         world.send(
-          kind.path,
+          kind.call,
           kind.body ? kind.body(request) : request,
           "",
           signal,

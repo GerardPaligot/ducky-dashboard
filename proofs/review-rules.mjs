@@ -224,7 +224,7 @@ await prove(async (tools) => {
   const server = {};
   const overview = {
     ...{ agents: [], tasks: [], prs: [], errors: {} },
-    ...{ csrf: "proof", bots: [first, second] },
+    ...{ bots: [first, second] },
     projects: [
       withServices({
         ...{ id, name: "Backlog", repository: "example/app", sourceId: root },
@@ -252,7 +252,7 @@ await prove(async (tools) => {
       overview.workflows.rules = [{ ...at, ...rule }];
       return route.fulfill({ json: { ok: true } });
     }
-    if (pathname.endsWith("/merged")) {
+    if (pathname === "/api/page/merged") {
       await server.wait;
       return server.merged
         ? route.fulfill({ json: server.merged })

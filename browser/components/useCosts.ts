@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { type z } from "zod";
+import { type PageRead, type Values } from "../../shared/page-calls.ts";
 import { projectCosts, taskCosts } from "../../shared/schema/costs.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 
 // Reads it again with each refresh of the page. The old answer stays meanwhile.
-export function useReadAgain<Schema extends z.ZodType>(
+export function useReadAgain<Schema extends z.ZodType, Name extends PageRead>(
   queryKey: string[],
-  address: string,
+  [call, values]: [Name, Values<Name>],
   schema: Schema,
   failure: string,
   // A part of the page that opens later uses what was read since the last refresh.
@@ -17,9 +18,9 @@ export function useReadAgain<Schema extends z.ZodType>(
 ) {
   const { readAt } = useDucky();
   const query = useQuery<z.infer<Schema>>({
-    queryKey: [...queryKey, address],
+    queryKey: [...queryKey, call, values],
     retry: false,
-    queryFn: ({ signal }) => read(address, schema, { signal, failure }),
+    queryFn: ({ signal }) => read(call, schema, { values, signal, failure }),
     refetchOnMount: !shared,
     select,
   });
@@ -32,22 +33,16 @@ export function useReadAgain<Schema extends z.ZodType>(
   return query;
 }
 
-const useCosts = <Schema extends z.ZodType>(
-  about: "task" | "project",
-  ids: Record<string, string>,
-  schema: Schema,
-  shared?: boolean,
-) =>
-  useReadAgain(
-    ["costs"],
-    `/api/costs/${about}?` + new URLSearchParams(ids),
-    schema,
-    "Cannot read the costs.",
-    shared,
-  );
+const unread = "Cannot read the costs.";
 
 export const useTaskCosts = (project: string, task: string) =>
-  useCosts("task", { project, task }, taskCosts);
+  useReadAgain(["costs"], ["task-costs", { project, task }], taskCosts, unread);
 
 export const useProjectCosts = (project: string) =>
-  useCosts("project", { project }, projectCosts, true);
+  useReadAgain(
+    ["costs"],
+    ["project-costs", { project }],
+    projectCosts,
+    unread,
+    true,
+  );

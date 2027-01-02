@@ -54,7 +54,7 @@ await prove(async (tools) => {
   const requests = [];
   // Each answers one request, at once or later.
   const answers = [];
-  await page.route("**/api/chats", async (route) => {
+  await page.route("**/api/page/chat", async (route) => {
     requests.push(chatRequest.parse(route.request().postDataJSON()));
     const answer = await answers.shift();
     return answer ? route.fulfill(answer) : route.abort();
@@ -88,7 +88,7 @@ await prove(async (tools) => {
 
   // On the Mac it opens, and the keyboard goes on from there after the answer.
   let opened;
-  await page.route("**/api/action", async (route) => {
+  await page.route("**/api/page/act", async (route) => {
     await new Promise((resolve) => (opened = resolve));
     return route.fulfill({ json: { ok: true } });
   });
@@ -145,7 +145,9 @@ await prove(async (tools) => {
   // Its row says it at once, and a refresh changes nothing.
   await dialog.waitFor({ state: "hidden" });
   await groups.getByText("Starting…").waitFor();
-  const read = page.waitForResponse((r) => r.url().includes("/api/snapshot"));
+  const read = page.waitForResponse((r) =>
+    r.url().includes("/api/page/overview"),
+  );
   await page.clock.runFor(16000);
   await read;
   await groups.getByText("Starting…").waitFor();
@@ -207,7 +209,7 @@ await prove(async (tools) => {
 
   await choose("Unlink");
   answers.push({ json: { ok: true } });
-  await sends(page, "/api/chats", () => button("Unlink").dblclick());
+  await sends(page, "/api/page/chat", () => button("Unlink").dblclick());
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(requests.slice(3), [
     { type: "unlink", id: first, projectId },
@@ -247,12 +249,14 @@ await prove(async (tools) => {
   await plain.choose("Give it a teammate");
   assert(await mate("Guide").isChecked());
   const rules = chatRules(project) + "\nOnly answer questions.";
+  // The button waits for the text.
+  await dialog.locator("button.primary:enabled").waitFor();
   assert.equal(await dialog.locator("pre").textContent(), rules);
   await button("Give teammate").dblclick();
   await note.getByText("Ducky gave no answer about Guide").waitFor();
   await tryAgain(note);
   answers.push({ json: { ok: true } });
-  await sends(page, "/api/chats", () => button("Give teammate").click());
+  await sends(page, "/api/page/chat", () => button("Give teammate").click());
   await dialog.waitFor({ state: "hidden" });
   const [gave, again] = requests.slice(4);
   assert.deepEqual(gave, again);
@@ -267,7 +271,7 @@ await prove(async (tools) => {
   // A new one with a teammate takes its place too.
   await plain.choose("Start a new one");
   answers.push({ json: unknown });
-  await sends(page, "/api/chats", () => start.click());
+  await sends(page, "/api/page/chat", () => start.click());
   await dialog.waitFor({ state: "hidden" });
   assert.equal(requests.at(-1).replaces, old);
   assert.equal(requests.at(-1).bot.id, teammate.id);

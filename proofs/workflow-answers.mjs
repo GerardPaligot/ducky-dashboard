@@ -52,9 +52,9 @@ await prove(async (tools) => {
   await open({ noBase: true });
   await dialog.getByText("Git did not answer.").waitFor();
   assert(await launch.isDisabled());
-  await dialog.getByText("The next steps are not ready.").waitFor();
+  await dialog.getByText("The prompts are not ready.").waitFor();
   server.noBase = false;
-  await button("Retry").click();
+  await button("Try again").click();
   await launch.click({ trial: true });
   const steps = dialog.getByRole("list", { name: "Next steps" });
   assert.match(
@@ -120,7 +120,7 @@ await prove(async (tools) => {
     await button("Start Sage").click();
     await page.locator(".toast").getByText("Design started").waitFor();
     const [path, { type, build }] = server.posts[0];
-    assert.deepEqual([path, type], ["/api/designs", "start"]);
+    assert.deepEqual([path, type], ["/api/page/change-design", "start"]);
     return build.workflow.review.map((r) => [r.bot.id, r.withDesign]);
   };
   assert.deepEqual(await reviewOf(0), [
@@ -245,7 +245,7 @@ await prove(async (tools) => {
   await dialog.getByRole("button", { name: "Dismiss", exact: true }).click();
   await page.locator(".toast").getByText("Workflow dismissed").waitFor();
   assert.deepEqual(server.posts.at(-1), [
-    "/api/workflows",
+    "/api/page/change-workflow",
     { type: "dismiss", id: run },
   ]);
 
@@ -325,7 +325,7 @@ await prove(async (tools) => {
   await button("Resume Sample task").click();
   await noteIn(page).getByText(server.refused).first().waitFor();
   assert.deepEqual(server.posts.at(-1), [
-    "/api/workflows",
+    "/api/page/change-workflow",
     { type: "resume", id: run, at },
   ]);
   server.refused = undefined;
@@ -366,7 +366,10 @@ await prove(async (tools) => {
   const twice = dialog.getByRole("list", { name: "May run twice" });
   const confirm = dialog.getByRole("button", { name: "Resume", exact: true });
   const back = () => asking.waitFor({ state: "detached" });
-  const request = ["/api/workflows", { type: "resume", id: run, at }];
+  const request = [
+    "/api/page/change-workflow",
+    { type: "resume", id: run, at },
+  ];
 
   // From its card, without the launch and the pull request, on this Mac and on a paired
   // device.
@@ -553,10 +556,10 @@ await prove(async (tools) => {
   server.accept = () => {
     server.plans = { paused: false, list: [] };
   };
-  await sends(page, "/api/plans", () => toggleStarts.click());
+  await sends(page, "/api/page/change-plan", () => toggleStarts.click());
   await why.waitFor({ state: "detached" });
   assert(await toggleStarts.isChecked());
   assert.deepEqual(server.posts, [
-    ["/api/plans", { type: "pause", paused: false }],
+    ["/api/page/change-plan", { type: "pause", paused: false }],
   ]);
 });

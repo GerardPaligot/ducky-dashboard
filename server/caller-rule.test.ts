@@ -41,9 +41,8 @@ test("A bot changes nothing that no key opens, whatever key it has", async (t) =
   const w = await world(t, reviewing);
   const request = await w.launch();
   const caller = "paseo:" + w.agent(request.requestId);
-  const { csrf, origin } = w.page();
-  const { local, routes } = createDucky(fakeServices);
-  t.after(() => local.close());
+  const page = w.page();
+  const { routes } = createDucky(fakeServices);
   const before = { started: w.state.started.length, sent: w.state.sent.length };
   let owned = 0;
   for (const route of routes) {
@@ -53,8 +52,8 @@ test("A bot changes nothing that no key opens, whatever key it has", async (t) =
     if (!isForOwner(route)) continue;
     owned++;
     const ask = (more: Partial<Sent> = {}) =>
-      command(origin, {
-        ...{ method: route.method, path, caller, csrf },
+      command(page, {
+        ...{ method: route.method, path, caller },
         ...more,
       });
     assert.deepEqual(
@@ -64,39 +63,37 @@ test("A bot changes nothing that no key opens, whatever key it has", async (t) =
     );
   }
   assert.ok(owned > 50, String(owned));
-  // No key, one that ended, the one of another bot, and no token.
+  // No key, one that ended, and the one of another bot.
   w.write(request);
   await w.observe();
   const other = keyOf(w.state.sent[0].prompt);
-  for (const key of [undefined, "e".repeat(43), other])
-    for (const token of [csrf, undefined]) {
-      const sent = { method: "POST", path: "/api/relay/link", caller, key };
-      const { body } = await command(origin, { ...sent, csrf: token });
-      assert.equal(body.error, forOwner);
-    }
+  for (const key of [undefined, "e".repeat(43), other]) {
+    const sent = { method: "POST", path: "/api/relay/link", caller, key };
+    assert.equal((await command(page, sent)).body.error, forOwner);
+  }
   assert.deepEqual(
     [w.state.started.length, w.state.sent.length],
     [before.started, before.sent + 1],
   );
   const [{ action, count, ...rest }, ...more] = await listed(w);
-  assert.deepEqual([more, action, count], [[], "pair", owned + 6]);
+  assert.deepEqual([more, action, count], [[], "pair", owned + 3]);
   assert.equal(rest.agentId, w.agent(request.requestId));
   assert.deepEqual(
     [rest.launch, rest.taskId, rest.botId],
     [request.requestId, request.taskId, uuid(1)],
   );
   await w.restart();
-  assert.equal((await listed(w))[0].count, owned + 6);
+  assert.equal((await listed(w))[0].count, owned + 3);
 });
 
 test("A refused change saves only the refusal, and reading stays allowed", async (t) => {
   const w = await world(t);
   const { requestId } = await w.launch();
   const caller = "paseo:" + w.agent(requestId);
-  const { csrf, origin } = w.page();
+  const page = w.page();
   const before = saved(w);
   const event = {
-    ...{ method: "POST", path: "/api/events", csrf, action: "event" },
+    ...{ method: "POST", path: "/api/events", action: "event" },
     body: { project: w.project.id, type: "ci" },
   };
   for (const [caller, says] of [
@@ -105,7 +102,7 @@ test("A refused change saves only the refusal, and reading stays allowed", async
     [null, /^This command is older than Ducky\. Run npm run setup/],
     ["what is this", /^This command is older/],
   ] as const) {
-    const { body, status } = await command(origin, { ...event, caller });
+    const { body, status } = await command(page, { ...event, caller });
     assert.equal(status, 403);
     if (typeof says === "string") assert.equal(body.error, says);
     else assert.match(body.error, says);
@@ -116,21 +113,18 @@ test("A refused change saves only the refusal, and reading stays allowed", async
     [["event", 1]],
   );
   // Another action than a name counts as another one.
-  await command(origin, { ...event, caller, action: "<b>" });
+  await command(page, { ...event, caller, action: "<b>" });
   assert.ok((await listed(w)).some((r) => r.action === "other"));
   for (const path of ["/api/here", "/api/events?project=" + w.project.id])
     for (const reader of [caller, "unclear", null])
-      assert.equal(
-        (await command(origin, { path, caller: reader })).status,
-        200,
-      );
+      assert.equal((await command(page, { path, caller: reader })).status, 200);
   // A terminal and an agent of the owner.
   for (const own of ["none", "paseo:mine"]) {
-    const { body, status } = await command(origin, {
+    const { body, status } = await command(page, {
       ...{ path: "/api/command", caller: own },
     });
-    assert.deepEqual([status, body], [200, { csrf }]);
-    const sent = await command(origin, { ...event, caller: own });
+    assert.deepEqual([status, body], [200, {}]);
+    const sent = await command(page, { ...event, caller: own });
     assert.equal(sent.status, 200, JSON.stringify(sent.body));
   }
 });
@@ -152,10 +146,10 @@ test("An agent that a bot started is refused, and one that nobody can read is un
     if (id.startsWith("n")) return "n" + id;
     return parents[id];
   };
-  const { origin } = w.page();
+  const page = w.page();
   const says = async (caller: string) => {
     asked.length = 0;
-    const answer = await command(origin, { path: "/api/command", caller });
+    const answer = await command(page, { path: "/api/command", caller });
     return answer.body.error;
   };
   for (const id of ["child", "grandchild"]) {
@@ -179,21 +173,21 @@ test("An agent that a bot started is refused, and one that nobody can read is un
 test("On another computer, only an agent that Ducky started there is a bot", async (t) => {
   const f = await farWorld(t);
   const { requestId } = await f.start(f.onIt());
-  const { origin } = f.w.page();
+  const page = f.w.page();
   const caller = "paseo:far-" + requestId;
   const pair = { method: "POST", path: "/api/relay/link" };
   const { connect } = f.there;
-  const there = await command(origin, { ...pair, caller, connect });
+  const there = await command(page, { ...pair, caller, connect });
   assert.equal(there.body.error, forOwner);
   const [{ agentId }, ...more] = await listed(f.w);
   assert.deepEqual([agentId, more], [`${f.computer}_far-${requestId}`, []]);
   // The sentence of before stays for everybody else there.
   for (const other of ["none", "paseo:mine"]) {
-    const answer = await command(origin, { ...pair, caller: other, connect });
+    const answer = await command(page, { ...pair, caller: other, connect });
     assert.match(answer.body.error, /^Only an agent with its key/);
   }
   // The same ID here is an agent of the owner.
-  const here = await command(origin, { path: "/api/command", caller });
+  const here = await command(page, { path: "/api/command", caller });
   assert.equal(here.status, 200);
 });
 
@@ -210,9 +204,9 @@ test("Three refusals are in Needs you, until the owner saw them", async (t) => {
     assert.equal(status, 200, JSON.stringify(body));
     return body.items.filter((i: { kind: string }) => i.kind === "Refused");
   };
-  const { origin } = w.page();
+  const page = w.page();
   const refuse = () =>
-    command(origin, { path: "/api/command", caller: "paseo:" + agentId });
+    command(page, { path: "/api/command", caller: "paseo:" + agentId });
   for (let i = 0; i < 2; i++) await refuse();
   assert.deepEqual(await needs(), []);
   await refuse();
@@ -245,10 +239,10 @@ test("A bot that Orca opened in a terminal changes nothing", async (t) => {
   const start = async () => {
     throw new OpenedTerminal("terminal");
   };
-  const { csrf, origin } = w.page();
+  const page = w.page();
   const sends = () =>
-    command(origin, {
-      ...{ method: "POST", path: "/api/events", csrf, caller: "orca:" },
+    command(page, {
+      ...{ method: "POST", path: "/api/events", caller: "orca:" },
       ...{ action: "event", body: { project: w.project.id, type: "ci" } },
     });
   // Claude Code of the owner, in the same place.

@@ -1,3 +1,4 @@
+import { chatWords } from "../../shared/state/start-words.ts";
 import { leftBehind } from "../../shared/state/effects.ts";
 import { pathOf } from "../../shared/places.ts";
 import { agentsOff } from "../../shared/services.ts";
@@ -7,17 +8,10 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Copy, Link, MessagesSquare, Unlink2, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { botsOf } from "../../shared/bots.ts";
-import {
-  canCreateIssues,
-  chatJob,
-  chatPrompt,
-  chatRules,
-  leadJob,
-  talkOf,
-} from "../../shared/chat.ts";
+import { chatJob, leadJob, talkOf } from "../../shared/chat.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
-import { instructionLimit, promptLimit } from "../../shared/schema/launch.ts";
+import { instructionLimit } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
@@ -38,7 +32,8 @@ import { ChatName } from "../components/ChatName.tsx";
 import { FormNote } from "../components/ClickNotes.tsx";
 import { LaunchDetails, useWorktree } from "../components/LaunchDetails.tsx";
 import { type About } from "../components/ToAssistant.tsx";
-import { TooLong } from "../components/TooLong.tsx";
+import { Preparing, PromptProblem } from "../components/Prompts.tsx";
+import { isTooLong, TooLong } from "../components/TooLong.tsx";
 import { ActButton, Empty, Reason } from "../components/ui.tsx";
 import {
   conversationsOf,
@@ -59,6 +54,7 @@ import {
 } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
+import { usePrompts, type Asking } from "../lib/prompts.ts";
 import { emptyLabel } from "../../shared/state/labels.ts";
 import { type Popup } from "../lib/popup.ts";
 import { age, projectProblem, toolsOf } from "../../shared/state/work.ts";
@@ -124,7 +120,7 @@ function Chat({ project, botId, step }: Props) {
             (misnamed ? null : "Ducky can open this conversation again."))
           : bot
             ? `This teammate has no conversation in this project. Once it has one, one click opens it in ${toolNames("or")}.`
-            : `One conversation with an AI teammate, for ideas and questions that are not about a single task. It stays in ${toolNames("or")}, and this button opens it.`}
+            : chatWords.about()}
       </p>
       <ChatName project={project} conversation={conversation} />
       {left && <p>{leftNote[left]}</p>}
@@ -176,10 +172,8 @@ function Chat({ project, botId, step }: Props) {
 }
 
 const leftNote = {
-  Deleted:
-    "This teammate was deleted, so you can only unlink its conversation.",
-  "Another kind":
-    "This bot is of another kind now, so you can only unlink its conversation.",
+  Deleted: chatWords.deleted,
+  "Another kind": chatWords.otherKind,
 };
 
 // Where a step works, and for whom unless its form shows it.
@@ -263,14 +257,24 @@ function WithNewBot({
   );
 }
 
-export const PromptPreview = ({ prompt }: { prompt: string }) => (
-  <details>
-    <summary>
-      Prompt preview <code>{prompt.length} characters</code>
-    </summary>
-    <pre>{prompt || "Choose a teammate to preview the prompt."}</pre>
-  </details>
-);
+export function PromptPreview({
+  missing = "There is no prompt to show.",
+  prompts,
+  waits,
+}: Asking & {
+  // What the owner has to do before there is one.
+  missing?: string;
+}) {
+  const text = prompts.at(0)?.text ?? "";
+  return (
+    <details>
+      <summary>
+        Prompt preview <code>{text.length} characters</code>
+      </summary>
+      <pre>{text || (waits ? "Preparing the prompt…" : missing)}</pre>
+    </details>
+  );
+}
 
 export function Start({
   project,
@@ -287,7 +291,6 @@ export function Start({
   // A retry must never start a second conversation.
   const [id] = useKept("id", () => crypto.randomUUID(), { text: true });
   const [written, setQuestion] = useKept("question", "", { text: true });
-  const question = about?.instructions ?? written;
   const { offered, reason } = useOffered({ project, bot: only });
   const chosen = useBotChoice({
     // The form about something has one for each teammate.
@@ -307,14 +310,17 @@ export function Start({
     orchestrator: choice.value.orchestrator,
     ...{ offered: false, ready: false, separate: false },
   });
-  const prompt = bot
-    ? chatPrompt(
-        project,
-        { bot, instructions: question },
-        canCreateIssues(project, picked),
-        talkOf(picked),
-      )
-    : "";
+  const asking = usePrompts<"chat">(
+    bot &&
+      !about?.missing && {
+        ...{ kind: "chat", words: about?.words ?? written },
+        request: {
+          ...{ ...choice.value, type: "start", id, projectId, bot },
+          replaces: earlier?.id,
+        },
+      },
+  );
+  const { call } = asking;
   const problem = projectProblem(project, data);
   const arrived = () => about?.arrived?.();
   const ready =
@@ -322,8 +328,8 @@ export function Start({
     !problem &&
     !chosen.stale &&
     !choice.blocked &&
-    (about?.ready ?? true) &&
-    prompt.length <= promptLimit.chat;
+    !!call &&
+    !isTooLong(asking);
   return (
     <WithNewBot project={project} saved={chosen.pick}>
       {(create) => (
@@ -332,24 +338,9 @@ export function Start({
           {about?.subject && <p>{about.subject}</p>}
           <Place project={project} />
           <FormNote />
-          {about && (
-            <p>
-              This starts a conversation with your Assistant. You answer its
-              questions there, in {toolNames("or")}.
-            </p>
-          )}
-          <p>
-            It works in the main folder of the project, without a new worktree
-            or branch. Its prompt says to change nothing there, but Ducky cannot
-            block an edit.
-          </p>
-          {talkOf(only) === leadJob && (
-            <p>
-              Ducky gives it an address and a key, only to read the state of
-              this project and to propose a plan. The prompt preview shows where
-              they go.
-            </p>
-          )}
+          {about && <p>{chatWords.assistant()}</p>}
+          <p>{chatWords.place}</p>
+          {talkOf(only) === leadJob && <p>{chatWords.lead}</p>}
           {earlier && <p>{leftBehind(earlier)}</p>}
           <fieldset disabled={!!lost}>
             {about?.teammates || (
@@ -366,14 +357,12 @@ export function Start({
                   First question (optional)
                   <textarea
                     placeholder="Ask something about the project…"
-                    value={question}
+                    value={written}
                     maxLength={instructionLimit.project}
                     onChange={(e) => setQuestion(e.target.value)}
                   />
                 </label>
-                <small className="mb-3">
-                  Without one, the teammate says that it is ready, and waits.
-                </small>
+                <small className="mb-3">{chatWords.empty}</small>
               </>
             )}
             {picked && (
@@ -385,8 +374,16 @@ export function Start({
                 needs={choice.problem || undefined}
               />
             )}
-            <TooLong length={prompt.length} limit={promptLimit.chat} />
-            <PromptPreview prompt={prompt} />
+            <TooLong {...asking} />
+            <PromptProblem {...asking} />
+            <PromptPreview
+              {...asking}
+              missing={
+                bot
+                  ? about?.missing
+                  : "Choose a teammate to preview the prompt."
+              }
+            />
           </fieldset>
           {problem === agentsOff ? (
             <Reason projectId={projectId}>{problem}</Reason>
@@ -405,21 +402,7 @@ export function Start({
               onClick={() => {
                 const accepted = lost
                   ? act(lost.request, lost.title, arrived)
-                  : ready &&
-                    act(
-                      {
-                        ...choice.value,
-                        type: "start",
-                        id,
-                        projectId,
-                        replaces: earlier?.id,
-                        bot,
-                        instructions: question,
-                        prompt,
-                      },
-                      nameOfChat(picked),
-                      arrived,
-                    );
+                  : ready && act(call.request, nameOfChat(picked), arrived);
                 if (accepted) finish();
               }}
             >
@@ -577,10 +560,7 @@ function Give({
           <Place project={project} />
           <FormNote />
           <p className="wrap-anywhere">{agent.title}</p>
-          <p>
-            In Ducky, the conversation gets the name and the picture of the
-            teammate. It keeps its model and its account.
-          </p>
+          <p>{chatWords.named}</p>
           <fieldset>
             <Cards
               legend="Teammate"
@@ -631,28 +611,32 @@ function Give({
 
 // What a conversation that Ducky did not start does not know.
 function Rules({ project, bot }: { project: DuckyProject; bot?: Bot }) {
-  const rules = [
-    chatRules(project, canCreateIssues(project, bot)),
-    bot?.instructions.trim(),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const asking = usePrompts({
+    ...{ kind: "rules", projectId: project.id, bot: bot?.id },
+  });
+  const rules = asking.prompts.at(0)?.text;
   const copy = useCopy("Rules copied");
   return (
     <>
-      <p>
-        Ducky sends no message to a conversation when you link it. The rules
-        below were not given to it. Copy them, then send them there yourself.
-      </p>
-      <details>
-        <summary>
-          {bot
-            ? `Rules and instructions of ${bot.name}`
-            : "Rules of a project chat"}
-        </summary>
-        <pre>{rules}</pre>
-      </details>
-      <button className="secondary mb-4" onClick={() => copy(rules)}>
+      <p>{chatWords.linked}</p>
+      {rules ? (
+        <details>
+          <summary>
+            {bot
+              ? `Rules and instructions of ${bot.name}`
+              : "Rules of a project chat"}
+          </summary>
+          <pre>{rules}</pre>
+        </details>
+      ) : (
+        <Preparing {...asking} />
+      )}
+      <PromptProblem {...asking} />
+      <button
+        className="secondary mb-4"
+        disabled={!rules}
+        onClick={() => rules && copy(rules)}
+      >
         <Copy />
         Copy the rules
       </button>
@@ -678,8 +662,7 @@ function Unlink({
       <FormNote />
       {earlier.agent && <p className="wrap-anywhere">{earlier.agent.title}</p>}
       <p>
-        {leftBehind(earlier, "This")}{" "}
-        {earlier.agent && "In Ducky, it becomes an agent like the others."}
+        {leftBehind(earlier, "This")} {earlier.agent && chatWords.unlinked}
       </p>
       <div className="flex justify-end gap-2">
         <button className="secondary" onClick={close}>

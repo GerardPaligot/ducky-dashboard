@@ -54,13 +54,16 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   let errors = [];
   // The last removal. The proof moves it forward.
   let run = null;
-  await page.route("**/api/projects/**", (route) => {
-    const [, id, more] =
-      new URL(route.request().url()).pathname.match(
-        /^\/api\/projects\/([^/]+)(\/worktrees)?$/,
-      ) ?? [];
+  await page.route("**/api/page/project?*", (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const asked = synthetic.projects.find(
+      (p) => p.id === searchParams.get("id"),
+    );
+    return route.fulfill({ json: { ...scoped, projects: [asked] } });
+  });
+  await page.route("**/api/page/worktrees?*", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id");
     const asked = synthetic.projects.find((p) => p.id === id);
-    if (!more) return route.fulfill({ json: { ...scoped, projects: [asked] } });
     reads.push(id);
     const answer = () =>
       failure
@@ -77,22 +80,22 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
           });
     return gate ? gate.push(answer) : answer();
   });
-  await page.route("**/api/worktrees/sizes*", (route) =>
+  await page.route("**/api/page/worktree-sizes*", (route) =>
     route.fulfill({ json: { sizes: {}, measuring: false } }),
   );
-  await page.route("**/api/worktrees/run", (route) =>
+  await page.route("**/api/page/worktree-run", (route) =>
     route.fulfill({ json: run }),
   );
-  await page.route("**/api/worktrees/keep", (route) => {
+  await page.route("**/api/page/keep-worktree", (route) => {
     const { id, kept } = route.request().postDataJSON();
     rows = rows.map((w) => (w.id === id ? { ...w, kept } : w));
     return route.fulfill({ json: { ok: true } });
   });
-  await page.route("**/api/worktrees/dismiss", (route) => {
+  await page.route("**/api/page/dismiss-removal", (route) => {
     run = null;
     return route.fulfill({ json: { ok: true } });
   });
-  await page.route("**/api/worktrees/remove", (route) => {
+  await page.route("**/api/page/remove-worktrees", (route) => {
     const { place, worktrees } = route.request().postDataJSON();
     sent.push([place, ...worktrees.map((w) => w.id)]);
     run = {
@@ -360,14 +363,15 @@ await prove(async (tools) => {
     ...{ repository: "example/away", sourceId: "/work/away" },
   };
   synthetic.projects = scoped.projects = [synthetic.projects[0], second];
-  await page.route("**/api/projects/*/worktrees", (route) => {
-    const { pathname } = new URL(route.request().url());
-    const asked = synthetic.projects.find((p) => pathname.includes(p.id));
+  await page.route("**/api/page/worktrees?*", (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const id = searchParams.get("id");
+    const asked = synthetic.projects.find((p) => p.id === id);
     const worktrees = rows.filter((w) => w.sourceIds.includes(asked.sourceId));
     const answer = () => route.fulfill({ json: { worktrees, errors: [] } });
     return gate ? gate.push(answer) : answer();
   });
-  await page.route("**/api/worktrees/check", (route) =>
+  await page.route("**/api/page/worktree-check", (route) =>
     route.fulfill({
       json: {
         list: { worktrees: rows, errors: [] },
@@ -377,10 +381,10 @@ await prove(async (tools) => {
     }),
   );
   let run = null;
-  await page.route("**/api/worktrees/run", (route) =>
+  await page.route("**/api/page/worktree-run", (route) =>
     route.fulfill({ json: run }),
   );
-  await page.route("**/api/worktrees/remove", (route) => {
+  await page.route("**/api/page/remove-worktrees", (route) => {
     const { place, worktrees } = route.request().postDataJSON();
     run = {
       ...{ id: crypto.randomUUID(), place },
@@ -388,7 +392,7 @@ await prove(async (tools) => {
     };
     return route.fulfill({ json: run });
   });
-  await page.route("**/api/merge**", (route) => {
+  await page.route("**/api/page/merge**", (route) => {
     const request = route.request();
     if (request.method() === "POST") {
       const { url } = request.postDataJSON();
@@ -450,7 +454,7 @@ await prove(async (tools) => {
   await dialog.getByRole("heading", { name: "Second task" }).waitFor();
   await leadsTo("/#worktrees/task/456", "Topic second-away");
   // One that is too old for the lists of the project.
-  await page.route("**/api/projects/*/tasks/999", (route) =>
+  await page.route("**/api/page/task?*task=999", (route) =>
     route.fulfill({
       json: {
         task: { id: "999", title: "Old task", url: "", completed: true },

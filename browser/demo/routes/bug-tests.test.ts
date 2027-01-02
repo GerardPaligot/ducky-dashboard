@@ -8,7 +8,7 @@ import { answer } from "../server.ts";
 const project = "browser";
 
 const read = async (): Promise<Snapshot> =>
-  (await answer("/api/snapshot")).json();
+  (await answer("/api/page/overview")).json();
 
 const reviewer = (await read()).bots!.find(
   (b) => b.name === "Reviewer" && !b.deleted,
@@ -16,14 +16,14 @@ const reviewer = (await read()).bots!.find(
 
 const show = async (bot = reviewer.id, of = project) => {
   const response = await answer(
-    "/api/bug-tests?" + new URLSearchParams({ project: of, bot }),
+    "/api/page/bug-tests?" + new URLSearchParams({ project: of, bot }),
   );
   assert.equal(response.status, 200);
   return shownBugTests.parse(await response.json());
 };
 
 const ask = async (value: unknown) => {
-  const response = await answer("/api/bug-tests", {
+  const response = await answer("/api/page/change-bug-test", {
     method: "POST",
     body: JSON.stringify(value),
   });

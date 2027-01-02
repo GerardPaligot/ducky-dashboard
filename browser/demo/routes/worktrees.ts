@@ -498,12 +498,11 @@ const removing =
 
 export const worktrees: Route[] = [
   {
-    method: "GET",
-    path: "/api/projects/:id/worktree",
-    answer({ params, query }): WorktreeOffer {
+    call: "worktree",
+    answer({ query }): WorktreeOffer {
       const data = read();
       const tool = query.get("orchestrator") as OrchestratorId;
-      const { branch } = pullOf(params.id, query.get("pr"));
+      const { branch } = pullOf(query.get("id")!, query.get("pr"));
       const id = data.agents.find((a) => a.branch === branch)?.workspace?.id;
       if (!id) return { reason: worktreeReasons.none };
       if (occupied(data, id)) return { reason: worktreeReasons.occupied };
@@ -515,13 +514,7 @@ export const worktrees: Route[] = [
     },
   },
   {
-    method: "GET",
-    path: "/api/worktrees",
-    answer: shownList,
-  },
-  {
-    method: "GET",
-    path: "/api/worktrees/check",
+    call: "worktree-check",
     answer: (): WorktreeCheck => ({
       list: shownList(),
       checking: checks > 0,
@@ -529,10 +522,9 @@ export const worktrees: Route[] = [
     }),
   },
   {
-    method: "GET",
-    path: "/api/projects/:id/worktrees",
-    answer({ params }): WorktreeList {
-      const { sourceId } = projectOf(params.id);
+    call: "worktrees",
+    answer({ query }): WorktreeList {
+      const { sourceId } = projectOf(query.get("id")!);
       const source = withOutage(read()).sources?.find((s) => s.id === sourceId);
       if (source?.outage?.blocked)
         throw new Refusal(502, "Ducky could not check Paseo.");
@@ -543,23 +535,20 @@ export const worktrees: Route[] = [
     },
   },
   {
-    method: "GET",
-    path: "/api/worktrees/sizes",
+    call: "worktree-sizes",
     answer: ({ query }) => measure(query.has("all")),
   },
   {
-    method: "POST",
-    path: "/api/worktrees/keep",
+    call: "keep-worktree",
     answer({ value }: Call<WorktreeKeeping>) {
       list = list.map((w) =>
         w.id === value.id ? { ...w, kept: value.kept } : w,
       );
     },
   },
-  { method: "GET", path: "/api/worktrees/run", answer: () => run },
+  { call: "worktree-run", answer: () => run },
   {
-    method: "POST",
-    path: "/api/worktrees/remove",
+    call: "remove-worktrees",
     answer({ value }: Call<WorktreeRemovals>) {
       if (isRemoving(run)) throw new Refusal(409, removing);
       run = {
@@ -575,8 +564,7 @@ export const worktrees: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/worktrees/dismiss",
+    call: "dismiss-removal",
     answer({ value }: Call<Pick<WorktreeRun, "id">>) {
       if (run?.id !== value.id) return;
       if (isRemoving(run)) throw new Refusal(409, removing);

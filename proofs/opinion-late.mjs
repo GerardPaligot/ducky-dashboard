@@ -53,21 +53,22 @@ await prove(
         tasks: { tracker: "asana", kind: "project", id: "345" },
       }),
     ];
-    await page.route(/\/api\/(snapshot|projects\/)/, (route) => {
+    await page.route(/\/api\/page\/(overview|project|task)/, (route) => {
       const agent = {
         ...{ ...sample, orchestrator, status, canOpen: true },
         ...{ url: undefined, branch: launchBranch(requestId) },
       };
       const { pathname } = new URL(route.request().url());
       return route.fulfill({
-        json: pathname.includes("/tasks/")
-          ? { task, prs: [] }
-          : { ...synthetic, agents: [agent], designs: [design] },
+        json:
+          pathname === "/api/page/task"
+            ? { task, prs: [] }
+            : { ...synthetic, agents: [agent], designs: [design] },
       });
     });
     let opinionText;
     let launched = "uncertain";
-    await page.route(/\/api\/designs/, (route) => {
+    await page.route(/\/api\/page\/(change-)?design\b/, (route) => {
       if (route.request().method() === "POST")
         return route.fulfill({
           json: { assignment: { status: launched, orchestrator } },

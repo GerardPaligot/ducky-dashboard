@@ -587,7 +587,7 @@ test("The same rule counts on another computer, also while it does not answer", 
     f.state.started.find((s) => s.requestId === id)!.prompt;
   // Each key is only in a file there.
   const keyIn = (prompt: string) => {
-    const [, file] = /-H "@([^"]+)"/.exec(prompt)!;
+    const [, file] = /--key "([^"]+)"/.exec(prompt)!;
     return keyOf(readFileSync(f.there.path(file), "utf8").trim() + '"');
   };
   const reviews = async (place: number, text: string) => {

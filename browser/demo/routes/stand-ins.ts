@@ -14,8 +14,7 @@ import { changed, read } from "../state.ts";
 
 export const standIns: Route[] = [
   {
-    method: "GET",
-    path: "/api/stand-ins",
+    call: "stand-ins",
     answer({ query }): StandInList {
       const computer = query.get("computer")!;
       const { bots = [], computers = [] } = read();
@@ -44,8 +43,7 @@ export const standIns: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/stand-ins",
+    call: "choose-stand-in",
     answer({ value }: Call<StandInRequest>) {
       allowThere(value.computer, value.account, value.other);
       changed();

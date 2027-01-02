@@ -4,8 +4,7 @@ import { type Route } from "../route.ts";
 
 export const setups: Route[] = [
   {
-    method: "GET",
-    path: "/api/setups",
+    call: "setups",
     answer: ({ query }) =>
       findOn(
         query.get("computer")!,

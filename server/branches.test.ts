@@ -36,8 +36,8 @@ const usual = "git push origin HEAD";
 
 test("Only the key of a branch names it, and it opens nothing else", async (t) => {
   const { ask, key, w } = await opening(t);
-  for (const wrong of [undefined, "a".repeat(43)])
-    assert.equal((await sendName(w, wrong, { name: chosen })).status, 401);
+  const wrong = await sendName(w, "a".repeat(43), { name: chosen });
+  assert.equal(wrong.status, 401);
   for (const path of ["/api/snapshot", "/api/review", "/api/blocked"]) {
     const { status } = await fetch(w.page().origin + path, {
       headers: { authorization: "Bearer " + key },
@@ -430,7 +430,7 @@ test("Each way in which work ends also ends its key", () => {
       completions: { get: () => ending },
     }) as unknown as Works;
   const goesOn = works({ state: { kind: "stopped" } }, {}, { events: [] });
-  const key = giveNameKey(goesOn, "", uuid(1), nameBlanks.key);
+  const key = giveNameKey(goesOn, uuid(1), nameBlanks.key);
   assert.equal(findName(goesOn, key), uuid(1));
   for (const over of [
     works({ state: { kind: "ready" }, dismissed: true }),

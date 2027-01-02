@@ -257,11 +257,11 @@ export function createOwnQuestion(
             ...{ commit, state: { kind: "working", at: now() } },
           }),
         gives: () => void change(id, "working", { state }),
-        fill(prompt, address, key) {
+        fill(prompt, key) {
           const facts = withoutAddresses(
             factsOf(questions.get(id)!),
           ) as ChooserFacts;
-          return `${prompt}\n${chooserPrompt({ ...facts, address, key })}`;
+          return `${prompt}\n${chooserPrompt({ ...facts, key })}`;
         },
         queued: trial
           ? undefined

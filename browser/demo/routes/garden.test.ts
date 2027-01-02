@@ -22,15 +22,15 @@ const send = async (path: string, value: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 
-const ask = (value: unknown) => send("/api/garden", value);
+const ask = (value: unknown) => send("/api/page/change-garden", value);
 
 const read = async (): Promise<Snapshot> =>
-  (await answer("/api/snapshot")).json();
+  (await answer("/api/page/overview")).json();
 
 const shown = async () => (await read()).garden!;
 
 const launch = (requestId: string, { id }: GardenCleanup) =>
-  send("/api/launch", {
+  send("/api/page/launch", {
     ...{ requestId, projectId, lessons: id, cleanup: true, profile: "auto" },
     ...{ orchestrator: "paseo", provider: "claude", account: "claude" },
     ...{ instructions: "", prompt: "Sample" },
@@ -46,7 +46,7 @@ test("the demo has cleanups and corrections that Ducky would take", async () => 
     ["duplicate", "enforced"],
   );
   const open = openWork.parse(
-    await (await answer("/api/garden?project=" + projectId)).json(),
+    await (await answer("/api/page/open-work?project=" + projectId)).json(),
   );
   assert.deepEqual(
     found.map((c) => workOn(c, open).length),
@@ -85,7 +85,7 @@ test("the demo refuses what the server refuses, and each cleanup has its pull re
   assert.equal((await launch(crypto.randomUUID(), first)).status, 409);
   const reopen = () => ask({ type: "reopen", id: first.id });
   assert.equal((await reopen()).status, 409);
-  await send("/api/action", { type: "stop", id: "demo-" + one });
+  await send("/api/page/act", { type: "stop", id: "demo-" + one });
   t.mock.timers.tick(5000);
   assert.equal((await reopen()).status, 200);
   const [again] = (await shown()).cleanups;

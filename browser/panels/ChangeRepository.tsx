@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   repositoryName,
+  updateWords,
   type RepositoryRequest,
 } from "../../shared/schema/updates.ts";
 import { send } from "../lib/connection.ts";
@@ -17,8 +18,7 @@ function ChangeRepository() {
   const wanted = name.trim();
   const valid = !wanted || repositoryName.safeParse(wanted).success;
   const request = useMutation({
-    mutationFn: (value: RepositoryRequest) =>
-      send("/api/update/repository", value),
+    mutationFn: (value: RepositoryRequest) => send("change-repository", value),
     async onSuccess() {
       await update.refresh();
       if (!gone.current) close();
@@ -27,10 +27,7 @@ function ChangeRepository() {
   return (
     <>
       <Dialog.Title>Change where the updates come from</Dialog.Title>
-      <p>
-        Ducky reads this repository first, and installs nothing before you
-        confirm its first version.
-      </p>
+      <p>{updateWords.reads}</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();

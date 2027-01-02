@@ -184,8 +184,7 @@ function chartOf(projectId: string, noticed: { taskId: string; at: string }[]) {
 
 export const costs: Route[] = [
   {
-    method: "GET",
-    path: "/api/costs/task",
+    call: "task-costs",
     answer({ query }): TaskCosts {
       const list = all(projectOf(query.get("project")!).id).filter(
         (w) => w.taskId === query.get("task"),
@@ -197,8 +196,7 @@ export const costs: Route[] = [
     },
   },
   {
-    method: "GET",
-    path: "/api/costs/project",
+    call: "project-costs",
     answer({ query }): ProjectCosts {
       const { id } = projectOf(query.get("project")!);
       const list = all(id);

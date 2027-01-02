@@ -16,11 +16,13 @@ const post = async (path: string, value: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 const find = async (id: string) => {
-  const { projects }: Snapshot = await (await answer("/api/snapshot")).json();
+  const { projects }: Snapshot = await (
+    await answer("/api/page/overview")
+  ).json();
   return projects!.find((p) => p.id === id)!;
 };
 const check = async (id: string): Promise<FolderCheck> =>
-  (await answer("/api/folder?path=" + encodeURIComponent(id))).json();
+  (await answer("/api/page/folder?path=" + encodeURIComponent(id))).json();
 
 test("the demo adds a folder without an origin, an agent tool or a list", async () => {
   const sourceId = work + "/scratch";
@@ -29,9 +31,12 @@ test("the demo adds a folder without an origin, an agent tool or a list", async 
     ...{ sourceId, workspaceId: sourceId, tasks: withoutList(sourceId) },
     ...{ orchestrators: [], agents: "none" },
   };
-  const refused = await post("/api/projects", request);
+  const refused = await post("/api/page/add-project", request);
   assert.match(refused.body.error, /no GitHub origin.*choose None for Code/);
-  const saved = await post("/api/projects", { ...request, code: "none" });
+  const saved = await post("/api/page/add-project", {
+    ...request,
+    code: "none",
+  });
   assert.equal(saved.status, 200);
   const project = await find(saved.body.project.id);
   assert.equal(project.name, "scratch");
@@ -45,8 +50,8 @@ test("the demo adds a folder without an origin, an agent tool or a list", async 
   assert.deepEqual([links[0].code, links[0].agents], ["none", "none"]);
   // Its code cannot come from a service, and its main checkout is taken.
   const services = { projectId: project.id, tools: [], tasks: project.tasks };
-  assert.equal((await post("/api/projects/services", services)).status, 409);
-  const second = await post("/api/projects", {
+  assert.equal((await post("/api/page/change-services", services)).status, 409);
+  const second = await post("/api/page/add-project", {
     ...{ ...request, code: "none" },
     tasks: { tracker: "asana", kind: "project", id: "203" },
   });
@@ -57,7 +62,7 @@ test("the demo changes the code of every project of a folder at once", async () 
   const sourceId = work + "/garden";
   const add = async (more: object) =>
     (
-      await post("/api/projects", {
+      await post("/api/page/add-project", {
         ...{ sourceId, orchestrators: ["paseo"], workspaceId: sourceId },
         ...more,
       })
@@ -74,7 +79,7 @@ test("the demo changes the code of every project of a folder at once", async () 
     undefined,
   );
   const change = (projectId: string, tasks: object, code?: "none") =>
-    post("/api/projects/services", {
+    post("/api/page/change-services", {
       ...{ projectId, tools: ["paseo"], tasks, code },
     });
   // The issues of the first one need the code of both.
@@ -91,7 +96,7 @@ test("the demo changes the code of every project of a folder at once", async () 
 
 test("the demo keeps the code of a folder while a task needs it", async () => {
   const { sourceId } = await find("recipes");
-  const { body, status } = await post("/api/projects/services", {
+  const { body, status } = await post("/api/page/change-services", {
     ...{ projectId: "recipes", tools: ["paseo"], code: "none" },
     tasks: withoutList(sourceId),
   });

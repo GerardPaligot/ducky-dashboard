@@ -69,7 +69,7 @@ export async function wishes(
   const engine = createProposals<Wish, Refused>(deps, {
     ...{ name: "wishes", use: "lesson-finder", botOf: learnerOf },
     store,
-    fill: (prompt, address, key) => `${prompt}\nWishes ${address} ${key}`,
+    fill: (prompt, key) => `${prompt}\nWishes ${key}`,
     decided: (value) => ({ refused: refusals(value), forget: [] }),
     undone: (value) => value.wants,
     parts: ({ wants }) => wants.map((id) => ({ id })),
@@ -96,7 +96,6 @@ export async function wishes(
       answer: await engine.begin(value, project, catalog, bot, {}),
     };
   };
-  const keyOf = () =>
-    /Wishes http:\/\/ducky (\S+)$/m.exec(g.state.started.at(-1)!.prompt)![1];
+  const keyOf = () => /Wishes (\S+)$/m.exec(g.state.started.at(-1)!.prompt)![1];
   return { ...{ all, deps, ducky, engine, g, keyOf, refused, start, store } };
 }

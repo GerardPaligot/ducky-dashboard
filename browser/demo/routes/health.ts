@@ -65,8 +65,7 @@ export function afterRepair(pr: PR) {
 
 export const health: Route[] = [
   {
-    method: "POST",
-    path: "/api/health/rerun",
+    call: "rerun-checks",
     answer({ value: { commit, projectId } }: Call<RerunRequest>) {
       const { repository } = projectOf(projectId);
       const known = healthOf(repository, read());

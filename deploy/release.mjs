@@ -49,6 +49,7 @@ import {
   updateLabel,
   writeProgress,
 } from "../server/storage/release.ts";
+import { giveCurl } from "../before/return.ts";
 import { fitOnePlan, pauseForReturn } from "../server/storage/starts-return.ts";
 import { openSettings, settingsFile } from "../server/storage/settings.ts";
 import {
@@ -57,14 +58,18 @@ import {
   sameRepository,
 } from "../shared/schema/updates.ts";
 import { said } from "../shared/words.ts";
+import { askSocket } from "../command/service.ts";
+import { doorsOf } from "../command/doors.ts";
 import { runningPort } from "./port.mjs";
 import { manager } from "./service.mjs";
 import {
+  dashboardIn,
   labels,
   live,
   isLoaded,
   readService as readFile,
   stillSending,
+  writeDashboard,
 } from "./services.mjs";
 
 const releases = join(live, "releases");
@@ -334,8 +339,15 @@ async function prepare(wanted, date, repository) {
   await build(fromGitHub(wanted, date, repository));
 }
 
-const processOf = async () => (await manager.state(labels.server))?.pid;
-const stop = () => manager.stop(labels.server);
+// A version from before the dashboard has one service, which also serves the page.
+const hasDashboard = (commit) =>
+  existsSync(dashboardIn(join(releases, commit)));
+
+const processOf = async (label) => (await manager.state(label))?.pid;
+async function stop() {
+  await manager.stop(labels.dashboard);
+  await manager.stop(labels.server);
+}
 
 const portOf = (service) => service.env.DUCKY_PORT ?? 4179;
 
@@ -343,15 +355,26 @@ const portOf = (service) => service.env.DUCKY_PORT ?? 4179;
 // that it is still sending. A release older than this rule reports none.
 async function quiet(service) {
   enter("restart");
-  const port =
-    runningPort(await manager.state(labels.server)) ?? portOf(service);
+  const state = await manager.state(labels.server);
+  const port = runningPort(state) ?? portOf(service);
+  const before = linked("current");
+  const read = async () => {
+    const signal = AbortSignal.timeout(5000);
+    if (before && hasDashboard(before)) {
+      // The one that runs can have another database than the file says now.
+      const { DUCKY_DB } = state?.env ?? service.env;
+      const socket = doorsOf(DUCKY_DB || undefined).command;
+      return askSocket({ path: "/api/update", signal, socket });
+    }
+    const url = `http://127.0.0.1:${port}/api/update`;
+    const response = await fetch(url, { signal });
+    return { ok: response.ok, text: await response.text() };
+  };
   const until = Date.now() + waitSeconds * 1000;
   while (Date.now() < until) {
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/api/update`, {
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!response.ok || !(await response.json())?.sending) return;
+      const { ok, text } = await read();
+      if (!ok || !JSON.parse(text)?.sending) return;
     } catch (error) {
       if (error.name !== "TimeoutError") return;
     }
@@ -366,12 +389,22 @@ async function quiet(service) {
 // The old server is gone before the new one starts, so an answer is the new one's.
 async function start(commit, service) {
   await stop();
-  const log = service.log ?? "";
-  const from = existsSync(log) ? statSync(log).size : 0;
+  const logs = [service.log ?? "", join(live, "dashboard.log")]
+    .filter((log) => existsSync(log))
+    .map((log) => ({ log, from: statSync(log).size }));
   point("current", commit);
-  await manager.start(labels.server);
+  const names = hasDashboard(commit)
+    ? [labels.server, labels.dashboard]
+    : [labels.server];
+  // Before the server starts, which runs a dashboard itself when it has no service.
+  if (hasDashboard(commit)) await writeDashboard(service.env);
+  else await manager.forget(labels.dashboard);
+  for (const label of names) await manager.start(label);
   const port = portOf(service);
   const page = readFileSync(join(live, "current/dist/index.html"), "utf8");
+  const overview = hasDashboard(commit)
+    ? "/api/page/overview"
+    : "/api/snapshot";
   const began = Date.now();
   let until;
   let request;
@@ -393,13 +426,17 @@ async function start(commit, service) {
       throw error;
     }
   };
-  let first;
+  const first = new Map();
   let goneAt;
   do {
-    const id = await processOf();
-    first ??= id;
+    let isGone = false;
+    for (const label of names) {
+      const id = await processOf(label);
+      if (id && !first.has(label)) first.set(label, id);
+      isGone ||= !id || id !== first.get(label);
+    }
     // macOS starts a process again after a crash, but that rarely helps.
-    goneAt = id && id === first ? undefined : (goneAt ?? Date.now());
+    goneAt = isGone ? (goneAt ?? Date.now()) : undefined;
     until = Math.min(
       began + seconds * 1000,
       (goneAt ?? Infinity) + (seconds * 1000) / 4,
@@ -407,7 +444,7 @@ async function start(commit, service) {
     try {
       const shown = await read("/");
       if (shown.text !== page) request = "GET / answered with another version";
-      else if ((await read("/api/snapshot")).ok) return;
+      else if ((await read(overview)).ok) return;
     } catch {
       // It is still starting.
     }
@@ -415,7 +452,7 @@ async function start(commit, service) {
     // A shorter try would hide what the last one met.
   } while (until - Date.now() > 500);
   const waited = Math.round((Date.now() - began) / 1000);
-  if (existsSync(log))
+  for (const { log, from } of logs)
     for await (const line of createInterface({
       input: createReadStream(log, { start: from }),
     }))
@@ -500,6 +537,7 @@ async function activate(commit, service, isRollback) {
       // A release without this file knows one plan for each project.
       const own = "server/storage/starts-return.ts";
       if (!existsSync(join(releases, commit, own))) fitOnePlan(db);
+      if (!hasDashboard(commit)) giveCurl(db);
     }
     note = await (mayUseCopy ? startAgain : start)(commit, service);
   } catch (error) {

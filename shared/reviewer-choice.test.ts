@@ -123,7 +123,7 @@ test("Without a list of files, the rules skip nobody", () => {
 test("The question has the data rule, the use of each reviewer and the parts of the Architect", () => {
   const code = codeOf("example/app");
   const prompt = choicePrompt({
-    ...{ commit: "abc", address: "http://127.0.0.1:1", key: "secret" },
+    ...{ commit: "abc", key: "secret" },
     ...{ files: [file("a.ts", "b.ts")], taskId: "example/app#1" },
     bots: [{ id: uuid(5), name: "Pixel" }],
     design: "run a command",

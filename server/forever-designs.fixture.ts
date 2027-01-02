@@ -210,7 +210,7 @@ export function createEngines() {
   });
   const approvalEngine = createApprovals(
     ...([services, stores, designEngine, workflowEngine] as const),
-    ...([base.linkedAgents, () => "http://127.0.0.1:1", outsideOf] as const),
+    ...([base.linkedAgents, outsideOf] as const),
   );
   return { approvalEngine, designEngine, workflowEngine };
 }

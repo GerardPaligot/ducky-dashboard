@@ -100,7 +100,6 @@ export function findFix(
 // Each start has a new key, and only its hash is kept. It is in no record of the prompt.
 export function giveKey(
   { checks, workflows }: Pick<Stores, "checks" | "workflows">,
-  address: string,
   requestId: string,
   prompt: string,
   runId: string,
@@ -109,7 +108,7 @@ export function giveKey(
   checks.saveKey(requestId, hashOf(key));
   const { pull } = workflows.run(runId) ?? {};
   return fillLocal(prompt, {
-    ...{ address, key, fixKey: key },
+    ...{ key, fixKey: key },
     pull: pull ? String(pull.number) : "none yet",
   });
 }

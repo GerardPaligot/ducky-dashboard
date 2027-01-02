@@ -77,8 +77,7 @@ const stop = (id: string) =>
 
 export const runs: Route[] = [
   {
-    method: "POST",
-    path: "/api/action",
+    call: "act",
     answer({ value }: Call<Action>) {
       if (value.type === "start") {
         checkOutside(value);

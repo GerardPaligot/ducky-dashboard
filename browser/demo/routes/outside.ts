@@ -49,8 +49,7 @@ export function checkOutside({
 
 export const outside: Route[] = [
   {
-    method: "GET",
-    path: "/api/outside",
+    call: "outside",
     answer({ query }): OutsideText {
       find(query.get("task"));
       return {
@@ -63,8 +62,7 @@ export const outside: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/outside",
+    call: "confirm-outside",
     answer({ value }: Call<ConfirmRequest>) {
       find(value.taskId);
       if (value.digest !== digest)

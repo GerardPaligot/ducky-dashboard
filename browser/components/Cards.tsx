@@ -1,8 +1,7 @@
 import { Check, Plus } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { type Picture } from "../../shared/schema/pictures.ts";
-import { usesHere } from "../../shared/uses.ts";
-import { kindFor, kindOf, kinds } from "../../shared/schema/kinds.ts";
+import { kindFor, kindOf } from "../../shared/schema/kinds.ts";
 import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
 import { colorOf, Round } from "./BotTag.tsx";
 
@@ -107,8 +106,3 @@ export const workCards = (
     checked: id === chosen,
     pick: () => pick(id),
   }));
-
-// What an agent without a bot can do on a task.
-export const taskUses = [
-  ...new Set(kinds.flatMap((k) => usesHere(k.id, "outside"))),
-];

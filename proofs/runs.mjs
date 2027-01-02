@@ -12,7 +12,12 @@ await proveDemo(async (demo) => {
       .getByRole("group", { name: "What does the agent do?" })
       .getByRole("radio", { name: new RegExp("^" + name) });
   await runOutside();
-  assert.match(await dialog.getByRole("textbox").inputValue(), /\/pull\/8421/);
+  // The service gives these words, so the form can open before them.
+  await page.waitForFunction(() =>
+    document
+      .querySelector('[role="dialog"] textarea')
+      .value.includes("/pull/8421"),
+  );
   await use("Write the design").check();
   await adjust();
   await model.selectOption("demo-codex");
@@ -73,12 +78,12 @@ await prove(async (tools) => {
   const { model, reasoning, adjust, readPrompt } = tools;
   await page.goto(base);
   await page.getByRole("alert").waitFor();
-  assert(requests.some((r) => r.endsWith("/api/snapshot")));
+  assert(requests.some((r) => r.endsWith("/api/page/overview")));
   await answerOverview(page);
   const mutations = [];
   await page.route("**/api/**", (route) => {
     const req = route.request();
-    if (req.url().endsWith("/api/action") && req.method() === "POST") {
+    if (req.url().endsWith("/api/page/act") && req.method() === "POST") {
       mutations.push([req.headers()["x-ducky-token"], req.postDataJSON()]);
       return route.fulfill({ json: { id: "example" } });
     }
@@ -105,7 +110,7 @@ await prove(async (tools) => {
   await reasoning.selectOption("low");
   const globalPrompt = await readPrompt();
   assert.match(globalPrompt, /^Implement the task[\s\S]*Asana task 123/);
-  await sends(page, "/api/action", () => button("Start run").click());
+  await sends(page, "/api/page/act", () => button("Start run").click());
   await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
   assert.deepEqual(mutations, [
     ["example", { type: "stop", id: "sample1" }],
@@ -138,9 +143,9 @@ await prove(async (tools) => {
   const sent = [];
   await page.route("**/api/**", (route) => {
     const req = route.request();
-    if (req.url().includes("/api/accounts?"))
+    if (req.url().includes("/api/page/accounts?"))
       asked.push(new URL(req.url()).searchParams.get("project"));
-    if (!req.url().endsWith("/api/action")) return route.fallback();
+    if (!req.url().endsWith("/api/page/act")) return route.fallback();
     sent.push(req.postDataJSON());
     return route.fulfill({ json: { id: "example" } });
   });
@@ -187,7 +192,7 @@ await prove(async (tools) => {
   await narrow();
   assert(await fits(dialog));
   await shot("project-phone");
-  await sends(page, "/api/action", () => button("Start run").click());
+  await sends(page, "/api/page/act", () => button("Start run").click());
   await map.waitFor();
   await dialog.waitFor({ state: "hidden" });
   assert(asked.length && asked.every((id) => id === "p1"));

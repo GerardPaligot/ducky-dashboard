@@ -37,6 +37,9 @@ await proveDemo(async (demo) => {
   await field.and(page.locator(":focus")).waitFor();
   assert(await send.isDisabled());
   assert(await mate("Assistant").isChecked());
+  await dialog.getByText("Prompt preview").click();
+  await says("Write your idea to preview the prompt.");
+  await field.focus();
   await page.keyboard.type("Remember the last search");
   await says("It goes to the open conversation in Orca.");
   await views("open");
@@ -67,7 +70,7 @@ await proveDemo(async (demo) => {
   await key("ArrowRight");
   await mate("Release planner").and(page.locator(":checked")).waitFor();
   assert.equal(await field.inputValue(), "Another idea");
-  assert(await send.isEnabled());
+  await send.and(page.locator(":enabled")).waitFor();
   await key("Escape");
 
   // Notes has no assistant. The form offers one, and keeps the words.
@@ -126,7 +129,7 @@ await prove(async (tools) => {
   };
   const requests = [];
   const answers = [];
-  await page.route("**/api/chats", async (route) => {
+  await page.route("**/api/page/chat", async (route) => {
     requests.push(chatRequest.parse(route.request().postDataJSON()));
     const answer = await answers.shift();
     return answer ? route.fulfill(answer) : route.abort();

@@ -101,9 +101,9 @@ function build({ git, save, tree }, { body, title }) {
 }
 
 // What the agent did: each tool that it used, and its last words.
-async function run(prompt, built, tools, more = []) {
+async function run(prompt, built, tools, more = [], ducky) {
   const { stdout } = await runAgent(prompt, built, {
-    ...{ longest: 5 * 60_000, model, tools },
+    ...{ ducky, longest: 5 * 60_000, model, tools },
     more: ["--output-format", "stream-json", "--verbose", ...more],
   });
   const lines = stdout
@@ -137,8 +137,8 @@ async function look(built, { title }, said) {
     return error && { error: error.message };
   });
   await run(
-    fillLook(promptOf("block-checker", ""), ducky.address, key),
-    ...[built, sending.tools, sending.more(built)],
+    fillLook(promptOf("block-checker", ""), key),
+    ...[built, sending.tools, sending.more(built), ducky],
   );
   ducky.close();
   return seen;

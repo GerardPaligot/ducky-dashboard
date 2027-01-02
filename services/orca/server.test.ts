@@ -16,7 +16,7 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
 import { type GlobalRequest } from "../../shared/schema/runs.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { createDucky } from "../../server/server.ts";
+import { openPage } from "../../server/page.fixture.ts";
 import { createPaseo } from "../paseo/server.ts";
 import { NotStarted } from "../../server/refusal.ts";
 import { pagesOf } from "../../server/whole-page.fixture.ts";
@@ -38,7 +38,7 @@ async function serve(t: TestContext, f: Fixture, saved?: string) {
     prs: [],
     errors: {},
   };
-  const server = createDucky({
+  const { csrf, local: server } = openPage({
     ...fakeServices,
     dbPath,
     orchestrators: [createPaseo(f.paseo.run), createOrca(f.state.run)],
@@ -59,14 +59,15 @@ async function serve(t: TestContext, f: Fixture, saved?: string) {
     async readSources() {
       return { tasks: [], prs: [], errors: {} };
     },
-  }).local.listen(0, "127.0.0.1");
+  });
+  server.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address === "object");
   const origin = "http://127.0.0.1:" + address.port;
   const get = pagesOf(origin, dbPath);
-  const { csrf } = await get("snapshot");
+  await get("snapshot");
   const accounts = (query: Record<string, string>) =>
     fetch(origin + "/api/accounts?" + new URLSearchParams(query));
   const post = (route: string, body: unknown) =>

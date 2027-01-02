@@ -6,7 +6,7 @@ import { type Command } from "./commands.ts";
 import { confirmed } from "./confirm.ts";
 import { Failed } from "./service.ts";
 import { placeNear } from "./setup.ts";
-import { clean } from "./text.ts";
+import { clean } from "./clean.ts";
 
 const wrong = (sentence: string) => new Failed(2, sentence);
 

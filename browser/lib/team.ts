@@ -53,7 +53,7 @@ export async function sendTeam(
   request: TeamRequest,
 ): Promise<Confirm | undefined> {
   const body = await send(
-    "/api/team",
+    "change-team",
     request,
     "Nothing was changed. Try again.",
   ).catch((error) => {

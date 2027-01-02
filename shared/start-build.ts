@@ -15,15 +15,16 @@ import { type Bot, type BotSettings } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
 import { type DesignRequest } from "./schema/designs.ts";
 import { hasUse, kindFor, type KindId } from "./schema/kinds.ts";
-import {
-  type ApprovedLaunch,
-  type LaunchRequest,
-  type NextSteps,
-} from "./schema/launch.ts";
-import { onPull, type ReviewPlace } from "./schema/local.ts";
+import { type ApprovedLaunch, type LaunchRequest } from "./schema/launch.ts";
+import { onPull } from "./schema/local.ts";
 import { type Condition, type PlanRequest } from "./schema/plans.ts";
 import { canPost, profileOf, type ProfileId } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
+import {
+  type StepIds,
+  type TeamChoices,
+  type Unwritten,
+} from "./schema/prompts.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { refineFrom, splitUses, type SplitRequest } from "./schema/splits.ts";
@@ -270,22 +271,6 @@ export function accountAsked(
   };
 }
 
-// What the owner can change about who continues the work.
-export type TeamChoices = {
-  // Whether the workflow of the project continues it at all.
-  follow: boolean;
-  // The reviewers that the owner put in or left out for this task, by ID.
-  chosen: Record<string, boolean>;
-  // Those that the owner wants in any case, and those that were turned on by hand.
-  always: string[];
-  byHand: string[];
-  // Whether it has the final check, and whether the owner merges this task.
-  checked: boolean;
-  byYou: boolean;
-  // Where its bots review. The setting decides, until the owner does it here.
-  place?: ReviewPlace["in"];
-};
-
 export const firstTeam: TeamChoices = {
   ...{ follow: true, chosen: {}, always: [], byHand: [] },
   ...{ checked: true, byYou: false },
@@ -326,14 +311,8 @@ export const reviewersOf = (
     ? botsAt("review", followedBy(project, data.workflows?.saved), data.bots)
     : [];
 
-// The random IDs of a start. One that is sent again keeps them, so nothing starts twice.
-export type StepIds = {
-  ids: Record<"commit" | "fix" | "open", string> & { conflicts: string[] };
-  reviewId: (bot: string) => string;
-};
-
 // Who continues the work of a launch, if the project has a workflow and the owner wants it for
-// this task.
+// this task. `stepsOf` writes what each of them gets.
 export function teamOf(
   project: DuckyProject | undefined,
   // Absent until the form is filled.
@@ -342,16 +321,11 @@ export function teamOf(
     choices,
     data,
     designed,
-    ids: { ids, reviewId },
-    tasks = [],
   }: {
-    data: Snapshot;
+    data: Pick<Snapshot, "bots" | "workflows">;
     // Whether the launch starts with a design.
     designed: boolean;
     choices: TeamChoices;
-    ids: StepIds;
-    // The work that only Ducky has the text of.
-    tasks?: Task[];
   },
 ) {
   const { bots } = data;
@@ -434,23 +408,53 @@ export function teamOf(
     ...{ placeable, place, inDucky },
     // Its reviewers comment on the code service, so Ducky has to know who posts.
     posting: on && !inDucky && wanted.some((bot) => bot.comments),
-    // The steps with their prompts, once the default branch and who posts are known.
-    after: (base: string, comments?: Commenter) =>
-      offered
-        ? stepsAfter(request, {
-            ...{ workflow, bots, project, base, comments, tasks },
-            local: inDucky ? { summary: saved.summary } : undefined,
-            ids: {
-              ...ids,
-              review: Object.fromEntries(
-                wanted.map(({ id }) => [id, reviewId(id)]),
-              ),
-              withDesign: withDesign.map(({ id }) => id),
-              final: checked ? { byYou: byDucky && byYou } : undefined,
-            },
-          })
-        : undefined,
+    // Whether it has the final check, and whether the owner merges it anyway.
+    final: checked ? { byYou: byDucky && byYou } : undefined,
+    summary: saved.summary,
   };
+}
+
+// The steps that follow a launch. With `writes`, each one has its exact prompt, which needs the
+// default branch and who posts.
+export function stepsOf(
+  request: LaunchRequest,
+  { final, inDucky, summary, wanted, withDesign }: ReturnType<typeof teamOf>,
+  {
+    base = "",
+    comments,
+    data: { bots, workflows },
+    ids,
+    project,
+    tasks,
+    writes,
+  }: {
+    project: DuckyProject;
+    data: Pick<Snapshot, "bots" | "workflows">;
+    ids: StepIds;
+    base?: string;
+    comments?: Commenter;
+    // The work that only Ducky has the text of.
+    tasks?: Task[];
+    writes: boolean;
+  },
+) {
+  return stepsAfter(
+    request,
+    {
+      ...{ bots, project, base, comments, tasks },
+      workflow: followedBy(project, workflows?.saved),
+      local: inDucky ? { summary } : undefined,
+      ids: {
+        ...ids,
+        review: Object.fromEntries(
+          wanted.map(({ id }) => [id, ids.review[id]]),
+        ),
+        withDesign: withDesign.map(({ id }) => id),
+        final,
+      },
+    },
+    writes,
+  );
 }
 
 // What the owner chose for one agent in a project.
@@ -623,37 +627,74 @@ export function usualComputer(
   return author ? computerOf(author.id) : runsOnOf(data, sourceId);
 }
 
-// What a start sends for its agent and for who writes its design, with every prompt that the
-// owner can read.
-export function finalOf(
-  {
-    designing,
-    designs,
-    request,
-    undesigned,
-    workflow,
-  }: {
-    request: LaunchRequest;
-    workflow?: NextSteps;
-    undesigned?: string;
-    // Whether a design comes first, and the launch of its bot once there is one.
-    designs: boolean;
-    designing?: LaunchRequest;
-  },
-  facts: Parameters<typeof promptFor>[1] & { overview: Pick<Snapshot, "bots"> },
+// Who continues a start as the owner chose it. Undefined when nobody does.
+export function teamFor(
+  { launch, team }: Pick<Unwritten, "launch" | "team">,
+  { overview, project }: { overview: Snapshot; project: DuckyProject },
 ) {
-  const prompt = promptFor(request, facts);
+  const found =
+    team &&
+    teamOf(project, launch, {
+      ...{ data: overview, choices: team.choices },
+      designed: launch.design?.kind === "follow",
+    });
+  return found?.on ? found : undefined;
+}
+
+// The whole start: where it goes, what it sends, and every prompt that the owner can read. Only
+// this writes them, for the page and for the command.
+export function writeStart(
+  asked: Unwritten,
+  {
+    base,
+    task,
+    ...facts
+  }: Omit<Parameters<typeof promptFor>[1], "overview"> & {
+    overview: Snapshot;
+    task?: Task;
+    // The default branch.
+    base?: string;
+  },
+) {
+  const { awaited, challenges, designer: designing, refine } = asked;
+  const { launch: request, replaces, undesigned } = asked;
+  const { overview, project } = facts;
+  // A design that comes first waits for the bot that writes it.
+  const designs = request.design?.kind === "follow";
+  const team = teamFor(asked, facts);
+  const { comments, ids } = asked.team ?? {};
+  // A reviewer that cannot post never starts in silence, and neither does one without an ID.
+  const isReady =
+    !team ||
+    (!!base &&
+      (!team.posting || !!comments) &&
+      team.wanted.every((b) => ids?.review[b.id]));
+  const steps =
+    team && ids
+      ? stepsOf(request, team, {
+          ...{ base, comments, data: overview, ids, project, writes: true },
+          tasks: task && [task],
+        })
+      : undefined;
+  const launch = {
+    ...request,
+    prompt: promptFor(request, facts),
+    ...{ workflow: steps, undesigned },
+  };
   const designer = designing && {
     ...designing,
     prompt: promptFor(designing, facts),
   };
   return {
-    launch: { ...request, prompt, workflow, undesigned },
-    designer,
+    ...{ isReady, steps },
     prompts: promptsOf(
-      ...([prompt, longestPrompt(request), workflow] as const),
-      facts.overview.bots,
+      ...([launch.prompt, longestPrompt(request), steps] as const),
+      overview.bots,
       designs ? (designer?.prompt ?? "") : undefined,
     ),
+    call: callOf(launch, {
+      ...team?.beside,
+      ...{ awaited, challenges, designer, refine, replaces },
+    }),
   };
 }

@@ -5,9 +5,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { doorsOf } from "../command/doors.ts";
 import { manager } from "./service.mjs";
 
+// In the order of a stop: the dashboard asks the server.
 export const labels = {
+  dashboard: "local.ducky.dashboard",
   server: "local.ducky.server",
   tunnel: "local.ducky.tunnel",
 };
@@ -24,6 +27,7 @@ export const key = join(homedir(), ".ssh", "ducky_tunnel");
 export const stillSending = 3;
 
 export const files = () => ({
+  dashboard: manager.fileOf(labels.dashboard),
   server: manager.fileOf(labels.server),
   tunnel: manager.fileOf(labels.tunnel),
 });
@@ -91,6 +95,21 @@ export const writeServer = (env) =>
     ],
     env,
   );
+
+// What a version has when its page is apart from its server.
+export const dashboardIn = (folder) =>
+  join(folder, "dist/command/dashboard.mjs");
+
+const ofDashboard = ["DUCKY_PORT", "DUCKY_REMOTE_PORT", "DUCKY_PUBLIC_ORIGIN"];
+
+// From the variables of the server, which is the one that the owner sets up.
+export const writeDashboard = (env) =>
+  write("dashboard", current, [process.execPath, dashboardIn(current)], {
+    ...Object.fromEntries(
+      ofDashboard.flatMap((name) => (env[name] ? [[name, env[name]]] : [])),
+    ),
+    DUCKY_DASHBOARD_SOCKET: doorsOf(env.DUCKY_DB || undefined).dashboard,
+  });
 
 // The tunnel of today with another port of this Mac. One that somebody else wrote, or that has
 // this port, stays.

@@ -1,6 +1,6 @@
 import { codeOf, codeServices } from "../services/index.ts";
 import { sendCall } from "./call.ts";
-import { leadBlanks } from "./chat.ts";
+import { fillWith } from "./fill.ts";
 import { launchBranch } from "./launch.ts";
 import { hasSecret, leakIn, type HiddenTitle } from "./lessons.ts";
 import { longLived } from "./links.ts";
@@ -15,18 +15,11 @@ export const branchPath = "/api/branch";
 
 // These stand for what Ducky knows only when it starts or asks an agent.
 export const nameBlanks = {
-  address: leadBlanks.address,
   key: "<key of the branch>",
   remote: "<branch on the code service>",
 };
 
-export const fillName = (
-  prompt: string,
-  { address, key }: { address: string; key: string },
-) =>
-  prompt
-    .replaceAll(nameBlanks.address, () => address)
-    .replaceAll(nameBlanks.key, () => key);
+export const fillName = fillWith(nameBlanks);
 
 // No work has one of these names, beside the default branch and `longLived`.
 const neverNamed = [
@@ -182,7 +175,7 @@ export function nameRule(repository?: string) {
     `The name of the branch on ${name}. Look for a rule about the names of branches in AGENTS.md, CLAUDE.md, CONTRIBUTING and the files that they name. A rule about commits or titles is not one, and neither are the names of other branches.`,
     "- Without a rule, do not ask Ducky. Push with `git push origin HEAD`, which keeps the name of this branch.",
     `- With a rule, choose a name that follows it and describes the change in your own words. Never use a secret, or the title or the ID of a task. Only if the rule asks for the ID of the task, use it and add "taskId":true. Only if the rule asks for the author, add "author" with the name in the branch: the account that \`${commands.account}\` prints, or the name in \`git config user.name\`, as the rule says. Never use the name of a bot.`,
-    `- Once your work is committed and its checks passed, and just before the first push, send the name: \`${sendCall(nameBlanks, branchPath, "around")}\` with {"name":"…"}.`,
+    `- Once your work is committed and its checks passed, and just before the first push, send the name: \`${sendCall(nameBlanks.key, branchPath)}\` with {"name":"…"}.`,
     "- Ducky answers with `push`, the only branch that you may push to, and `command`. Run this command as it is: its option only makes Git refuse if the branch exists already. Before it succeeded, never use `git push` alone. Later, use `git push origin HEAD:refs/heads/<branch>`. If Ducky refuses the name, or Git says that the branch exists already, send another name. If the push is rejected for another reason, stop.",
     `- Open the pull request from the branch that you pushed: ${commands.openFrom("<branch>")}. <branch> is the name in \`push\`, or this branch if you did not ask Ducky.`,
     "- That key is only for this name. Never show it, write it in a file or give it to an agent.",

@@ -3,6 +3,7 @@ import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { readPrompt } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { answerPrompts } from "./lib/prompts.mjs";
 import { answerProject } from "./lib/server.mjs";
 
 const { base, close } = await serveApp();
@@ -10,6 +11,7 @@ const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(6000);
+  await answerPrompts(page);
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     return url.origin === base && !url.pathname.startsWith("/api/")
@@ -303,14 +305,14 @@ await prove(async (tools) => {
   let known;
   let asked = 0;
   const held = Promise.withResolvers();
-  await page.route("**/api/worktrees/check", async (route) => {
+  await page.route("**/api/page/worktree-check", async (route) => {
     asked++;
     await held.promise;
     return known ? route.fulfill({ json: known }) : route.abort();
   });
   const next = (event) =>
     page.waitForEvent(event, {
-      predicate: (r) => r.url().endsWith("/api/worktrees/check"),
+      predicate: (r) => r.url().endsWith("/api/page/worktree-check"),
     });
   // Nothing asks by the clock. The page asks again when the owner comes back to it.
   const comeBack = () =>

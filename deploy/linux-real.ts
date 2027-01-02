@@ -11,6 +11,7 @@ if (process.env.RUNNER_ENVIRONMENT !== "github-hosted")
 
 // Ducky with the real systemd, on an account that `linux-real.sh` made. The restart of the
 // computer is between the two phases, so the first one leaves its service.
+const { acrossVersions } = await import("./across.fixture.ts");
 const { ownRepository } = await import("../services/github/main.ts");
 const { readProgress } = await import("../server/storage/release.ts");
 const { startJob } = await import("../server/updates.ts");
@@ -25,6 +26,7 @@ const { freePort, newcomer, pretend } = await import("./setup.fixture.ts");
 
 const home = homedir();
 const label = "local.ducky.server";
+const page = "local.ducky.dashboard";
 const kept = join(home, "kept.json");
 const db = join(home, ".ducky/projects.sqlite");
 const units = join(home, ".config/systemd/user");
@@ -183,6 +185,7 @@ if (process.env.DUCKY_PHASE === "install")
     assert.match(done.text, /\nAdd this line to ~\/\.bashrc, then /);
     await shows(f, "one");
     assert.equal(f.terminal(), "one");
+    assert.ok((await manager!.state(page))?.pid);
     const child = Number(fs.readFileSync(join(home, "child"), "utf8"));
     assert.ok(runs(child));
     for (const path of [
@@ -246,7 +249,8 @@ else
 
     const removed = await f.setup(["remove"]);
     assert.ok(removed.ok, removed.text);
-    assert.equal(await manager!.state(label), undefined);
+    for (const one of [label, page])
+      assert.equal(await manager!.state(one), undefined);
     assert.equal(f.terminal(), undefined);
     const left = fs
       .readdirSync(units, { recursive: true })
@@ -261,4 +265,29 @@ else
     );
     const again = await f.setup(["remove"]);
     assert.match(again.text, /^Nothing is installed\./);
+  });
+
+// The last phase, because it needs an account without Ducky.
+if (process.env.DUCKY_PHASE === "after")
+  test("The last version with one service updates to this one, and comes back", async (t) => {
+    const f = await world(t);
+    fs.rmSync(f.live, { recursive: true });
+    fs.mkdirSync(f.live, { mode: 0o700 });
+    // `ducky` of a version looks at the folder of this test.
+    const root = join(import.meta.dirname, "..");
+    await acrossVersions(
+      f,
+      {
+        ...{ old: join(home, "before"), now: root },
+        packages: join(root, "node_modules"),
+      },
+      async () => {
+        const states = [label, page].map(async (one) =>
+          (await manager!.state(one)) ? [one] : [],
+        );
+        return (await Promise.all(states)).flat();
+      },
+    );
+    const removed = await f.setup(["remove"]);
+    assert.ok(removed.ok, removed.text);
   });

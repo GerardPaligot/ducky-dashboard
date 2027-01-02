@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { type Git } from "./git.ts";
 import { noteOfIdea } from "./ideas.ts";
 import { concerns, hasAgents } from "../shared/services.ts";
@@ -120,8 +120,6 @@ export function createContext(
   // Where an agent on this Mac reaches Ducky.
   address = () => "",
 ) {
-  // The page token.
-  const csrf = randomBytes(32).toString("hex");
   const stores = openStores(given.dbPath);
   // Each prompt reads them again, so a choice of the owner counts at once.
   setHarnesses(() => ({
@@ -392,10 +390,10 @@ export function createContext(
       }),
     });
   };
-  const fillEnd = (task: Parameters<typeof giveEnd>[2], prompt: string) =>
-    giveEnd(stores, address(), task, prompt);
+  const fillEnd = (task: Parameters<typeof giveEnd>[1], prompt: string) =>
+    giveEnd(stores, task, prompt);
   const fillName = (requestId: string, prompt: string) =>
-    giveNameKey(stores, address(), requestId, prompt);
+    giveNameKey(stores, requestId, prompt);
   const fillReport = (
     requestId: string,
     prompt: string,
@@ -403,7 +401,7 @@ export function createContext(
     work: Pick<Run, "cleanup" | "lessons" | "repair">,
   ) =>
     giveReport(
-      ...([stores, address(), prompt] as const),
+      ...([stores, prompt] as const),
       // The launch and its workflow have the same ID.
       ...([{ requestId, runId: requestId, profile, work }] as const),
     );
@@ -445,7 +443,6 @@ export function createContext(
       ownBots: ownQuestions.shown(visible),
     }),
     talks,
-    csrf,
     (agent) => workflowEngine.asksInTask(agent),
     latest,
     reviewRequests.current,
@@ -459,7 +456,6 @@ export function createContext(
     directory,
     (project, catalog) => snapshots.projectSnapshot(project, catalog),
     (id) => readProject(id),
-    address,
     // In the background, because it takes long.
     (projectId) =>
       worktreeCheck.changed(
@@ -484,7 +480,6 @@ export function createContext(
     designEngine,
     workflowEngine,
     agents.linkedAgents,
-    address,
   );
   const roadmapEngine = createRoadmaps(
     services,
@@ -570,7 +565,7 @@ export function createContext(
     ...{ keptView, lastView },
   });
   const fillReview = (requestId: string, prompt: string, runId: string) =>
-    giveKey(stores, address(), requestId, prompt, runId);
+    giveKey(stores, requestId, prompt, runId);
   // The owner can start an agent in any tool, and its worktree must stay.
   const cleanup = { ...stores, ...agents, services, directory: everyTool };
   const { computers } = services;
@@ -651,13 +646,12 @@ export function createContext(
     confirmations: createConfirmations(stores.confirmations),
     outside,
     projectView,
-    // A random ID of this run of the server. It is not the page token.
+    // A random ID of this run of the server.
     run,
     // What the pages kept of what this touches is wrong after it.
     changed: changes.add,
     services,
     publicOrigin,
-    csrf,
     keyFiles,
     removeEndedKeys: createKeyCleaner(),
     directory,
@@ -697,7 +691,7 @@ export function createContext(
       directory,
       fillReview,
       fillEnd,
-      (requestId, prompt) => giveSplitKey(stores, address(), requestId, prompt),
+      (requestId, prompt) => giveSplitKey(stores, requestId, prompt),
       stores.completions,
     ),
     fillReview,

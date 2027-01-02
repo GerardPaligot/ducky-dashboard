@@ -19,21 +19,21 @@ const uuid = crypto.randomUUID();
 const get = async (path: string) => (await answer(path)).json();
 
 const ask = async (value: unknown) => {
-  const response = await answer("/api/own-bots", {
+  const response = await answer("/api/page/change-own-bot", {
     method: "POST",
     body: JSON.stringify(value),
   });
   return { status: response.status, body: await response.json() };
 };
 
-const read = (): Promise<Snapshot> => get("/api/snapshot");
+const read = (): Promise<Snapshot> => get("/api/page/overview");
 
 // The projects of the demo have a name as their ID.
 const real = <T extends { projectId: string }>(list: T[]) =>
   list.map((item) => ({ ...item, projectId: uuid }));
 
 const history = async () => {
-  const { refusals, starts } = await get("/api/own-bots?bot=" + sorter.id);
+  const { refusals, starts } = await get("/api/page/own-bot?bot=" + sorter.id);
   return ownHistory.parse({ refusals, starts: real(starts) });
 };
 
@@ -51,9 +51,9 @@ test("the demo answers with the shapes of the server", async (t) => {
   );
   const { refusals, starts } = await history();
   assert.deepEqual([starts.length, refusals.length], [3, 2]);
-  const skills = await get("/api/own-bots/skills?project=" + projectId);
+  const skills = await get("/api/page/skills?project=" + projectId);
   assert.ok(projectSkills.parse(skills).some((s) => s.schedule));
-  assert.deepEqual(await get("/api/own-bots/skills?project=plants"), []);
+  assert.deepEqual(await get("/api/page/skills?project=plants"), []);
 
   const sentence = {
     ...{ type: "try", projectId, name: "Mine" },
@@ -63,7 +63,7 @@ test("the demo answers with the shapes of the server", async (t) => {
     ask({ ...sentence, when: "When a task is new.", on });
   const { body } = await about("task");
   const trial = async () =>
-    ownTrial.parse(await get("/api/own-bots/try?id=" + body.id));
+    ownTrial.parse(await get("/api/page/trial?id=" + body.id));
   assert.equal((await trial()).state.kind, "working");
   t.mock.timers.tick(2000);
   assert.equal((await trial()).answer?.starts.length, 1);

@@ -30,7 +30,7 @@ await prove(async (tools) => {
   let reads = 0;
   const sent = [];
   const answers = [];
-  await page.route("**/api/merge**", async (route) => {
+  await page.route("**/api/page/merge**", async (route) => {
     const request = route.request();
     if (request.method() === "POST") {
       sent.push(request.postDataJSON());
@@ -79,7 +79,7 @@ await prove(async (tools) => {
   });
   // Ducky does not answer without one.
   let checked;
-  await page.route("**/api/worktrees/check", (route) =>
+  await page.route("**/api/page/worktree-check", (route) =>
     checked ? route.fulfill({ json: checked }) : route.abort(),
   );
   // Nothing asks by the clock. The page asks again when the owner comes back to it.
@@ -87,7 +87,7 @@ await prove(async (tools) => {
     page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   const nextCheck = (event) =>
     page.waitForEvent(event, {
-      predicate: (r) => r.url().endsWith("/api/worktrees/check"),
+      predicate: (r) => r.url().endsWith("/api/page/worktree-check"),
     });
   const offers = page.getByRole("status").filter({ hasText: "is merged" });
   await page.goto(base + "/#pull%20requests");
@@ -112,7 +112,7 @@ await prove(async (tools) => {
     return route.fulfill({ status: 409, json: { error: changed } });
   });
   await dialog.getByLabel("Rebase and merge").check();
-  const reread = page.waitForRequest("**/api/snapshot");
+  const reread = page.waitForRequest("**/api/page/overview");
   await button("Merge").click();
   await closed(dialog);
   // Its row says why, and the form that comes back has read the new commit.

@@ -41,17 +41,16 @@ export function SetupsThere({
       staleTime: 60_000,
       retry: false,
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        read(
-          "/api/setups?" +
-            new URLSearchParams({
-              ...{ computer, orchestrator, provider, account },
-              ...(model && { model }),
-              ...(reasoning && { reasoning }),
-              ...(bot && { bot }),
-            }),
-          setupAnswer,
-          { signal, failure: "Ducky could not check this computer." },
-        ),
+        read("setups", setupAnswer, {
+          values: {
+            ...{ computer, orchestrator, provider, account },
+            model: model || undefined,
+            reasoning: reasoning || undefined,
+            bot: bot || undefined,
+          },
+          signal,
+          failure: "Ducky could not check this computer.",
+        }),
     })),
   });
   return computers.map((computer, i) => {

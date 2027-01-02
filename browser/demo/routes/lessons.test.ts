@@ -17,10 +17,10 @@ const send = async (path: string, value: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 
-const ask = (value: unknown) => send("/api/lessons", value);
+const ask = (value: unknown) => send("/api/page/change-lesson", value);
 
 const read = async (): Promise<Snapshot> =>
-  (await answer("/api/snapshot")).json();
+  (await answer("/api/page/overview")).json();
 
 const shown = async () =>
   (await read()).lessons!.list.find((l) => l.projectId === projectId);
@@ -57,7 +57,7 @@ test("the demo takes a decision, refuses a leak, and applies only the accepted r
   assert.match(leak.body.error, /a path of this computer/);
   assert.equal((await shown())!.rules[0].answer, undefined);
   const launch = (requestId: string) =>
-    send("/api/launch", {
+    send("/api/page/launch", {
       ...{ requestId, projectId, lessons: id, profile: "auto" },
       ...{ orchestrator: "paseo", provider: "claude", account: "claude" },
       ...{ instructions: "", prompt: "Sample" },
@@ -76,7 +76,7 @@ test("the demo takes a decision, refuses a leak, and applies only the accepted r
   assert.equal((await ask({ type: "reopen", id })).status, 409);
   const hides = await ask({ type: "learn", projectId });
   assert.match(hides.body.error, /still writes the last rules/);
-  await send("/api/action", { type: "stop", id: "demo-" + first });
+  await send("/api/page/act", { type: "stop", id: "demo-" + first });
   t.mock.timers.tick(5000);
   assert.equal((await ask({ type: "reopen", id })).status, 200);
   assert.equal((await shown())!.rules[0].text, "In my words.");
@@ -97,7 +97,7 @@ test("the demo learns again from what was merged since the last answer", async (
     assert.match(twice.body.error, /already reads/);
     const { id } = (await shown())!;
     assert.equal((await ask({ type: "close", id })).status, 409);
-    await send("/api/action", { type: "stop", id: "demo-" + id });
+    await send("/api/page/act", { type: "stop", id: "demo-" + id });
   });
   assert.equal(state.kind, "stopped");
   const { id } = (await shown())!;
@@ -106,7 +106,7 @@ test("the demo learns again from what was merged since the last answer", async (
   assert.equal((await learnAnd(t)).state.kind, "empty");
   // One correction with "Never again" is enough, and older ones without it are not.
   const corrections = async () =>
-    (await answer("/api/lessons/corrections?project=" + projectId)).json();
+    (await answer("/api/page/corrections?project=" + projectId)).json();
   const { id: correction } = (await corrections()).find(
     (c: { never: boolean }) => c.never,
   );

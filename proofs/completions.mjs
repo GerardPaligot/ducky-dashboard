@@ -192,7 +192,7 @@ await prove(async (proof) => {
   });
   const sent = [];
   let refuse = true;
-  await page.route("**/api/completions", (route) => {
+  await page.route("**/api/page/change-result", (route) => {
     const request = completionRequest.parse(route.request().postDataJSON());
     sent.push(request);
     if (refuse)
@@ -299,7 +299,7 @@ await prove(async (proof) => {
   delete completion.unread;
   Object.assign(completion, { cut: true, events: ends("It is a cac…") });
   let reads = 0;
-  await page.route(/\/api\/completions\?id=/, (route) =>
+  await page.route(/\/api\/page\/result\?id=/, (route) =>
     ++reads === 1
       ? route.fulfill({ status: 502, json: { error: "Ducky did not answer." } })
       : route.fulfill({

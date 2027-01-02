@@ -12,7 +12,16 @@ useradd --create-home --shell /bin/bash "$account"
 uid=$(id -u "$account")
 home=$(getent passwd "$account" | cut -d: -f6)
 cp -a . "$home/checkout"
-chown -R "$account:" "$home/checkout"
+# The last version with one service, for the update from it. Its packages are the same.
+before=76552e853d6f9b3ac704bac04e15ec7572637945
+git fetch --quiet --depth 1 origin "$before"
+mkdir "$home/before"
+git archive FETCH_HEAD | tar -x -C "$home/before"
+ln -s "$home/checkout/node_modules" "$home/before/node_modules"
+for version in checkout before; do
+  (cd "$home/$version" && npm run build)
+done
+chown -R "$account:" "$home/checkout" "$home/before"
 
 # GitHub sets the folder of its own account here, and Ubuntu gives this file to the services of
 # every account. So systemd refused them. https://github.com/actions/runner-images/issues/14649

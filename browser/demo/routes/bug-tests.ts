@@ -167,14 +167,12 @@ function handle(request: BugTestRequest) {
 
 export const bugTests: Route[] = [
   {
-    method: "GET",
-    path: "/api/bug-tests",
+    call: "bug-tests",
     answer: ({ query }) =>
       show(query.get("project") ?? "", botOf(query.get("bot"))),
   },
   {
-    method: "POST",
-    path: "/api/bug-tests",
+    call: "change-bug-test",
     answer({ value }: Call<BugTestRequest>) {
       handle(value);
     },

@@ -189,12 +189,12 @@ test("A workflow from before the update that is over shows no row", () => {
 
 test("Each way to report says where it goes, and what it needs", () => {
   const alone = reportRules("alone", "reviewer");
-  assert.match(alone, /Bearer .*\/api\/review --data @-/);
+  assert.match(alone, /ask \/api\/review --send --key/);
   assert.match(alone, /\{"report":\{"commit"/);
   assert.match(alone, /"findings":\[\{"number":1,"kind":/);
   assert.match(alone, /also without a finding/);
   assert.match(reportRules("review", "reviewer"), /Add `report` to the JSON/);
-  assert.doesNotMatch(reportRules("review", "reviewer"), /Bearer|"findings":/);
+  assert.doesNotMatch(reportRules("review", "reviewer"), /--key|"findings":/);
   assert.match(reportRules("fixes", "findings-fixer"), /\/api\/fixes/);
   assert.match(reportRules("alone", "auto"), /after your last commit/);
   assert.doesNotMatch(reportRules("alone", "auto"), /"findings"/);

@@ -36,13 +36,12 @@ export const askedStep = ({ propose, research, state }: Split) =>
 // Each start has a new key, and only its hash is kept.
 export function giveSplitKey(
   { checks }: Pick<Stores, "checks">,
-  address: string,
   requestId: string,
   prompt: string,
 ) {
   const key = newKey();
   checks.saveKey(requestId, hashOf(key));
-  return fillSplit(prompt, address, key);
+  return fillSplit(prompt, key);
 }
 
 // The split that this key can answer: only its last launch, while the split waits for it. After

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./app.mjs";
 import { computer, tools } from "./page.mjs";
+import { answerPrompts } from "./prompts.mjs";
 
 // Proofs run at the same time, so each saves its pictures in a folder with its name.
 const topic = basename(process.argv[1], ".mjs");
@@ -24,6 +25,7 @@ export async function prove(run) {
     const failures = [];
     page.on("pageerror", (e) => failures.push(e.message));
     const requests = [];
+    await answerPrompts(page);
     await page.route("**/api/**", (route) => {
       requests.push(route.request().url());
       return route.abort();

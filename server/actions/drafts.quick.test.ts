@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { routes as shown } from "../../browser/demo/server.ts";
 import { proposed } from "../../browser/demo/data/compass.ts";
 import { read } from "../../browser/demo/state.ts";
+import { addresses } from "../../command/dashboard/addresses.ts";
+import { type PageRead } from "../../shared/page-calls.ts";
 import { type CompassView } from "../../shared/schema/compass.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
@@ -34,19 +36,15 @@ const real = <T>(value: T): T =>
     ),
   );
 
-// What the demo answers at the address of the page. It does not change here.
+// What the demo answers to a call of the page. It does not change here.
 const answers = new Map<string, Snapshot>();
 
-function shows(
-  path: string,
-  query: Record<string, string> = {},
-  params: Record<string, string> = {},
-) {
-  const key = JSON.stringify([path, query, params]);
+function shows(call: PageRead, values: Record<string, string> = {}) {
+  const key = JSON.stringify([call, values]);
   const known = answers.get(key);
   if (known) return known;
-  const route = shown.find((r) => r.method === "GET" && r.path === path)!;
-  const given = { params, query: new URLSearchParams(query), value: undefined };
+  const route = shown.find((r) => r.call === call)!;
+  const given = { query: new URLSearchParams(values), value: undefined };
   const answer = real(route.answer(given) as Snapshot);
   // The lessons of a team have no such ID either, and no action here reads them.
   const { lessons } = answer;
@@ -55,7 +53,7 @@ function shows(
   return answer;
 }
 
-const demo = shows("/api/snapshot");
+const demo = shows("overview");
 
 // A Ducky that knows what the demo shows, with these records.
 const duckyWith = ({ projects, ...others }: { projects?: object } = {}) => ({
@@ -66,17 +64,16 @@ const duckyWith = ({ projects, ...others }: { projects?: object } = {}) => ({
   },
   work: { recent: async () => {} },
   projectView: (id: string) => ({
-    recent: async () => shows("/api/projects/:id", {}, { id: nameOf(id) }),
+    recent: async () => shows("project", { id: nameOf(id) }),
   }),
   latest: { pulls: (one: unknown) => one, tasks: (one: unknown) => one },
   ...{ touchOf: () => undefined, changed: () => {} },
   correctionEngine: {
-    shown: (id: string) =>
-      shows("/api/lessons/corrections", { project: nameOf(id) }),
+    shown: (id: string) => shows("corrections", { project: nameOf(id) }),
   },
   resultEngine: {
     show: async ({ id }: { id: string }) =>
-      shows("/api/results", { project: nameOf(id) }),
+      shows("results", { project: nameOf(id) }),
   },
   ...others,
 });
@@ -104,13 +101,13 @@ function world({ before, data, knows, name, then }: Case) {
   const sent: unknown[] = [];
   const store = memory();
   const confirmations = createConfirmations(store, () => now);
-  const gets = ["/api/snapshot", "/api/known", "/api/projects/:id"].map(
-    (path): Route => ({
-      ...{ method: "GET", path },
+  const gets = (["overview", "known", "project"] as const).map(
+    (name): Route => ({
+      ...{ method: "GET", path: addresses[name].path },
       answer: ({ params }) =>
         ok({
-          ...shows(path, {}, params.id ? { id: nameOf(params.id) } : {}),
-          ...(path === "/api/snapshot" && more),
+          ...shows(name, params.id ? { id: nameOf(params.id) } : {}),
+          ...(name === "overview" && more),
         }),
     }),
   );
@@ -217,7 +214,7 @@ const told = (value: { events: object[] }) => ({
 const { decisions, proposal } = real(proposed(uuid(103)));
 const line = proposal!.principles.find((l) => l.change !== "kept")!;
 const question = proposal!.questions.find((q) => !q.answer)!;
-const view = shows("/api/compass", {
+const view = shows("principles", {
   project: "plants",
 }) as unknown as CompassView;
 const compassWith = (more: object = {}) => ({

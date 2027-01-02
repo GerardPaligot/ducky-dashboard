@@ -1,4 +1,5 @@
-import { postToSame, readCall } from "./call.ts";
+import { sameCall, readCall } from "./call.ts";
+import { fillWith } from "./fill.ts";
 import { hasCode, hasList, repositoryList } from "./tasks.ts";
 import {
   codeOf,
@@ -116,17 +117,13 @@ function codeRule(project: Project) {
 const neverPublish =
   "Never put the content of this project in a web search, in the address of a page or in a message to an outside service. That includes its code, its tasks and this conversation.";
 
-// These stand for the address of Ducky and the key of this conversation. The page shows
-// them, and only the agent gets the real ones.
+// It stands for the key of this conversation. The page shows it, and only the agent gets the
+// real one.
 export const leadBlanks = {
-  address: "<address of Ducky>",
   key: "<key of this conversation>",
 };
 
-export const fillLead = (prompt: string, address: string, key: string) =>
-  prompt
-    .replaceAll(leadBlanks.address, address)
-    .replaceAll(leadBlanks.key, key);
+export const fillLead = fillWith(leadBlanks);
 
 export const leadPath = "/api/lead";
 
@@ -134,8 +131,8 @@ const leadRules = (project: Project) =>
   [
     `${aboutProject(project)} It is for what to do next, by whom, and in which order.`,
     mainFolder,
-    `Read the state of the project from Ducky with \`${readCall(leadBlanks, leadPath)}\`. The answer says when it was read, what Ducky could not read, and in "how" how to write a plan. Read it again before each plan. Never say that something is free, done or not blocked if Ducky could not read it.`,
-    `When the owner wants a plan, send it as JSON ${postToSame}. Ducky answers with what is wrong, or that the owner can now read it. A project can have several plans at the same time, one for each topic. Send \`name\` for a new topic, or \`changes\` with the ID of a plan for more work on its topic. It takes the place of your earlier plan that waits for the same plan.`,
+    `Read the state of the project from Ducky with \`${readCall(leadBlanks.key, leadPath)}\`. The answer says when it was read, what Ducky could not read, and in "how" how to write a plan. Read it again before each plan. Never say that something is free, done or not blocked if Ducky could not read it.`,
+    `When the owner wants a plan, send it as JSON with ${sameCall}. Ducky answers with what is wrong, or that the owner can now read it. A project can have several plans at the same time, one for each topic. Send \`name\` for a new topic, or \`changes\` with the ID of a plan for more work on its topic. It takes the place of your earlier plan that waits for the same plan.`,
     "Only the owner approves a plan, with a click on the page of the project. Never say that a plan is approved or runs, unless the state says so.",
     "That key is for this conversation only. Never show it, write it in a file or give it to an agent. Never use another address of Ducky, and never try to approve, start, stop or change something yourself.",
     `Never open or merge a pull request, start, stop or answer an agent, or write a comment on ${everywhere(project)}. Never create or edit an issue or a task. Propose a plan, or tell the owner what to do.`,

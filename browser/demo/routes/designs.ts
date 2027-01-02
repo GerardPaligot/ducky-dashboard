@@ -505,13 +505,11 @@ function decide(...given: Parameters<typeof settle>) {
 
 export const designs: Route[] = [
   {
-    method: "GET",
-    path: "/api/designs/:id",
-    answer: ({ params }) => detail(find(params.id)),
+    call: "design",
+    answer: ({ query }) => detail(find(query.get("id")!)),
   },
   {
-    method: "POST",
-    path: "/api/designs",
+    call: "change-design",
     answer({ value }: Call<DesignRequest>) {
       switch (value.type) {
         case "start":

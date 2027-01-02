@@ -45,7 +45,8 @@ export const useReports = ({ checks, id, proof, reports = [] }: ShownRun) =>
     gcTime: 0,
     retry: false,
     queryFn: ({ signal }) =>
-      read(`/api/workflows/${id}/findings`, taskReview, {
+      read("findings", taskReview, {
+        values: { id },
         signal,
         failure: "Ducky could not read the reports.",
       }),

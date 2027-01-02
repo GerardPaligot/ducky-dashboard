@@ -11,6 +11,7 @@ export const results: Routes = ({ projects, resultEngine }) => {
     {
       method: "GET",
       path: "/api/results",
+      owned: true,
       async answer({ query }) {
         const project = linked(query.get("project"));
         if (!project) return refuse(404, notInDucky);
@@ -20,6 +21,7 @@ export const results: Routes = ({ projects, resultEngine }) => {
     {
       method: "GET",
       path: "/api/results/suspects",
+      owned: true,
       async answer({ query }) {
         const project = linked(query.get("project"));
         const pull = Number(query.get("pull"));

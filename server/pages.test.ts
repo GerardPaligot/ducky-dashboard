@@ -39,8 +39,7 @@ test("The first page after a restart is the last one, marked", async (t) => {
     rows.map(({ key }) => key),
     ["overview"],
   );
-  assert.ok(!String(rows[0].text).includes(first.csrf));
-  assert.ok(!("csrf" in JSON.parse(String(rows[0].text))));
+  assert.ok(!("refresh" in JSON.parse(String(rows[0].text))));
 
   const again = ducky(t, dbPath);
   const saved = await again.work.show();

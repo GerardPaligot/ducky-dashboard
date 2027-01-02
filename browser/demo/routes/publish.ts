@@ -5,8 +5,7 @@ import { change, read } from "../state.ts";
 
 export const publish: Route[] = [
   {
-    method: "POST",
-    path: "/api/publish",
+    call: "publish",
     answer({ value: { requestId, agentId, draft } }: Call<PublishRequest>) {
       const agent = read().agents.find((a) => a.id === agentId);
       if (!agent?.unsent)

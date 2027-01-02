@@ -1,3 +1,4 @@
+import { asCommand } from "../before/prompts.ts";
 import { launchPrompt, unreadCommenter } from "../shared/launch.ts";
 import { withoutSkill } from "../shared/launch-methods.ts";
 import { reviewedHere } from "../shared/local.ts";
@@ -84,16 +85,19 @@ export async function checkPrompt(
       ...(here && { workflows: { saved: [], runs: [here] } }),
     },
   );
+  // A plan can hold a prompt that was approved with `curl`.
+  const approved = asCommand(prompt);
+  const isSame = (text: string) => asCommand(text) === approved;
   if (planning.workflow) {
     // Only Ducky filled in the approved prompt. An update can word it in another way.
     if (findings && open!.join() !== planning.sending?.join())
       return error(502, changed);
   } else if (
-    expected !== prompt &&
+    !isSame(expected) &&
     !planning.split &&
     !planning.own &&
     !planning.asApproved &&
-    !(planning.approvedSteps && olderForms(expected).includes(prompt))
+    !(planning.approvedSteps && olderForms(expected).some(isSame))
   )
     return error(
       409,

@@ -17,7 +17,8 @@ const routes: Route[] = Object.values(features).flatMap((open) =>
   open(nothing as Context),
 );
 
-const posts = routes.filter((r) => r.method === "POST");
+// Those that only read change nothing, such as the one of the prompts.
+const posts = routes.filter((r) => r.method === "POST" && !r.reads);
 
 // Another device uses these for itself, so the owner has no command for them.
 const isElsewhere = ({ access }: Route) =>

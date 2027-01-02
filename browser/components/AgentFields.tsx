@@ -128,17 +128,10 @@ export function useAgentChoice({
     staleTime: 60000,
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/models?" +
-          new URLSearchParams({
-            orchestrator,
-            provider,
-            ...(account && { account: account.id }),
-            ...(computer && { computer }),
-          }),
-        launchModels,
-        { signal },
-      ),
+      read("models", launchModels, {
+        values: { orchestrator, provider, account: account?.id, computer },
+        signal,
+      }),
   });
   const current = catalog.data?.find((m) => m.id === model);
   const levels = current?.thinkingOptionIds ?? [];

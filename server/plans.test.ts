@@ -26,7 +26,7 @@ import { type LaunchInput, type Orchestrator } from "./orchestrators/index.ts";
 import { type InventoryAgent } from "./orchestrators/inventory.ts";
 import { type Message } from "./push.ts";
 import { NotStarted } from "./refusal.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { type Services } from "./services.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import { openPlans } from "./storage/plans.ts";
@@ -224,7 +224,7 @@ async function world(
   };
 
   async function open() {
-    const { local, remote, observe } = createDucky(services, phone);
+    const { csrf, local, remote, observe } = openPage(services, phone);
     local.listen(0, "127.0.0.1");
     t.after(() => local.close());
     await once(local, "listening");
@@ -233,14 +233,14 @@ async function world(
     const origin = "http://127.0.0.1:" + address.port;
     const read = async (query = ""): Promise<Snapshot> =>
       (await fetch(origin + "/api/snapshot" + query)).json();
-    const { csrf } = await read();
+    await read();
     const post = async (path: string, body: unknown) => {
       const response = await fetch(origin + path, {
         method: "POST",
         headers: {
           origin,
           "content-type": "application/json",
-          "x-ducky-token": csrf!,
+          "x-ducky-token": csrf,
         },
         body: JSON.stringify(body),
       });

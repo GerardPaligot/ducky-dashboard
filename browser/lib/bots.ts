@@ -39,7 +39,7 @@ export function useBotChange(done: (request: BotRequest) => void) {
   const { error, isPending, mutate } = useMutation({
     mutationKey: holding("bots"),
     async mutationFn(request: BotRequest) {
-      await send("/api/bots", request, "The bot was not saved.");
+      await send("change-bots", request, "The bot was not saved.");
       // A refresh can take seconds, and the form chooses the new bot at once.
       replaceSnapshot((old) =>
         request.type === "keepNames"

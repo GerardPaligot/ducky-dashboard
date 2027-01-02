@@ -14,13 +14,11 @@ import { change, read } from "../state.ts";
 
 export const harness: Route[] = [
   {
-    method: "GET",
-    path: "/api/harness/plugins",
+    call: "plugins",
     answer: () => plugins,
   },
   {
-    method: "GET",
-    path: "/api/harness/check",
+    call: "plugin-check",
     answer({ query }): HarnessCheck {
       const of = (name: string) => query.get(name) ?? "";
       const chosen = chosenIn(
@@ -46,8 +44,7 @@ export const harness: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/harness",
+    call: "change-harness",
     answer({ value }: Call<HarnessRequest>) {
       const { harness, named = [], place } = value;
       const data = read();

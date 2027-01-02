@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { withServices } from "../shared/services.ts";
-import { bot } from "./lib/bots.mjs";
+import { bot, seePrompts } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { noteIn } from "./lib/clicks.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
@@ -325,7 +325,7 @@ await prove(async (tools) => {
     },
   };
   const overview = () => ({
-    ...{ agents: [], prs: [], errors: {}, csrf: "proof" },
+    ...{ agents: [], prs: [], errors: {} },
     ...{ tasks: [task], bots: [coder, ...team], limits: server.limits },
     projects: [project(id, "Backlog"), project(twin, "Twin")],
     plans: { paused: false, list: [planned] },
@@ -368,20 +368,20 @@ await prove(async (tools) => {
       });
     }
     const json =
-      pathname === "/api/tools"
+      pathname === "/api/page/tools"
         ? toolList
-        : pathname === "/api/models"
+        : pathname === "/api/page/models"
           ? []
-          : pathname === "/api/accounts"
+          : pathname === "/api/page/accounts"
             ? {
                 accounts: [{ id: "one", name: "One", usable: true }],
                 sourceId: root,
               }
-            : pathname.endsWith("/commenter")
+            : pathname === "/api/page/commenter"
               ? { account: "sample-owner", audience: "private" }
               : pathname.endsWith("/start")
                 ? { commit: "a".repeat(40), latest: true, base: "trunk" }
-                : pathname.includes("/tasks/")
+                : pathname === "/api/page/task"
                   ? { task, prs: [] }
                   : overview();
     return route.fulfill({ json });
@@ -413,7 +413,7 @@ await prove(async (tools) => {
     await page.locator(".toast").getByText("Limit saved").waitFor();
     assert.equal(await running.inputValue(), "none");
     assert.deepEqual(server.posts, [
-      ["/api/limits", { type: "mac", running: "none" }],
+      ["/api/page/change-limit", { type: "mac", running: "none" }],
     ]);
   }
 
@@ -443,8 +443,11 @@ await prove(async (tools) => {
   await running.selectOption("same");
   await page.locator(".toast").getByText("Limit saved").waitFor();
   assert.deepEqual(server.posts, [
-    ["/api/limits", { type: "project", sourceId: root, running: 2 }],
-    ["/api/limits", { type: "project", sourceId: root, running: "same" }],
+    ["/api/page/change-limit", { type: "project", sourceId: root, running: 2 }],
+    [
+      "/api/page/change-limit",
+      { type: "project", sourceId: root, running: "same" },
+    ],
   ]);
 
   // A planned agent that waits for its project leads to the tab of this project.
@@ -492,7 +495,7 @@ await prove(async (tools) => {
       await group.scrollIntoViewIfNeeded();
       await shot(`ten-${size}-${theme}`);
     }
-    await button("See the full prompts").click();
+    await seePrompts(dialog);
     assert.equal(
       await dialog.getByRole("tab", { name: /^Review/ }).count(),
       10,

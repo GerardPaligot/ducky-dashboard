@@ -18,7 +18,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { type Task, type TaskSource } from "../shared/schema/tasks.ts";
 import { createPaseo } from "../services/paseo/server.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import {
   githubAnswer,
   questionOf,
@@ -164,7 +164,7 @@ async function world(t: TestContext) {
     return [];
   });
   const dbPath = newDatabase(join(tmp, "ducky.sqlite"));
-  const { local, observe } = createDucky({
+  const { csrf, local, observe } = openPage({
     ...fakeServices,
     dbPath,
     ...sources,
@@ -219,14 +219,14 @@ async function world(t: TestContext) {
   const base = "http://127.0.0.1:" + address.port;
   const get = (route: string) => fetch(base + "/api/" + route);
   const snapshot: (route?: string) => Promise<Snapshot> = pagesOf(base, dbPath);
-  const { csrf } = await snapshot();
+  await snapshot();
   const post = async (route: string, body: unknown) => {
     const reply = await fetch(base + "/api/" + route, {
       method: "POST",
       headers: {
         origin: base,
         "content-type": "application/json",
-        "x-ducky-token": csrf!,
+        "x-ducky-token": csrf,
       },
       body: JSON.stringify(body),
     });

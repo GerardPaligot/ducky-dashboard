@@ -9,11 +9,12 @@ import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { type Task } from "./schema/tasks.ts";
 import {
-  buildStart,
+  askedStart,
   startDefaults,
   type StartAsk,
   type StartFacts,
 } from "./start-defaults.ts";
+import { writeStart } from "./start-build.ts";
 import { firstWorkflow } from "./workflows-bots.ts";
 
 const sourceId = "/app";
@@ -70,24 +71,22 @@ function facts({
 
 const ids = {
   ...{ launch: uuid(50), design: uuid(51) },
-  ids: {
-    ...{ commit: uuid(52), open: uuid(53), fix: uuid(54) },
-    conflicts: [uuid(55), uuid(56)],
-  },
-  reviewId: (id: string) => (id === reviewer.id ? uuid(60) : uuid(61)),
+  ...{ commit: uuid(52), open: uuid(53), fix: uuid(54) },
+  conflicts: [uuid(55), uuid(56)],
+  review: { [reviewer.id]: uuid(60), [second.id]: uuid(61) },
 };
 
 // The start that the form would send.
 function start(
   ask: StartAsk = {},
   more: Parameters<typeof facts>[0] = {},
-  awaited?: Parameters<typeof buildStart>[0]["awaited"],
+  awaited?: Parameters<typeof askedStart>[0]["awaited"],
 ) {
   const known = facts(more);
   const defaults = startDefaults(known, ask);
   const { designer, profile, refine, reason, team, undesigned } = defaults;
   assert.equal(reason, undefined);
-  return buildStart(
+  const asked = askedStart(
     {
       agent: {
         ...{ profile: profile!, bot: defaults.bot, setup },
@@ -96,9 +95,10 @@ function start(
       design: designer && { bot: designer, direction: "Keep it small." },
       ...{ refine, team, undesigned, awaited },
     },
-    { ...known, base: "main" },
+    known,
     ids,
   );
+  return writeStart(asked, { ...known, base: "main" });
 }
 
 test("A start has the only bot, its usual work and every reviewer of the project", () => {

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { suggestedFor } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { createDucky } from "../server.ts";
+import { openPage } from "../page.fixture.ts";
 import { databaseFormat } from "./backups.ts";
 
 const other = "/ducky-test/other";
@@ -38,7 +38,7 @@ const reviewer = (more: Partial<Bot> = {}): Bot => ({
 });
 
 async function start(t: TestContext, dbPath: string) {
-  const { local } = createDucky({
+  const { csrf, local } = openPage({
     ...fakeServices,
     dbPath,
     orchestrators: [
@@ -80,14 +80,13 @@ async function start(t: TestContext, dbPath: string) {
   const base = "http://127.0.0.1:" + address.port;
   const snapshot = async (): Promise<Snapshot> =>
     (await fetch(base + "/api/snapshot")).json();
-  const { csrf } = await snapshot();
   const post = async (path: string, body: unknown) => {
     const reply = await fetch(base + path, {
       method: "POST",
       headers: {
         origin: base,
         "content-type": "application/json",
-        "x-ducky-token": csrf!,
+        "x-ducky-token": csrf,
       },
       body: JSON.stringify(body),
     });

@@ -1,4 +1,5 @@
 import {
+  asLesson,
   changesFile,
   compassKinds,
   compassProblem,
@@ -69,6 +70,18 @@ function save(projectId: string, more: Partial<CompassView>) {
 
 const find = (id: string) =>
   Object.values(views).find((v) => v.proposal?.id === id)?.proposal;
+
+// The accepted lines as the launch writes them, in the files of their project.
+export const acceptedLines = (id: string) => {
+  const proposal = find(id);
+  const files = proposal && viewOf(proposal.projectId).files;
+  return (
+    files &&
+    asLesson(proposal, {
+      ...{ principles: files.principles.path, goals: files.goals.path },
+    })
+  );
+};
 
 const known = (id: string) => find(id) ?? refuse(404, gone);
 
@@ -329,13 +342,11 @@ function handle(request: CompassRequest) {
 
 export const compass: Route[] = [
   {
-    method: "GET",
-    path: "/api/compass",
+    call: "principles",
     answer: ({ query }) => viewOf(projectOf(query.get("project")!).id),
   },
   {
-    method: "POST",
-    path: "/api/compass",
+    call: "change-principles",
     answer: ({ value }: Call<CompassRequest>) => handle(value),
   },
 ];

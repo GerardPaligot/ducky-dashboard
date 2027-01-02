@@ -66,8 +66,8 @@ await prove(
         return send(path, { ...init, headers });
       };
     });
-    await page.route(/\/api\/(snapshot|projects\/)/, (route) => {
-      if (route.request().url().includes("/api/snapshot")) polls++;
+    await page.route(/\/api\/page\/(overview|project|task)/, (route) => {
+      if (route.request().url().includes("/api/page/overview")) polls++;
       // The age is never exact.
       synthetic.refresh = refreshed
         ? {
@@ -82,14 +82,15 @@ await prove(
       const { designs: _, ...rest } = synthetic;
       const project = { ...rest, agents: [{ ...sample, ...agent() }] };
       return route.fulfill({
-        json: pathname.includes("/tasks/")
-          ? { task, prs: [] }
-          : pathname === "/api/snapshot"
-            ? { ...project, designs: [shown()] }
-            : project,
+        json:
+          pathname === "/api/page/task"
+            ? { task, prs: [] }
+            : pathname === "/api/page/overview"
+              ? { ...project, designs: [shown()] }
+              : project,
       });
     });
-    await page.route(/\/api\/designs/, (route) => {
+    await page.route(/\/api\/page\/(change-)?design\b/, (route) => {
       const request = route.request();
       if (request.method() === "GET") reads++;
       if (request.method() === "GET")
@@ -186,7 +187,7 @@ await prove(
         for (let poll = 0; poll < 4; poll++) {
           let answered = false;
           const answer = page
-            .waitForResponse(/\/api\/snapshot/)
+            .waitForResponse(/\/api\/page\/overview/)
             .then((response) => response.finished())
             .then(() => (answered = true));
           const asked = polls;
@@ -287,7 +288,9 @@ await prove(
     // It is disabled until the page has the text.
     await button("Approve this version").click({ trial: true });
     await button("Approve this version").focus();
-    await sends(page, "/api/designs", () => page.keyboard.press("Enter"));
+    await sends(page, "/api/page/change-design", () =>
+      page.keyboard.press("Enter"),
+    );
     await button("Approve this version").waitFor({ state: "detached" });
     assert.equal(sent.at(-1).version, versions.second);
     // The copy stays once the worktree is gone.

@@ -7,6 +7,7 @@ import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { openMore } from "./lib/page.mjs";
+import { answerPrompts } from "./lib/prompts.mjs";
 import { toolList } from "./lib/tools.mjs";
 
 // A form must never start work in a tool that the user did not choose.
@@ -52,6 +53,7 @@ const pull = {
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(6000);
+  await answerPrompts(page);
   let orchestrators = ["paseo", "orca"];
   const sent = [];
   let searches = 0;
@@ -68,14 +70,15 @@ try {
     const url = new URL(request.url());
     if (url.origin !== base) return route.abort();
     if (!url.pathname.startsWith("/api/")) return route.continue();
-    if (url.pathname === "/api/plans") {
+    if (url.pathname === "/api/page/change-plan") {
       planned.push(request.postDataJSON());
       return route.fulfill({ json: { ok: true } });
     }
     if (request.method() === "POST") {
       const { orchestrator, tasks } = request.postDataJSON();
       sent.push([url.pathname, orchestrator, ...(tasks ? [tasks] : [])]);
-      if (url.pathname === "/api/launch") launches.push(request.postDataJSON());
+      if (url.pathname === "/api/page/launch")
+        launches.push(request.postDataJSON());
       if (launches.at(-1)?.worktreeId) {
         offer = { reason: "An agent is working there." };
         return route.fulfill({
@@ -85,9 +88,10 @@ try {
       }
       return route.fulfill({ status: 409, json: { error: "Proof" } });
     }
-    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (url.pathname === "/api/models") return route.fulfill({ json: [] });
-    if (url.pathname === "/api/accounts")
+    if (url.pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
+    if (url.pathname === "/api/page/models") return route.fulfill({ json: [] });
+    if (url.pathname === "/api/page/accounts")
       return route.fulfill({
         json: {
           accounts: [
@@ -99,14 +103,14 @@ try {
           ],
         },
       });
-    if (url.pathname === "/api/folders")
+    if (url.pathname === "/api/page/folders")
       return route.fulfill({
         json: {
           ...{ id: "/work", name: "~/work" },
           folders: [{ id: source.id, name: "app", git: true, added: true }],
         },
       });
-    if (url.pathname === "/api/folder")
+    if (url.pathname === "/api/page/folder")
       return route.fulfill({
         json: {
           ...{ id: source.id, name: source.name, added: true },
@@ -116,14 +120,14 @@ try {
           links: [{ ...project, gone: false }],
         },
       });
-    if (url.pathname === "/api/task-places")
+    if (url.pathname === "/api/page/task-places")
       return route.fulfill({
         json: {
           places: [{ id: "1", name: "Sample" }],
           ...{ chosen: "1", fixed: true },
         },
       });
-    if (url.pathname === "/api/task-lists") {
+    if (url.pathname === "/api/page/task-lists") {
       searches++;
       return route.fulfill({
         json: {
@@ -131,18 +135,18 @@ try {
         },
       });
     }
-    if (url.pathname.endsWith("/worktree"))
+    if (url.pathname === "/api/page/worktree")
       return offer
         ? route.fulfill({ json: offer })
         : route.fulfill({ status: 502, json: { error: "Proof" } });
-    if (url.pathname.endsWith("/commenter"))
+    if (url.pathname === "/api/page/commenter")
       return commenter
         ? route.fulfill({ json: commenter })
         : route.fulfill({
             status: 502,
             json: { error: "Ducky could not read your GitHub account." },
           });
-    if (url.pathname.includes("/tasks/"))
+    if (url.pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs } });
     return route.fulfill({
       json: {
@@ -154,7 +158,6 @@ try {
         projects: [project],
         sources: [{ ...source, orchestrators }],
         errors: orchestrators.includes("orca") ? {} : { orca: "Check Orca." },
-        csrf: "proof",
       },
     });
   });
@@ -199,7 +202,7 @@ try {
     dialog.getByLabel("Orchestrator"),
   );
   await noteIn(dialog).getByText("Proof").waitFor();
-  assert.deepEqual(sent, [["/api/launch", "orca"]]);
+  assert.deepEqual(sent, [["/api/page/launch", "orca"]]);
 
   const addProject = async () => {
     await page.getByRole("button", { name: "Add project" }).click();
@@ -218,7 +221,7 @@ try {
   );
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   const roadmap = { tracker: "asana", kind: "project", id: "8" };
-  assert.deepEqual(sent.at(-1), ["/api/projects", "orca", roadmap]);
+  assert.deepEqual(sent.at(-1), ["/api/page/add-project", "orca", roadmap]);
 
   await page.reload();
   await addProject();
@@ -229,7 +232,7 @@ try {
   await button("Add").click();
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   assert.deepEqual(sent.at(-1), [
-    "/api/projects",
+    "/api/page/add-project",
     "paseo",
     { tracker: "github" },
   ]);

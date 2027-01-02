@@ -2,7 +2,7 @@
 // next.
 import { askRules } from "./asking.ts";
 import { readCall, sendCall } from "./call.ts";
-import { leadBlanks } from "./chat.ts";
+import { fillWith } from "./fill.ts";
 import { runNothing } from "./final.ts";
 import { reasonLimit } from "./schema/checks.ts";
 import {
@@ -20,16 +20,13 @@ export const returnLimit = 2;
 export const approvePath = "/api/design-check";
 
 // These stand for what only the agent that reads the design gets.
-const blanks = { address: leadBlanks.address, key: "<key of this approval>" };
+const blanks = { key: "<key of this approval>" };
 
-export const fillApproval = (prompt: string, address: string, key: string) =>
-  prompt
-    .replaceAll(blanks.address, () => address)
-    .replaceAll(blanks.key, () => key);
+export const fillApproval = fillWith(blanks);
 
 // What the Chief of Staff is told after its job and its task.
 export function approveMethod() {
-  const call = readCall(blanks, approvePath);
+  const call = readCall(blanks.key, approvePath);
   return [
     "An Architect wrote the design of a task of this project. Nothing is built before its approval, and then another agent follows it, often with a weaker model. " +
       runNothing,
@@ -42,7 +39,7 @@ export function approveMethod() {
     '- "ask": the owner decides, only if one of these is true. `because` names it, and nothing else is a reason:',
     ...askRules,
     '  `question` asks it in plain words, for someone who did not read the design. `recommend` is what you suggest: {"do":"approve"}, or {"do":"send","message":"…"} for the Architect.',
-    `Send it once as JSON, with \`${sendCall(blanks, approvePath, "after")}\`:`,
+    `Send it once as JSON, with \`${sendCall(blanks.key, approvePath)}\`:`,
     '{"answer":"approve","version":"…","reason":"…","decisions":["…"]}',
     '{"answer":"change","version":"…","reason":"…","message":"…","decisions":[]}',
     '{"answer":"ask","version":"…","because":"…","question":"…","reason":"…","recommend":{"do":"…"},"decisions":[]}',

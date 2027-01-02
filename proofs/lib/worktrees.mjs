@@ -30,5 +30,5 @@ const project = {
 };
 export const snapshot = {
   ...{ agents: [], prs: [], tasks: [], projects: [project] },
-  ...{ sources: [], errors: {}, csrf: "proof" },
+  ...{ sources: [], errors: {} },
 };

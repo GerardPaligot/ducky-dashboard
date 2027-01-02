@@ -71,15 +71,13 @@ function begin({ type, commit }: UpdateRequest) {
 }
 
 export const updates: Route[] = [
-  { method: "GET", path: "/api/update", answer: () => status },
+  { call: "update", answer: () => status },
   {
-    method: "POST",
-    path: "/api/update",
+    call: "install-update",
     answer: ({ value }: Call<UpdateRequest>) => begin(value),
   },
   {
-    method: "POST",
-    path: "/api/update/repository",
+    call: "change-repository",
     answer: ({ value }: Call<RepositoryRequest>) => follow(value.repository),
   },
 ];

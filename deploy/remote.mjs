@@ -1,6 +1,6 @@
 // Prepares the access from other devices: the files of the gateway in a folder of the owner,
 // then the services of this Mac. It never contacts the server. `gateway` writes only the files.
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { isIP, isIPv4 } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,12 +11,14 @@ import { openSettings, settingsFile } from "../server/storage/settings.ts";
 import { checkFolder, writeGateway } from "./gateway.mjs";
 import { domain } from "./launchd.mjs";
 import {
+  dashboardIn,
   files,
   key,
   labels,
   live,
   readService,
   serverEnv,
+  writeDashboard,
   writeServer,
   writeTunnel,
 } from "./services.mjs";
@@ -138,17 +140,21 @@ if (server) {
 if (!only) {
   const localPort =
     process.env.DUCKY_REMOTE_PORT || running.DUCKY_REMOTE_PORT || "4180";
-  await writeServer(
-    serverEnv(running, {
-      ...process.env,
-      DUCKY_PUBLIC_ORIGIN: origin,
-      DUCKY_REMOTE_PORT: localPort,
-    }),
-  );
+  const env = serverEnv(running, {
+    ...process.env,
+    DUCKY_PUBLIC_ORIGIN: origin,
+    DUCKY_REMOTE_PORT: localPort,
+  });
+  await writeServer(env);
+  // Without one, the version is from before it, and its server has both ports.
+  if (existsSync(dashboardIn(join(live, "current")))) await writeDashboard(env);
   const line = await writeTunnel(server, localPort);
   recordServices(live, services);
   console.log(`Prepared, not started:
-${[key, ...Object.values(files())].map((path) => "  " + path).join("\n")}
+${[key, ...Object.values(files())]
+  .filter((path) => existsSync(path))
+  .map((path) => "  " + path)
+  .join("\n")}
 
 1. Add this line to ~/.ssh/authorized_keys on ${server}:
 

@@ -277,9 +277,9 @@ await prove(async (tools) => {
       ],
     }),
   ];
-  await page.route("**/api/screenshots/*", (route) => {
-    const { pathname } = new URL(route.request().url());
-    const image = [wideImage, phoneImage].find((x) => x.src === pathname);
+  await page.route("**/api/page/screenshot?*", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id");
+    const image = [wideImage, phoneImage].find((x) => x.src.endsWith("/" + id));
     if (!image) return route.fulfill({ status: 404, json: { error: "Proof" } });
     const { width, height } = image;
     return route.fulfill({
@@ -287,7 +287,7 @@ await prove(async (tools) => {
       body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#7a9"/></svg>`,
     });
   });
-  await page.route("**/api/merge?*", (route) => {
+  await page.route("**/api/page/merge-offer?**", (route) => {
     const asked = new URL(route.request().url()).searchParams.get("url");
     const {
       headRefOid: head,

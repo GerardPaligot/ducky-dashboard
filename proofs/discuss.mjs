@@ -24,7 +24,11 @@ const parts = (demo) => {
     question: form.getByLabel("Your question (optional)"),
     send: button("Send to the Assistant"),
     start: button("Start conversation"),
-    prompt: () => form.locator("pre").textContent(),
+    async prompt() {
+      // The button waits for the text of what is written now.
+      await form.locator("button.primary:enabled").waitFor();
+      return form.locator("pre").textContent();
+    },
     toast: (text) => page.locator(".toast").getByText(text).waitFor(),
     // From the first tab of the project.
     async openCard(title) {
@@ -200,13 +204,13 @@ await prove(async (tools) => {
   };
   const requests = [];
   const answers = [];
-  await page.route("**/api/chats", (route) => {
+  await page.route("**/api/page/chat", (route) => {
     requests.push(chatRequest.parse(route.request().postDataJSON()));
     const answer = answers.shift();
     return answer ? route.fulfill(answer) : route.abort();
   });
   const opened = [];
-  await page.route("**/api/action", (route) => {
+  await page.route("**/api/page/act", (route) => {
     opened.push(route.request().postDataJSON());
     return route.fulfill({ json: {} });
   });

@@ -68,14 +68,12 @@ export function createTalking(
   stores: Stores,
   talks: Talks,
   {
-    address,
     directory,
     launchFor,
     services,
     start,
     turnOf,
   }: {
-    address: () => string;
     directory: Directory;
     launchFor: (
       catalog: Catalog,
@@ -179,7 +177,7 @@ export function createTalking(
         ...how,
         asApproved: true,
         talk: { title, place: firstOf(work)?.workspaceId },
-        fill: (prompt) => fillLead(prompt, address(), giveKey(id)),
+        fill: (prompt) => fillLead(prompt, giveKey(id)),
       },
       byOwner,
     );
@@ -375,7 +373,7 @@ export function createTalking(
     // The whole message for the agent, with what only it gets.
     message(work: string, id: string, asks: Asks, ask: string) {
       const talk = liveTalk(stores, work)!;
-      return talkMessage(id, asks, ask, address(), giveKey(talk.id));
+      return talkMessage(id, asks, ask, giveKey(talk.id));
     },
     // Remembers which messages of Ducky ended, with their turn or with their answer. What the
     // agent does later is for the owner, who can write before that turn ends.

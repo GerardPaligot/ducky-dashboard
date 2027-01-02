@@ -43,11 +43,10 @@ export function useExistingAgent({
     retry: false,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) =>
-      read(
-        `/api/projects/${project!.id}/author?pr=${pr!.number}`,
-        authorOffer,
-        { signal },
-      ),
+      read("author", authorOffer, {
+        values: { id: project!.id, pr: String(pr!.number) },
+        signal,
+      }),
   });
   const offer = author.isError ? undefined : author.data;
   const found = offer && "id" in offer ? offer.id : undefined;

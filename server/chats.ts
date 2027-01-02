@@ -547,7 +547,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const name = chatName(teammate);
   const names = await services.compassNames?.(project);
   const complete = [
-    key ? fillLead(prompt, ducky.address(), key) : prompt,
+    key ? fillLead(prompt, key) : prompt,
     ...(names ? [compassNames(names, { profile })] : []),
   ];
   starting.add(id);

@@ -445,7 +445,8 @@ export function ResultHistory({ completion }: { completion: ShownCompletion }) {
     retry: false,
     staleTime: Infinity,
     queryFn: ({ signal }) =>
-      read("/api/completions?" + new URLSearchParams({ id }), wholeCompletion, {
+      read("result", wholeCompletion, {
+        values: { id },
         signal,
         failure: "Ducky could not read the whole result.",
       }),

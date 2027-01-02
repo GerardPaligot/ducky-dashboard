@@ -16,7 +16,7 @@ const ask = async (path: string, value?: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 const readOffer = (url: string) =>
-  ask("/api/merge?url=" + encodeURIComponent(url));
+  ask("/api/page/merge-offer?url=" + encodeURIComponent(url));
 const offerOf = async (url: string) =>
   mergeOffer.parse((await readOffer(url)).body);
 const listed = (url: string) => read().prs.some((p) => p.url === url);
@@ -30,11 +30,11 @@ test("a merge removes the pull request and completes its issue, once", async () 
     [notes + "#11"],
   );
   const request = { url, head, base, method: preferred };
-  assert.equal((await ask("/api/merge", request)).status, 200);
+  assert.equal((await ask("/api/page/merge", request)).status, 200);
   assert.equal(listed(url), false);
   const issue = read().tasks.find((t) => t.id === notes + "#11");
   assert.equal(issue?.completed, true);
-  assert.equal((await ask("/api/merge", request)).status, 409);
+  assert.equal((await ask("/api/page/merge", request)).status, 409);
 });
 
 test("a request that does not match the offer merges nothing", async () => {
@@ -42,7 +42,10 @@ test("a request that does not match the offer merges nothing", async () => {
   const { head, base } = await offerOf(url);
   const request = { url, head, base, method: "squash" };
   for (const wrong of [{ head: "f".repeat(40) }, { base: "main" }]) {
-    const { status, body } = await ask("/api/merge", { ...request, ...wrong });
+    const { status, body } = await ask("/api/page/merge", {
+      ...request,
+      ...wrong,
+    });
     assert.equal(status, 409);
     assert.match(body.error, /changed/);
   }
@@ -53,7 +56,7 @@ test("the next merge of a repository starts with the last method", async () => {
   const url = pullUrl(8428);
   const { head, base, preferred } = await offerOf(url);
   assert.equal(preferred, "merge");
-  await ask("/api/merge", { url, head, base, method: "rebase" });
+  await ask("/api/page/merge", { url, head, base, method: "rebase" });
   assert.equal((await offerOf(pullUrl(8426))).preferred, "rebase");
 });
 
@@ -72,7 +75,7 @@ test("one that is not ready is refused with its reason", async () => {
     };
     for (const { status, body } of [
       await readOffer(url),
-      await ask("/api/merge", request),
+      await ask("/api/page/merge", request),
     ]) {
       assert.equal(status, 409);
       assert.match(body.error, reason);

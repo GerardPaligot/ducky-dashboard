@@ -10,7 +10,7 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { type MergeOffer } from "../shared/schema/merges.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { githubAnswer, questionOf } from "../services/github/github.fixture.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
@@ -204,7 +204,7 @@ export async function world(
     ...more,
   ]);
   async function start() {
-    const { local } = createDucky({
+    const { csrf, local } = openPage({
       ...fakeServices,
       ...sourcesOf(g.read),
       dbPath,
@@ -252,14 +252,13 @@ export async function world(
     // The lists of a project are on its page.
     const snapshot = (route = "snapshot") =>
       route === "snapshot" ? wholePage(answer, dbPath) : answer(route);
-    const { csrf } = await snapshot();
     const post = async (route: string, body: unknown) => {
       const reply = await fetch(base + "/api/" + route, {
         method: "POST",
         headers: {
           origin: base,
           "content-type": "application/json",
-          "x-ducky-token": csrf!,
+          "x-ducky-token": csrf,
         },
         body: JSON.stringify(body),
       });

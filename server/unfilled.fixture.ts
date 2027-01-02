@@ -6,11 +6,10 @@ import { withKeys } from "./keys.fixture.ts";
 export const unfilled = (prompt: string) =>
   withKeys(prompt)
     .replace(
-      /Bearer [\w-]{43}"(?=.*\/api\/branch )/g,
-      `Bearer ${nameBlanks.key}"`,
+      /(ask \/api\/branch .*?)Authorization: Bearer [\w-]{43}"/g,
+      (_, call: string) => `${call}${nameBlanks.key}"`,
     )
-    .replace(/Bearer [\w-]{43}"/g, `Bearer ${endBlanks.key}"`)
-    .replace(/http:\/\/127\.0\.0\.1:\d+/g, endBlanks.address);
+    .replace(/Authorization: Bearer [\w-]{43}"/g, `${endBlanks.key}"`);
 
 // The part of a prompt that the owner approved, without its report and its kinds.
 export const approvedPart = (prompt: string) =>

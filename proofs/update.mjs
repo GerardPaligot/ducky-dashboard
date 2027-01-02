@@ -73,19 +73,19 @@ try {
         return route.fulfill({ status: 409, json: { error: refusal } });
       return route.fulfill({ json: { ok: true } });
     }
-    if (url.pathname === "/api/update") checks++;
-    if (url.pathname === "/api/update")
+    if (url.pathname === "/api/page/update") checks++;
+    if (url.pathname === "/api/page/update")
       return route.fulfill(
         status ? { json: status } : { status: 404, json: {} },
       );
-    if (url.pathname === "/api/folders")
+    if (url.pathname === "/api/page/folders")
       return route.fulfill({
         json: {
           ...{ id: "/work", name: "~/work" },
           folders: [{ id: source.id, name: "app", git: true, added: true }],
         },
       });
-    if (url.pathname === "/api/folder")
+    if (url.pathname === "/api/page/folder")
       return route.fulfill({
         json: {
           ...{ id: source.id, name: source.name, added: true },
@@ -94,16 +94,16 @@ try {
           ...{ workspaces: [], links: [] },
         },
       });
-    if (url.pathname === "/api/worktrees/run")
+    if (url.pathname === "/api/page/worktree-run")
       return route.fulfill({ json: removing });
-    if (url.pathname === "/api/worktrees")
+    if (url.pathname === "/api/page/worktree-check")
       return route.fulfill({ json: { worktrees: [], errors: [] } });
-    if (url.pathname === "/api/devices")
+    if (url.pathname === "/api/page/devices")
       return route.fulfill({ json: { devices: [] } });
     return route.fulfill({
       json: {
         ...{ agents: [], prs: [], tasks: [], projects: [] },
-        ...{ sources: [source], errors: {}, csrf: "proof" },
+        ...{ sources: [source], errors: {} },
       },
     });
   });
@@ -151,7 +151,7 @@ try {
   await page.clock.runFor(1500);
   await see("Building");
   assert.deepEqual(sent, [
-    ["/api/update", { type: "update", commit: offer.commit }],
+    ["/api/page/install-update", { type: "update", commit: offer.commit }],
   ]);
   assert.equal(await button("Update").count(), 0);
   await shot("running");
@@ -263,7 +263,7 @@ try {
   await page.clock.runFor(1500);
   await see("1 of 1 worktree removed");
   // The page sends this when the owner leaves. A reload before it would cancel it.
-  const left = page.waitForResponse("**/api/worktrees/dismiss");
+  const left = page.waitForResponse("**/api/page/dismiss-removal");
   await page.goto(base + "/#updates");
   await left;
 
@@ -390,7 +390,7 @@ try {
   };
   await button("Change repository").click();
   await dialog.waitFor({ state: "detached" });
-  const asked = ["/api/update/repository", { repository: "sample/ducky" }];
+  const asked = ["/api/page/change-repository", { repository: "sample/ducky" }];
   assert.deepEqual(sent.splice(-2), [asked, asked]);
   await comesFrom("sample/ducky");
   await see("The first version from sample/ducky");
@@ -413,7 +413,7 @@ try {
   await button("Confirm update").click();
   await dialog.waitFor({ state: "detached" });
   assert.deepEqual(sent.pop(), [
-    "/api/update",
+    "/api/page/install-update",
     { type: "update", commit: offer.commit, repository: "sample/ducky" },
   ]);
   // A paired device can confirm it, and not choose the repository.
@@ -422,11 +422,11 @@ try {
     const { pathname } = new URL(route.request().url());
     return route.fulfill({
       json:
-        pathname === "/api/update"
+        pathname === "/api/page/update"
           ? status
           : {
               ...{ agents: [], prs: [], tasks: [], projects: [] },
-              ...{ sources: [source], errors: {}, csrf: "proof" },
+              ...{ sources: [source], errors: {} },
             },
     });
   });
@@ -466,7 +466,10 @@ try {
   // The demo sent nothing. The last one is the result of the removal, which the owner left.
   assert.deepEqual(
     sent.map(([path]) => path),
-    ["/api/update", "/api/update", "/api/worktrees/dismiss"],
+    [
+      ...["/api/page/install-update", "/api/page/install-update"],
+      "/api/page/dismiss-removal",
+    ],
   );
   console.log("an update asks first, reloads the page and explains a failure");
 } catch (error) {

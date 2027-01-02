@@ -11,7 +11,9 @@ const state = () => JSON.stringify([read(), mergeCheck]);
 
 // What the demo knows about the worktrees of a pull request, without a wait.
 async function known(url: string) {
-  const route = worktrees.find((r) => r.path === "/api/worktrees/check")!;
+  const route = worktrees.find(
+    (r) => "call" in r && r.call === "worktree-check",
+  )!;
   const { checking, list } = (await route.answer({} as never)) as WorktreeCheck;
   const own = list!.worktrees.filter((w) => w.pulls?.includes(url));
   return { checking, groups: own.map((w) => w.group).sort() };

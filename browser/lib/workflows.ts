@@ -1,36 +1,12 @@
+import { workflowNotice } from "../../shared/state/workflow-words.ts";
 import { type WorkflowRequest } from "../../shared/schema/workflows.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { linkOf } from "../../shared/follow-sync.ts";
 import { teamNameOf } from "../../shared/team.ts";
 import { onDesign, onRun, useClick, useOff } from "./clicking.ts";
 import { type Again } from "./clicks.ts";
 import { useDucky } from "./ducky.ts";
 import { useForm } from "./forms.ts";
 import { useEdit } from "./team.ts";
-import { workflowNotices } from "../../shared/state/follow-notes.ts";
 import { designEntry, runEntry } from "../../shared/state/work.ts";
-
-const noticeOf = (request: WorkflowRequest, data: Snapshot) =>
-  request.type === "merging"
-    ? request.by === "lead"
-      ? "Ducky merges from now on"
-      : "You merge from now on"
-    : request.type === "answering"
-      ? {
-          later: "You answer first from now on, then the Chief of Staff",
-          lead: "The Chief of Staff answers from now on",
-          team: `Same as ${teamNameOf(data, linkOf(data, request.sourceId)?.team ?? "")} from now on`,
-          you: "You answer from now on",
-        }[request.by]
-      : request.type === "approving"
-        ? {
-            later: "You approve first from now on, then the Chief of Staff",
-            lead: "The Chief of Staff approves the designs from now on",
-            you: "You approve the designs from now on",
-          }[request.by]
-        : request.type === "anyway" && request.head
-          ? "The workflow goes on with this pull request"
-          : workflowNotices[request.type];
 
 // Changes the workflow of a project, or of a task. `on` is the work whose buttons it has.
 // `done` runs at the click, or once the owner answered the question of its team. A dialog gives
@@ -90,7 +66,7 @@ export function useWorkflowChange({
       const plain = () => {
         const accepted = act({
           ...{ kind: "workflow", request, form, again, ...about(request) },
-          said: () => noticeOf(request, data),
+          said: () => workflowNotice(request, data),
         });
         if (accepted) done?.();
       };
@@ -100,7 +76,7 @@ export function useWorkflowChange({
           ...{ edit: { on: "workflow", request }, plain },
           done() {
             done?.();
-            report(noticeOf(request, data));
+            report(workflowNotice(request, data));
           },
         });
       else plain();

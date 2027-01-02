@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request, type Server } from "node:http";
 import { type Route } from "./route.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 
 const publicOrigin = "https://ducky.example.com";
 const { host: publicHost } = new URL(publicOrigin);
@@ -24,7 +24,7 @@ export async function start(
   t: TestContext,
   more: Partial<typeof fakeServices> = {},
 ) {
-  const { local, remote, routes } = createDucky(
+  const { csrf, local, remote, routes, socket } = openPage(
     {
       ...fakeServices,
       ...more,
@@ -41,10 +41,13 @@ export async function start(
     return address.port;
   };
   const ports = { mac: await listen(local), device: await listen(remote!) };
-  const hosts = { mac: "127.0.0.1:" + ports.mac, device: publicHost };
-  const origins = { mac: "http://" + hosts.mac, device: publicOrigin };
+  const mac = "127.0.0.1:" + ports.mac;
+  const hosts = { mac, device: publicHost, command: mac };
+  const origins = {
+    ...{ mac: "http://" + mac, device: publicOrigin, command: undefined },
+  };
   const send = (
-    from: "mac" | "device",
+    from: "mac" | "device" | "command",
     { method, path }: Asked,
     headers: Record<string, string | undefined> = {},
     body = "{}",
@@ -59,8 +62,9 @@ export async function start(
         ...headers,
       };
       const sent = request({
-        host: "127.0.0.1",
-        port: ports[from],
+        ...(from === "command"
+          ? { socketPath: socket }
+          : { host: "127.0.0.1", port: ports[from] }),
         path: sample(path),
         method,
         headers: Object.fromEntries(
@@ -79,8 +83,7 @@ export async function start(
       });
       sent.end(method === "POST" ? body : undefined);
     });
-  const page = await fetch(origins.mac + "/api/snapshot");
-  const token = { "x-ducky-token": (await page.json()).csrf as string };
+  const token = { "x-ducky-token": csrf };
   async function pair() {
     const offer = await fetch(origins.mac + "/api/devices/key", {
       method: "POST",
@@ -100,5 +103,5 @@ export async function start(
     assert.ok(cookie);
     return { cookie };
   }
-  return { send, token, pair, routes, origin: origins.mac };
+  return { send, token, pair, routes, origin: origins.mac, socket };
 }

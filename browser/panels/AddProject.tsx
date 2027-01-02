@@ -4,7 +4,6 @@ import { useCallback, useRef, useState } from "react";
 import { AddProjectChoices } from "../components/AddProjectChoices.tsx";
 import { FolderPicker } from "../components/FolderPicker.tsx";
 import { client, holding } from "../lib/client.ts";
-import { folderQuery } from "../../shared/state/computers.ts";
 import { computerOf } from "../../shared/places.ts";
 import { read, Refused, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -68,13 +67,10 @@ function AddProject({ folder }: Props) {
     refetchInterval: ({ state }) =>
       state.data?.tools.some((t) => t.problem) ? 15000 : false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/folder" + folderQuery({ path: chosen, computer }),
-        folderCheck,
-        {
-          signal,
-        },
-      ),
+      read("folder", folderCheck, {
+        values: { path: chosen, computer },
+        signal,
+      }),
   });
   // The project that is in Ducky since a first try, and that had to follow a team.
   const [landed, setLanded] = useState<{ project?: DuckyProject }>();
@@ -86,7 +82,7 @@ function AddProject({ folder }: Props) {
   const mutation = useMutation<DuckyProject | undefined, Error, Adding>({
     mutationKey: holding("add-project"),
     async mutationFn({ before, request, follow }) {
-      const { project } = await send("/api/projects", {
+      const { project } = await send("add-project", {
         ...request,
         ...(await before?.()),
       });

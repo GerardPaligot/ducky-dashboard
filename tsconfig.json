@@ -12,6 +12,7 @@
     "types": ["node", "vite/client"]
   },
   "include": [
+    "before",
     "browser",
     "command",
     "deploy",

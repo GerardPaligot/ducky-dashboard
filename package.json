@@ -5,7 +5,7 @@
   "repository": "github:GerardPaligot/ducky-dashboard",
   "scripts": {
     "start": "tsx --env-file-if-exists=.env server/index.ts",
-    "build": "vite build",
+    "build": "vite build && node scripts/pack-dashboard.mjs",
     "check": "node scripts/check.mjs",
     "format": "prettier --check .",
     "lengths": "node scripts/lengths.mjs",

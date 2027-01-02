@@ -13,13 +13,10 @@ import { type Open } from "../lib/navigation.ts";
 import { prEntry } from "../../shared/state/work.ts";
 import { Checks } from "./ui.tsx";
 
-const address = (query: { id: string; file?: string }) =>
-  "/api/changes?" + new URLSearchParams(query);
-
 const failure = "Cannot read the changes.";
 
 const readChanges = ({ id }: Agent) =>
-  read(address({ id }), agentChanges, { failure });
+  read("changes", agentChanges, { values: { id }, failure });
 
 const tone = (line: string) =>
   line.startsWith("+")
@@ -36,7 +33,10 @@ function Patch({ agent, path }: { agent: Agent; path: string }) {
     placeholderData: (old) => old,
     retry: false,
     queryFn: () =>
-      read(address({ id: agent.id, file: path }), filePatch, { failure }),
+      read("changes", filePatch, {
+        values: { id: agent.id, file: path },
+        failure,
+      }),
   });
   if (patch.isPending) return <p className="muted">Reading…</p>;
   if (patch.isError)

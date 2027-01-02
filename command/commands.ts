@@ -6,10 +6,12 @@ import { linkAnswer, relayKind } from "../shared/schema/relay.ts";
 import { needsAnswer, taskAnswer, workAnswer } from "./answers.ts";
 import { readArguments, type Given, type Option } from "./arguments.ts";
 import { notJson, readInput } from "./input.ts";
-import { findProject, type Place } from "./project.ts";
+import { findProject, taskIn, type Place } from "./project.ts";
+import { runCommand } from "./run.ts";
 import { Failed, Refused, type Asking, type Service } from "./service.ts";
 import { setup } from "./setup-file.ts";
 import { setupCommands } from "./setup.ts";
+import { showCommand } from "./show.ts";
 import { workCommands } from "./work.ts";
 import { needsText, statusText, tasksText, taskText } from "./text.ts";
 
@@ -105,29 +107,15 @@ async function taskPath(given: Given, tools: Own) {
         : await findProject(service, given, tools);
     return pathOf(wanted, project?.id);
   }
-  const { id, name } = await findProject(service, given, tools);
-  const { value } = await service.read(
-    "/api/work?project=" + encodeURIComponent(id),
-    workAnswer,
-  );
-  const number = wanted.replace("#", "");
-  // An ID can have its repository before the number.
-  const task = value.projects
-    .flatMap((p) => p.tasks)
-    .find((t) => t.id === number || t.id.endsWith("#" + number));
-  if (!task)
-    throw new Failed(
-      1,
-      `No open task has this number in ${name}. List them with ducky tasks.`,
-    );
-  return pathOf(task.id, id);
+  const project = await findProject(service, given, tools);
+  return pathOf(await taskIn(service, project, wanted), project.id);
 }
 
-// Only loaded when it is used, because it needs much of the server. It copies the folder of
-// Ducky, so the installed command, which is one file, does not have it.
-async function loadJoin(name: "join" | "leave") {
+// Only loaded when it is used, because it needs more of the folder of Ducky than its code, such
+// as the built page. So the installed command, which is one file, does not have it.
+async function inFolder<Part>(name: string, load: () => Promise<Part>) {
   try {
-    return await import("./join.ts");
+    return await load();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ERR_MODULE_NOT_FOUND")
       throw error;
@@ -137,6 +125,9 @@ async function loadJoin(name: "join" | "leave") {
     );
   }
 }
+
+const loadJoin = (name: "join" | "leave") =>
+  inFolder(name, () => import("./join.ts"));
 
 const overLimit =
   "Ducky has 20 events of this type in this hour, so it only counted this one.";
@@ -229,6 +220,7 @@ export const commands: Command[] = [
     },
   },
   ...workCommands,
+  ...[runCommand, showCommand],
   ...setupCommands,
   setup,
   {
@@ -330,6 +322,23 @@ export const commands: Command[] = [
     run: async () => String(commandVersion),
   },
   {
+    name: "dashboard",
+    usage: "ducky dashboard",
+    about:
+      "Serves the page until you stop it with Ctrl+C. Ducky has a service for this, so use it only for a page of its own: DUCKY_PORT gives its port, and DUCKY_DB the Ducky that it shows.",
+    example: "ducky dashboard",
+    answers: "The address of the page, once it is there.",
+    options: [],
+    kind: "owner",
+    local: true,
+    async run(given) {
+      noValues(given);
+      await inFolder("dashboard", () => import("./dashboard/index.ts"));
+      // It stays open. What it starts ends this process when it cannot.
+      return new Promise<never>(() => {});
+    },
+  },
+  {
     name: "join",
     usage: "ducky join [link]",
     about:
@@ -373,13 +382,13 @@ const help = () =>
 
 // What the owner can only do on the page for now.
 const actions = new Set([
-  ...["launch", "run", "cancel", "accept", "review", "publish"],
+  ...["launch", "cancel", "accept", "review", "publish"],
   ...["add", "create", "new", "remove", "delete", "close", "done"],
   ...["send", "assign"],
 ]);
 
 // Ducky says if the agent around the command is one of its bots. Without an agent, nothing asks
-// it, because `join` and `leave` also work on a computer without Ducky.
+// it, because these commands also work without Ducky.
 async function mayChangeHere(signs: Signs, service: () => Service) {
   if (!signs.agents.length && !signs.unclear) return;
   try {

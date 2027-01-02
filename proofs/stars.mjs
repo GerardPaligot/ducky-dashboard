@@ -213,7 +213,7 @@ await prove(async (tools) => {
   const asked = [];
   // How the next requests end. Each waits for it.
   let answer = Promise.withResolvers();
-  await page.route("**/api/stars", async (route) => {
+  await page.route("**/api/page/star", async (route) => {
     const request = route.request().postDataJSON();
     asked.push(request.starred);
     const { status, error } = await answer.promise;
@@ -234,7 +234,7 @@ await prove(async (tools) => {
   assert.deepEqual(await inSidebar(), [other.name]);
   assert.deepEqual(synthetic.starred, undefined);
   answer.resolve({ status: 200 });
-  await page.waitForResponse("**/api/snapshot");
+  await page.waitForResponse("**/api/page/overview");
   assert.deepEqual(synthetic.starred, [other.id]);
   assert.deepEqual(await inSidebar(), [other.name]);
   assert.equal(await toast.count(), 0);
@@ -247,11 +247,12 @@ await prove(async (tools) => {
   await unstar(other.name).waitFor();
   assert.deepEqual(asked, [false]);
   const second = page.waitForResponse(
-    (r) => r.url().endsWith("/api/stars") && r.request().postDataJSON().starred,
+    (r) =>
+      r.url().endsWith("/api/page/star") && r.request().postDataJSON().starred,
   );
   answer.resolve({ status: 200 });
   await second;
-  await page.waitForResponse("**/api/snapshot");
+  await page.waitForResponse("**/api/page/overview");
   assert.deepEqual(asked, [false, true]);
   assert.deepEqual(synthetic.starred, [other.id]);
   assert.deepEqual(await inSidebar(), [other.name]);

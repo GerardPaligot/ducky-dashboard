@@ -37,7 +37,7 @@ async function answer(page) {
     projects: [{ id: listId, name: "Beds" }],
   };
   const overview = {
-    ...{ agents: [], prs: [], errors: {}, csrf: "proof", tasks: [task] },
+    ...{ agents: [], prs: [], errors: {}, tasks: [task] },
     held: [
       {
         ...{ projectId, agents: [], prs: [] },
@@ -75,24 +75,24 @@ async function answer(page) {
     if (request.method() === "POST") {
       const body = request.postDataJSON();
       posts.push([pathname, body]);
-      if (pathname === "/api/task-commands") {
+      if (pathname === "/api/page/save-commands") {
         const revision = (body.revision ?? 0) + 1;
         return reply({ id: body.id ?? listId, revision });
       }
-      if (pathname === "/api/task-ends") return reply({ ok: true });
+      if (pathname === "/api/page/end-task") return reply({ ok: true });
       return reply({ error: "Not now. Nothing was changed." }, 409);
     }
-    if (pathname === "/api/task-commands")
+    if (pathname === "/api/page/task-commands")
       return server.commands
         ? reply(server.commands)
         : reply({ error: "No commands now." }, 500);
-    if (pathname === "/api/folder")
+    if (pathname === "/api/page/folder")
       return reply({
         ...{ id: root, name: "app", repository: "example/app", added: true },
         tools: [{ id: "paseo", known: true }],
         ...{ workspaces: [], links: [] },
       });
-    if (pathname.includes("/tasks/")) return reply({ task, prs: [] });
+    if (pathname === "/api/page/task") return reply({ task, prs: [] });
     return reply(overview);
   });
   return server;
@@ -280,13 +280,15 @@ const saving = prove(async (demo) => {
   await dialog.getByRole("alert").getByText("Not now.").waitFor();
   await button("Try again").click();
   await dialog.getByRole("alert").getByText("Not now.").waitFor();
-  const saves = server.posts.filter(([path]) => path === "/api/task-commands");
+  const saves = server.posts.filter(
+    ([path]) => path === "/api/page/save-commands",
+  );
   assert.deepEqual(
     saves.map(([, body]) => [body.id, body.revision, body.list]),
     [[listId, 3, "beds list --all"]],
   );
   const links = server.posts.filter(
-    ([path]) => path === "/api/projects/services",
+    ([path]) => path === "/api/page/change-services",
   );
   assert.equal(links.length, 2);
   for (const [, body] of links)
@@ -323,7 +325,8 @@ const saving = prove(async (demo) => {
   await row.getByRole("button", { name: "Try again" }).click();
   const ask = row.getByRole("group", { name: /^It can have worked already/ });
   await ask.getByRole("button", { name: "Run it again" }).click();
-  const sent = () => server.posts.filter(([path]) => path === "/api/task-ends");
+  const sent = () =>
+    server.posts.filter(([path]) => path === "/api/page/end-task");
   for (let i = 0; i < 50 && !sent().length; i++) await page.waitForTimeout(20);
   assert.deepEqual(
     sent().map(([, { tries, type }]) => [type, tries]),
@@ -364,7 +367,7 @@ const device = prove(async (demo) => {
     await dialog.getByRole("button", { name: "Mark as done" }).count(),
     0,
   );
-  assert(!asked.includes("/api/task-commands"));
+  assert(!asked.includes("/api/page/task-commands"));
 });
 
 await Promise.all([adding, ending, saving, device]);

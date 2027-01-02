@@ -7,14 +7,13 @@ import {
   useOff,
 } from "../lib/clicking.ts";
 import { useForm } from "../lib/forms.ts";
-import { callOf } from "../../shared/start-build.ts";
 import { useNewWork } from "../lib/written.ts";
 import { useState } from "react";
 import { type Draft } from "../components/AgentActions.tsx";
 import { NewAgent, type Sent } from "../components/NewAgent.tsx";
 import { DuckyContext, useDucky } from "../lib/ducky.ts";
 import { launchedOf, launchNotice, startOf } from "../lib/launch.ts";
-import { planNotice, type Awaited } from "../lib/plans.ts";
+import { planNotice } from "../lib/plans.ts";
 import { withPull, type Popup } from "../lib/popup.ts";
 import { useSnapshots } from "../lib/snapshots.ts";
 import {
@@ -82,15 +81,8 @@ function Launch(draft: Draft) {
     ...{ id: challenge.design.taskId, title: challenge.design.title, url: "" },
     ...tasks.find((t) => t.id === challenge.design.taskId),
   };
-  // The end of a start of any kind. `build` is the launch whose design comes first.
-  function send(
-    { request, ...choices }: Sent,
-    {
-      build,
-      awaited,
-      refine,
-    }: { build?: Sent; awaited?: Awaited; refine?: true } = {},
-  ) {
+  // The end of a start of any kind.
+  function send({ awaited, call, first: request }: Sent) {
     const task = listed.find((t) => t.id === request.taskId);
     const about = onLaunch(request, project!.repository, view, other);
     const on = challenge
@@ -104,7 +96,7 @@ function Launch(draft: Draft) {
       project!.name;
     const sent = challenge
       ? "Second opinion started"
-      : build
+      : call.kind === "design"
         ? "Design started"
         : existingAgentId
           ? "Sent to agent"
@@ -132,12 +124,6 @@ function Launch(draft: Draft) {
           start: startOf(title, request),
         }),
     };
-    const call = callOf(build?.request ?? request, {
-      ...{ ...choices, refine, replaces: plan?.id },
-      awaited: awaited?.condition,
-      designer: build ? request : request.designer,
-      challenges: challenge?.design.id,
-    });
     function accept() {
       switch (call.kind) {
         case "split":
@@ -189,10 +175,6 @@ function Launch(draft: Draft) {
         agents={data.agents}
         off={off}
         submit={send}
-        submitDesign={(request, build) => {
-          const { request: _, ...choices } = build;
-          send({ request, ...choices }, { build });
-        }}
         cancel={close}
       />
     </>

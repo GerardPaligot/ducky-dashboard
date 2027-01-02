@@ -1,7 +1,6 @@
 // Where the agent of a start runs, and with which tool, account and model. Each option of the
 // command changes one part, as the form of the page does.
 import { type ComputerId } from "../../shared/places.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -43,7 +42,7 @@ export function computerAsked(
 export async function setupOf(
   reads: StartReads,
   project: DuckyProject,
-  bot: Pick<Bot, "id" | "settings">,
+  bot: { id?: string; settings: Setup },
   asked: {
     account?: string;
     model?: string;

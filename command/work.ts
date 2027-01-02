@@ -7,7 +7,7 @@ import { checkWait, confirmed } from "./confirm.ts";
 import { readFields } from "./input.ts";
 import { noProject } from "./project.ts";
 import { Failed, type Service } from "./service.ts";
-import { clean } from "./text.ts";
+import { clean } from "./clean.ts";
 import { hereAnswer } from "./answers.ts";
 import { actionList, type ActionList } from "../shared/schema/confirmations.ts";
 

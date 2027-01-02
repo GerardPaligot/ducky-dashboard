@@ -1,3 +1,4 @@
+import { computerWords } from "../../shared/state/project-words.ts";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, CircleX, Plus, RefreshCw } from "lucide-react";
 import { useId, useState } from "react";
@@ -57,7 +58,7 @@ const useComputers = () =>
         ? 3_000
         : 30_000,
     queryFn: ({ signal }) =>
-      read("/api/computers", computerList, {
+      read("computers", computerList, {
         signal,
         failure: "Cannot read the other computers.",
       }),
@@ -289,12 +290,7 @@ function ComputerCard({
       )}
       {reason && now.on && <small className="waiting">{reason}</small>}
       {!remote && !now.on && <Allows name={name} />}
-      {pairing && !now.on && (
-        <small>
-          Ducky asks it nothing while it is off. A command that already runs
-          there finishes. Its work waits until you turn it on.
-        </small>
-      )}
+      {pairing && !now.on && <small>{computerWords.off}</small>}
       {!remote && (
         <ConnectionField
           computer={{ name, pairing, ssh }}
@@ -512,7 +508,7 @@ export function Computers() {
             </div>
           )}
           {!computers.length && !joined.length && !adds && (
-            <p className="muted">Every agent works on this Mac.</p>
+            <p className="muted">{computerWords.only}</p>
           )}
           {problem && <p className="waiting">{problem}</p>}
           {remote ? (

@@ -25,7 +25,8 @@ function RoadmapPrompts({ id }: Props) {
     staleTime: 0,
     gcTime: 0,
     queryFn: ({ signal }) =>
-      read(`/api/roadmaps/${id}/prompts`, answer, {
+      read("roadmap-prompts", answer, {
+        values: { id },
         signal,
         failure: "Ducky could not read the prompts.",
       }),

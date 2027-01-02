@@ -20,7 +20,10 @@ async function remote(t: TestContext) {
   const db = new DatabaseSync(dbPath);
   t.after(() => db.close());
   const { act } = terminal({
-    ...{ page: () => ({ origin: ducky.origin }), root: folder("none") },
+    ...{
+      page: () => ({ origin: ducky.origin, socket: ducky.socket }),
+      root: folder("none"),
+    },
     services: { dbPath },
   } as unknown as Parameters<typeof terminal>[0]);
   const json = async (...args: string[]) => {

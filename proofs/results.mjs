@@ -708,7 +708,7 @@ await prove(async (demo) => {
   let answer, refusal, suggested, held;
   let [asked, reads] = [0, 0];
   const posts = [];
-  await page.route("**/api/results*", async (route) => {
+  await page.route(/\/api\/page\/(judge-result|results\?)/, async (route) => {
     const request = route.request();
     if (request.method() === "POST") {
       posts.push(request.postDataJSON());
@@ -726,7 +726,7 @@ await prove(async (demo) => {
     );
   });
   let [costs, costReads] = [undefined, 0];
-  await page.route("**/api/costs/project*", async (route) => {
+  await page.route("**/api/page/project-costs*", async (route) => {
     costReads++;
     const json = await costs;
     return route.fulfill(
@@ -735,7 +735,7 @@ await prove(async (demo) => {
         : { status: 500, json: { error: "The costs did not answer." } },
     );
   });
-  await page.route("**/api/results/suspects*", (route) => {
+  await page.route("**/api/page/suspects*", (route) => {
     asked++;
     assert.match(route.request().url(), /pull=42$/);
     return route.fulfill(
@@ -796,7 +796,7 @@ await prove(async (demo) => {
   const item = { taskId: "123" };
   recorded.causes = [{ projectId, item, cause: 8, at }];
   await caused.getByRole("textbox").fill("8");
-  const reread = page.waitForResponse((r) => r.url().includes("/api/results?"));
+  const reread = page.waitForResponse("**/api/page/results?*");
   await caused.getByRole("button", { name: "Save" }).click();
   await caused.getByRole("link", { name: "#8" }).waitFor();
   await reread;
@@ -942,7 +942,7 @@ await prove(async (demo) => {
   await dialog.getByText("How its steps ended").waitFor();
   assert.deepEqual([reads, costReads], known);
   await close();
-  const again = page.waitForResponse("**/api/costs/project*");
+  const again = page.waitForResponse("**/api/page/project-costs*");
   await button("Refresh").click();
   await again;
   assert.deepEqual([reads, costReads], [known[0] + 1, known[1] + 1]);
@@ -952,7 +952,7 @@ await prove(async (demo) => {
 
   answer = undefined;
   reads = 0;
-  const refreshed = page.waitForResponse(/\/api\/projects\/[^/]+$/);
+  const refreshed = page.waitForResponse(/\/api\/page\/project\?/);
   await button("Refresh").click();
   await refreshed;
   assert.equal(reads, 0);

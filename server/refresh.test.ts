@@ -11,7 +11,7 @@ import { keepInventories } from "./orchestrators/index.ts";
 import { type Inventory } from "./orchestrators/inventory.ts";
 import { createPaseo } from "../services/paseo/server.ts";
 import { createChanges, share } from "./refresh.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { githubAnswer } from "../services/github/github.fixture.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
@@ -268,7 +268,7 @@ async function world(
     return args[0] === "api" ? { login: "owner" } : [];
   };
   const sources = sourcesOf(run);
-  const { local, observe } = createDucky({
+  const { csrf, local, observe } = openPage({
     ...fakeServices,
     ...sources,
     shared,
@@ -288,14 +288,14 @@ async function world(
   const read = (route: string) => fetch(base + "/api/" + route);
   const get = async (route = "snapshot"): Promise<Snapshot> =>
     (await read(route)).json();
-  const { csrf } = await get();
+  await get();
   const post = (route: string, body: unknown) =>
     fetch(base + "/api/" + route, {
       method: "POST",
       headers: {
         origin: base,
         "content-type": "application/json",
-        "x-ducky-token": csrf!,
+        "x-ducky-token": csrf,
       },
       body: JSON.stringify(body),
     });

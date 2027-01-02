@@ -11,7 +11,9 @@
 // Each finished agent leaves a file in the cache, and does not run again. When one fails, no
 // other one starts: the same command goes on later. It never reaches Ducky or GitHub.
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { giveKinds } from "../server/finding-kinds.ts";
@@ -70,7 +72,7 @@ const replaced = (text, from, to) => {
 };
 
 // What the agent of a workflow that reviews in Ducky gets, before its pull request.
-function promptFor({ name, profile }, { address, commit, requestId }) {
+function promptFor({ name, profile }, { commit, requestId }) {
   const request = {
     ...{ requestId, projectId: project.id, profile, revision: commit },
     ...{ taskId: repository + "#42", instructions: "", prompt: "" },
@@ -93,7 +95,7 @@ function promptFor({ name, profile }, { address, commit, requestId }) {
   const reporting =
     filled + "\n" + reportRules("review", profile, partsIn(prompt));
   return fillLocal(giveKinds(reporting, request, { inDucky: true, project }), {
-    ...{ address, key },
+    key,
   });
 }
 
@@ -103,8 +105,7 @@ const hashOf = (one, variant) =>
     .update(
       JSON.stringify([
         promptFor(variant, {
-          ...{ address: "<address>", commit: "<commit>" },
-          requestId: "<request>",
+          ...{ commit: "<commit>", requestId: "<request>" },
         }).replaceAll(project.id, "<project>"),
         // How it calls Ducky.
         aboutCommand("<command>"),
@@ -163,7 +164,7 @@ async function play({ commit }, built, parts) {
 }
 
 // Sends the known problems of its part, and one that is wrong, in place of a real agent.
-async function pretend({ name, one, variant }, { address, commit, parts }) {
+async function pretend({ name, one, variant }, { commit, parts, socket }) {
   if (existsSync(join(cache, "fail-" + name)))
     return { error: Error("It was asked to fail."), stdout: "" };
   const findings = one.problems
@@ -189,12 +190,19 @@ async function pretend({ name, one, variant }, { address, commit, parts }) {
       parts: parts.map((part) => ({ part, checked: "All of it.", leftOut: 0 })),
     }),
   };
-  const response = await fetch(address + reviewPath, {
-    ...{ method: "POST", headers },
-    body: JSON.stringify({ findings, report }),
-  });
+  const [response] = await once(
+    request({
+      ...{ socketPath: socket, path: reviewPath, method: "POST", headers },
+    }).end(JSON.stringify({ findings, report })),
+    "response",
+  );
+  response.resume();
   const result = {
-    ...{ type: "result", result: `HTTP ${response.status}`, duration_ms: 1000 },
+    ...{
+      type: "result",
+      result: `HTTP ${response.statusCode}`,
+      duration_ms: 1000,
+    },
     usage: { input_tokens: 10, output_tokens: 5 },
   };
   return { stdout: JSON.stringify(result) };
@@ -215,27 +223,22 @@ await eachCase(
     const { commit } = made;
     const parts = variant.name === "after" ? [...allParts] : [];
     const ducky = await play(made, built, parts);
-    const { address } = ducky;
     const { error, stdout } = tried
-      ? await pretend(job, { address, commit, parts })
-      : await runAgent(
-          promptFor(variant, { address, commit, requestId }),
-          built,
-          {
-            ...{ longest: 15 * 60_000, model },
-            tools: [
-              ...sending.tools,
-              // The Simplifier has to try each removal in a copy.
-              ...(variant.name === "simplifier"
-                ? ["cp", "mktemp", "node", "npm"].map((c) => `Bash(${c}:*)`)
-                : []),
-            ],
-            more: [
-              ...sending.more(built),
-              ...["--output-format", "stream-json", "--verbose"],
-            ],
-          },
-        );
+      ? await pretend(job, { commit, parts, socket: ducky.socket })
+      : await runAgent(promptFor(variant, { commit, requestId }), built, {
+          ...{ ducky, longest: 15 * 60_000, model },
+          tools: [
+            ...sending.tools,
+            // The Simplifier has to try each removal in a copy.
+            ...(variant.name === "simplifier"
+              ? ["cp", "mktemp", "node", "npm"].map((c) => `Bash(${c}:*)`)
+              : []),
+          ],
+          more: [
+            ...sending.more(built),
+            ...["--output-format", "stream-json", "--verbose"],
+          ],
+        });
     ducky.close();
     const { commands, last, result } = saidBy(stdout);
     const { answer, refused } = ducky.seen;

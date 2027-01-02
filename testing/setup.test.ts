@@ -1,5 +1,5 @@
 import "./setup.ts";
-import { folder } from "./folder.ts";
+import { folder, shortFolder } from "./folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -105,6 +105,22 @@ test("Nothing stays after a test file, also when it fails or closed a folder", (
   assert.deepEqual(readdirSync(tmp), before);
 });
 
+test("A short folder is for a socket, whatever the place of the others, and goes too", () => {
+  const { path, close } = shortFolder();
+  // macOS takes about 103 bytes, and `tsx` adds its own folder and file.
+  assert.ok(path.length < 60, path);
+  close();
+  assert.ok(!existsSync(path));
+  const say = `const { path } = shortFolder(); writeFileSync(join(path, "a"), path);
+    writeFileSync(join(tmpdir(), "../said"), path);`;
+  const tmp = join(folder("long"), "a".repeat(90));
+  mkdirSync(tmp);
+  run(`import { shortFolder } from ${folders}; ${say} ${passes}`, tmp);
+  const said = readFileSync(join(tmp, "said"), "utf8");
+  assert.ok(said.length < 60, said);
+  assert.ok(!existsSync(said));
+});
+
 test("`npm test` refuses Git and removes the folders of a file that forgets the setup", () => {
   const tmp = folder("tmp");
   const text = `test("starts", () => {
@@ -192,7 +208,8 @@ test("Every test file imports the setup first, and the list has only test files"
 
 test("Tests, fixtures and proofs make their temporary folders in one place", () => {
   // Ducky and its release make some of their own.
-  const own = /^(server|deploy|browser|shared)\/(?!.*(\.test|fixture)\.tsx?$)/;
+  const own =
+    /^(server|command|deploy|browser|shared)\/(?!.*(\.test|fixture)\.tsx?$)/;
   const makes = /mkdtemp|\btmpdir\b|\bTMPDIR\b/;
   for (const text of ['const p = join(tmpdir(), "x")', "process.env.TMPDIR"])
     assert.ok(makes.test(text), text);

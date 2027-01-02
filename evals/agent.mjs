@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { openCommand } from "../server/command.ts";
 import { aboutCommand } from "../server/keys.ts";
-import { withCommand } from "../shared/call.ts";
+import { commandBlank, giveCommand } from "../shared/call.ts";
 import { versionHeader } from "../shared/command-version.ts";
 import { folder } from "../testing/folder.ts";
 
@@ -219,24 +219,27 @@ const placeOf = ({ bin, file, tree }, { env, longest }) => ({
 
 // One at a time, because each one stops the program that the others use to make theirs.
 let last = Promise.resolve();
-const commandAt = (address, root) =>
+const commandAt = (socket, root) =>
   (last = last.then(() =>
     openCommand({
-      ...{ address, dbPath: join(root, "ducky.sqlite"), home: root },
+      ...{ socket, dbPath: join(root, "ducky.sqlite"), home: root },
+      // Only an agent on another computer uses it.
+      address: "http://127.0.0.1:1",
       note: console.error,
     }).at(),
   ));
 
 // The prompt as Ducky gives it: the key is in a private file, and each call uses the
-// command, which the agent can run without a question.
-async function handOver(prompt, { root }, tools) {
-  const address = /http:\/\/127\.0\.0\.1:\d+/.exec(prompt)?.[0];
-  if (!address || !prompt.includes(key)) return { prompt, tools };
-  const command = await commandAt(address, root);
-  if (!command) throw Error("The command of Ducky does not run here.");
+// command, which the agent can run without a question. `ducky` is what `playDucky` gave.
+async function handOver(prompt, { root }, { ducky, tools }) {
+  if (!ducky) return { prompt, tools };
+  const command = await commandAt(ducky.socket, root);
   const file = join(root, "one.header");
   writeFileSync(file, `Authorization: Bearer ${key}\n`, { mode: 0o600 });
-  const safe = withCommand(prompt, key, { command, file });
+  const safe = giveCommand(prompt, key, { command, file }).replaceAll(
+    commandBlank,
+    command,
+  );
   if (safe.includes(key))
     throw Error("A call of this prompt has another form.");
   return {
@@ -247,7 +250,7 @@ async function handOver(prompt, { root }, tools) {
 
 // What a real agent prints, and what went wrong.
 export async function runAgent(prompt, built, options) {
-  const given = await handOver(prompt, built, options.tools);
+  const given = await handOver(prompt, built, options);
   return new Promise((resolve) => {
     const agent = execFile(
       "claude",
@@ -294,7 +297,7 @@ export async function converse(prompt, built, options, reply) {
 // Plays the two requests of Ducky at this path. `take` gets the JSON of the agent, and says
 // what is wrong with it, or gives a whole answer with its status.
 export async function playDucky(path, state, take) {
-  const server = createServer(async (req, res) => {
+  const answer = async (req, res) => {
     const send = (status, value) =>
       res
         .writeHead(status, { "content-type": "application/json" })
@@ -315,12 +318,11 @@ export async function playDucky(path, state, take) {
     if (problem?.status) return send(problem.status, problem.body);
     if (problem) return send(400, { ...problem, how });
     send(200, { ok: true });
-  });
-  await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  return {
-    address: "http://127.0.0.1:" + server.address().port,
-    close: () => server.close(),
   };
+  const socket = join(folder("played"), "command.sock");
+  const server = createServer(answer);
+  await new Promise((done) => server.listen(socket, done));
+  return { socket, close: () => server.close() };
 }
 
 // Does so many cases at the same time, each in its own folder.

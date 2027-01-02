@@ -14,7 +14,7 @@ await prove(async (tools) => {
   const session = agents.getByRole("radio", { name: /Test session/ });
   const { synthetic, scoped, projectId } = await answerProject(page);
   const launches = [];
-  await page.route("**/api/launch", (route) => {
+  await page.route("**/api/page/launch", (route) => {
     const req = route.request();
     assert.equal(req.headers()["x-ducky-token"], "example");
     const launch = req.postDataJSON();
@@ -125,7 +125,7 @@ await prove(async (tools) => {
   await reasoning.selectOption("low");
   await shot("pr-feedback-new");
   const freshPrompt = await readPrompt();
-  await sends(page, "/api/launch", () => button("Start Fixer").click());
+  await sends(page, "/api/page/launch", () => button("Start Fixer").click());
   await working.getByText("New review fixer").waitFor();
   assert.equal(launches.length, 3);
   assert.equal(launches[2].projectId, projectId);
@@ -151,7 +151,7 @@ await prove(async (tools) => {
     /pull\/42[\s\S]*comments[\s\S]*verification succeeds[\s\S]*push/i,
   );
   await shot("pr-feedback-reuse");
-  await sends(page, "/api/launch", () => button("Send to agent").click());
+  await sends(page, "/api/page/launch", () => button("Send to agent").click());
   await working.getByText("Test session").waitFor();
   assert.equal(launches.length, 4);
   assert.equal(launches[3].existingAgentId, "sample1");
@@ -193,7 +193,7 @@ await prove(async (tools) => {
   assert.equal(await button("Create a bot").count(), 0);
   assert.match(await readPrompt(), /Investigate the cause/);
   await shot("reuse-without-bot");
-  await sends(page, "/api/launch", () => button("Send to agent").click());
+  await sends(page, "/api/page/launch", () => button("Send to agent").click());
   await dialog.getByRole("link", { name: "Open Asana" }).waitFor();
   assert.equal(launches.length, 5);
   assert.equal(launches[4].existingAgentId, "sample1");

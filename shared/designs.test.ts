@@ -6,6 +6,7 @@ import { teamId } from "./schema/team.ts";
 import { useWorkbench } from "./harness.fixture.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { asCurl } from "../before/prompts.ts";
 import {
   cannotWork,
   countWords,
@@ -199,7 +200,7 @@ test("A prompt that was approved when helpers only read is made again", () => {
     if (harness === "ducky") setHarnesses(() => ({}));
     const now = messages();
     for (const [name, text] of Object.entries(prompts))
-      assert.equal(digest(beforeSharing(now.get(name)!)), text, name);
+      assert.equal(digest(asCurl(beforeSharing(now.get(name)!))), text, name);
   }
   useWorkbench();
 });
@@ -211,7 +212,7 @@ test("Without its helpers, the prompt of a builder is the one from before them",
     ["auto, follow", "6a900a78a9d5f5b1"],
     ["perf-improver, follow", "b386866db71591d0"],
   ])
-    assert.equal(digest(beforeHelpers(now.get(name)!)), known, name);
+    assert.equal(digest(asCurl(beforeHelpers(now.get(name)!))), known, name);
 });
 
 test("Without the skill, the prompt of a builder is the one from before it", () => {
@@ -223,7 +224,11 @@ test("Without the skill, the prompt of a builder is the one from before it", () 
     ["auto, follow", "a2d30c8a118d4203"],
     ["perf-improver, follow", "3cee22b3356ac923"],
   ])
-    assert.equal(digest(withoutSkill(asBefore(now.get(name)!))), known, name);
+    assert.equal(
+      digest(asCurl(withoutSkill(asBefore(now.get(name)!)))),
+      known,
+      name,
+    );
   useWorkbench();
 });
 

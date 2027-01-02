@@ -1,5 +1,5 @@
+import { mergingWords } from "../../shared/state/workflow-words.ts";
 import { FormNote } from "../components/ClickNotes.tsx";
-import { closedNames } from "../../services/index.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useKept } from "../lib/forms.ts";
 import { asksOnly, decidesAlone } from "../../shared/asking.ts";
@@ -32,22 +32,16 @@ function ConfirmMerging({ project }: Props) {
     <>
       <Dialog.Title>Let Ducky merge in {name}?</Dialog.Title>
       <FormNote />
-      <p>
-        The Chief of Staff decides if the work is finished. Then Ducky merges
-        the pull request, and you get one notification with its decisions. A{" "}
-        {closedNames()} that needs no pull request is completed in the same way,
-        with its result as a comment.
-      </p>
+      <p>{mergingWords.does()}</p>
       <p>
         {decidesAlone} {asksOnly}
       </p>
       <ul className="merge-risks">
-        <li className="waiting">
-          Nobody else looks at the work before it is merged.
-        </li>
-        <li>Ducky starts an agent that failed again, once and without you.</li>
-        <li>It does not fit a project where a merge also deploys.</li>
-        <li>It does not fit a repository that belongs to a company.</li>
+        {mergingWords.risks.map((risk, i) => (
+          <li key={risk} className={i ? undefined : "waiting"}>
+            {risk}
+          </li>
+        ))}
         <PublicRisk project={project} />
       </ul>
       {offers && (
@@ -61,7 +55,7 @@ function ConfirmMerging({ project }: Props) {
         </label>
       )}
       <p>
-        You can go back to <b>You</b> at any time. No merge starts after that.
+        You can go back to <b>You</b> at any time. {mergingWords.after}
       </p>
       <div className="flex justify-end gap-2">
         <button className="secondary" onClick={close}>

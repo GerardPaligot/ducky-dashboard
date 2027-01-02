@@ -1,3 +1,5 @@
+import { teamWords } from "../../shared/state/team-words.ts";
+import { botWords } from "../../shared/state/bot-words.ts";
 import { hasCode } from "../../shared/tasks.ts";
 import { ChevronRight, CopyPlus, Plus, Users } from "lucide-react";
 import { useId, useState } from "react";
@@ -16,7 +18,7 @@ import { isTeam } from "../lib/team.ts";
 import { toolsOf } from "../../shared/state/work.ts";
 import { placeOf } from "./Accounts.tsx";
 import { AgentFields, SetupLine, useAgentChoice } from "./AgentFields.tsx";
-import { concurrency, Uses } from "./BotForm.tsx";
+import { Uses } from "./BotForm.tsx";
 import {
   BotCost,
   BotResult,
@@ -96,7 +98,7 @@ function Bots({
           New bot
         </button>
       </h2>
-      <p className="muted">{concurrency}</p>
+      <p className="muted">{botWords.concurrency}</p>
       {!inTeam && bots.length > 0 && (
         <div className="team-actions">
           <button
@@ -175,9 +177,7 @@ function Bots({
           {teams.length > 0 && (
             <div className="panel add-team">
               <p>
-                {only
-                  ? "Use your usual bots and workflow, and get each later change of them:"
-                  : "Use the bots and the workflow of one of your teams, and get each later change of them:"}{" "}
+                {teamWords.offers(!!only)}{" "}
                 {new Intl.ListFormat("en").format(names.map((n) => n.name))}.
               </p>
               <button className="primary" onClick={follow}>
@@ -227,9 +227,7 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
               <AgentFields choice={choice} />
             )}
             {posts && canReview(kind) && (
-              <small className="block">
-                It posts no comment. You can change that in its settings.
-              </small>
+              <small className="block">{botWords.silent}</small>
             )}
           </fieldset>
         ))}

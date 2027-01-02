@@ -27,7 +27,7 @@ await prove(async ({ page, base, button, shot }) => {
   // The button waits for a new refresh.
   synthetic.errors = {};
   synthetic.refresh = { age: 0, running: false };
-  const asked = page.waitForRequest("**/api/snapshot?now");
+  const asked = page.waitForRequest("**/api/page/overview?now=1");
   await button("Refresh").click();
   await asked;
   await page.getByText("No pull requests here.").waitFor();
@@ -42,7 +42,7 @@ await prove(async ({ page, base, map, dialog, shot }) => {
   const [, task] = scoped.tasks;
   task.readAt = 1000;
   const renamed = { ...task, title: "Renamed task", readAt: 2000 };
-  await page.route("**/api/projects/*/tasks/123", (route) =>
+  await page.route("**/api/page/task?*task=123", (route) =>
     route.fulfill({ json: { task: renamed, prs: [] } }),
   );
   await page.goto(base + "/#projects/" + projectId + "/tasks");
@@ -65,14 +65,16 @@ await prove(async ({ page, base, button, shot }) => {
     page.getByText(`No answer in time from ${name}. Ducky shows what it had.`);
   await said("GitHub").waitFor();
   synthetic.refresh = { age: 0, running: false };
-  const asked = page.waitForRequest("**/api/snapshot?now");
+  const asked = page.waitForRequest("**/api/page/overview?now=1");
   await button("Refresh").click();
   await asked;
   await said("GitHub").waitFor({ state: "detached" });
   // The project that is open is read too.
   scoped.refresh = late("Asana");
   await page.goto(base + "/#projects/" + projectId + "/tasks");
-  const project = page.waitForRequest(`**/api/projects/${projectId}?now`);
+  const project = page.waitForRequest(
+    `**/api/page/project?id=${projectId}&now=1`,
+  );
   await button("Refresh").click();
   await project;
   await said("Asana").waitFor();
@@ -84,7 +86,7 @@ await prove(async ({ page, base, button, shot }) => {
 await prove(async ({ page, base, button, shot }) => {
   await answerProject(page);
   const held = Promise.withResolvers();
-  await page.route("**/api/projects/*/pulls*", async (route) => {
+  await page.route("**/api/page/pulls?*", async (route) => {
     await held.promise;
     await route.fulfill({ status: 500, json: { error: "No answer." } });
   });
@@ -97,7 +99,7 @@ await prove(async ({ page, base, button, shot }) => {
   await failed.getByRole("button", { name: "Retry" }).waitFor();
   assert.equal(await page.getByText("No pull requests here.").count(), 0);
   await shot("failed-list");
-  const asked = page.waitForRequest("**/api/projects/*/pulls?now");
+  const asked = page.waitForRequest("**/api/page/pulls?*now=1");
   await button("Refresh").click();
   await asked;
 });
@@ -113,7 +115,7 @@ await prove(async ({ page, base, button }) => {
     ...{ review: "requested", reviewRequestedFromMe: true, mine: false },
   };
   let asked = 0;
-  await page.route("**/api/projects/*/pulls*", (route) => {
+  await page.route("**/api/page/pulls?*", (route) => {
     const old = !asked++;
     const readAt = new Date(Date.now() - (old ? 3_600_000 : 0)).toISOString();
     return route.fulfill({ json: { prs: old ? [] : [pr], readAt } });

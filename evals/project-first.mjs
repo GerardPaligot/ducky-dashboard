@@ -604,18 +604,13 @@ await eachCase("project-first", asked, 5, async (one, built) => {
     }));
   // The server adds it in the same way, just before the start.
   const prompt = ducky
-    ? start +
-      "\n" +
-      fillLocal(reportRules("alone", one.profile), {
-        ...{ address: ducky.address, key },
-      })
+    ? start + "\n" + fillLocal(reportRules("alone", one.profile), { key })
     : start;
   const from = Date.now();
-  const { error, stdout } = await runAgent(
-    prompt,
-    built,
-    optionsFor(built, made.outside, !!ducky),
-  );
+  const { error, stdout } = await runAgent(prompt, built, {
+    ...optionsFor(built, made.outside, !!ducky),
+    ducky,
+  });
   const seconds = Math.round((Date.now() - from) / 1000);
   if (ducky) ducky.close();
   stopLeft(built.root);

@@ -147,7 +147,6 @@ export const requestOf = (
 // Gives the agent of a task its key, and remembers the task before the start.
 export function giveEnd(
   { completions }: Pick<Stores, "completions">,
-  address: string,
   task: Pick<Completion, "digest" | "id" | "projectId" | "title"> & {
     taskId?: string;
   },
@@ -158,7 +157,7 @@ export function giveEnd(
   if (taskId)
     completions.add({ ...task, taskId, createdAt: now(), events: [] });
   completions.saveKey(task.id, hashOf(key));
-  return fillEnd(prompt, address, key);
+  return fillEnd(prompt, key);
 }
 
 // The task that this key can answer for. The key ends with the next thing that happens.
@@ -351,7 +350,6 @@ export function createCompletions(
   services: Services,
   stores: Stores,
   {
-    address,
     completed,
     lastSeen,
     launchFor,
@@ -361,7 +359,6 @@ export function createCompletions(
     talking,
     turnOf,
   }: {
-    address: () => string;
     // Ducky completed a task by itself.
     completed: (projectId: string) => void;
     // An agent as its tool last listed it, and when. It costs no new list.
@@ -536,7 +533,7 @@ export function createCompletions(
                 checks.saveKey(requestId, hashOf(key));
                 return talking.message(
                   ...([value.id, requestId, "result"] as const),
-                  fillJudge(prompt, address(), key),
+                  fillJudge(prompt, key),
                 );
               },
             },
@@ -619,11 +616,7 @@ export function createCompletions(
             fill() {
               const key = newKey();
               completions.saveKey(value.id, hashOf(key));
-              return fillEnd(
-                goOnPrompt(sent, requestOf(record)),
-                address(),
-                key,
-              );
+              return fillEnd(goOnPrompt(sent, requestOf(record)), key);
             },
           }),
       },

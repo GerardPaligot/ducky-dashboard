@@ -25,21 +25,12 @@ function use({ value: { url } }: Call<{ url: string | null }>) {
 
 export const relay: Route[] = [
   {
-    method: "GET",
-    path: "/api/relay",
-    answer: (): RelayAnswer => ({ csrf: "", ...now }),
+    call: "relay",
+    answer: (): RelayAnswer => now,
   },
-  { method: "POST", path: "/api/relay", answer: use },
+  { call: "use-relay", answer: use },
   {
-    method: "POST",
-    path: "/api/relay/link",
-    answer() {
-      throw new Refusal(409, "The demo cannot pair computers.");
-    },
-  },
-  {
-    method: "POST",
-    path: "/api/relay/remove",
+    call: "remove-from-relay",
     answer({ value: { id } }: Call<{ id: string }>) {
       now = { ...now, pairings: now.pairings.filter((p) => p.id !== id) };
     },

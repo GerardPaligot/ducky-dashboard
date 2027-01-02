@@ -177,8 +177,8 @@ await eachCase("splits", cases, tasks.length, async (task, built) => {
     const prompt = launchPrompt(request, {
       ...{ agents: [], errors: {}, prs: [], tasks: [], projects: [project] },
     });
-    await runAgent(fillSplit(prompt, ducky.address, key), built, {
-      ...{ longest: 15 * 60_000, model, more: sending.more(built) },
+    await runAgent(fillSplit(prompt, key), built, {
+      ...{ ducky, longest: 15 * 60_000, model, more: sending.more(built) },
       tools: sending.tools,
     });
     ducky.close();

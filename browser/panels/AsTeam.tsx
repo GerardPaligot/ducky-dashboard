@@ -1,3 +1,4 @@
+import { copyWords } from "../../shared/state/team-words.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
@@ -84,17 +85,13 @@ function AsTeam({ source, to: asked, name: given }: Props) {
   return (
     <>
       <Dialog.Title>Use as a team</Dialog.Title>
-      <p>
-        {teamName} gets these bots and their workflow. Remove from the
-        instructions what fits only this project. {source.name} does not change
-        {link?.team === to
-          ? "."
-          : `, and does not follow ${teamName} before you choose it.`}
-      </p>
+      <p>{copyWords.asTeam(teamName, source.name, link?.team === to)}</p>
       {replaced.length > 0 && (
         <p className="waiting">
-          {teamName} already has bots. These ones replace them:{" "}
-          {new Intl.ListFormat("en").format(replaced.map((b) => b.name))}.
+          {copyWords.replaces(
+            teamName,
+            replaced.map((b) => b.name),
+          )}
         </p>
       )}
       <fieldset disabled={busy}>

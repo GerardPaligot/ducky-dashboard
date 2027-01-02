@@ -1,3 +1,4 @@
+import { copyWords } from "../../shared/state/team-words.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
@@ -79,11 +80,7 @@ function CopyBot({ project, bot }: Props) {
   return (
     <>
       <Dialog.Title>Copy {bot.name} to another team</Dialog.Title>
-      <p>
-        The copy gets the picture, the instructions and the rights of {bot.name}
-        , but not the conditions of when it reviews. A later change of one does
-        not change the other.
-      </p>
+      <p>{copyWords.ofBot(bot.name)}</p>
       <fieldset disabled={busy}>
         <label>
           Team

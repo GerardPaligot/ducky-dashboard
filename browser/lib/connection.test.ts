@@ -13,11 +13,11 @@ test("Nothing starts or merges while the state is from before a restart", async 
   });
   for (const part of ["overview", "project"] as const) {
     setChecking(part, true);
-    for (const path of ["/api/launch", "/api/merge"])
-      await assert.rejects(send(path, {}), /still checking what changed/);
-    await send("/api/pair", {});
+    for (const call of ["launch", "merge"] as const)
+      await assert.rejects(send(call, {}), /still checking what changed/);
+    await send("pair", {});
     setChecking(part, false);
   }
-  assert.deepEqual(posted, ["/api/pair", "/api/pair"]);
-  await send("/api/merge", {});
+  assert.deepEqual(posted, ["/api/page/pair", "/api/page/pair"]);
+  await send("merge", {});
 });

@@ -71,24 +71,25 @@ await prove(async (tools) => {
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
     const [kind] =
-      pathname.match(/^\/api\/(costs|results|screenshots)\b/) ?? [];
-    if (kind) asked.add(kind.slice("/api/".length));
+      pathname.match(/(?<=^\/api\/page\/)(task-costs|results|screenshot)$/) ??
+      [];
+    if (kind) asked.add(kind);
   });
 
   // Only an open line reads its images, its costs and its results.
   await page.goto(`${base}/#projects/${projectId}/tasks/123`);
   await now.getByText(question).waitFor();
   await dialog.getByText("2 images", { exact: true }).waitFor();
-  const again = page.waitForResponse("**/api/snapshot*");
+  const again = page.waitForResponse("**/api/page/overview*");
   await page.clock.runFor(15_000);
   await again;
   assert.deepEqual([...asked], []);
-  const costs = page.waitForRequest("**/api/costs/task*");
-  const results = page.waitForRequest("**/api/results*");
+  const costs = page.waitForRequest("**/api/page/task-costs*");
+  const results = page.waitForRequest("**/api/page/results?*");
   await openLine("Cost and results");
   await Promise.all([costs, results]);
-  assert.deepEqual([...asked].sort(), ["costs", "results"]);
-  const images = page.waitForRequest("**/api/screenshots/*");
+  assert.deepEqual([...asked].sort(), ["results", "task-costs"]);
+  const images = page.waitForRequest("**/api/page/screenshot?*");
   await openLine("Screens");
   await images;
 

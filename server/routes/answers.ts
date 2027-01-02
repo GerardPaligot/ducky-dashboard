@@ -8,6 +8,7 @@ export const answers: Routes = ({ directory, services }) => [
   {
     method: "GET",
     path: "/api/answer",
+    owned: true,
     async answer({ query }) {
       const id = query.get("id");
       const catalog = await directory();

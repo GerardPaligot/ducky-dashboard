@@ -11,7 +11,7 @@ import { toolName } from "../shared/tool-names.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { WithoutChat, type FoundTool } from "./orchestrators/tools.ts";
 import { readAccounts } from "./launch-accounts.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { openToolList } from "./storage/tool-list.ts";
 import { createToolReader } from "./tools.ts";
@@ -251,12 +251,11 @@ test("The page reads the tools of an orchestrator, and checks one again", async 
     inventory: async () => null,
     tools: () => answer(),
   } as Partial<Orchestrator> as Orchestrator;
-  const { local } = createDucky({ ...fakeServices, orchestrators: [orca] });
+  const { csrf, local } = openPage({ ...fakeServices, orchestrators: [orca] });
   local.listen(0, "127.0.0.1");
   await once(local, "listening");
   t.after(() => local.close());
   const origin = `http://127.0.0.1:${(local.address() as AddressInfo).port}`;
-  const { csrf } = await (await fetch(origin + "/api/snapshot")).json();
   const get = (orchestrator: string) =>
     fetch(`${origin}/api/tools?orchestrator=${orchestrator}`);
   const post = (body: unknown, token = csrf) =>

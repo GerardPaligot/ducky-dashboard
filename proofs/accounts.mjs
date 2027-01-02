@@ -7,6 +7,7 @@ import { serveApp, showFailure } from "./lib/app.mjs";
 import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { prove } from "./lib/demo.mjs";
+import { answerPrompts } from "./lib/prompts.mjs";
 import { toolList } from "./lib/tools.mjs";
 import { viewsOf } from "./lib/views.mjs";
 
@@ -62,6 +63,7 @@ try {
     viewport: { width: 390, height: 844 },
   });
   page.setDefaultTimeout(6000);
+  await answerPrompts(page);
   const server = {
     preferred: new Map(),
     claude: [
@@ -82,7 +84,7 @@ try {
     const key = query.orchestrator + "." + query.provider;
     if (request.method() === "POST") {
       const body = request.postDataJSON();
-      if (url.pathname === "/api/accounts") {
+      if (url.pathname === "/api/page/choose-account") {
         const key = body.orchestrator + "." + body.provider;
         assert.equal(body.sourceId, source.id);
         await server.saving;
@@ -110,12 +112,13 @@ try {
         },
       });
     }
-    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (url.pathname === "/api/models") {
+    if (url.pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
+    if (url.pathname === "/api/page/models") {
       queries.push(query);
       return route.fulfill({ json: [] });
     }
-    if (url.pathname === "/api/accounts") {
+    if (url.pathname === "/api/page/accounts") {
       if (server.fails)
         return route.fulfill({
           status: 502,
@@ -133,9 +136,9 @@ try {
         },
       });
     }
-    if (url.pathname === "/api/changes")
+    if (url.pathname === "/api/page/changes")
       return route.fulfill({ json: { base: "main", files: [], hidden: 0 } });
-    if (url.pathname.includes("/tasks/"))
+    if (url.pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs: [] } });
     return route.fulfill({
       json: {
@@ -155,7 +158,6 @@ try {
         projects: [project],
         sources: [source],
         errors: {},
-        csrf: "proof",
       },
     });
   });
@@ -431,7 +433,7 @@ await prove(async (demo) => {
       server.posts.push([url.pathname, asked.postDataJSON()]);
       if (server.refused)
         return route.fulfill({ status: 409, json: server.refused });
-      if (url.pathname === "/api/tools")
+      if (url.pathname === "/api/page/check-tool")
         return route.fulfill({
           json: { tools: [{ id: "codex", name: "Codex", problem }] },
         });
@@ -439,12 +441,13 @@ await prove(async (demo) => {
         json: { assignment: { ...server.posts.at(-1)[1], status: "started" } },
       });
     }
-    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (url.pathname === "/api/models") {
+    if (url.pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
+    if (url.pathname === "/api/page/models") {
       server.models.push(query);
       return route.fulfill({ json: [] });
     }
-    if (url.pathname === "/api/accounts") {
+    if (url.pathname === "/api/page/accounts") {
       if (query.computer && query.account) {
         assert.equal(query.account, "codex");
         // The form of a bot asks for its account only.
@@ -460,22 +463,22 @@ await prove(async (demo) => {
             },
       });
     }
-    if (url.pathname === "/api/setups" && server.silent)
+    if (url.pathname === "/api/page/setups" && server.silent)
       return route.fulfill({ status: 502, json: { error: "No answer." } });
-    if (url.pathname === "/api/setups")
+    if (url.pathname === "/api/page/setups")
       return route.fulfill({ json: { state: "missing", problem } });
-    if (url.pathname === "/api/changes")
+    if (url.pathname === "/api/page/changes")
       return route.fulfill({ json: { base: "main", files: [], hidden: 0 } });
-    if (url.pathname.includes("/tasks/"))
+    if (url.pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs: [] } });
     if (
-      url.pathname !== "/api/snapshot" &&
-      !/^.api.projects/.test(url.pathname)
+      !["/api/page/overview", "/api/page/project"].includes(url.pathname) &&
+      url.pathname !== "/api/page/commenter"
     )
       return route.fulfill({ status: 404, json: { error: "Not here." } });
     return route.fulfill({
       json: {
-        ...{ agents: [], prs: [], errors: {}, csrf: "proof" },
+        ...{ agents: [], prs: [], errors: {} },
         ...{ bots: [coder], tasks: [task], projects: [project] },
         sources: [source],
         plans: { paused: false, list: server.plans },
@@ -587,7 +590,7 @@ await prove(async (demo) => {
   await button("Check again").waitFor();
   await dialog.getByText(problem).waitFor();
   assert.deepEqual(server.posts.at(-1), [
-    "/api/tools",
+    "/api/page/check-tool",
     { ...ref, computer, bot: coder.id },
   ]);
   // So does the plan that waits, for its task, in the list and in its own panel.

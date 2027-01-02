@@ -72,7 +72,7 @@ const proveOn = (size) =>
       pulls: [pull.url.toLowerCase()],
     };
     const list = { worktrees: [worktree], errors: [] };
-    await page.route("**/api/projects/*/worktrees", (route) =>
+    await page.route("**/api/page/worktrees?*", (route) =>
       route.fulfill({ json: list }),
     );
     // What Ducky answers for one task that it reads alone.
@@ -87,12 +87,12 @@ const proveOn = (size) =>
       ],
     ]);
     const asked = [];
-    await page.route("**/api/projects/*/tasks/*", (route) => {
-      const id = decodeURIComponent(route.request().url().split("/").at(-1));
+    await page.route("**/api/page/task?*", (route) => {
+      const id = new URL(route.request().url()).searchParams.get("task");
       asked.push(id);
       return route.fulfill(alone.get(id)());
     });
-    await page.route("**/api/merge**", (route) => {
+    await page.route("**/api/page/merge**", (route) => {
       if (route.request().method() === "GET")
         return route.fulfill({
           json: {
@@ -162,7 +162,7 @@ const proveOn = (size) =>
       });
     });
     const reread = page.waitForResponse((r) =>
-      r.url().endsWith("/api/projects/" + projectId),
+      r.url().endsWith("/api/page/project?id=" + projectId),
     );
     await button("Merge").click();
     await reread;

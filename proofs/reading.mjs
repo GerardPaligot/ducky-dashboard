@@ -54,7 +54,7 @@ await prove(async ({ page, base, shot, narrow, wide, fits }) => {
     if (request.method() === "POST") {
       const value = request.postDataJSON();
       sent.push([pathname, value]);
-      if (pathname.endsWith("dismiss")) run = null;
+      if (pathname.endsWith("/dismiss-removal")) run = null;
       else {
         const ids = value.worktrees.map((w) => w.id);
         rows = rows.filter((w) => !ids.includes(w.id));
@@ -70,10 +70,11 @@ await prove(async ({ page, base, shot, narrow, wide, fits }) => {
       }
       return route.fulfill({ json: { ok: true } });
     }
-    if (pathname === "/api/worktrees/run") return route.fulfill({ json: run });
-    if (pathname === "/api/projects/a1/worktrees")
+    if (pathname === "/api/page/worktree-run")
+      return route.fulfill({ json: run });
+    if (pathname === "/api/page/worktrees")
       return route.fulfill({ json: { worktrees: rows, errors: [] } });
-    if (pathname === "/api/worktrees/sizes") {
+    if (pathname === "/api/page/worktree-sizes") {
       asked.push(search);
       return route.fulfill({
         json: {
@@ -82,7 +83,7 @@ await prove(async ({ page, base, shot, narrow, wide, fits }) => {
         },
       });
     }
-    if (pathname === "/api/update")
+    if (pathname === "/api/page/update")
       return route.fulfill({ status: 404, json: {} });
     return route.fulfill({ json: snapshot });
   });
@@ -104,7 +105,7 @@ await prove(async ({ page, base, shot, narrow, wide, fits }) => {
   // Alone, with its size.
   await press(box("Reading folder"), "Space");
   await bar.getByText("1 selected · 300 MB").waitFor();
-  assert(asked.includes("?all"));
+  assert(asked.includes("?all=1"));
   for (const theme of ["dark", "light"]) {
     await useTheme(page, theme);
     await shot("selected-" + theme);
@@ -113,7 +114,7 @@ await prove(async ({ page, base, shot, narrow, wide, fits }) => {
     await shot("selected-mobile-" + theme);
     await wide();
   }
-  await sends(page, "/api/worktrees/remove", () =>
+  await sends(page, "/api/page/remove-worktrees", () =>
     press(bar.getByRole("button", { name: "Clean up 1 worktree" })),
   );
   await later(box("Reading folder"), { state: "detached" });

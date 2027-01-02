@@ -1,3 +1,4 @@
+import { publishWords } from "../../shared/state/start-words.ts";
 import { FormNote } from "../components/ClickNotes.tsx";
 import { ActButton, Reason } from "../components/ui.tsx";
 import { onAgent, useClick, useOff } from "../lib/clicking.ts";
@@ -5,10 +6,12 @@ import { useForm, useKept } from "../lib/forms.ts";
 import { tasksOf, toolOf } from "../../services/index.ts";
 import { mayUseActive } from "../../shared/start-notes.ts";
 import { Dialog } from "@base-ui/react/dialog";
-import { publishLabel, publishPrompt } from "../../shared/publish.ts";
+import { publishLabel } from "../../shared/publish.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { usePrompts } from "../lib/prompts.ts";
+import { Preparing, PromptProblem } from "../components/Prompts.tsx";
 import { warningIn } from "../lib/launch.ts";
 import { withAgent, type Popup } from "../lib/popup.ts";
 import { type Entry } from "../../shared/state/work.ts";
@@ -32,16 +35,25 @@ function ConfirmPublish({ agent: asked, source }: Props) {
   const unsent = agent?.unsent ?? asked.unsent!;
   const { branch, files, partOf, prNumber, taskId } = unsent;
   const draft = choice ?? unsent.draft;
-  const prompt = publishPrompt(unsent, draft);
   const ready =
     !!agent?.unsent &&
     !unsent.blocked &&
     ["idle", "done"].includes(agent.status);
+  const asking = usePrompts<"publish">(
+    agent?.unsent && {
+      kind: "publish",
+      request: {
+        ...{ requestId, agentId: asked.id, draft },
+        updatedAt: agent.updatedAt,
+      },
+    },
+  );
+  const { call } = asking;
+  const text = asking.prompts.at(0)?.text;
   function send() {
-    const { updatedAt } = agent!;
+    if (!call) return;
     const accepted = act({
-      ...{ kind: "publish", title: asked.title, on, form },
-      request: { requestId, agentId: asked.id, updatedAt, draft, prompt },
+      ...{ ...call, title: asked.title, on, form },
       again: { kind: "publish", agent: asked, source },
       said: (body) => "Request sent" + warningIn(body, asked.orchestrator),
     });
@@ -72,25 +84,18 @@ function ConfirmPublish({ agent: asked, source }: Props) {
           Open as a draft
         </label>
       )}
-      {!prNumber && !taskId && (
-        <p>
-          Ducky does not know the task of this work, so the pull request will
-          not link one.
-        </p>
-      )}
+      {!prNumber && !taskId && <p>{publishWords.noTask}</p>}
       {!prNumber &&
         partOf &&
         !tasksOf(partOf).prompts.partOf(partOf, unsent.repository) && (
-          <p>
-            This is a part of a bigger task, so the pull request does not link
-            that task.
-          </p>
+          <p>{publishWords.isPart}</p>
         )}
-      <p>The agent receives this message. Ducky itself changes nothing.</p>
+      <p>{publishWords.asks}</p>
       {toolOf(asked.orchestrator).activeAccount && !asked.account && (
         <p>{mayUseActive(asked.orchestrator)}</p>
       )}
-      <pre className="whole">{prompt}</pre>
+      <PromptProblem {...asking} />
+      {text ? <pre className="whole">{text}</pre> : <Preparing {...asking} />}
       {!ready && (
         <p role="alert">
           {agent?.unsent?.blocked ??
@@ -105,7 +110,7 @@ function ConfirmPublish({ agent: asked, source }: Props) {
         <ActButton
           className="primary"
           off={off}
-          disabled={!ready}
+          disabled={!ready || !call}
           onClick={send}
         >
           Send

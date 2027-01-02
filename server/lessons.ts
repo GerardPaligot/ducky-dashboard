@@ -166,11 +166,11 @@ export function createLessons(
     use: "lesson-finder",
     store: lessons,
     botOf: learnerOf,
-    fill: (prompt, address, key, { projectId }) => {
+    fill: (prompt, key, { projectId }) => {
       const project = projects.list().find((p) => p.id === projectId);
       const { ownLists, repository = "" } = project ?? {};
       const { principles } = stores.compass.pathsOf(projectId);
-      const own = { address, key, ownLists, principles, repository };
+      const own = { key, ownLists, principles, repository };
       return prompt + "\n" + lessonMethod(own);
     },
     decided: decisionsOf,

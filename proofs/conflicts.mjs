@@ -7,6 +7,7 @@ import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { later, nowOf, openLine, openTask } from "./lib/page.mjs";
+import { answerPrompts } from "./lib/prompts.mjs";
 import { toolList } from "./lib/tools.mjs";
 
 // A task shows its conflicts, and nothing is sent before the prompt is confirmed.
@@ -22,6 +23,7 @@ async function open(answer) {
     viewport: { width: 1500, height: 1000 },
   });
   page.setDefaultTimeout(8000);
+  await answerPrompts(page);
   await page.clock.install();
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -274,9 +276,9 @@ async function live() {
   // What the form asks about the setup of a bot.
   const setups = [];
   const ui = await open(async (route, url) => {
-    if (["/api/accounts", "/api/models"].includes(url.pathname))
+    if (["/api/page/accounts", "/api/page/models"].includes(url.pathname))
       setups.push(url.pathname);
-    if (url.pathname === "/api/launch") {
+    if (url.pathname === "/api/page/launch") {
       launches.push(route.request().postDataJSON());
       prs[0] = pull(7, { headRefOid: "b".repeat(40) });
       return route.fulfill({
@@ -284,21 +286,22 @@ async function live() {
         json: { error: "Nothing was started. The pull request changed." },
       });
     }
-    if (url.pathname.endsWith("/author")) {
+    if (url.pathname === "/api/page/author") {
       await hold;
       return written
         ? route.fulfill({ json: written })
         : route.fulfill({ status: 502, json: { error: "Proof" } });
     }
-    if (url.pathname.endsWith("/worktree"))
+    if (url.pathname === "/api/page/worktree")
       return route.fulfill({ json: { id: "/work/topic" } });
-    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (url.pathname === "/api/models") return route.fulfill({ json: [] });
-    if (url.pathname === "/api/accounts")
+    if (url.pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
+    if (url.pathname === "/api/page/models") return route.fulfill({ json: [] });
+    if (url.pathname === "/api/page/accounts")
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });
-    if (!["/api/snapshot", "/api/projects/" + id].includes(url.pathname))
+    if (!["/api/page/overview", "/api/page/project"].includes(url.pathname))
       return route.fulfill({ status: 404, json: { error: "Proof" } });
     return route.fulfill({
       json: {
@@ -327,7 +330,6 @@ async function live() {
           },
         ],
         errors: {},
-        csrf: "proof",
       },
     });
   });
@@ -399,7 +401,7 @@ async function live() {
   await noteIn(dialog).getByText("Nothing was started.").waitFor();
   assert(await author.isChecked());
   await views("changed");
-  const again = page.waitForResponse("**/api/launch");
+  const again = page.waitForResponse("**/api/page/launch");
   await button("Send to Builder").click();
   await again;
   assert.equal(launches[1].revision, "b".repeat(40));

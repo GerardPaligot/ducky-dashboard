@@ -24,7 +24,6 @@ import {
 } from "../../../shared/schema/local.ts";
 import { isTeamId } from "../../../shared/schema/team.ts";
 import {
-  type ProjectStart,
   type ShownRun,
   type WorkflowRequest,
 } from "../../../shared/schema/workflows.ts";
@@ -436,23 +435,19 @@ function endReview(id: string, requestId: string) {
   );
 }
 
+// The default branch of a project.
+export const baseOf = (project: { repository: string }) =>
+  project.repository === repository ? "develop" : "main";
+
 export const workflows: Route[] = [
   {
-    method: "GET",
-    path: "/api/projects/:id/merged",
-    answer: ({ params }) => projectOf(params.id) && merged,
+    call: "merged",
+    answer: ({ query }) => projectOf(query.get("id")!) && merged,
   },
   {
-    method: "GET",
-    path: "/api/projects/:id/start",
-    answer: ({ params }): ProjectStart => ({
-      base: projectOf(params.id).repository === repository ? "develop" : "main",
-    }),
-  },
-  {
-    method: "GET",
-    path: "/api/workflows/:id/findings",
-    answer({ params: { id } }): TaskReview {
+    call: "findings",
+    answer({ query }): TaskReview {
+      const id = query.get("id")!;
       if (!read().workflows?.runs.some((r) => r.id === id))
         throw new Refusal(404, "This workflow is no longer available.");
       return {
@@ -464,16 +459,14 @@ export const workflows: Route[] = [
   },
   {
     // The demo has no folder to show.
-    method: "POST",
-    path: "/api/workflows/folder",
+    call: "open-folder",
     answer({ value: { id } }: Call<{ id: string }>) {
       if (!read().workflows?.runs.find((r) => r.id === id)?.local?.end?.path)
         throw new Refusal(404, "This folder is not on this Mac any more.");
     },
   },
   {
-    method: "POST",
-    path: "/api/workflows",
+    call: "change-workflow",
     answer({ value }: Call<WorkflowRequest>) {
       check(value);
       const designer = value.type === "answer" && askedDesign(value);

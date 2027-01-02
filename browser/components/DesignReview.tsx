@@ -97,7 +97,8 @@ function useFile(design: ShownDesign) {
     // Keep nothing once the panel is closed.
     gcTime: 0,
     queryFn: ({ signal }) =>
-      read("/api/designs/" + design.id, designDetail, {
+      read("design", designDetail, {
+        values: { id: design.id },
         signal,
         failure: "Cannot read the design.",
       }),
@@ -139,7 +140,7 @@ function useFile(design: ShownDesign) {
 function useOpening(id: string, tool: string) {
   const { notify, report } = useDucky();
   return useMutation({
-    mutationFn: () => send("/api/designs", { type: "open", id }),
+    mutationFn: () => send("change-design", { type: "open", id }),
     onSuccess: () => report("Opened in " + tool),
     onError: (error) => notify(error.message, true),
   });

@@ -275,6 +275,7 @@ await proveDemo(async (demo) => {
     "Which part of the search is slow?",
   );
   await dialog.getByText(/Prompt preview/).click();
+  await preview.getByText(/Which part of the search is slow\?$/).waitFor();
   const prompt = await preview.innerText();
   assert.match(prompt, /Never switch branch, commit, stash/);
   assert.match(prompt, /only after the owner said yes to it/);

@@ -18,7 +18,12 @@ import { type Context } from "./context.ts";
 export type Answer = { status: number; body: unknown };
 
 // An image, instead of JSON.
-export type Picture = { type: string; content: Buffer };
+export type Picture = {
+  type: string;
+  content: Buffer;
+  // The part of it that stays the same while nothing changed.
+  lasting?: string;
+};
 
 export const ok = (body: unknown = { ok: true }): Answer => ({
   status: 200,
@@ -98,6 +103,10 @@ export interface Route {
   duringUpdate?: boolean;
   // What a change makes wrong, when what it names does not tell. See `touched.ts`.
   touches?: "ducky" | "everything";
+  // It changes nothing, and is a POST only because of its size.
+  reads?: true;
+  // A bot with the command cannot read it. The page and a paired device can.
+  owned?: true;
   answer(call: Call): Answer | Picture | Promise<Answer | Picture>;
 }
 

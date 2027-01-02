@@ -63,15 +63,15 @@ await prove(async ({ page, base, dialog, button, ...more }) => {
       }),
     ],
   });
-  await page.route(/\/api\/projects\//, (route) =>
+  await page.route(/\/api\/page\/(project|task)\?/, (route) =>
     route.fulfill({
-      json: route.request().url().includes("/tasks/")
+      json: route.request().url().includes("/api/page/task?")
         ? { task, prs: [] }
         : { ...overview, designs: undefined },
     }),
   );
   const now = { text: "First version", version: design.state.version };
-  await page.route(/\/api\/designs\//, (route) =>
+  await page.route(/\/api\/page\/design\?/, (route) =>
     route.fulfill({ json: { design, now, file, notes: [] } }),
   );
   const { open, copied } = await toolsOf(
@@ -108,9 +108,9 @@ await prove(async ({ page, base, dialog, button, ...more }) => {
     projects: [{ ...project, id: projectId }],
     workflows: { saved: [clock.workflow], runs: [mine(run)] },
   });
-  await page.route(/\/api\/projects\//, (route) =>
+  await page.route(/\/api\/page\/(project|task)\?/, (route) =>
     route.fulfill({
-      json: route.request().url().includes("/tasks/")
+      json: route.request().url().includes("/api/page/task?")
         ? { task, prs: [] }
         : overview,
     }),

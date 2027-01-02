@@ -17,7 +17,7 @@ function ConfirmUpdate({ type }: Props) {
   const { close, update } = useDucky();
   const { status } = update;
   const request = useMutation({
-    mutationFn: (wanted: UpdateRequest) => send("/api/update", wanted),
+    mutationFn: (wanted: UpdateRequest) => send("install-update", wanted),
     onSettled: () => void update.refresh(),
   });
   const target = type === "update" ? status?.offer : status?.previous;

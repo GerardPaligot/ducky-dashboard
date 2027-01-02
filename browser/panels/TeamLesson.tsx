@@ -10,11 +10,7 @@ import {
   type TeamLessonRequest,
 } from "../../shared/schema/team-lessons.ts";
 import { type NamedTeam } from "../../shared/schema/team.ts";
-import {
-  canLearn,
-  notProven,
-  teamLessonsPath,
-} from "../../shared/team-lessons.ts";
+import { canLearn, notProven } from "../../shared/team-lessons.ts";
 import { Discuss, DiscussNote } from "../components/Discuss.tsx";
 import { keepLesson, useTeamLessons } from "../components/TeamLessons.tsx";
 import { holding } from "../lib/client.ts";
@@ -92,7 +88,7 @@ function Decision({
   const change = useMutation({
     mutationKey: holding("lesson"),
     mutationFn: (request: TeamLessonRequest) =>
-      send(teamLessonsPath, request, "Nothing was changed. Try again."),
+      send("change-team-lesson", request, "Nothing was changed. Try again."),
     onSuccess(_, request) {
       if (request.type === "accept") keepLesson(team.id, id, request.text);
       if (form) dropForm(form);

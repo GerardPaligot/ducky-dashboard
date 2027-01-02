@@ -247,8 +247,7 @@ export const rename = (data: Snapshot, before: Bot[]) =>
 
 export const chats: Route[] = [
   {
-    method: "POST",
-    path: "/api/chats",
+    call: "chat",
     answer({ value }: Call<ChatRequest>) {
       const project = projectOf(value.projectId);
       if (value.type === "unlink")

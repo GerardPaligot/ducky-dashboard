@@ -7,7 +7,7 @@ import { test, type TestContext } from "node:test";
 import { WebSocket } from "ws";
 import { hashOf, paths, random } from "../../relay/wire.ts";
 import { leadWorld } from "../roadmaps.fixture.ts";
-import { createDucky } from "../server.ts";
+import { openPage } from "../page.fixture.ts";
 import { fakeServices } from "../services.fixture.ts";
 import { type Services } from "../services.ts";
 import { callWith, openWorld } from "./dishonest.fixture.ts";
@@ -18,7 +18,7 @@ const publicOrigin = "https://ducky.example.com";
 type Headers = Record<string, string>;
 
 async function open(t: TestContext, services: Services) {
-  const { local, remote } = createDucky(services, publicOrigin);
+  const { csrf, local, remote } = openPage(services, publicOrigin);
   const ports = [local, remote!].map((server) => {
     server.listen(0, "127.0.0.1");
     t.after(() => server.close());
@@ -59,8 +59,7 @@ async function open(t: TestContext, services: Services) {
     );
   const ask = (path: string, body?: unknown, headers: Headers = {}) =>
     send({ port, host: "127.0.0.1:" + port }, path, body, headers);
-  const { csrf } = (await ask("/api/relay")).body;
-  const page = { origin, "x-ducky-token": csrf as string };
+  const page = { origin, "x-ducky-token": csrf };
   return {
     ...{ ask, page },
     phone: (path: string, body: unknown, headers: Headers = {}) =>

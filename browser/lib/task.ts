@@ -23,14 +23,9 @@ export const useTask = (
     refetchInterval: ({ state }) =>
       once || (!listed && isGone(state.error)) ? false : 60000,
     async queryFn({ signal }) {
-      const answer = await read(
-        "/api/projects/" +
-          encodeURIComponent(project!.id) +
-          "/tasks/" +
-          encodeURIComponent(taskId!),
-        taskContext,
-        { signal },
-      );
+      const answer = await read("task", taskContext, {
+        ...{ values: { id: project!.id, task: taskId! }, signal },
+      });
       // The lists show it too, also after the details close.
       learn({ tasks: [answer.task], prs: answer.prs });
       return answer;

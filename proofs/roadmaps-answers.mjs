@@ -31,7 +31,7 @@ await prove(async (proof) => {
   const at = new Date().toISOString();
   const requests = [];
   const answers = [];
-  await page.route("**/api/roadmaps", async (route) => {
+  await page.route("**/api/page/change-roadmap", async (route) => {
     requests.push(roadmapRequest.parse(route.request().postDataJSON()));
     const answer = answers.shift();
     return answer ? route.fulfill(await answer()) : route.abort();
@@ -97,7 +97,7 @@ await prove(async (proof) => {
   await views("changed", map, toApprove);
 
   // The prompts are prepared again, so they can be newer than the card.
-  await page.route("**/api/roadmaps/*/prompts", (route) =>
+  await page.route("**/api/page/roadmap-prompts?*", (route) =>
     route.fulfill({
       json: {
         version: "three",

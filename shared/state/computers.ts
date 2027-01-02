@@ -41,14 +41,6 @@ export function placeText(data: Known, computer: ComputerId | undefined) {
   return name && `On ${name}${slow ? " · " + slow : ""}`;
 }
 
-// The folder that an address is about. A path alone does not say where it is.
-export function folderQuery(asked: { path?: string; computer?: ComputerId }) {
-  const query = new URLSearchParams(
-    Object.entries(asked).filter(([, value]) => value),
-  ).toString();
-  return query && "?" + query;
-}
-
 // Where a new work of the project goes, unless the owner says another place.
 export const runsOnOf = (
   { checkouts }: Pick<Snapshot, "checkouts">,

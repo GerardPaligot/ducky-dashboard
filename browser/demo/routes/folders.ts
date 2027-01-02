@@ -128,13 +128,11 @@ function check(path: string): FolderCheck {
 
 export const folders: Route[] = [
   {
-    method: "GET",
-    path: "/api/folder",
+    call: "folder",
     answer: (call) => check(askedIn(call)),
   },
   {
-    method: "GET",
-    path: "/api/folder/commenter",
+    call: "folder-commenter",
     answer(call) {
       const { repository, unchecked } = examine(askedIn(call));
       if (unchecked) throw new Refusal(502, unreadCommenter());
@@ -143,8 +141,7 @@ export const folders: Route[] = [
     },
   },
   {
-    method: "GET",
-    path: "/api/folders",
+    call: "folders",
     answer: (call) =>
       list(askedIn(call, call.query.has("computer") ? "~" : work)),
   },

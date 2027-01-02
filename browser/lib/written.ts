@@ -58,7 +58,7 @@ export function useNewWork(
   };
   return {
     task: toTask({ ...request, sourceId: project?.sourceId ?? "" }),
-    ...{ idea, title, setTitle, text, setText },
+    ...{ request, idea, title, setTitle, text, setText },
     // What the start waits for.
     missing: !request.title
       ? "Write a title."
@@ -69,7 +69,7 @@ export function useNewWork(
         : undefined,
     save: () =>
       send(
-        "/api/written",
+        "save-text",
         request,
         "The text was not saved, so no agent started.",
       ),

@@ -2352,11 +2352,11 @@ The line **Decisions** of the task has each time that its agent was blocked: wha
 
 An agent answers Ducky with a key. Another account on your Mac can list the running commands, so no key is in one. Ducky puts each key in a file that only your account can open, and gives the agent the path of the file.
 
-The agent calls Ducky with [the command `ducky`](#use-ducky-from-a-terminal), which reads that file. Ducky writes the command beside the database, in `~/.ducky/projects-command`, and gives its whole path, so it does not have to be in your `PATH`. If it cannot run, such as on another computer without Node.js 22, the agent uses `curl` with the same file. If your agent tool asks before each command, allow this path. Ducky never changes these permissions.
+The agent calls Ducky with [the command `ducky`](#use-ducky-from-a-terminal), which reads that file. Ducky writes the command beside the database, in `~/.ducky/projects-command`, and gives its whole path, so it does not have to be in your `PATH`. If it cannot run there or cannot reach Ducky, such as on another computer without Node.js 22, Ducky starts and sends nothing, and says what to do. If your agent tool asks before each command, allow this path. Ducky never changes these permissions.
 
 - **Where.** In a folder beside the database, `~/.ducky/projects-keys`. These files are not in the copies of the database. If Ducky cannot write or protect one, nothing starts and nothing is sent, and Ducky says why.
 - **When they go.** Within a minute when the key is over for good, or at once if the tool refused the start. A file stays while Ducky refuses its key only for a time, such as during the check of a result. For one answer, such as a review, the file also goes 10 to 20 minutes after its agent finished, once Ducky has the answer. An agent that asked you something keeps it. An agent that failed can keep it until its task is over. After 30 days a file goes in any case, except for a conversation that is still open with the Chief of Staff.
-- **What the page shows.** A prompt on the page shows each call as a `curl` command with a blank for the key. The agent gets the same call with the command and the path of its file.
+- **What the page shows.** A prompt on the page shows each call with a blank for the command and one for the key. The agent gets the same call with the path of the command and of its file. A prompt that you approved before this version can still show `curl`. You do not have to approve it again.
 - **What stays visible.** The rest of a prompt is still an argument of a command, so another account on your Mac can read it.
 - **A program that runs with your account** can read these files, as it can read your other files.
 - **After a return to the version before,** agents with a file can still finish. The files stay until the next update. If Ducky must use an [older copy of the database](#workflows-and-planned-agents-after-a-return-or-a-restore), the newer keys of a review, a check or the conversation of the project stop working.
@@ -2541,7 +2541,7 @@ To set it up:
 3. Follow the printed steps. Allow access if macOS asks whether `node` can read your folders.
 4. On the Mac, open [Devices](http://127.0.0.1:4179/#devices) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
 
-The local address keeps working without pairing. Keys and paired devices can only be managed there. **Open in Paseo** opens the agent in the Paseo app of the device, if the app is connected to your Mac. **Open in Orca** is hidden there, because Orca's phone app has no link that Ducky can build. Logs are in `~/.ducky/server.log` and `~/.ducky/tunnel.log`.
+The local address keeps working without pairing. Keys and paired devices can only be managed there. **Open in Paseo** opens the agent in the Paseo app of the device, if the app is connected to your Mac. **Open in Orca** is hidden there, because Orca's phone app has no link that Ducky can build. Logs are in `~/.ducky/server.log`, `~/.ducky/dashboard.log` (the page) and `~/.ducky/tunnel.log`.
 
 ### Write the files of the gateway
 
@@ -2691,16 +2691,42 @@ To say what you want in your own words, [use it from Claude Code or Codex](#use-
 | `ducky task 42`                      | Shows one task with its steps, its agents, its last report, and what Ducky recommends for the question of a final check |
 | `ducky open 42`                      | Opens one task on the page, and prints its link                                                                         |
 | `ducky start 42`, `ducky merge 42`   | [Starts, follows and finishes work](#start-follow-and-finish-work), after you confirm                                   |
+| `ducky show`                         | [Shows more of what the page has](#see-more-from-a-terminal), such as the costs or the changes of an agent              |
 | `ducky settings`, `ducky set`        | [Sets up projects, bots and everything else](#set-up-ducky-from-a-terminal)                                             |
 | `ducky event deploy.failed "A text"` | [Tells a project that something happened](#receive-events-from-a-script)                                                |
 | `ducky pair use`, `ducky pair run`   | Prints a link that [pairs a computer](#pair-a-computer)                                                                 |
 | `ducky join`, `ducky leave`          | Only in the folder of Ducky: [lets this computer run agents](#let-a-computer-join-with-a-link), and ends that           |
+| `ducky dashboard`                    | Only in the folder of Ducky: serves the page until you stop it. [When you need it](#open-the-page-from-a-terminal)      |
 | `ducky help`, `ducky version`        | Every command with an example, and the version of the command                                                           |
 
 - **The project** is the one of your folder, also in a worktree. When Ducky does not know the folder, it looks at the repository. Choose another project with `--project <name>`, or all of them with `--all`. If several projects are in the folder, it lists them and you choose.
 - **It shows what Ducky read last**, and says how old it is and what is missing. It does not read GitHub or Asana again.
 - **It changes your work only after you confirm.** [Start, follow and finish work](#start-follow-and-finish-work) says how. Only small actions, for which the page asks no confirmation either, happen at once.
 - **`ducky ask`** is for the agents, and needs one of [their keys](#the-keys-of-the-agents).
+
+### See more from a terminal
+
+`ducky show` lists what it can show, and `ducky show <what>` shows it, such as:
+
+```sh
+ducky show costs 42              # What the agents of a task used
+ducky show history 42            # Its workflows, designs and launches
+ducky show changes <agent>       # The files that an agent changed
+ducky show events                # What your scripts said about the project
+ducky show worktrees             # The worktrees, their sizes and the last cleanup
+```
+
+With `--json`, it prints the answer of Ducky as it came. An agent that Ducky started cannot use it. `ducky do show-agent <agent>` and `ducky do show-design 42` open a window on the computer of Ducky.
+
+### Open the page from a terminal
+
+The installed Ducky has a service for the page, which comes back by itself, so you need no terminal for it. `ducky dashboard` serves the same page for as long as it runs, such as for a copy of Ducky on another port. Run it in the folder of Ducky, after `npm ci` and `npm run build`:
+
+```sh
+DUCKY_PORT=4200 DUCKY_DB=<database of the copy> npm run --silent ducky -- dashboard
+```
+
+If another program has the port, it says so and ends. Stop it with Ctrl+C. Your agents, your plans and your merges go on without it.
 
 ### Start, follow and finish work
 
@@ -2709,6 +2735,7 @@ These commands do what the page does, with the same checks. The task is its numb
 | Command                         | What it does                                                                                                                                          |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ducky start 42`                | Starts an agent with what the page would choose. Also `--pull 7` for a pull request, or `--idea "A text"`                                             |
+| `ducky run "A text"`            | Starts an agent without a task, as the Overview does                                                                                                  |
 | `ducky message 42 "A text"`     | Sends your text to the author after a final check. Without a text, shows its question with the recommended answer, or else sends what the page offers |
 | `ducky stop 42`                 | Stops the design, the split or the workflow, or else the agent                                                                                        |
 | `ducky resume 42`               | Continues a workflow that stopped                                                                                                                     |
@@ -2747,7 +2774,15 @@ ducky start 42 --confirm K7M2P9QX
 | `2`       | The command is wrong                                                           |
 | `3`       | Nobody knows yet if it worked, or how the work that `--wait` followed ended    |
 
-`--wait` stays until the work is over or needs you, for `start`, `message`, `resume`, `retry`, `check`, `answer`, `approve` and `refuse`. If Ducky stops answering, it tries again for a while, then ends with `3`. Look with `ducky task` then. Without a task, such as for a pull request alone, there is nothing to wait for, and it says so.
+`--wait` stays until the work is over or needs you, for `start`, `run`, `message`, `resume`, `retry`, `check`, `answer`, `approve` and `refuse`. If Ducky stops answering, it tries again for a while, then ends with `3`. Look with `ducky task` then. Without a task, such as for a pull request alone, there is nothing to wait for, and it says so.
+
+#### An agent without a task
+
+`ducky run "Explain how the cache works."` starts an agent in the project of your folder, in a new worktree. Without an option it has no bot and the standard tool. `--bot`, `--use`, `--tool`, `--account`, `--model` and `--reasoning` change that. It runs where the project runs, so `--computer` can only name this place. `--wait` stays until the agent stops. Its answer is then in `ducky show answer <agent>`.
+
+#### What you accepted
+
+`ducky do write-rules rules` starts an agent that writes the rules that you accepted, and `ducky do write-rules principles` the principles and goals. `ducky do write-cleanup "<title>"` accepts a cleanup and starts its agent. Put the name of a bot after it when the project has several.
 
 #### From the start to the merge
 
@@ -2852,9 +2887,9 @@ An agent that you start yourself can use it too. Its tool asks you the first tim
 
 ### What a bot cannot do with it
 
-A bot runs with your account, so it finds the same command as you. A bot is an agent that Ducky started, also the Assistant and the Chief of Staff. Ducky refuses it every change that [its key](#the-keys-of-the-agents) does not open, such as `ducky event`, `ducky pair`, `ducky join` and `ducky leave`. The bot reads: "This action is for the owner, so nothing changed and nothing started." It can still read, and answer Ducky with its key.
+A bot runs with your account, so it finds the same command as you. A bot is an agent that Ducky started, also the Assistant and the Chief of Staff. Ducky refuses it every change that [its key](#the-keys-of-the-agents) does not open, such as `ducky event`, `ducky pair`, `ducky dashboard`, `ducky join` and `ducky leave`. The bot reads: "This action is for the owner, so nothing changed and nothing started." It can still read, and answer Ducky with its key.
 
-- **An agent that you start yourself is not a bot**, also after Ducky sent it a task. It can use the same commands as before, and so can your terminal. Only `ducky join` and `ducky leave` also need an answer of Ducky inside an agent, so use a terminal of your own on a computer without Ducky.
+- **An agent that you start yourself is not a bot**, also after Ducky sent it a task. It can use the same commands as before, and so can your terminal. Only `ducky dashboard`, `ducky join` and `ducky leave` also need an answer of Ducky inside an agent, so use a terminal of your own on a computer without Ducky.
 - **When Ducky cannot tell** which agent runs the command, it refuses the change too, and says so. This can also happen to your own agent, for an hour at most, while Ducky does not know yet if a start with the same tool worked. It can also happen in a terminal of Orca: when Orca opened a bot there in place of a chat, Ducky refuses Claude Code and Codex in every terminal of Orca for the next 7 days. Use a terminal of your own then.
 - **What you see.** The **Overview** of the project lists each refusal for 30 days, under **Refused commands**, with the bot, its task and the command. After three from one agent, it is in **Needs you**. Select **Seen** to take it away from there. An agent that you started with only instructions, without a task, is refused too, but no project lists it.
 

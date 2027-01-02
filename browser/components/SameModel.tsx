@@ -43,12 +43,10 @@ function ChangeModel({ project, bot }: { project: DuckyProject; bot: Bot }) {
     staleTime: 60000,
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/models?" +
-          new URLSearchParams({ orchestrator, provider, account }),
-        launchModels,
-        { signal },
-      ),
+      read("models", launchModels, {
+        values: { orchestrator, provider, account },
+        signal,
+      }),
   });
   const other =
     tools.some((tool) => tool !== orchestrator) ||

@@ -27,11 +27,10 @@ const finders: Record<KeyKind, keyof Gate> = {
 };
 
 test("The key of each kind of bot opens its own routes, whoever the command says it is", async (t) => {
-  const { local, routes } = createDucky(fakeServices);
-  t.after(() => local.close());
+  const { routes } = createDucky(fakeServices);
   let judged = 0;
   const gate = {
-    ...{ csrf: "token", routes, findDevice: () => undefined },
+    ...{ door: "command", routes, findDevice: () => undefined },
     judge: async () => {
       judged++;
       return { status: 403, body: { error: "It was asked." } };
@@ -52,6 +51,7 @@ test("The key of each kind of bot opens its own routes, whoever the command says
   t.after(() => server.close());
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
+  const to = { origin: "http://127.0.0.1:" + port };
   for (const key of Object.keys(finders)) {
     const own = routes.filter(({ access }) => access?.only === key);
     assert.ok(own.length, key);
@@ -60,7 +60,7 @@ test("The key of each kind of bot opens its own routes, whoever the command says
         const path = pattern
           .replace(":id", crypto.randomUUID())
           .replace(/:\w+/, "1");
-        const { body, status } = await command(`http://127.0.0.1:${port}`, {
+        const { body, status } = await command(to, {
           ...{ method, path, caller, key, action: "ask" },
         });
         const says = `${key} ${method} ${path} ${caller}`;
@@ -75,14 +75,14 @@ const sends = { method: "POST", path: reviewPath, action: "ask" };
 for (const tool of ["paseo", "orca"] as const) {
   test(`An implementer and a reviewer in ${tool} send their reports`, async (t) => {
     const w = await world(t, { ...automatic, review: [uuid(2)] }, tool);
-    const { origin } = w.page();
+    const page = w.page();
     const request = await w.launch();
     w.write(request);
     await w.observe();
     w.openPull(request, mergeable);
     const report = reportOf(w.state.pull!.headRefOid);
     const author = w.agent(request.requestId);
-    const first = await command(origin, {
+    const first = await command(page, {
       ...{ ...sends, key: keyOf(w.state.sent[0].prompt) },
       ...{ caller: `${tool}:${author}`, body: { report } },
     });
@@ -91,7 +91,7 @@ for (const tool of ["paseo", "orca"] as const) {
     await w.observe();
     const [{ requestId }] = request.workflow!.review!;
     const { prompt } = w.state.started.find((s) => s.requestId === requestId)!;
-    const second = await command(origin, {
+    const second = await command(page, {
       ...{ ...sends, key: keyOf(prompt) },
       ...{ caller: "unclear", body: { report: { ...report, findings: [] } } },
     });
@@ -109,18 +109,18 @@ for (const tool of ["paseo", "orca"] as const) {
   test(`An implementer and a reviewer in ${tool} on another computer send their reports`, async (t) => {
     const f = await farWorld(t, {}, tool);
     f.w.state.inDucky = { summary: false };
-    const { origin } = f.w.page();
+    const page = f.w.page();
     const { connect } = f.there;
     // Its key is only in a file there.
     const keyIn = (prompt: string) => {
-      const [, file] = [...prompt.matchAll(/-H "@(\/[^"]+)"/g)].at(-1)!;
+      const [, file] = [...prompt.matchAll(/--key "(\/[^"]+)"/g)].at(-1)!;
       return keyOf(readFileSync(f.there.path(file), "utf8").trim() + '"');
     };
     const request = await f.start(f.onIt());
     f.write(request);
     await f.w.observe();
     const commit = () => f.state.said.split(" ").at(-1)!;
-    const first = await command(origin, {
+    const first = await command(page, {
       ...{ ...sends, key: keyIn(f.state.sent[0].prompt), connect },
       ...{ caller: `${tool}:far-${request.requestId}` },
       body: { report: reportOf(commit()) },
@@ -130,7 +130,7 @@ for (const tool of ["paseo", "orca"] as const) {
     await f.w.observe();
     await f.w.observe();
     const [, review] = f.state.started;
-    const second = await command(origin, {
+    const second = await command(page, {
       ...{ ...sends, key: keyIn(review.prompt), connect },
       ...{ caller: `${tool}:far-${review.requestId}` },
       body: { findings: [], report: reportOf(commit()) },

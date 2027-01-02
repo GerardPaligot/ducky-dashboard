@@ -158,8 +158,7 @@ export const replaced = (
 
 export const completions: Route[] = [
   {
-    method: "GET",
-    path: "/api/completions",
+    call: "result",
     answer({ query }): Completion {
       const known = find(query.get("id") ?? "", read());
       if (!known) throw new Refusal(404, "This result is no longer available.");
@@ -167,8 +166,7 @@ export const completions: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/completions",
+    call: "change-result",
     answer({ value }: Call<CompletionRequest>) {
       const known = find(value.id, read());
       if (

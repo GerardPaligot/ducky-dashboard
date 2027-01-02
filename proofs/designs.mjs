@@ -3,6 +3,7 @@ import { defaultFormat } from "../shared/designs.ts";
 import { proveDemo } from "./lib/demo.mjs";
 import { viewsOf } from "./lib/views.mjs";
 import { designTools } from "./lib/designs.mjs";
+import { seePrompts } from "./lib/bots.mjs";
 
 // The form of a start with a design, until its designer works.
 await proveDemo(async (demo) => {
@@ -58,7 +59,7 @@ await proveDemo(async (demo) => {
   await views("details");
 
   // Each prompt is there, and what Ducky fills in is marked.
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.deepEqual(await dialog.getByRole("tab").allInnerTexts(), [
     "Design",
     "Build",
@@ -70,7 +71,7 @@ await proveDemo(async (demo) => {
   ]);
   await dialog
     .getByText(
-      "Ducky adds only what is marked in the prompts: the name of the file of the design, the number of the pull request, its commit, the findings, the address of Ducky, the key of this task, the key for the name of the branch, the name of the branch on the code service and whether the worktree of a reviewer is new or shared.",
+      "Ducky adds only what is marked in the prompts: the name of the file of the design, the number of the pull request, its commit, the findings, the command of Ducky, the key of this task, the key for the name of the branch, the name of the branch on the code service and whether the worktree of a reviewer is new or shared.",
     )
     .waitFor();
   assert.deepEqual(

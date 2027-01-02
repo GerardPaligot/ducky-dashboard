@@ -31,15 +31,11 @@ export const useTools = (
     staleTime: 60_000,
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/tools?" +
-          new URLSearchParams({ orchestrator, ...(computer && { computer }) }),
-        toolAnswer,
-        {
-          signal,
-          failure: "Cannot load the tools.",
-        },
-      ),
+      read("tools", toolAnswer, {
+        values: { orchestrator, computer },
+        signal,
+        failure: "Cannot load the tools.",
+      }),
     select: ({ tools }) => tools,
   });
 
@@ -52,9 +48,7 @@ export function toolProblem(tools: Tool[] | undefined, ref: ToolRef) {
 
 // Asks another computer again. Gives what is wrong there, if anything is.
 export async function checkComputer(id: ComputerId) {
-  const { items } = computerCheck.parse(
-    await send("/api/computers/check", { id }),
-  );
+  const { items } = computerCheck.parse(await send("check-computer", { id }));
   void client.invalidateQueries({ queryKey: ["computers"] });
   return items.flatMap((i) => (i.ok ? [] : (i.help ?? i.what))).join(" ");
 }
@@ -68,7 +62,7 @@ export async function checkTool({
   ...ref
 }: MissingTool["tool"]) {
   const answer = toolAnswer.parse(
-    await send("/api/tools", {
+    await send("check-tool", {
       ...{ ...ref, account, bot, computer },
       plugin: plugin && { name: plugin.name, account: plugin.account },
     }),

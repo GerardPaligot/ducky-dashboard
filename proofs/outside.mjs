@@ -172,9 +172,9 @@ for (const size of ["wide", "narrow"])
         taskLinks: [{ taskId, via: "agent" }],
       },
     ];
-    await page.route(/\/api\/(snapshot|projects\/[^/]+$)/, async (route) => {
+    await page.route(/\/api\/page\/(overview|project)\b/, async (route) => {
       const known = {
-        ...{ prs: [], errors: {}, csrf: "proof", agents, outside: shown },
+        ...{ prs: [], errors: {}, agents, outside: shown },
         ...{ tasks: [{ ...task, ...label }], bots: server.bots },
         ...{ projects: [project], sources: server.sources },
       };
@@ -196,7 +196,7 @@ for (const size of ["wide", "narrow"])
     });
     const sent = [];
     const silent = "Ducky could not read who wrote this task. Try again.";
-    await page.route("**/api/outside*", async (route) => {
+    await page.route(/\/api\/page\/(confirm-)?outside/, async (route) => {
       const request = route.request();
       if (request.method() === "GET" && unread)
         return route.fulfill({ status: 502, json: { error: silent } });
@@ -272,7 +272,7 @@ for (const size of ["wide", "narrow"])
     await page.goto(
       `${base}/#projects/${project.id}/tasks/tasks/${encodeURIComponent(taskId)}`,
     );
-    await page.route("**/api/launch", (route) =>
+    await page.route("**/api/page/launch", (route) =>
       route.fulfill({
         status: 409,
         json: {

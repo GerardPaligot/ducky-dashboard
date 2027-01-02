@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createOrca } from "../services/orca/server.ts";
 import { createPaseo } from "../services/paseo/server.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 
 type Entry = Record<string, unknown>;
 
@@ -107,7 +107,7 @@ async function world(t: TestContext) {
     });
   });
   const dbPath = newDatabase(join(home, "ducky.sqlite"));
-  const { local } = createDucky({
+  const { local } = openPage({
     ...fakeServices,
     dbPath,
     orchestrators: [paseo, orca],

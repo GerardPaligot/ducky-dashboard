@@ -36,6 +36,7 @@ import {
   verdictOf,
 } from "./final.fixture.ts";
 import { createKeyCleaner } from "./keys-end.ts";
+import { readCall } from "../shared/call.ts";
 import { newKey } from "./keys.ts";
 import { hashOf } from "./leads.ts";
 import { found, local } from "./local.fixture.ts";
@@ -615,7 +616,7 @@ test("A file stays while its start is still under way", async (t) => {
   >[0];
   w.state.agents.push({ id: "a" } as World["state"]["agents"][number]);
   await ducky.services.orchestrators[0].send(
-    ...([agent, "Authorization: Bearer " + key, async () => {}] as const),
+    ...([agent, readCall(key, "/api/end"), async () => {}] as const),
     { none: "the message of this test" },
   );
   assert.equal(during, 1);

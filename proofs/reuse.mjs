@@ -159,7 +159,7 @@ await prove(async (live) => {
     agentId: a.id,
     workspaceId: a.workspace.id,
   }));
-  await page.route("**/api/projects/*/tasks/*", (route) => {
+  await page.route("**/api/page/task?*", (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1);
     const task = scoped.tasks.find((t) => t.id === id);
     return route.fulfill({ json: { task, prs: [] } });

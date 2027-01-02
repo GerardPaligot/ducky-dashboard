@@ -46,15 +46,11 @@ const readAccounts = (
   // With an account of this Mac, the answer says what a start finds there for it.
   place?: Place & { account?: string; bot?: string },
 ) =>
-  read(
-    "/api/accounts?" +
-      new URLSearchParams({
-        ...{ orchestrator, provider },
-        ...JSON.parse(JSON.stringify(place ?? {})),
-      }),
-    accountChoices,
-    { signal, failure: "Cannot load the accounts." },
-  );
+  read("accounts", accountChoices, {
+    values: { ...place, orchestrator, provider },
+    signal,
+    failure: "Cannot load the accounts.",
+  });
 
 // The same ID can name another account in another tool.
 export const accountScope = (tool: OrchestratorId, provider: Provider) =>

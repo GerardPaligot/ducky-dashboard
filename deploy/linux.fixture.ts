@@ -3,13 +3,16 @@ import { execFileSync } from "node:child_process";
 import {
   accessSync,
   constants,
+  existsSync,
   mkdirSync,
+  readdirSync,
   realpathSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { delimiter, join } from "node:path";
 import { type TestContext } from "node:test";
+import { temporaryName } from "../testing/folder.ts";
 import { places } from "../services/orca/places.mjs";
 import { pretend, type System } from "./setup.fixture.ts";
 import { systemd } from "./systemd.mjs";
@@ -77,7 +80,7 @@ if (command === "daemon-reload") {
     writeFileSync(known(name.replace(/\\.service$/, "")), JSON.stringify({
       args: words(all("ExecStart")[0] ?? "").map((word) => word.replace(/[$][$]/g, () => "$")),
       cwd: plain(all("WorkingDirectory")[0]),
-      env: { HOME: process.env.HOME, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, ...Object.fromEntries(all("Environment").flatMap(words).map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)])) },
+      env: { HOME: process.env.HOME, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, ${temporaryName}: process.env.${temporaryName}, ...Object.fromEntries(all("Environment").flatMap(words).map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)])) },
       log: plain(all("StandardError")[0]).replace("append:", ""),
       keeps: all("Restart")[0] === "always",
       group: all("KillMode")[0] !== "process",
@@ -111,7 +114,7 @@ if (command === "daemon-reload") {
 `;
 
 // The real programs that a release needs. Nothing else of the computer is in the PATH.
-const real = ["sh", "tar", "gzip", "cat", "ln", "sleep", "ssh-keygen"];
+const real = ["sh", "tar", "gzip", "cat", "ln", "mv", "sleep", "ssh-keygen"];
 
 export const placeOf = (name: string) =>
   execFileSync("/bin/sh", ["-c", `PATH=/usr/bin:/bin command -v ${name}`], {
@@ -185,3 +188,14 @@ export const pretendLinux = (t: TestContext) => pretend(t, linux);
 
 export const skip =
   process.platform !== "linux" && "systemd exists only on Linux";
+
+type Installed = { home: string };
+
+const units = (f: Installed) => join(f.home, ".config/systemd/user");
+export const wants = (f: Installed) => join(units(f), "default.target.wants");
+
+// What the folders of systemd have of Ducky, also a link whose file is gone.
+export const left = (f: Installed) =>
+  [units(f), wants(f)]
+    .flatMap((path) => (existsSync(path) ? readdirSync(path) : []))
+    .filter((name) => name.startsWith("local.ducky."));

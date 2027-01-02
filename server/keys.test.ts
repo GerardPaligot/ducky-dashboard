@@ -16,9 +16,10 @@ import { folder } from "../testing/folder.ts";
 import { createOrca } from "../services/orca/server.ts";
 import { createPaseo } from "../services/paseo/server.ts";
 import { publishPrompt } from "../shared/publish.ts";
-import { address, prompts } from "./keys-prompts.fixture.ts";
+import { readCall } from "../shared/call.ts";
+import { prompts } from "./keys-prompts.fixture.ts";
 import { withKeys } from "./keys.fixture.ts";
-import { aboutKeys, newKey, openKeyFiles } from "./keys.ts";
+import { aboutCommand, newKey, openKeyFiles } from "./keys.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { NotStarted } from "./refusal.ts";
 import { leadWorld } from "./roadmaps.fixture.ts";
@@ -54,10 +55,16 @@ const all = (tool: Orchestrator, prompt: () => string) => [
   () => tool.send(agent, prompt(), ready),
 ];
 
+const about = aboutCommand("ducky");
+
+// `withKeys` shows the whole line of the file.
+const asFile = (prompt: string) =>
+  prompt.replaceAll('--key "', '--key "Authorization: Bearer ');
+
 const promptIn = (args: unknown[]) =>
   args
     .map((a) => (typeof a === "object" && a && "prompt" in a ? a.prompt : a))
-    .find((a) => typeof a === "string" && a.includes(aboutKeys)) as string;
+    .find((a) => typeof a === "string" && a.includes(about)) as string;
 
 test("No kind of key is in an argument of a tool, and its file has it", async () => {
   for (const [kind, texts] of Object.entries(prompts))
@@ -66,24 +73,23 @@ test("No kind of key is in an argument of a tool, and its file has it", async ()
       for (const place of [0, 1, 2]) {
         const key = newKey();
         const prompt = text(key);
-        assert.ok(prompt.includes("Authorization: Bearer " + key), kind);
+        assert.ok(prompt.includes(`--key "${key}"`), kind);
         await all(tool, () => prompt)[place]();
         const args = got.at(-1)!;
         assert.ok(!JSON.stringify(args).includes(key), kind);
         const safe = promptIn(args);
-        assert.ok(safe.endsWith(aboutKeys), kind);
-        assert.equal(withKeys(safe), prompt, kind);
+        assert.ok(safe.endsWith(about), kind);
+        assert.equal(withKeys(safe), asFile(prompt), kind);
       }
     }
 });
 
 test("A key in another form starts and sends nothing", async () => {
   const forms = [
-    (key: string) => `curl ${address}/?key=${key}`,
-    (key: string) => `curl -u ducky:${key} ${address}`,
+    (key: string) => `curl http://127.0.0.1:1/?key=${key}`,
     (key: string) => key,
     // Beside the usual form.
-    (key: string) => `-H "Authorization: Bearer ${key}" and ${key}`,
+    (key: string) => `${readCall(key, "/api/end")} and ${key}`,
   ];
   for (const form of forms) {
     const { tool, got, keys } = guarded();
@@ -154,7 +160,6 @@ test("Only one place of the server makes keys", () => {
     .sort();
   assert.deepEqual(found, [
     "bug-tests-answers.ts",
-    "context.ts",
     "keys.ts",
     "storage/devices.ts",
   ]);
@@ -162,7 +167,7 @@ test("Only one place of the server makes keys", () => {
 
 const rights = (path: string) => statSync(path).mode & 0o777;
 const send = (tool: Orchestrator) =>
-  tool.send(agent, `-H "Authorization: Bearer ${newKey()}"`, ready);
+  tool.send(agent, readCall(newKey(), "/api/end"), ready);
 
 test("Only the owner can open the files and their folder", async () => {
   for (const before of [false, true]) {
@@ -305,7 +310,7 @@ test("Each key of a message has its own file, and both work", async () => {
   const prompt = [prompts.talk[0](first), prompts.check[0](second)].join("\n");
   await tool.send(agent, prompt, ready);
   assert.equal(readdirSync(keys).length, 2);
-  assert.equal(withKeys(promptIn(got[0])), prompt);
+  assert.equal(withKeys(promptIn(got[0])), asFile(prompt));
 });
 
 // The calls of each real tool that give the prompt to a command, with the answers of a tool

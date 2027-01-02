@@ -650,7 +650,6 @@ async function device(t: TestContext, s: Server) {
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address === "object");
-  const { csrf } = await snapshot(s);
   // fetch cannot set Host, which this listener checks.
   return async (path: string, body: unknown, cookie = "") => {
     const sent = call({
@@ -662,7 +661,7 @@ async function device(t: TestContext, s: Server) {
         host: new URL(publicOrigin).host,
         origin: publicOrigin,
         "content-type": "application/json",
-        "x-ducky-token": csrf,
+        "x-ducky-token": s.csrf,
         cookie,
       },
     });

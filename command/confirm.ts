@@ -4,13 +4,15 @@
 // To add such a command, write its action in `server/actions/`, then a line in
 // `command/work.ts` that gives its name and its input to `confirmed`. See
 // `.agents/docs/flows/confirmations.md`.
+import { agentAnswer } from "../shared/schema/answers.ts";
 import { outcome, type Outcome } from "../shared/schema/confirmations.ts";
 import { taskAnswer, type TaskAnswer } from "./answers.ts";
 import { type Given } from "./arguments.ts";
 import { type Output, type Own } from "./commands.ts";
 import { findProject } from "./project.ts";
 import { Failed, Lost, Refused } from "./service.ts";
-import { clean, isPlanned, isWorking } from "./text.ts";
+import { clean } from "./clean.ts";
+import { isPlanned, isWorking } from "./text.ts";
 
 type Asked = {
   action: string;
@@ -21,6 +23,8 @@ type Asked = {
   // False for what loses nothing. It then happens at once, unless Ducky asks for a code all
   // the same.
   needsCode?: boolean;
+  // What `--wait` looks at. A task, unless it has none.
+  follows?: "agent";
 };
 
 const again = "Run the same command again to look.";
@@ -137,11 +141,41 @@ async function waited(
   }
 }
 
+// The same for an agent without a task, until it does not work any more.
+async function waitedAgent(tools: Own, id: string | undefined): Promise<Ended> {
+  if (!id) return { says: "Ducky does not know which agent it is.", code: 3 };
+  const service = tools.service();
+  let missed = 0;
+  for (;;) {
+    await tools.pause(between);
+    try {
+      const { working } = await service.readOwn(
+        "/api/answer?id=" + encodeURIComponent(id),
+        agentAnswer,
+      );
+      missed = 0;
+      if (!working)
+        return {
+          says: `The agent stopped. To read its answer: ducky show answer ${id}`,
+          code: 0,
+        };
+    } catch (error) {
+      if (!(error instanceof Failed)) throw error;
+      // Its tool can need a moment to list it, and Ducky can restart.
+      if (++missed >= looks)
+        return {
+          says: `Nobody knows how the work ended. ${error.message}`,
+          code: 3,
+        };
+    }
+  }
+}
+
 // Shows the action, or does it with a code or a yes. Gives what to print.
 export async function confirmed(
   given: Given,
   tools: Own,
-  { action, input, needsCode = true, projectId: shared }: Asked,
+  { action, follows, input, needsCode = true, projectId: shared }: Asked,
 ): Promise<Output> {
   const service = tools.service();
   const projectId =
@@ -172,14 +206,16 @@ export async function confirmed(
 
   async function printed(result: Outcome, words: string[]): Promise<Output> {
     const code = codes[result.state];
-    const taskId = "ids" in result ? result.ids.task : undefined;
+    const { agent, task } = "ids" in result ? result.ids : {};
+    const wait = () =>
+      follows ? waitedAgent(tools, agent) : waited(tools, projectId, task);
     const waits = given.wait && result.state === "done";
     const link =
       result.state === "page" ? `${service.address}/${result.link}` : undefined;
     if (result.state === "shown" || result.state === "changed")
-      checkWait(given, !!result.task);
+      checkWait(given, !!result.task || !!follows);
     if (given.json) {
-      const ended = waits ? await waited(tools, projectId, taskId) : undefined;
+      const ended = waits ? await wait() : undefined;
       return print(
         JSON.stringify({
           ...result,
@@ -212,7 +248,7 @@ export async function confirmed(
       case "done": {
         if (!waits) return print(clean(result.says), code);
         tools.say(clean(result.says));
-        const ended = await waited(tools, projectId, taskId);
+        const ended = await wait();
         return print(clean(ended.says), ended.code);
       }
       default:
@@ -230,7 +266,7 @@ export async function confirmed(
   if (!tools.terminal || given.json || given.stdin)
     return printed(result, tools.words);
   while (result.state === "shown" || result.state === "changed") {
-    checkWait(given, !!result.task);
+    checkWait(given, !!result.task || !!follows);
     tools.say(shownText(result, given.prompts));
     const answer = (await tools.ask("Do it? (y/N) ")) ?? "";
     if (!/^(y|yes)$/i.test(answer.trim()))

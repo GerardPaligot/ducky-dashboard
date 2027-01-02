@@ -8,6 +8,7 @@ import { bot, openDetails } from "./lib/bots.mjs";
 import { proveDemo } from "./lib/demo.mjs";
 import { noteIn } from "./lib/clicks.mjs";
 import { openLine, openMore, openTask } from "./lib/page.mjs";
+import { answerPrompts } from "./lib/prompts.mjs";
 import { toolList } from "./lib/tools.mjs";
 
 // Issues as tasks with a live server's answers: links, failures and launches.
@@ -85,7 +86,6 @@ const snapshot = {
   projects: [app, notes],
   sources: [source("app"), source("notes")],
   errors: {},
-  csrf: "proof",
 };
 const scoped = (tasks, errors = {}) => ({
   ...snapshot,
@@ -100,6 +100,7 @@ try {
     viewport: { width: 1500, height: 1000 },
   });
   page.setDefaultTimeout(6000);
+  await answerPrompts(page);
   const sent = [];
   const opened = [];
   await page.route("**/*", (route) => {
@@ -111,9 +112,10 @@ try {
       sent.push([url.pathname, request.postDataJSON()]);
       return route.fulfill({ status: 409, json: { error: "Proof." } });
     }
-    if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (url.pathname === "/api/models") return route.fulfill({ json: [] });
-    if (url.pathname === "/api/changes")
+    if (url.pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
+    if (url.pathname === "/api/page/models") return route.fulfill({ json: [] });
+    if (url.pathname === "/api/page/changes")
       return route.fulfill({
         json: {
           base: "origin/main",
@@ -121,18 +123,18 @@ try {
           hidden: 0,
         },
       });
-    if (url.pathname === "/api/accounts")
+    if (url.pathname === "/api/page/accounts")
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });
-    if (url.pathname.includes("/tasks/")) {
-      opened.push(url.pathname);
+    if (url.pathname === "/api/page/task") {
+      opened.push(url.searchParams.get("task"));
       return route.fulfill({
         json: { task: mine, prs: [{ ...pull("example/notes") }] },
       });
     }
     return route.fulfill({
-      json: url.pathname === "/api/snapshot" ? snapshot : detail,
+      json: url.pathname === "/api/page/overview" ? snapshot : detail,
     });
   });
   const main = page.getByRole("main");
@@ -157,10 +159,7 @@ try {
   // Ducky could not count the comments, which is not the same as none.
   const pulls = await openLine(dialog, "Pull requests");
   await pulls.getByText("Comments not read", { exact: true }).waitFor();
-  assert.deepEqual(
-    [...new Set(opened)],
-    ["/api/projects/" + notes.id + "/tasks/example%2Fnotes%2312"],
-  );
+  assert.deepEqual([...new Set(opened)], ["example/notes#12"]);
   await openMore(dialog);
   await button("New agent").click();
   await button("Start Builder").click();
@@ -237,7 +236,7 @@ try {
   await dialog.getByRole("button", { name: /^Hide/ }).click();
   await dialog.getByRole("alert").getByText("Proof.").waitFor();
   assert.deepEqual(sent.at(-1), [
-    "/api/quiet",
+    "/api/page/hide-quiet",
     { url: snapshot.prs[1].url, updatedAt: snapshot.prs[1].updatedAt },
   ]);
   await page.keyboard.press("Escape");

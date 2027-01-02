@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { studio } from "../server/designs.fixture.ts";
 import { world, type World } from "../server/workflows.fixture.ts";
 import { commands, type Tools } from "./commands.ts";
-import { shown, terminal } from "./flow.fixture.ts";
+import { asksPage, shown, terminal } from "./flow.fixture.ts";
 import { openService } from "./service.ts";
 import { needsText } from "./text.ts";
 
@@ -74,7 +74,7 @@ test("The project is the one of the folder, of its worktree or of its repository
   const folder = "/trees/one";
   const asked: string[] = [];
   const service: Tools["service"] = (asking) => {
-    const real = openService({ DUCKY_ADDRESS: w.page().origin }, asking);
+    const real = openService(asksPage(w.page()), asking);
     return {
       ...real,
       read: (path, schema) => (asked.push(path), real.read(path, schema)),

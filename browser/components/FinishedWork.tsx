@@ -89,11 +89,7 @@ export function TakeWork({ run }: { run: ShownRun }) {
   const copy = useCopy("Branch name copied");
   const { mutate, isPending } = useMutation({
     mutationFn: () =>
-      send(
-        "/api/workflows/folder",
-        { id: run.id },
-        "The folder was not opened.",
-      ),
+      send("open-folder", { id: run.id }, "The folder was not opened."),
     onSuccess: () => report("Folder opened on this Mac"),
     onError: (error) => notify(error.message, true),
   });

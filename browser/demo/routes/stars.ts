@@ -6,8 +6,7 @@ import { projectOf } from "./projects.ts";
 
 export const stars: Route[] = [
   {
-    method: "POST",
-    path: "/api/stars",
+    call: "star",
     answer({ value }: Call) {
       const { data: request } = starRequest.safeParse(value);
       if (!request) throw new Refusal(400, "Choose a project to star.");

@@ -40,15 +40,15 @@ const failureOf = (error: unknown) =>
     : { refused: false };
 
 const kinds: Partial<Record<ClickKind, Kind<any>>> = {
-  merge: { path: "/merge" },
-  written: { path: "/done" },
+  merge: { call: "merge" },
+  written: { call: "end-task" },
   star: {
-    path: "/star",
+    call: "star",
     isChoice: () => true,
     apply: (data, { projectId }) => ({ ...data, starred: [projectId] }),
   },
   launch: {
-    path: "/launch",
+    call: "launch",
     doubt: (body) =>
       (body as { status: string }).status === "started"
         ? undefined
@@ -90,7 +90,7 @@ function browser() {
 }
 
 type Request = {
-  path: string;
+  call: string;
   value: any;
   answer: (body?: unknown, changed?: { run: string; at: number }) => void;
   refuse: (error: Error) => void;
@@ -104,10 +104,10 @@ function page(own = kinds, at = browser()) {
   const line = at.join((message) => clicks.heard(message));
   clicks = createClicks({
     kindOf: (name) => own[name],
-    send: (path, value) =>
+    send: (call, value) =>
       new Promise((resolve, refuse) =>
         requests.push({
-          ...{ path, value, refuse },
+          ...{ call, value, refuse },
           answer: (body, changed) => resolve({ body, changed }),
         }),
       ),
@@ -395,7 +395,7 @@ test("Data of its own is read until it can, and the request is sent once", async
   const bodies: unknown[] = [];
   const p = page({
     account: {
-      path: "/account",
+      call: "choose-account",
       isChoice: () => true,
       async own(_, body) {
         bodies.push(body);
@@ -424,7 +424,7 @@ test("Data of its own is read until it can, and the request is sent once", async
 test("A read of its own decides what an error left open", async () => {
   for (const proof of [true, undefined] as const) {
     const p = page({
-      removal: { path: "/remove", own: async () => proof },
+      removal: { call: "remove-project", own: async () => proof },
     });
     p.clicks.act({
       ...{ kind: "removal", request: {} as any, on: ["Worktrees"], title: "1" },
@@ -440,7 +440,7 @@ test("A later choice also ends the earlier one whose read it replaced", async ()
   const ends: (() => void)[] = [];
   const own = () => new Promise<void>((resolve) => ends.push(resolve));
   const p = page({
-    account: { path: "/account", isChoice: () => true, own },
+    account: { call: "choose-account", isChoice: () => true, own },
   });
   for (const title of ["a", "b"])
     p.clicks.act({

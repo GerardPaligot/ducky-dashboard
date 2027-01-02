@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
 import { areaViewsOf as viewsOf } from "./lib/views.mjs";
 import { workflowTools } from "./lib/workflow-start.mjs";
+import { seePrompts } from "./lib/bots.mjs";
 
 // An Architect that reviews, a bot that leaves, and the switch that pauses all.
 await proveDemo(async (demo) => {
@@ -60,7 +61,7 @@ await proveDemo(async (demo) => {
     .getByText("Inspector reviews only if you approve the design.")
     .waitFor();
   await views("architecture-with-design", dialog, wanted);
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   await dialog
     .getByRole("tab", { name: "Review · Inspector", exact: true })
     .click();
@@ -83,7 +84,7 @@ await proveDemo(async (demo) => {
   );
   await dialog
     .getByText(
-      "marked in the prompts: the name of the file of the design, how to read the approved design, the number of the pull request, its commit, the findings, the address of Ducky, the key of this task, the key for the name of the branch, the name of the branch on the code service and whether the worktree of a reviewer is new or shared.",
+      "marked in the prompts: the name of the file of the design, how to read the approved design, the number of the pull request, its commit, the findings, the command of Ducky, the key of this task, the key for the name of the branch, the name of the branch on the code service and whether the worktree of a reviewer is new or shared.",
     )
     .waitFor();
   await button("Back").click();

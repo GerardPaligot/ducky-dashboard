@@ -2,8 +2,8 @@ import { z } from "zod";
 import { openedTerminal } from "../../shared/launches.ts";
 import {
   assignment,
-  type ApprovedLaunch,
   type Assignment,
+  type LaunchRequest,
 } from "../../shared/schema/launch.ts";
 import { type Start } from "../../shared/schema/snapshot.ts";
 import {
@@ -36,7 +36,7 @@ export type Choices = { always?: string[]; byHand?: string[] };
 // What the lists show of a start before its agent is there.
 export const startOf = (
   title: string,
-  { bot, orchestrator, projectId, provider, taskId }: ApprovedLaunch,
+  { bot, orchestrator, projectId, provider, taskId }: LaunchRequest,
 ): Start => ({
   ...{ title, orchestrator, projectId, provider, taskId },
   botId: bot?.id,

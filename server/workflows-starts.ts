@@ -61,13 +61,11 @@ export function createStarts(
   stores: Stores,
   slots: Slots,
   {
-    address,
     directory,
     does = outside,
     linkedAgents,
     projectSnapshot,
   }: {
-    address: () => string;
     directory: Directory;
     does?: Outside;
     linkedAgents: Agents["linkedAgents"];
@@ -123,7 +121,7 @@ export function createStarts(
     way?: ReportWay,
   ) =>
     giveReport(
-      ...([stores, address(), prompt] as const),
+      ...([stores, prompt] as const),
       ...([{ requestId, runId, profile, way }] as const),
     );
 
@@ -341,7 +339,7 @@ export function createStarts(
         (prompt) =>
           reporting(
             ...([run.id, requestId] as const),
-            giveNameKey(stores, address(), run.id, prompt),
+            giveNameKey(stores, run.id, prompt),
             code.profile,
           ),
       );

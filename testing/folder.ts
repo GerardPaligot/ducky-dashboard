@@ -80,3 +80,19 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
 
 export const folder = (name: string) =>
   mkdtempSync(join(temporary, name + "-"));
+
+// For a program that opens a socket in its temporary folder. The one of macOS is too long.
+export function shortFolder() {
+  const at = realpathSync("/tmp");
+  sweep(at);
+  const path = mkdtempSync(join(at, `ducky-tests-${process.pid}-`));
+  const close = () => remove(path);
+  process.on("exit", close);
+  return {
+    path,
+    close() {
+      process.off("exit", close);
+      close();
+    },
+  };
+}

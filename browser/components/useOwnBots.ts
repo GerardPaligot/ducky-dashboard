@@ -51,7 +51,8 @@ export const useOwnHistory = (bot: string, version: string) =>
     refetchInterval: 15_000,
     placeholderData: (old) => old,
     queryFn: ({ signal }) =>
-      read("/api/own-bots?" + new URLSearchParams({ bot }), ownHistory, {
+      read("own-bot", ownHistory, {
+        values: { bot },
         ...{ signal, failure: "Ducky could not read the starts of this bot." },
       }),
   });
@@ -61,11 +62,10 @@ export const useSkills = (project: string, enabled: boolean) =>
     queryKey: ["skills", project],
     ...{ enabled, retry: false, staleTime: 60_000 },
     queryFn: ({ signal }) =>
-      read(
-        "/api/own-bots/skills?" + new URLSearchParams({ project }),
-        projectSkills,
-        { signal, failure: "Ducky could not read the skills." },
-      ),
+      read("skills", projectSkills, {
+        values: { project },
+        ...{ signal, failure: "Ducky could not read the skills." },
+      }),
   });
 
 type Try = Omit<Extract<OwnBotsRequest, { type: "try" }>, "type">;
@@ -76,7 +76,7 @@ export function useTry() {
     mutationKey: holding("own bot"),
     async mutationFn(request: Try) {
       const { body } = await sendChange(
-        "/api/own-bots",
+        "change-own-bot",
         { type: "try", ...request },
         "The sentence was not tried.",
       );
@@ -90,7 +90,8 @@ export function useTry() {
     refetchInterval: ({ state }) =>
       state.error || isTried(state.data) ? false : 2000,
     queryFn: ({ signal }) =>
-      read("/api/own-bots/try?" + new URLSearchParams({ id: id! }), ownTrial, {
+      read("trial", ownTrial, {
+        values: { id: id! },
         ...{ signal, failure: "Ducky could not read this try." },
       }),
   });

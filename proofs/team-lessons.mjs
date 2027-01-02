@@ -29,7 +29,11 @@ const parts = (demo) => {
     line: (text) => section.getByRole("listitem").filter({ hasText: text }),
     text: inDialog("textbox", "Lesson"),
     discuss: inDialog("button", "Discuss this lesson"),
-    prompt: () => dialog.locator("pre").textContent(),
+    prompt: () =>
+      dialog
+        .locator("pre")
+        .filter({ hasNotText: "Preparing the prompt…" })
+        .textContent(),
     removal: (text) => inDialog("button", "Remove the lesson: " + text),
     // Each project that follows gets it.
     confirm: (projects) => press(answer(`Update ${projects}`)),
@@ -289,18 +293,21 @@ const reopening = prove(async (tools) => {
   });
   const other = "This one is about other projects.";
   let reads = 0;
-  await page.route("**/api/lessons/team*", async (route) => {
-    const request = route.request();
-    if (request.method() === "POST") {
-      shown.text = request.postDataJSON().text;
-      return route.fulfill({ json: {} });
-    }
-    reads++;
-    const json = { lessons: [{ ...shown }], projects: [], why: [other] };
-    // Longer than the panel needs to open.
-    if (reads > 1) await new Promise((done) => setTimeout(done, 500));
-    return route.fulfill({ json });
-  });
+  await page.route(
+    /\/api\/page\/(change-team-lesson$|team-lessons\?)/,
+    async (route) => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        shown.text = request.postDataJSON().text;
+        return route.fulfill({ json: {} });
+      }
+      reads++;
+      const json = { lessons: [{ ...shown }], projects: [], why: [other] };
+      // Longer than the panel needs to open.
+      if (reads > 1) await new Promise((done) => setTimeout(done, 500));
+      return route.fulfill({ json });
+    },
+  );
   await page.goto(base + "/");
   await need.click();
   await text.waitFor();
@@ -351,7 +358,7 @@ const reopening = prove(async (tools) => {
 
   // A message that nobody confirmed is also in the panel, which covers the page.
   bots.push(bot("p1", "Guide", { kind: "assistant" }));
-  await page.route("**/api/chats", (route) => route.abort());
+  await page.route("**/api/page/chat", (route) => route.abort());
   await page.goto("about:blank");
   await page.goto(base + "/");
   await need.click();

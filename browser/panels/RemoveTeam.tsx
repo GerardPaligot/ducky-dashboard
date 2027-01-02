@@ -1,3 +1,4 @@
+import { removeWords } from "../../shared/state/team-words.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
 import { choiceOf, letsChief } from "../../shared/blocked.ts";
@@ -11,7 +12,6 @@ import { answererNames } from "../../shared/state/blocked.ts";
 import { factsOf, folderName } from "../../shared/state/follow.ts";
 import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
-import { counted } from "../../shared/state/stage-line.ts";
 import { sendTeam, useAsk } from "../lib/team.ts";
 
 type Props = { team: NamedTeam };
@@ -54,36 +54,25 @@ function RemoveTeam({ team: { id, name } }: Props) {
       <Dialog.Title>Delete {name}?</Dialog.Title>
       {followers.length > 0 ? (
         <>
-          <p>
-            {followers.length === 1
-              ? `This project follows ${name}. Give it another team, or stop following, before you delete the team.`
-              : `These projects follow ${name}. Give them another team, or stop following, before you delete the team.`}
-          </p>
+          <p>{removeWords.followed(name, followers.length)}</p>
           <ul className="leaving" aria-label="Projects that follow">
             {followers.map((one) => (
               <li key={one}>{folderName(data, one)}</li>
             ))}
           </ul>
           <p>
-            With <b>Stop following</b>, a project keeps the bots and the
-            workflow that it has now.
+            With <b>Stop following</b>, {removeWords.kept}
             {answers && (
               <>
                 {" "}
-                You then answer its blocked agents, unless you chose something
-                else there. Only the team says <b>{answererNames[answers]}</b>.
+                {removeWords.answers} Only the team says{" "}
+                <b>{answererNames[answers]}</b>.
               </>
             )}
           </p>
         </>
       ) : (
-        <p>
-          No project follows it.{" "}
-          {length
-            ? `Its ${counted(length, "bot")} and its workflow go away.`
-            : "Its workflow goes away."}{" "}
-          No project changes.
-        </p>
+        <p>{removeWords.gone(length)}</p>
       )}
       {stop.error && (
         <p role="alert" className="failed">

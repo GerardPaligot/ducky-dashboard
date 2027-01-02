@@ -4,7 +4,6 @@ import { privateNames, tasksOf } from "../services/index.ts";
 // The end of a task that needs no pull request: what its agent and its check are told, where
 // the task is, and what Ducky writes on the issue.
 import { askRules, howToAsk } from "./asking.ts";
-import { leadBlanks } from "./chat.ts";
 import { quotedLines, runNothing } from "./final.ts";
 import {
   decisionLabels,
@@ -44,12 +43,10 @@ export const judgePath = "/api/judge";
 
 // These stand for what only the agent gets, when it starts.
 export const endBlanks = {
-  address: leadBlanks.address,
   key: "<key of this task>",
 };
 
 export const judgeBlanks = {
-  address: leadBlanks.address,
   key: "<key of this check>",
 };
 
@@ -100,8 +97,7 @@ export const saysGoal = (request: Ends) =>
   goalUses.includes(request.profile) &&
   request.design?.kind !== "follow";
 
-const call = (path: string, key: string) =>
-  sendCall({ address: endBlanks.address, key }, path, "before");
+const call = (path: string, key: string) => sendCall(key, path);
 
 const usualAnswer = (request: Ends) => [
   writesNoCode(request)
@@ -151,7 +147,7 @@ export const goOnPrompt = (
 
 // What the agent of the check is told after its job and its task.
 export function judgeMethod(ownLists?: boolean) {
-  const read = readCall(judgeBlanks, judgePath);
+  const read = readCall(judgeBlanks.key, judgePath);
   return [
     "The agent of this task says that it finished, without a pull request. The task can be completed after your answer, so compare what it says with the task and with what you read yourself. " +
       runNothing,

@@ -96,16 +96,14 @@ function checkPaused(projectId?: string | null) {
 
 export const merge: Route[] = [
   {
-    method: "GET",
-    path: "/api/merge",
+    call: "merge-offer",
     answer({ query }) {
       checkPaused(query.get("project"));
       return offerOf(query.get("url"));
     },
   },
   {
-    method: "POST",
-    path: "/api/merge",
+    call: "merge",
     async answer({
       value: { url, head, base, method, projectId },
     }: Call<MergeRequest>) {

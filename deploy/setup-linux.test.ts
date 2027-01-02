@@ -16,23 +16,16 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
-import { pretendLinux, skip } from "./linux.fixture.ts";
+import { doorsOf } from "../command/doors.ts";
+import { left, pretendLinux, skip, wants } from "./linux.fixture.ts";
 import { freePort, newcomer } from "./setup.fixture.ts";
 
 type Newcomer = Awaited<ReturnType<typeof newcomer>>;
 
 const server = "local.ducky.server";
+const dashboard = "local.ducky.dashboard";
 const broken = 'throw Error("broken");';
 const picky = 'if (env.DUCKY_ASANA_WORKSPACE === "bad") throw Error("broken");';
-
-const units = (f: Newcomer) => join(f.home, ".config/systemd/user");
-const wants = (f: Newcomer) => join(units(f), "default.target.wants");
-
-// What the folders of systemd have of Ducky, also a link whose file is gone.
-const left = (f: Newcomer) =>
-  [units(f), wants(f)]
-    .flatMap((path) => (existsSync(path) ? readdirSync(path) : []))
-    .filter((name) => name.startsWith("local.ducky."));
 
 function note(db: string, value?: string) {
   const open = new DatabaseSync(db);
@@ -74,10 +67,17 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     assert.equal(f.terminal(), "one");
     const commands = join(f.live, "projects-command");
     assert.deepEqual([await f.page(), f.current()], ["one", one]);
-    assert.deepEqual(f.calls(), [
-      "daemon-reload",
-      ...["enable", "start"].map((word) => `${word} ${server}`),
-    ]);
+    assert.deepEqual(
+      f.calls(),
+      [server, dashboard].flatMap((name) => [
+        "daemon-reload",
+        ...["enable", "start"].map((word) => `${word} ${name}`),
+      ]),
+    );
+    assert.deepEqual(f.service("dashboard").env, {
+      DUCKY_PORT: f.env.DUCKY_PORT,
+      DUCKY_DASHBOARD_SOCKET: doorsOf(undefined, f.home).dashboard,
+    });
     assert.ok(lstatSync(join(wants(f), server + ".service")).isSymbolicLink());
     const file = f.plist("server");
     assert.doesNotMatch(readFileSync(file, "utf8"), /ASANA_|sample-token/);
@@ -272,7 +272,7 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     assert.equal(refused.ok, false);
     assert.match(refused.text, /nothing was removed/);
     assert.deepEqual([await f.page(), f.starts()], ["one", ["one"]]);
-    assert.equal(left(f).length, 2);
+    assert.equal(left(f).length, 4);
   });
 
   test("A removal keeps the data, and leaves nothing for systemd", async (t) => {

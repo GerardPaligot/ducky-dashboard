@@ -101,7 +101,7 @@ exec '${real.trim()}' "$@"`,
     `${record("npm")}
 case "$1 $2" in
   "ci "*) ln -s '${worktree}/node_modules' node_modules ;;
-  "run build") exec node node_modules/vite/bin/vite.js build ;;
+  "run build") node node_modules/vite/bin/vite.js build && exec node scripts/pack-dashboard.mjs ;;
   "prune "*) ;;
   *) exit 1 ;;
 esac`,

@@ -8,7 +8,8 @@ import { touchOf, type Records } from "./touched.ts";
 
 // What each change makes wrong. "named" is the project that the request names, and a
 // request that names none reads everything.
-const expected: Record<string, "ducky" | "everything" | "named"> = {};
+const expected: Record<string, "ducky" | "everything" | "named" | "nothing"> =
+  {};
 const ducky = [
   ...["/api/bots", "/api/stars", "/api/limits", "/api/quiet"],
   ...["/api/show-again", "/api/notifications", "/api/devices/remove"],
@@ -80,6 +81,7 @@ const bots = [
 for (const path of ducky) expected[path] = "ducky";
 for (const path of whole) expected[path] = "everything";
 for (const path of [...named, ...bots]) expected[path] = "named";
+expected["/api/prompts"] = "nothing";
 
 test("Every change says what it touches", (t) => {
   const context = createContext(fakeServices);
@@ -89,7 +91,10 @@ test("Every change says what it touches", (t) => {
     .filter((route) => route.method === "POST");
   assert.deepEqual(
     Object.fromEntries(
-      found.map(({ path, touches }) => [path, touches ?? "named"]),
+      found.map(({ path, reads, touches }) => [
+        path,
+        reads ? "nothing" : (touches ?? "named"),
+      ]),
     ),
     expected,
   );

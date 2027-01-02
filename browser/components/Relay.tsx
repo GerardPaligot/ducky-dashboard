@@ -129,17 +129,17 @@ function ChooseRelay({
 function Content() {
   const { data, isFetched, refetch } = useQuery({
     queryKey: ["relay"],
-    queryFn: ({ signal }) => read("/api/relay", relayAnswer, { signal }),
+    queryFn: ({ signal }) => read("relay", relayAnswer, { signal }),
     // Only this page turns it on, and its file is read once, at the start of Ducky.
     refetchInterval: ({ state: { data } }) =>
       data && !hasRelay(data) ? false : 5000,
   });
   const use = useMutation({
-    mutationFn: (url: string | null) => send("/api/relay", { url }),
+    mutationFn: (url: string | null) => send("use-relay", { url }),
     onSettled: () => refetch(),
   });
   const remove = useMutation({
-    mutationFn: (id: string) => send("/api/relay/remove", { id }),
+    mutationFn: (id: string) => send("remove-from-relay", { id }),
     onSettled: () => refetch(),
   });
   if (!data)

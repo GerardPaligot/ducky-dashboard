@@ -164,8 +164,7 @@ const check = ({ id, sourceId }: Project, enabled: boolean, staleTime = 0) => ({
   queryFn: (): Promise<Read> =>
     inTurn(async () => {
       const askedAt = Date.now();
-      const path = `/api/projects/${encodeURIComponent(id)}/worktrees`;
-      const list = await read(path, worktreeList);
+      const list = await read("worktrees", worktreeList, { values: { id } });
       // Ducky measures the folders of each new list.
       void client.invalidateQueries({ queryKey: sizesKey });
       return { ...without(list, askedAt), askedAt };
@@ -235,9 +234,7 @@ export const useSizes = (all: boolean, enabled: boolean) =>
     networkMode: "always",
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
-      read("/api/worktrees/sizes" + (all ? "?all" : ""), worktreeSizes, {
-        signal,
-      }),
+      read("worktree-sizes", worktreeSizes, { values: { all }, signal }),
     refetchInterval: ({ state }) => (state.data?.measuring ? 1500 : false),
   });
 
@@ -258,7 +255,7 @@ const useCheck = (enabled: boolean) =>
       data?.checking || data?.sizes.measuring ? 2500 : false,
     queryFn: async ({ signal }) => {
       const asked = Date.now();
-      const check = await read("/api/worktrees/check", worktreeCheck, {
+      const check = await read("worktree-check", worktreeCheck, {
         signal,
       });
       // The list stays the earlier one until the check ends.
@@ -294,7 +291,7 @@ const rowOf = (worktree: WorktreeRemoval): Worktree => ({
 });
 
 const readRun = async (signal?: AbortSignal) => {
-  const run = await read("/api/worktrees/run", worktreeRun.nullable(), {
+  const run = await read("worktree-run", worktreeRun.nullable(), {
     signal,
   });
   follow(run);
@@ -423,7 +420,7 @@ export function useWorktrees(
   const dismissal = useMutation({
     networkMode: "always",
     mutationFn: ({ id }: { id: string; quiet?: boolean }) =>
-      send("/api/worktrees/dismiss", { id }),
+      send("dismiss-removal", { id }),
     onError(error, { quiet }) {
       if (!quiet)
         notify(
@@ -450,7 +447,7 @@ export function useWorktrees(
     setSaving((old) => [...old, id]);
     try {
       const wanted: WorktreeKeeping = { id, kept };
-      await send("/api/worktrees/keep", wanted);
+      await send("keep-worktree", wanted);
       // A check that began before can still have the last mark.
       const running = client
         .getQueryCache()

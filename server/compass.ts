@@ -89,9 +89,9 @@ export function createCompass(
     use: "compass-finder",
     store,
     botOf: learnerOf,
-    fill: (prompt, address, key, { projectId }) => {
+    fill: (prompt, key, { projectId }) => {
       const ownLists = meetsOwnLists(projectOf(projectId));
-      return prompt + "\n" + finderMethod(address, key, ownLists);
+      return prompt + "\n" + finderMethod(key, ownLists);
     },
     decided: (value) => ({ refused: refusalsOf(value), forget: [] }),
     undone: (value) => refusalsOf(value).map((r) => r.id),

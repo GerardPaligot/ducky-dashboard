@@ -329,7 +329,7 @@ async function serve(page) {
   const server = { sent: [], first, second, changes: 0 };
   const overview = {
     ...{ agents: [], tasks: [], prs: [], errors: {} },
-    ...{ csrf: "proof", bots: [first, second], sources: [], projects: [] },
+    ...{ bots: [first, second], sources: [], projects: [] },
     follows: [],
     teams: [{ id: teamId, name: "My team" }],
     limits: { running: 3, projects: [{ sourceId: teamId, reviewers: 5 }] },
@@ -416,7 +416,7 @@ async function serve(page) {
     if (request.method() === "POST") {
       const value = request.postDataJSON();
       server.sent.push([pathname, value]);
-      if (pathname === "/api/projects") {
+      if (pathname === "/api/page/add-project") {
         server.add(root);
         return answer({ project: overview.projects[0] });
       }
@@ -425,12 +425,12 @@ async function serve(page) {
       const answered = answerTeam(value);
       return server.lost ? route.abort() : answer(...answered);
     }
-    if (pathname === "/api/folders")
+    if (pathname === "/api/page/folders")
       return answer({
         ...{ id: "/work", name: "~/work" },
         folders: [{ id: root, name: "own", git: true, added: false }],
       });
-    if (pathname === "/api/folder")
+    if (pathname === "/api/page/folder")
       return answer({
         ...{ id: root, name: "own", repository: "someone/own" },
         added: facts.isHere(root),
@@ -441,18 +441,19 @@ async function serve(page) {
         workspaces: overview.sources[0]?.workspaces ?? [],
         links: overview.projects.map((p) => ({ ...p, gone: false })),
       });
-    if (pathname.endsWith("/commenter")) {
+    if (/^.api.page.(folder-)?commenter$/.test(pathname)) {
       await server.owner?.promise;
       return answer({ account: "Someone", audience: "public" });
     }
-    if (pathname === "/api/accounts")
+    if (pathname === "/api/page/accounts")
       return answer({ accounts: [{ id: "one", name: "One", usable: true }] });
-    if (pathname === "/api/tools") return answer(toolList);
-    if (pathname === "/api/models")
+    if (pathname === "/api/page/tools") return answer(toolList);
+    if (pathname === "/api/page/models")
       return answer([
         { id: "sample-model", model: "Sample", thinkingOptionIds: ["low"] },
       ]);
-    if (server.silent && pathname === "/api/snapshot") return route.abort();
+    if (server.silent && pathname === "/api/page/overview")
+      return route.abort();
     if (/costs|results/.test(pathname)) return route.abort();
     return answer(overview);
   });
@@ -460,7 +461,9 @@ async function serve(page) {
 }
 
 const teamRequests = ({ sent }) =>
-  sent.flatMap(([path, value]) => (path === "/api/team" ? value : []));
+  sent.flatMap(([path, value]) =>
+    path === "/api/page/change-team" ? value : [],
+  );
 
 const textOf = ({ overview }, sourceId, name) =>
   botsOf(overview.bots, sourceId).find((b) => b.name === name).instructions;
@@ -600,7 +603,7 @@ const halfway = prove(async (tools) => {
   await button("Change bots").click();
   await dialog.getByLabel("No bots for now").check();
   assert(await button("Add").isEnabled());
-  const known = page.waitForResponse(/\/commenter/);
+  const known = page.waitForResponse(/folder-commenter/);
   server.owner.resolve();
   await known;
   // The answer changes nothing that was chosen, and its reason is for the other choice.
@@ -625,7 +628,9 @@ const halfway = prove(async (tools) => {
   await closed();
   await map.getByRole("heading", { level: 1, name: "own" }).waitFor();
   // No second project, and the same request.
-  const added = server.sent.filter(([path]) => path === "/api/projects");
+  const added = server.sent.filter(
+    ([path]) => path === "/api/page/add-project",
+  );
   assert.equal(added.length, 1);
   const [one, two] = teamRequests(server);
   assert.deepEqual(two.projects, one.projects);

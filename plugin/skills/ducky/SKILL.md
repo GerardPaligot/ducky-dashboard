@@ -11,7 +11,7 @@ Do what the owner asked beside the name of this skill, with the command `ducky`.
 ## First
 
 1. Find the command: `command -v ducky`, else `~/.local/bin/ducky`. Without it, go to **Without Ducky**.
-2. Run `ducky version`. This plugin is for version 3. With a higher number, say that the plugin has to be updated. With a lower one, say that Ducky has to be updated. Then only read, and change nothing.
+2. Run `ducky version`. This plugin is for version 4. With a higher number, say that the plugin has to be updated. With a lower one, say that Ducky has to be updated. Then only read, and change nothing.
 3. Run `ducky help`. Take each name and each option from it, never from memory. `ducky do` lists more actions. `ducky bot help` lists those of bots, and the other groups have the same.
 
 Work in the folder of the project, so that the command finds it. If it lists several projects, ask which one.

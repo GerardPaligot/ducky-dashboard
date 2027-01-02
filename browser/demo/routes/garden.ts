@@ -244,16 +244,14 @@ const nothing: OpenWork = { work: [], unread: 0 };
 
 export const garden: Route[] = [
   {
-    method: "GET",
-    path: "/api/garden",
+    call: "open-work",
     answer({ query }) {
       const { id } = projectOf(query.get("project")!);
       return id === plants.id ? openWork : nothing;
     },
   },
   {
-    method: "POST",
-    path: "/api/garden",
+    call: "change-garden",
     answer({ value }: Call<GardenRequest>) {
       if (value.type === "look") return look(value.projectId);
       check(value);

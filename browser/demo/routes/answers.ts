@@ -5,8 +5,7 @@ import { read } from "../state.ts";
 
 export const answers: Route[] = [
   {
-    method: "GET",
-    path: "/api/answer",
+    call: "answer",
     answer({ query }): AgentAnswer {
       const agent = read().agents.find((a) => a.id === query.get("id"));
       if (!agent) throw new Refusal(404, "This agent is no longer available.");

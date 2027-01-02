@@ -7,12 +7,10 @@ const refuse = () => {
 // Without an address for other devices, the page says how to get one.
 export const devices: Route[] = [
   {
-    method: "GET",
-    path: "/api/devices",
+    call: "devices",
     answer: () => ({ devices: [] }),
   },
-  { method: "POST", path: "/api/devices/key", answer: refuse },
-  { method: "POST", path: "/api/devices/notifications", answer: refuse },
-  { method: "POST", path: "/api/devices/remove", answer: refuse },
-  { method: "POST", path: "/api/pair", answer: refuse },
+  { call: "pairing-key", answer: refuse },
+  { call: "remove-device", answer: refuse },
+  { call: "pair", answer: refuse },
 ];

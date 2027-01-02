@@ -28,7 +28,7 @@ export function Offline() {
 export function PairDevice({ paired }: { paired: () => void }) {
   const [key, setKey] = useState("");
   const pair = useMutation({
-    mutationFn: () => send("/api/pair", { key }),
+    mutationFn: () => send("pair", { key }),
     onSuccess: paired,
   });
   return (

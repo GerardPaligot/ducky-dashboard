@@ -23,7 +23,7 @@ export const useKnown = (version?: string) =>
     retry: false,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
-    queryFn: ({ signal }) => read("/api/known", known, { signal }),
+    queryFn: ({ signal }) => read("known", known, { signal }),
   }).data;
 
 const codeProjects = (projects: LinkedProject[] = []) =>
@@ -50,9 +50,8 @@ const pullsQuery = (id: string) => ({
   queryKey: ["pulls", id],
   retry: false,
   queryFn: () => {
-    const path = `/api/projects/${encodeURIComponent(id)}/pulls`;
-    const address = path + (anew ? "?now" : "");
-    return inTurn(() => read(address, projectPulls));
+    const values = { id, now: anew };
+    return inTurn(() => read("pulls", projectPulls, { values }));
   },
 });
 

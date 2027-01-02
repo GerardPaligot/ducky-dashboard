@@ -116,13 +116,11 @@ export function createUnblock(
   services: Services,
   stores: Stores,
   {
-    address,
     launchFor,
     start,
     talking,
     turnOf,
   }: {
-    address: () => string;
     launchFor: (
       catalog: Catalog,
       request: ApprovedLaunch,
@@ -269,7 +267,7 @@ export function createUnblock(
                 checks.saveKey(block.id, hashOf(key));
                 return talking.message(
                   ...([run.id, block.id, "look"] as const),
-                  fillLook(prompt, address(), key),
+                  fillLook(prompt, key),
                 );
               },
             },
@@ -295,7 +293,7 @@ export function createUnblock(
       const { use } = reportersOf(stores, run).find((r) => r.id === id) ?? {};
       return use
         ? giveReport(
-            ...([stores, address(), prompt] as const),
+            ...([stores, prompt] as const),
             ...([{ requestId: id, runId: run.id, profile: use, way }] as const),
           )
         : prompt;
@@ -347,7 +345,7 @@ export function createUnblock(
     if (step === "open")
       return reporting(
         open!.requestId,
-        fillLocal(giveNameKey(stores, address(), run.id, named(open!.prompt)), {
+        fillLocal(giveNameKey(stores, run.id, named(open!.prompt)), {
           summary: local && reviewSummary(stores.local.findings(run.id)),
         }),
       );

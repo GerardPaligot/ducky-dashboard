@@ -8,14 +8,13 @@ export function Devices() {
   const settings = useQuery({
     queryKey: ["devices"],
     refetchInterval: 5000,
-    queryFn: ({ signal }) => read("/api/devices", deviceSettings, { signal }),
+    queryFn: ({ signal }) => read("devices", deviceSettings, { signal }),
   });
   const offer = useMutation({
-    mutationFn: async () =>
-      pairingKey.parse(await send("/api/devices/key", {})),
+    mutationFn: async () => pairingKey.parse(await send("pairing-key", {})),
   });
   const remove = useMutation({
-    mutationFn: (id: string) => send("/api/devices/remove", { id }),
+    mutationFn: (id: string) => send("remove-device", { id }),
     onSettled: () => settings.refetch(),
   });
   const failure = offer.error ?? remove.error;

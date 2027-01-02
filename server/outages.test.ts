@@ -18,7 +18,7 @@ import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { type InventoryAgent } from "./orchestrators/inventory.ts";
 import { type Message } from "./push.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 import { type Services } from "./services.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { withServices } from "../shared/services.ts";
@@ -153,7 +153,7 @@ async function world(
     },
   };
   async function start() {
-    const { local, observe } = createDucky(services, phone);
+    const { csrf, local, observe } = openPage(services, phone);
     local.listen(0, "127.0.0.1");
     t.after(() => local.close());
     await once(local, "listening");
@@ -167,14 +167,14 @@ async function world(
         async (route) => (await get(route)).json() as Promise<Snapshot>,
         services.dbPath!,
       );
-    const { csrf } = await snapshot();
+    await snapshot();
     const post = (path: string, body: unknown) =>
       fetch(origin + "/api/" + path, {
         method: "POST",
         headers: {
           origin,
           "content-type": "application/json",
-          "X-Ducky-Token": csrf!,
+          "X-Ducky-Token": csrf,
         },
         body: JSON.stringify(body),
       });

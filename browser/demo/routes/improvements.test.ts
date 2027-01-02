@@ -13,7 +13,7 @@ const runOf = (taskId: string) =>
 
 const improve = async (id: string, findings: string[]) =>
   (
-    await answer("/api/workflows", {
+    await answer("/api/page/change-workflow", {
       method: "POST",
       body: JSON.stringify({ type: "improve", id, findings }),
     })
@@ -23,7 +23,7 @@ for (const taskId of ["example/songs#67", "example/recipes#43"])
   test(`the author of ${taskId} corrects the improvement that the owner sends, once`, async () => {
     const { id, result } = runOf(taskId);
     const review = await (
-      await answer(`/api/workflows/${id}/findings`, {})
+      await answer(`/api/page/findings?id=${id}`, {})
     ).json();
     const held: string[] =
       result?.toRead ??

@@ -2,16 +2,11 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Send } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { botsOf } from "../../shared/bots.ts";
-import {
-  canCreateIssues,
-  chatJob,
-  chatMessage,
-  talkOf,
-} from "../../shared/chat.ts";
+import { chatJob, talkOf } from "../../shared/chat.ts";
 import { notNow } from "../../shared/ideas.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
-import { promptLimit } from "../../shared/schema/launch.ts";
+import { type Words } from "../../shared/schema/prompts.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
@@ -24,13 +19,15 @@ import {
 import { onChat } from "../lib/clicking.ts";
 import { type Again } from "../lib/clicks.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { usePrompts } from "../lib/prompts.ts";
 import { useKept } from "../lib/forms.ts";
 import { projectProblem } from "../../shared/state/work.ts";
 import { Failure, Place, PromptPreview, Start } from "../panels/Chat.tsx";
 import { botCard } from "./BotChoice.tsx";
 import { Cards } from "./Cards.tsx";
 import { FormNote } from "./ClickNotes.tsx";
-import { TooLong } from "./TooLong.tsx";
+import { PromptProblem } from "./Prompts.tsx";
+import { isTooLong, TooLong } from "./TooLong.tsx";
 import { ActButton, Reason } from "./ui.tsx";
 
 // What the owner brings to an Assistant, in place of a first question.
@@ -40,8 +37,9 @@ export type About = {
   subject?: string;
   // What the owner writes.
   field: ReactNode;
-  instructions: string;
-  ready: boolean;
+  words: Words;
+  // What the owner has to write before there is a prompt.
+  missing?: string;
   // What Try again opens.
   again: Again;
   // The button that writes to an open conversation.
@@ -144,16 +142,20 @@ function Ask({
   const chat = conversationsOf(data, project).find(
     (c) => c.chat?.id === chatId,
   )?.chat;
-  const { instructions } = about;
-  const prompt = bot
-    ? chatMessage(project, { bot, instructions }, canCreateIssues(project, bot))
-    : "";
+  const asking = usePrompts<"chat">(
+    bot &&
+      !about.missing && {
+        ...{ kind: "chat", words: about.words },
+        request: { type: "ask", id, projectId: project.id, chat: chatId },
+      },
+  );
+  const { call } = asking;
   const problem =
     projectProblem(project, data) ??
     (bot && chat
       ? (chat.lost ?? (chat.agent && notNow(chat.agent)))
       : "This conversation changed. Close this form, then open it again.");
-  const ready = !problem && about.ready && prompt.length <= promptLimit.chat;
+  const ready = !problem && !!call && !isTooLong(asking);
   const arrived = () => about.arrived?.(chat?.agent);
   return (
     <>
@@ -171,8 +173,9 @@ function Ask({
             there.
           </small>
         )}
-        <TooLong length={prompt.length} limit={promptLimit.chat} />
-        <PromptPreview prompt={prompt} />
+        <TooLong {...asking} />
+        <PromptProblem {...asking} />
+        <PromptPreview {...asking} missing={about.missing} />
       </fieldset>
       {lost ? (
         <p>Try again here. This does not send it twice.</p>
@@ -191,14 +194,7 @@ function Ask({
           onClick={() => {
             const accepted = lost
               ? act(lost.request, lost.title, arrived)
-              : act(
-                  {
-                    ...{ type: "ask", id, projectId: project.id, chat: chatId },
-                    ...{ instructions, prompt },
-                  },
-                  nameOfChat(bot),
-                  arrived,
-                );
+              : !!call && act(call.request, nameOfChat(bot), arrived);
             if (accepted) finish();
           }}
         >

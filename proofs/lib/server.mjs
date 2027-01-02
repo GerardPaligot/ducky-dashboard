@@ -11,6 +11,9 @@ const linkedOnly = {
   linkedOnly: true,
 };
 
+// The dashboard gives its token with each read, and the page sends it with each change.
+export const withToken = { "x-ducky-token": "example" };
+
 // Answers with one agent and one task, and returns that overview.
 export async function answerOverview(page) {
   const synthetic = {
@@ -30,7 +33,6 @@ export async function answerOverview(page) {
     tasks: [{ id: "123", title: "Synthetic task", url: "" }, linkedOnly],
     prs: [],
     errors: { github: "Unavailable" },
-    csrf: "example",
     sources: [
       {
         orchestrators: ["paseo"],
@@ -44,19 +46,19 @@ export async function answerOverview(page) {
   };
   await page.route("**/api/**", (route) => {
     const req = route.request();
-    if (new URL(req.url()).pathname === "/api/snapshot")
-      return route.fulfill({ json: synthetic });
-    if (req.url().includes("/api/accounts?"))
+    if (new URL(req.url()).pathname === "/api/page/overview")
+      return route.fulfill({ json: synthetic, headers: withToken });
+    if (req.url().includes("/api/page/accounts?"))
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });
-    if (req.url().includes("/api/events?"))
+    if (req.url().includes("/api/page/events?"))
       return route.fulfill({ json: { events: [] } });
-    if (req.url().includes("/api/refusals?"))
+    if (req.url().includes("/api/page/refusals?"))
       return route.fulfill({ json: { refusals: [] } });
-    if (req.url().includes("/api/tools?"))
+    if (req.url().includes("/api/page/tools?"))
       return route.fulfill({ json: toolList });
-    if (req.url().includes("/api/models?"))
+    if (req.url().includes("/api/page/models?"))
       return route.fulfill({
         json: [
           { id: "sample-model", model: "Sample", thinkingOptionIds: ["low"] },
@@ -144,9 +146,11 @@ export async function answerProject(page) {
   };
   // Both list the same agents, as the server does.
   synthetic.agents = scoped.agents;
-  await page.route("**/api/projects/**", (route) =>
+  const ofProject =
+    /\/api\/(page\/(author|commenter|merged|project|pulls|task|worktrees?)\?)/;
+  await page.route(ofProject, (route) =>
     route.fulfill({
-      json: route.request().url().endsWith("/tasks/123")
+      json: route.request().url().endsWith("&task=123")
         ? {
             task: {
               ...scoped.tasks[1],
@@ -182,7 +186,7 @@ export async function answerTask(page) {
   });
   const server = { posts: [] };
   const overview = () => ({
-    ...{ agents: [], prs: [], errors: {}, csrf: "proof" },
+    ...{ agents: [], prs: [], errors: {} },
     tasks: server.tasks ?? [task],
     bots: server.bots,
     projects: server.projects ?? [project],
@@ -218,18 +222,19 @@ export async function answerTask(page) {
         },
       });
     }
-    if (pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (pathname === "/api/models") return route.fulfill({ json: [] });
-    if (pathname === "/api/stacks")
+    if (pathname === "/api/page/tools")
+      return route.fulfill({ json: toolList });
+    if (pathname === "/api/page/models") return route.fulfill({ json: [] });
+    if (pathname === "/api/page/can-stack")
       return route.fulfill({ json: { can: true } });
-    if (pathname === "/api/accounts")
+    if (pathname === "/api/page/accounts")
       return route.fulfill({
         json: {
           accounts: [{ id: "one", name: "One", usable: true }],
           sourceId: root,
         },
       });
-    if (pathname.endsWith("/commenter"))
+    if (pathname === "/api/page/commenter")
       return server.unread
         ? refuse("Ducky could not read your GitHub account.")
         : route.fulfill({
@@ -241,7 +246,7 @@ export async function answerTask(page) {
         : route.fulfill({
             json: { commit: "a".repeat(40), latest: true, base: "trunk" },
           });
-    if (pathname.includes("/tasks/"))
+    if (pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs: [] } });
     return route.fulfill({ json: overview() });
   });

@@ -13,7 +13,6 @@ import {
   reachOf,
   refusedNow,
   settledWith,
-  teamLessonsPath,
   teamProblem,
   type Follower,
 } from "../../../shared/team-lessons.ts";
@@ -78,8 +77,7 @@ export function checkLessons(before: Places, after: Places) {
 
 export const teamLessons: Route[] = [
   {
-    method: "GET",
-    path: teamLessonsPath,
+    call: "team-lessons",
     answer({ query }): ShownTeamLessons {
       const data = read();
       const team = query.get("team")!;
@@ -105,8 +103,7 @@ export const teamLessons: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: teamLessonsPath,
+    call: "change-team-lesson",
     answer({ value }: Call<TeamLessonRequest>) {
       const lesson = list.find((l) => l.id === value.id);
       if (lesson?.state !== "proposed") throw new Refusal(409, gone);

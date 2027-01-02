@@ -14,8 +14,7 @@ import { checkLessons, settle } from "./team-lessons.ts";
 
 export const bots: Route[] = [
   {
-    method: "POST",
-    path: "/api/bots",
+    call: "change-bots",
     answer({ value }: Call<BotRequest>) {
       const { bots = [] } = read();
       if (value.type === "save") {

@@ -3,11 +3,12 @@
 A dashboard for coding agents, tasks (Asana, GitHub Issues or a list of the owner) and GitHub pull requests. It runs on the owner's Mac, or on their computer with Ubuntu 24.04 or later.
 
 - `browser/` is the React page: `pages/`, `panels/` (dialogs), `components/`, `lib/`, `demo/`, `styles/`.
-- `server/` is the Node server: `routes/`, `orchestrators/`, `sources/`, `storage/` (SQLite).
+- `server/` is the service, which has no port: `routes/`, `orchestrators/`, `sources/`, `storage/` (SQLite).
 - `services/` has one folder for each service: Asana, GitHub, Paseo, Orca and the list of the owner (`mylist`). Nothing outside names one.
 - `shared/` holds the schemas, prompts and link rules that both sides use. `shared/state/` has the rules for what needs the owner and where a task is.
 - `relay/` is the small program on a server that joins Ducky and the paired computers. It cannot read what it passes, and runs alone in its container.
-- `command/` is the `ducky` command, and the service of a computer that joined.
+- `command/` is the `ducky` command, and the service of a computer that joined. `command/dashboard/` serves the page, and passes what it asks by name to the service. This code is the only way to the service.
+- `before/` is what agents, plans and pages from before a change still need.
 - `plugin/` is the plugin for the owner's own conversations in Claude Code and Codex. The bots never get it: see [The plugin](.agents/docs/flows/plugin.md).
 - `proofs/` drives the page in Chrome. `deploy/` prepares access from other devices.
 

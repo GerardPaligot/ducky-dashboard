@@ -295,7 +295,7 @@ await prove(async ({ page, base, map, button, shot }) => {
     for (const data of [synthetic, scoped])
       Object.assign(data, { agents, computers: [computer] });
   };
-  await page.route("**/api/computers", (route) =>
+  await page.route("**/api/page/computers", (route) =>
     route.fulfill({
       json: {
         computers: synthetic.computers.map((c) => ({

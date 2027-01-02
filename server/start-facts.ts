@@ -30,7 +30,12 @@ const params = (values: Record<string, string | undefined>) =>
     ),
   );
 
-export function startFacts(ducky: Context) {
+// The last overview and the last project that a form asked about, by the address. Each change in
+// a form asks again, and a large one takes long to check.
+const parsed = new Map<string, { text: string; value: unknown }>();
+
+// Without `waits`, it takes what the pages have now, and reads no source again first.
+export function startFacts(ducky: Context, { waits = true } = {}) {
   async function read<Schema extends z.ZodType>(
     path: string,
     schema: Schema,
@@ -45,8 +50,16 @@ export function startFacts(ducky: Context) {
       remember() {},
     };
     const answer = await route.answer(call);
-    if ("content" in answer)
-      return schema.parse(JSON.parse(answer.content.toString("utf8")));
+    if ("content" in answer) {
+      const { content, lasting } = answer;
+      const last = parsed.get(path);
+      // Only its age can be another one, which no prompt has.
+      if (!waits && last && last.text === lasting)
+        return last.value as z.infer<Schema>;
+      const value = schema.parse(JSON.parse(content.toString("utf8")));
+      if (!waits && lasting) parsed.set(path, { text: lasting, value });
+      return value;
+    }
     if (answer.status !== 200)
       throw new Refusal(
         answer.status,
@@ -60,7 +73,7 @@ export function startFacts(ducky: Context) {
     // What the page knows of every project. A page can show an older answer first, but a start
     // needs what is there now.
     async overview(): Promise<Snapshot> {
-      await ducky.work.recent();
+      if (waits) await ducky.work.recent();
       const [seen, found] = await Promise.all([
         read("/api/snapshot", shownSnapshot),
         read("/api/known", known),
@@ -69,7 +82,7 @@ export function startFacts(ducky: Context) {
     },
     // What the page of a project shows beside it.
     async project(id: string, overview: Snapshot): Promise<Snapshot> {
-      await ducky.projectView(id).recent();
+      if (waits) await ducky.projectView(id).recent();
       const seen = await read("/api/projects/:id", shownSnapshot, { id });
       const view = pageOf(overview, newest(seen), id);
       return { ...view, tasks: view.tasks.filter((t) => !t.linkedOnly) };

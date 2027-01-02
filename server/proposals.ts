@@ -39,7 +39,6 @@ export type Proposing = {
     project: DuckyProject,
     catalog: Catalog,
   ) => Promise<Snapshot>;
-  address: () => string;
   reading: Reading;
 };
 
@@ -68,12 +67,12 @@ export const requestFor = (
 
 // Starts one agent that only Ducky starts, with a key that opens only its own address.
 export async function startAlone(
-  { address, directory, projectSnapshot, reading, services, stores }: Proposing,
+  { directory, projectSnapshot, reading, services, stores }: Proposing,
   request: LaunchRequest,
   project: DuckyProject,
   catalog: Catalog,
   planning: Pick<Planning, "askedAt" | "gate" | "planned" | "readyAt">,
-  fill: (prompt: string, address: string, key: string) => string,
+  fill: (prompt: string, key: string) => string,
   // What it reads, for one that can use the reading folder.
   commit?: string,
 ): Promise<Answer> {
@@ -94,7 +93,7 @@ export async function startAlone(
     fill(prompt) {
       const key = newKey();
       checks.saveKey(request.requestId, hashOf(key));
-      return fill(prompt, address(), key);
+      return fill(prompt, key);
     },
   };
   // Two new worktrees at once can fail on the lock of the Git config.
@@ -141,7 +140,7 @@ export async function startMarked(
     gives: () => void;
     // What it reads, for one that can use the reading folder.
     commit?: string;
-    fill: (prompt: string, address: string, key: string) => string;
+    fill: (prompt: string, key: string) => string;
     // Only for one that starts without a click.
     queued?: {
       gate?: () => string | undefined;
@@ -189,7 +188,7 @@ type Kind<T extends Item, Refused extends { id: string }> = Writing<
   };
   botOf: (bots: Bot[] | undefined, sourceId: string) => Bot | undefined;
   // Completes the prompt just before the start.
-  fill: (prompt: string, address: string, key: string, value: T) => string;
+  fill: (prompt: string, key: string, value: T) => string;
   // The commit that its answer is checked against. Without one, the latest.
   commitOf?: (begins: Partial<Omit<T, "id">>) => string | undefined;
 };
@@ -242,8 +241,7 @@ export function createProposals<
             }),
           gives: () => void store.change(id, ["working"], stateOf(state)),
           commit,
-          fill: (prompt, address, key) =>
-            kind.fill(prompt, address, key, value),
+          fill: (prompt, key) => kind.fill(prompt, key, value),
           queued: queued && {
             ...queued,
             since: state.kind === "waiting" ? state.queue?.since : undefined,

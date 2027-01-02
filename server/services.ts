@@ -56,8 +56,7 @@ export interface Services extends Sources {
   tools?: ToolReader;
   // The accounts that the owner allowed on another computer. The context adds it.
   standIns?: StandIns;
-  // The command that the agents and the owner call Ducky with. Without it, an agent uses
-  // `curl`.
+  // The command that the agents and the owner call Ducky with. Only a test has none.
   command?: DuckyCommand;
   // Absent when this server is not the live release.
   updates?: Updates;

@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { type AddressInfo } from "node:net";
 import { fakeServices } from "./services.fixture.ts";
-import { createDucky } from "./server.ts";
+import { openPage } from "./page.fixture.ts";
 
 const header = "X-Ducky-Changed";
 
 test("Each answer to a change says when Ducky made it, and in which run", async (t) => {
-  const { local, routes } = createDucky({
+  const { csrf, local, routes } = openPage({
     ...fakeServices,
     readSources: async () => ({ tasks: [], prs: [], errors: {} }),
   });
@@ -20,7 +20,6 @@ test("Each answer to a change says when Ducky made it, and in which run", async 
   const read = () => fetch(origin + "/api/snapshot");
   const first = await read();
   assert.equal(first.headers.get(header), null);
-  const { csrf } = await first.json();
   const post = (path: string, body: unknown, token = csrf) =>
     fetch(origin + path, {
       method: "POST",

@@ -39,7 +39,7 @@ export async function answerCheck({ page, base }, more) {
   Object.assign(scoped, { workflows });
   const posts = [];
   const server = { answer: (route) => route.fulfill({ json: { ok: true } }) };
-  await page.route("**/api/workflows", (route) => {
+  await page.route("**/api/page/change-workflow", (route) => {
     posts.push(route.request().postDataJSON());
     return server.answer(route);
   });

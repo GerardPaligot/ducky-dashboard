@@ -13,7 +13,7 @@ function fillReport(ducky: Context, value: unknown, prompt: string) {
   if (!work) return prompt;
   const { profile, run } = work;
   return giveReport(
-    ...([ducky, ducky.address(), prompt] as const),
+    ...([ducky, prompt] as const),
     ...([{ requestId, runId: run.id, profile }] as const),
   );
 }

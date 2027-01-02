@@ -171,7 +171,6 @@ export function workOf(
 // owner did not approve it with the prompt.
 export function giveReport(
   stores: Pick<Stores, "checks" | "local" | "workflows">,
-  address: string,
   prompt: string,
   {
     profile,
@@ -197,10 +196,10 @@ export function giveReport(
   );
   // Its prompt has its key already.
   if (way !== "alone")
-    return giveKey(stores, address, requestId, prompt, runId) + "\n" + rules;
+    return giveKey(stores, requestId, prompt, runId) + "\n" + rules;
   // It sent one before it was blocked.
   if (stores.local.reportDigest(requestId)) return prompt;
-  return prompt + "\n" + giveKey(stores, address, requestId, rules, runId);
+  return prompt + "\n" + giveKey(stores, requestId, rules, runId);
 }
 
 // Every row of the reports of a workflow, for the page and for the final check.

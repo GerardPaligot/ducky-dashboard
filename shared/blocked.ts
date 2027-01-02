@@ -3,7 +3,7 @@
 import { askRules } from "./asking.ts";
 import { botsOf } from "./bots.ts";
 import { readCall, sendCall } from "./call.ts";
-import { leadBlanks } from "./chat.ts";
+import { fillWith } from "./fill.ts";
 import { quotedLines } from "./final.ts";
 import { hereIn, type ComputerId } from "./places.ts";
 import {
@@ -39,18 +39,14 @@ export const blockPath = "/api/blocked";
 
 // These stand for what only the agent that looks gets, when it starts.
 export const blockBlanks = {
-  address: leadBlanks.address,
   key: "<key of this look>",
 };
 
-export const fillLook = (prompt: string, address: string, key: string) =>
-  prompt
-    .replaceAll(blockBlanks.address, () => address)
-    .replaceAll(blockBlanks.key, () => key);
+export const fillLook = fillWith(blockBlanks);
 
 // What the agent that looks is told after its job and its task.
 export function lookMethod() {
-  const call = readCall(blockBlanks, blockPath);
+  const call = readCall(blockBlanks.key, blockPath);
   return [
     "The agent of a task of this project has a question, ended its turn or failed, and the task does not go on without an answer. It writes the code, or a design before that.",
     `1. Read what Ducky knows with \`${call}\`: the task, the step of the plan with its direction if there is one, the step that is blocked and why, what the agent wrote, the earlier answers, and the path of its worktree.`,
@@ -61,7 +57,7 @@ export function lookMethod() {
     ...askRules,
     "  `message` is what you recommend to tell the agent. The owner can send it as it is, or change it.",
     "`question` says each question in plain words, for someone who read neither the code nor the answer of the agent. Without a question, it says what keeps the agent from going on.",
-    `Send all of them once as JSON, with \`${sendCall(blockBlanks, blockPath, "after")}\`:`,
+    `Send all of them once as JSON, with \`${sendCall(blockBlanks.key, blockPath)}\`:`,
     '{"answers":[{"answer":"answer","question":"…","message":"…","reason":"…"},{"answer":"ask","because":"…","question":"…","message":"…","reason":"…"}]}',
     `Each reason has a few short sentences for the owner. Each text has at most ${reasonLimit} characters. Ducky says if it took the answers. If it refuses the format, correct it and send it again. Then end your turn, because Ducky sends the message only after that.`,
     `If \`how\` has \`nothingLeft\` and the agent has nothing left to do, send that instead of the answers: a new final check starts, and the agent gets nothing.`,
