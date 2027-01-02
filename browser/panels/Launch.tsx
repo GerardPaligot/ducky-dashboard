@@ -7,7 +7,7 @@ import {
   useOff,
 } from "../lib/clicking.ts";
 import { useForm } from "../lib/forms.ts";
-import { type PlanRequest } from "../../shared/schema/plans.ts";
+import { callOf } from "../../shared/start-build.ts";
 import { useNewWork } from "../lib/written.ts";
 import { useState } from "react";
 import { type Draft } from "../components/AgentActions.tsx";
@@ -132,39 +132,35 @@ function Launch(draft: Draft) {
           start: startOf(title, request),
         }),
     };
-    const planned: PlanRequest | undefined = awaited && {
-      ...{ type: "create", request, ...choices },
-      ...{ condition: awaited.condition, replaces: plan?.id },
-    };
-    const accepted = refine
-      ? act({
-          ...{ ...shared, kind: "split", start: undefined },
-          request: { type: "start", launch: request, ...choices },
-          said: () => "The Assistant reads the task first",
-        })
-      : planned
-        ? act({
-            ...{ ...shared, kind: "plan", request: planned },
+    const call = callOf(build?.request ?? request, {
+      ...{ ...choices, refine, replaces: plan?.id },
+      awaited: awaited?.condition,
+      designer: build ? request : request.designer,
+      challenges: challenge?.design.id,
+    });
+    function accept() {
+      switch (call.kind) {
+        case "split":
+          return act({
+            ...{ ...shared, ...call, start: undefined },
+            said: () => "The Assistant reads the task first",
+          });
+        case "plan":
+          return act({
+            ...{ ...shared, ...call },
             said: (body) =>
-              planNotice(planned, body, data.plans?.paused, awaited!.title),
-          })
-        : challenge
-          ? act({
-              ...{ ...shared, kind: "design", said },
-              request: { type: "challenge", id: challenge.design.id, request },
-            })
-          : build
-            ? act({
-                ...{ ...shared, kind: "design", said },
-                request: {
-                  ...{ type: "start", request },
-                  ...{ build: build.request, ...choices },
-                },
-              })
-            : act({
-                ...{ ...shared, kind: "launch", said },
-                request: { ...request, ...choices },
-              });
+              planNotice(
+                ...([call.request, body, data.plans?.paused] as const),
+                awaited!.title,
+              ),
+          });
+        case "design":
+          return act({ ...shared, ...call, said });
+        case "launch":
+          return act({ ...shared, ...call, said });
+      }
+    }
+    const accepted = accept();
     if (!accepted) return want(on);
     if (challenge) finishOn(designEntry(challenge.design));
     // The overview of a project with a task list does not show it.

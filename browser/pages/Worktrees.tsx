@@ -11,19 +11,21 @@ import { dropForm, FormContext, useKept } from "../lib/forms.ts";
 import { worktreeHash } from "../lib/navigation.ts";
 import { type View } from "../lib/view.ts";
 import {
-  belongs,
-  canSelect,
-  readyWorktrees,
   removalForm,
-  sectionOf,
-  sections,
   sizeText,
   useSizes,
   useWorktreeList,
   type Checked,
   type Result,
-  type SectionName,
 } from "../lib/worktrees.ts";
+import {
+  belongs,
+  canSelect,
+  readyWorktrees,
+  sectionOf,
+  sections,
+  type SectionName,
+} from "../../shared/state/worktrees.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import {
   type Worktree,

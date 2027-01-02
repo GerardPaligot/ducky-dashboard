@@ -1,60 +1,9 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { type Bot } from "../../shared/schema/bots.ts";
-import { conflictLimit, type NextSteps } from "../../shared/schema/launch.ts";
-import { Added, Blanks, sentBack } from "./NextSteps.tsx";
-
-export type Prompt = {
-  id: string;
-  name: string;
-  text: string;
-  // How many characters it has over its limit.
-  excess: number;
-};
-
-// The prompt of a start and those of its next steps, in the order of the work.
-export function promptsOf(
-  start: string,
-  limit: number,
-  { local, open, review = [], fix, final, conflicts }: NextSteps = {},
-  bots: Bot[] = [],
-  // The prompt of the designer, when a design comes first.
-  design?: string,
-): Prompt[] {
-  const nameOf = (id?: string) => bots.find((b) => b.id === id)?.name;
-  const opening = { id: "open", name: "Open PR", text: open?.prompt };
-  const all = [
-    { id: "design", name: "Design", text: design },
-    design === undefined
-      ? { id: "start", name: "Start", text: start }
-      : { id: "build", name: "Build", text: start },
-    local ? { id: "commit", name: "Commit", text: local.prompt } : opening,
-    ...review.map(({ bot, prompt }) => ({
-      id: bot!.id,
-      name: "Review · " + nameOf(bot?.id),
-      text: prompt,
-    })),
-    { id: "fix", name: "Fix findings", text: fix?.prompt },
-    ...(local ? [opening] : []),
-    { id: "final", name: "Final check", text: final?.check.prompt },
-    ...sentBack(final).map(({ id, name, prompt }) => ({
-      id: "back-" + id,
-      name: "Sent back · " + name,
-      text: prompt,
-    })),
-    { id: "conflicts", name: "Fix conflicts", text: conflicts?.prompt },
-  ];
-  return all.flatMap(({ text, ...prompt }) =>
-    text === undefined
-      ? []
-      : {
-          ...prompt,
-          text,
-          excess: text.length - limit,
-        },
-  );
-}
+import { type Prompt } from "../../shared/start-prompts.ts";
+import { conflictLimit } from "../../shared/schema/launch.ts";
+import { Added, Blanks } from "./NextSteps.tsx";
 
 const shorten: Record<string, string> = {
   design:

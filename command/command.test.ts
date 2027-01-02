@@ -12,7 +12,7 @@ import { join as joinDucky } from "../server/relay/computer.ts";
 import { leadWorld } from "../server/roadmaps.fixture.ts";
 import { createDucky } from "../server/server.ts";
 import { fakeServices } from "../server/services.fixture.ts";
-import { versionHeader } from "../shared/command-version.ts";
+import { commandVersion, versionHeader } from "../shared/command-version.ts";
 import { leadPath } from "../shared/chat.ts";
 import { folder } from "../testing/folder.ts";
 
@@ -138,8 +138,12 @@ test("The command says when it and Ducky are of different versions, or when Duck
   // What each Ducky answers, by the first part of the path.
   const answers: Record<string, [number, string | undefined, string]> = {
     older: [404, undefined, '{"error":"Not found."}'],
-    newer: [200, "3", '{"other":1}'],
-    updating: [409, "2", '{"error":"Ducky is restarting for an update."}'],
+    newer: [200, String(commandVersion + 1), '{"other":1}'],
+    updating: [
+      409,
+      String(commandVersion),
+      '{"error":"Ducky is restarting for an update."}',
+    ],
     broken: [502, undefined, "<html>"],
     moved: [302, undefined, ""],
   };
@@ -171,7 +175,8 @@ test("The command says when it and Ducky are of different versions, or when Duck
     isOneSentence(all[i]);
   }
   assert.equal(seen.length, 5);
-  for (const line of seen) assert.match(line, /^\w+ \/api\/needs 2$/);
+  for (const line of seen)
+    assert.ok(line.endsWith(` /api/needs ${commandVersion}`), line);
 });
 
 test("An output that nobody reads to its end is no failure", async (t) => {

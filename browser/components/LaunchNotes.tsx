@@ -1,17 +1,18 @@
-import { toolNames, toolOf } from "../../services/index.ts";
+import { toolOf } from "../../services/index.ts";
 import { evaluationOf } from "../../shared/completions.ts";
 import { redOf } from "../../shared/health.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { Failure } from "./BranchHealth.tsx";
-import { beginsWork, evaluatesIdea } from "../../shared/evaluations.ts";
+import { beginsWork } from "../../shared/evaluations.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type ProfileId, profileOf } from "../../shared/schema/profiles.ts";
 import { forkRefused } from "../../shared/testing.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Provider } from "../../shared/schema/tools.ts";
-import { ActiveAccountNote, mayUseActive } from "./Accounts.tsx";
-import { feedback } from "./AgentActions.tsx";
+import { mayUseActive } from "../../shared/start-notes.ts";
+import { ActiveAccountNote } from "./Accounts.tsx";
+import { startNotes } from "../../shared/start-notes.ts";
 import { QuotaWarnings, type UsedAccount } from "./Quotas.tsx";
 
 // What the agent does about a branch whose checks failed.
@@ -104,28 +105,9 @@ export function LaunchNotes({
         ))}
       <QuotaWarnings accounts={accounts} later={later} />
       {fork && <p role="alert">{forkRefused}</p>}
-      {shared && (
-        <p>
-          Until this agent finishes, do not message the other agents of this
-          worktree in {toolNames("or")}. Ducky cannot prevent it.
-        </p>
-      )}
-      {profile === "review-fixer" && <p>{feedback}</p>}
-      {profile === "docs-updater" && (
-        <p>
-          The agent changes only documentation. It can push to the PR branch
-          only if verification passes. If nothing has to change, it says so.
-        </p>
-      )}
-      {evaluatesIdea(profile) && (
-        <p>
-          It tests if the idea is worth it, for 30 minutes at most and only with
-          test data, and changes no code and no task.
-        </p>
-      )}
-      {evaluated && (
-        <p>Your teammate gets the answer of the evaluation of this idea.</p>
-      )}
+      {startNotes({ evaluated, profile, shared }).map((note) => (
+        <p key={note}>{note}</p>
+      ))}
     </>
   );
 }

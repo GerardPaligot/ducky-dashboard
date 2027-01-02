@@ -10,6 +10,8 @@ One command for the terminal of the owner, for scripts and for the agents. The g
 - `command/project.ts` finds the project with `GET /api/here`. The folder wins over the repository. The login in the address of `origin` never leaves.
 - `shared/state/` decides everything about needs and tasks, as for the [answers](state.md). Never decide in the command.
 
+- `command/work.ts` has the commands that change the work. They send only the name of an action and its values, and [a code](confirmations.md) comes before the change. Never build a request of the page here.
+
 The command runs apart from the server, also on another computer. It imports only what fits in one file, and never `server/`.
 
 ## How it gets on a computer
@@ -42,6 +44,8 @@ Each command has one `kind`, and does not compile without it:
 3. `admit` in `server/access.ts` asks the rule about each route that `isForOwner` names: every change that no key opens, and what only this Mac reads. A route of a key never asks it.
 4. `server/caller-rule.ts` is the one place that decides. A bot is an `agentId` in `projects.starts()`, or an agent that one of these started. Never use `launchId` or `existingAgentId`, because an agent of the owner can have them. Of several bots, it takes the last one in the header, which is the farthest parent. While the ID of a bot is not known, such as during its start or in a terminal, the answer is that Ducky cannot tell.
 5. `server/storage/refusals.ts` keeps each refusal of a bot, for the Overview and for [Needs you](needs.md).
+
+`admit` also refuses the command every change that is not in `ofCommand`, so that it cannot skip [the code](confirmations.md).
 
 A new command needs only its `kind`, and its line in `command/kinds.quick.test.ts`. Write nothing in the service, because a new change is for the owner by default.
 

@@ -3,23 +3,15 @@ import { ChevronRight, SquaresIntersect } from "lucide-react";
 import { type Side } from "../../shared/schema/overlaps.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { taskName } from "../../shared/tasks.ts";
+import { mergeOverlaps, sideName } from "../../shared/state/merging.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
-  inConflict,
   itemsOf,
-  leftOutOf,
   overlapLabel,
   overlapsOf,
   type Seen,
 } from "../../shared/state/overlaps.ts";
-import {
-  ago,
-  key,
-  label,
-  prEntry,
-  type Entry,
-} from "../../shared/state/work.ts";
+import { ago, key, label, type Entry } from "../../shared/state/work.ts";
 
 // Says with how many other tasks the work of an item conflicts. It is never a reason to
 // need the owner.
@@ -41,9 +33,6 @@ function useItems() {
     return here.length ? here : itemsOf(side, data);
   };
 }
-
-const nameOf = ({ taskIds }: Side) =>
-  taskIds.map(taskName).join(", ") || "Another task";
 
 const newer = `Ducky compared its worktree, which is newer than the commit on ${codeName()}.`;
 
@@ -79,7 +68,7 @@ function Compared({ seen }: { seen: Seen }) {
           <ChevronRight />
         </button>
       ))}
-      {!items.length && <b>{nameOf(other)}</b>}
+      {!items.length && <b>{sideName(other)}</b>}
       {result.kind === "failed" ? (
         <p>Ducky could not compare them. {result.reason}</p>
       ) : (
@@ -119,49 +108,21 @@ export function Overlaps({ entry, data }: { entry: Entry; data: Snapshot }) {
   );
 }
 
-// What a merge does to the other tasks. It never says that one is safe.
+// What a merge does to the other tasks.
 export function MergeOverlaps({ pr }: { pr: PR }) {
-  const { data } = useDucky();
-  const find = useItems();
-  const list = overlapsOf(prEntry(pr), data);
-  const leftOut = leftOutOf(pr, data);
-  const names = (some: Seen[]) => [
-    ...new Set(
-      some.flatMap(({ other }) => {
-        const items = find(other);
-        return items.length ? items.map((e) => e.value.title) : [nameOf(other)];
-      }),
-    ),
-  ];
-  const conflicts = names(list.filter(inConflict));
-  const unsure = names(list.filter((seen) => !inConflict(seen))).filter(
-    (name) => !conflicts.includes(name),
-  );
-  if (!list.length && !leftOut.length) return null;
+  const { data, shown } = useDucky();
+  const notes = mergeOverlaps(pr, data, shown);
+  if (!notes) return null;
   return (
     <div className="overlaps">
-      <List
-        title="After this merge, these tasks will have conflicts"
-        items={conflicts}
-      />
-      <List
-        title="Ducky could not compare everything with these tasks"
-        items={unsure}
-      />
-      {list.some((seen) => seen.mine.local) && (
-        <p>
-          Ducky compared the worktree of this pull request, which is newer than
-          the commit on {codeName()}. The merge leaves out that newer work.
-        </p>
-      )}
-      {list.some((seen) => seen.outdated) && (
+      <List {...notes.conflicts} />
+      <List {...notes.unsure} />
+      {notes.local && <p>{notes.local}</p>}
+      {notes.outdated && (
         <p className="muted">A new comparison is on its way.</p>
       )}
-      {leftOut.map(({ name, count }, i) => (
-        <p key={i}>
-          Ducky compares the 20 most recent tasks in progress of a project. It
-          left out {count === 1 ? "1 task" : count + " tasks"} of {name}.
-        </p>
+      {notes.leftOut.map((note, i) => (
+        <p key={i}>{note}</p>
       ))}
     </div>
   );

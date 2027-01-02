@@ -9,6 +9,7 @@ import {
   toolsAt,
   whereName,
 } from "../../shared/state/computers.ts";
+import { usualComputer } from "../../shared/start-build.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
 
@@ -71,15 +72,8 @@ export function useWhichComputer({
   const { challenge, plan, source } = draft ?? {};
   const [chosen, choose] = useKept("computer", () => {
     if (plan) return plan.request.computer ?? mac;
-    // Its branch is perhaps only there.
-    const author =
-      source?.kind === "PR" &&
-      data.agents.find(
-        (a) =>
-          a.prNumber === source.value.number &&
-          a.branch === source.value.branch,
-      );
-    return (author ? computerOf(author.id) : usual) ?? mac;
+    const pr = source?.kind === "PR" ? source.value : undefined;
+    return usualComputer(data, sourceId, pr) ?? mac;
   });
   const design = challenge?.design.id;
   const follows = agent

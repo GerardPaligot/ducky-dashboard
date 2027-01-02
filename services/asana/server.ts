@@ -388,6 +388,13 @@ function createTasks({
     wrote: async (id) => wroteTask(readAsana, id, await me()),
     // Only invited people can write there.
     origin: async () => "inside",
+    hasOutside: async () => false,
+    // Those that its notes link, also when it is completed.
+    async linkedPulls(id) {
+      const row = await fetchTask(id, await workspace());
+      if (!row) throw new UnknownAsanaSource();
+      return toTask(row, repositories()).prUrls ?? [];
+    },
     kept: { ...kept, name: "tree", keyOf },
   };
 }

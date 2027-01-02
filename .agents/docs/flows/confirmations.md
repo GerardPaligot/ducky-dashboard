@@ -1,0 +1,44 @@
+# Codes: a command that changes something
+
+A command of the owner says what it will do before it does it. The guide says [what the owner sees](../../../docs/guide.md#use-ducky-from-a-terminal).
+
+## How it works
+
+1. `command/confirm.ts` sends the name of an action and its values to `POST /api/confirmations/propose`. It builds no request of the page.
+2. The action in `server/actions/` makes a **draft**: the address and the body that the page would send, what the owner reads, and what else must stay the same. Nothing changes. `server/confirmations.ts` saves it with a code.
+3. With the code, or after a yes in a terminal, `POST /api/confirmations/confirm` makes the draft again with the same random IDs. Only an equal draft runs. Another one comes back as `changed`, with a new code.
+4. It calls the handler of the page with the saved request, then saves how it ended. The same code gives this end again and runs nothing.
+
+| State     | What happened                                                       | Exit code |
+| --------- | ------------------------------------------------------------------- | --------- |
+| `shown`   | Nothing. Here is the code.                                          | 0         |
+| `done`    | It worked.                                                          | 0         |
+| `changed` | Nothing. A fact is different since the code, so there is a new one. | 1         |
+| `refused` | Nothing. It says why.                                               | 1         |
+| `page`    | Nothing. Only a click can do it, and here is the link.              | 1         |
+| `unknown` | Nobody knows. The same command looks again.                         | 3         |
+
+## The rules
+
+- A code works once, for 15 minutes, for one action, one project and the same values. Two codes of one target, such as a task or a pull request, never both count.
+- A lost answer is looked up with `happened`, and never sent again. Without `happened`, or when it cannot tell, the end stays `unknown`.
+- `shown` and `seen` never have what changes alone, such as an age, because each confirmation would then be `changed`.
+- A prompt stays only until its code ends. The record goes a day later.
+- `admit` in `server/access.ts` refuses a request of the command to every address of the page, so the code cannot be skipped. The list `ofCommand` has the few addresses that it can use.
+- A text from outside gives `page`. Never confirm it here.
+- What ends work asks [`whyPage`](outside.md#the-command) in its draft, so at the proposal and again at the confirmation.
+- A merge has `run` in place of the handler of the page, because [who decides](merge.md#with-the-command) is not the same. No other action needs it.
+
+## Add a command
+
+1. Write its action in the file of its part in `server/actions/`, with `define`, and add it to `actions` in `index.ts`. Take the facts from `workOf` or `startFacts`, which read what the page reads, and its sentences from `shared/`.
+2. Give `seen` what must stay the same and is not in the request, such as a commit. Give `target` what it changes.
+3. Write `happened` if the record of this action says that it worked. What it needs goes in `seen` or in an ID of `id("…")`, because the request is removed.
+4. With `needsCode: false`, it runs at once through `POST /api/actions`. Only for a mark that a second command undoes.
+5. Write its line in `command/work.ts`, and its [kind](command.md#who-can-use-a-command) `owner` in `command/kinds.quick.test.ts`.
+
+`server/actions/actions.quick.test.ts` fails for a new change of the owner without an action, until it is in one of its lists with a reason.
+
+## Tests
+
+`server/confirmations.quick.test.ts` has the codes with an invented action, and `server/confirmations.test.ts` has the restarts and the lost answers. `server/start-same.test.ts` compares a start with the one of the form. `command/flows/` takes whole tasks through the command, and compares it with the page after each step.

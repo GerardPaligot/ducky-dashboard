@@ -1,6 +1,6 @@
 import { firstTool } from "../../services/index.ts";
 import { suggestedFor } from "../../shared/bots.ts";
-import { type BotSettings } from "../../shared/schema/bots.ts";
+import { type Setup } from "../../shared/start-build.ts";
 import { launchSettings } from "../../shared/schema/launch.ts";
 import { usesOf, type KindId } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
@@ -9,10 +9,6 @@ import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { stored } from "./connection.ts";
 
 export type Settings = ReturnType<typeof launchSettings.parse>;
-
-// The tool, account, model and reasoning of an agent. The defaults of this browser
-// name no account.
-export type Setup = Omit<BotSettings, "account"> & { account?: string };
 
 export const sameSettings = (a: Settings, b: Settings) =>
   a.provider === b.provider &&

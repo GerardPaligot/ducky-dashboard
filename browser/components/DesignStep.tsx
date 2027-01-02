@@ -1,23 +1,15 @@
 import { useKept } from "../lib/forms.ts";
-import { botsOf } from "../../shared/bots.ts";
-import { chiefOf } from "../../shared/blocked.ts";
-import { designs } from "../../shared/designs.ts";
+import { designJob } from "../../shared/designs.ts";
+import { designersOf, withoutUsual } from "../../shared/start-build.ts";
 import {
   type ApprovedLaunch,
   type LaunchRequest,
 } from "../../shared/schema/launch.ts";
 import { hasUse } from "../../shared/schema/kinds.ts";
-import { profiles } from "../../shared/schema/profiles.ts";
 import { type ComputerId } from "../../shared/places.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
-import {
-  designerAt,
-  designRequest,
-  twoTools,
-  workflowOf,
-} from "../../shared/workflows-bots.ts";
-import { approverOf } from "../../shared/workflows-deciders.ts";
+import { designRequest, twoTools } from "../../shared/workflows-bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { placeOf } from "./Accounts.tsx";
 import { type AgentChoice } from "./AgentFields.tsx";
@@ -31,8 +23,6 @@ import {
 import { afterHours } from "../../shared/later.ts";
 import { Cards, CreateCard } from "./Cards.tsx";
 import { Step, you, type Mate } from "./Team.tsx";
-
-export const designJob = profiles.find((p) => designs(p.id))!.id;
 
 // Whether a bot first writes a design that somebody approves, and which bot. The workflow of
 // the project decides, until the owner does it for this task.
@@ -53,11 +43,7 @@ export function useDesignStep({
 }) {
   const { data } = useDucky();
   const sourceId = project?.sourceId;
-  const designers = botsOf(data.bots, sourceId).filter((b) =>
-    hasUse(b.kind, designJob),
-  );
-  const workflow = workflowOf(data.workflows?.saved, sourceId ?? "");
-  const usual = designerAt(workflow, data.bots);
+  const { designers, first, later, lead, usual } = designersOf(data, sourceId);
   const [wanted, want] = useKept(
     "design",
     planned ? !!planned.designer : !!usual,
@@ -71,7 +57,7 @@ export function useDesignStep({
     // The owner chooses between several, unless the workflow says which one.
     initial: planned?.designer
       ? plannedBot(planned.designer, data.bots)
-      : (usual ?? (designers.length === 1 ? designers[0] : undefined)),
+      : first,
   });
   const [direction, setDirection] = useKept(
     "direction",
@@ -82,11 +68,6 @@ export function useDesignStep({
   const [requestId] = useKept("designId", () => crypto.randomUUID(), {
     text: true,
   });
-  const approver = sourceId ? approverOf(sourceId, data).by : "you";
-  const lead =
-    sourceId && approver === "lead"
-      ? chiefOf(data.bots, sourceId, workflow.final)
-      : undefined;
   const { picked, choice, stale } = designer;
   const name = designer.name ?? "the designer";
   return {
@@ -99,13 +80,12 @@ export function useDesignStep({
     // Why the task has none, when its workflow does.
     undesigned:
       offered && !wanted
-        ? (planned?.undesigned ??
-          (usual && "You started this task without a design."))
+        ? (planned?.undesigned ?? (usual && withoutUsual))
         : undefined,
     // Who approves it, unless the owner does.
     lead,
     // The Chief of Staff approves it when the owner did not answer.
-    later: approver === "later",
+    later,
     direction,
     setDirection,
     // Why the design cannot start, the first ones first.

@@ -39,7 +39,8 @@ import {
   testsOf,
 } from "../../shared/state/run-step.ts";
 import { type Entry, offIn } from "../../shared/state/work.ts";
-import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
+import { resumeOf, stopNote } from "../../shared/state/follow-notes.ts";
+import { useWorkflowChange } from "../lib/workflows.ts";
 import { DesignSteps } from "./DesignSteps.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { MergeButton } from "./Merge.tsx";
@@ -209,19 +210,6 @@ export function ResumeButton({
       Resume
     </ActButton>
   );
-}
-
-// What a workflow does not do any more once the owner stops it.
-function stopNote({ conflicts, local, state, steps }: ShownRun) {
-  const final = steps.some((s) => s.id === "final");
-  if (state.kind !== "ready")
-    return `No other step starts${final && !local?.stays ? ", and Ducky does not merge it" : ""}. An agent that is working goes on.`;
-  const rest = [
-    ...(conflicts ? ["no bot fixes its conflicts any more"] : []),
-    ...(final ? ["no other final check starts"] : []),
-    ...(local?.stays ? ["Ducky does not see its merge any more"] : []),
-  ];
-  return `Then ${rest.join(", and ")}.`;
 }
 
 type Change = ReturnType<typeof useWorkflowChange>;

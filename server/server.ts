@@ -3,6 +3,7 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import { actions } from "./actions/index.ts";
 import { createCallerRule } from "./caller-rule.ts";
 import { type ComputerId } from "../shared/places.ts";
 import { admit, signedIn, type Gate } from "./access.ts";
@@ -66,6 +67,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
     "http://127.0.0.1:" + (local.address() as AddressInfo).port;
   const ducky = createContext(services, publicOrigin, address);
   const routes = Object.values(features).flatMap((open) => open(ducky));
+  ducky.confirmations.open(ducky, actions, routes);
   // The computer of each connection that is not from this Mac.
   const comesFrom = new WeakMap<object, ComputerId>();
   const judgeCaller = createCallerRule(ducky);

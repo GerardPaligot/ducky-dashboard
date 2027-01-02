@@ -1,7 +1,7 @@
 import { Check, Plus } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { type Picture } from "../../shared/schema/pictures.ts";
-import { usesHere } from "../lib/uses.ts";
+import { usesHere } from "../../shared/uses.ts";
 import { kindFor, kindOf, kinds } from "../../shared/schema/kinds.ts";
 import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
 import { colorOf, Round } from "./BotTag.tsx";

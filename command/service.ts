@@ -22,7 +22,16 @@ export class Failed extends Error {
 }
 
 // Ducky answered, and said no.
-export class Refused extends Failed {}
+export class Refused extends Failed {
+  readonly status: number;
+  constructor(status: number, sentence: string) {
+    super(1, sentence);
+    this.status = status;
+  }
+}
+
+// The request can have arrived, and nobody knows what it did.
+export class Lost extends Failed {}
 
 export type Env = Record<string, string | undefined>;
 
@@ -194,7 +203,7 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
       // Ducky says this about an address that it does not have.
       if (["Not found.", "Method not allowed."].includes(data.error))
         throw another(reply.version);
-      throw new Refused(1, clean(data.error));
+      throw new Refused(reply.status, clean(data.error));
     }
     const { data, success } = schema.safeParse(answer);
     if (!success) throw another(reply.version);
@@ -213,6 +222,9 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
     // What Ducky knows, and the same as it came.
     read: async <Schema extends z.ZodType>(path: string, schema: Schema) =>
       parsed(await send(path, { isRead: true }), schema),
+    // What only the owner may read, so Ducky also gets who asks.
+    readOwn: async <Schema extends z.ZodType>(path: string, schema: Schema) =>
+      (await parsed(await send(path), schema)).value,
     // The answer as it came, also a refusal. `path` can be a whole link of Ducky.
     async ask(path: string, body?: Buffer) {
       const url = URL.canParse(path, address)
@@ -230,14 +242,23 @@ export function openService(env: Env, { action, keyFile, signs }: Asking) {
       path: string,
       body: unknown,
       schema: Schema,
+      limit?: number,
     ): Promise<z.infer<Schema>> {
       const headers: OutgoingHttpHeaders = {};
       if (!hasKey) {
         headers["x-ducky-token"] = await mayAct();
         headers.origin = address;
       }
-      const reply = await send(path, { body: JSON.stringify(body), headers });
-      return (await parsed(reply, schema)).value;
+      const sent = { body: JSON.stringify(body), headers, limit };
+      try {
+        return (await parsed(await send(path, sent), schema)).value;
+      } catch (error) {
+        // Only a refusal says that nothing happened.
+        const isRefusal = error instanceof Refused && error.status < 500;
+        throw error instanceof Failed && !isRefusal
+          ? new Lost(error.code, error.message)
+          : error;
+      }
     },
   };
 }

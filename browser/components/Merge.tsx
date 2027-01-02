@@ -1,8 +1,7 @@
 import { GitMerge } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
-import { healthLabel, healthOf, redOf, repairOf } from "../../shared/health.ts";
-import { repositoryOf } from "../../shared/links.ts";
 import { below } from "../../shared/stacks.ts";
+import { redNote } from "../../shared/state/merging.ts";
 import { clickOn } from "../../shared/state/clicked.ts";
 import { useClicks, useOff } from "../lib/clicking.ts";
 import { key, label, prEntry, type Entry } from "../../shared/state/work.ts";
@@ -42,25 +41,14 @@ export function MergeButton({ pr, source, main }: Props) {
   );
 }
 
-// Says that the branch it goes into is broken or was not tested. The merge can be the
-// repair, so it stays possible.
+// Says that the branch it goes into is broken or was not tested.
 export function IntoRed({
   pr,
   into = pr.baseRefName,
 }: Props & { into?: string }) {
   const { data } = useDucky();
-  const health = healthOf(repositoryOf(pr.url), data);
-  const red = health && redOf(health);
-  if (!health || !red || health.branch !== into) return null;
-  const repairs = repairOf(health, data)?.pull?.url === pr.url;
-  return (
-    <p className="waiting">
-      {healthLabel(health, red)}
-      {repairs
-        ? ", and this pull request repairs it."
-        : `. You can still merge${red.kind === "broken" ? ", for example if this repairs it" : ""}.`}
-    </p>
-  );
+  const note = redNote(pr, into, data);
+  return note ? <p className="waiting">{note}</p> : null;
 }
 
 // Why the owner's pull request is not ready, or what to know before its merge.

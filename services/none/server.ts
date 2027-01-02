@@ -78,6 +78,8 @@ function create({ written }: Tools): { tasks: TasksReads; code: CodeReads } {
     wrote: async (id) => !!find(id),
     // Only the owner writes here.
     origin: async () => "inside",
+    hasOutside: async () => false,
+    linkedPulls: async () => [],
     kept: { ...nothingKept, keyOf: ({ tasks: { id = "" } }) => id },
   };
   const code: CodeReads = {
@@ -101,6 +103,7 @@ function create({ written }: Tools): { tasks: TasksReads; code: CodeReads } {
     readCommenter: async () => noCode(),
     readOwner: async () => noCode(),
     wrotePull: async () => noCode(),
+    pullHasOutside: async () => noCode(),
     readFindings: async () => noCode(),
     readHealth: async () => undefined,
     rerunChecks: async () => noCode(),

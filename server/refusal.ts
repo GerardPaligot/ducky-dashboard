@@ -16,3 +16,13 @@ export class NotStarted extends Refusal {
     this.temporary = temporary;
   }
 }
+
+// Nothing was done, and only a click on the page can go on, because somebody from outside wrote
+// a text of it. The link opens the page there, without the address of Ducky.
+export class FromOutside extends Refusal {
+  readonly link: string;
+  constructor(message: string, link: string) {
+    super(409, message);
+    this.link = link;
+  }
+}

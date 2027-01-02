@@ -10,6 +10,9 @@ import { type Agent } from "./schema/agents.ts";
 import { type Publication, type Unsent } from "./schema/publish.ts";
 import { codeOf, tasksOf } from "../services/index.ts";
 
+export const canPublish = ({ status, unsent }: Agent) =>
+  !!unsent && ["idle", "done"].includes(status);
+
 export const publishLabel = ({ prNumber }: Pick<Unsent, "prNumber">) =>
   prNumber ? "Push to #" + prNumber : "Open PR";
 

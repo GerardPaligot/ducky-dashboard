@@ -158,6 +158,12 @@ export interface TasksReads {
   // Who wrote the task, and its text as it is now. Never cached, because an agent starts on
   // this answer.
   origin(id: string): Promise<Origin>;
+  // Whether somebody outside of the project wrote a part of what is there. Never cached. It
+  // throws when it cannot tell.
+  hasOutside(id: string): Promise<boolean>;
+  // The address of each pull request that the service links to the task, in any state. Never
+  // cached.
+  linkedPulls(id: string): Promise<string[]>;
   // What the lists still say about a task that was just closed.
   settle?(id: string, open: boolean): void;
   // Completes a task that needed no pull request. Only where Ducky can write.
@@ -360,6 +366,8 @@ export interface CodeReads {
   ): Promise<{ account: string; owner: string } & Pick<Commenter, "audience">>;
   // Whether the owner wrote everything that an agent reads there. Never cached.
   wrotePull(repository: string, number: number): Promise<boolean>;
+  // As `hasOutside` of a task.
+  pullHasOutside(repository: string, number: number): Promise<boolean>;
   // The review threads. `stamp` holds what changes with them, so that nothing else costs
   // a call.
   readFindings(

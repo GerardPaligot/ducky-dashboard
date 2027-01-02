@@ -49,9 +49,10 @@ const paragraphs = (...parts: string[][]) =>
     .map((lines) => lines.join("\n"))
     .join("\n\n");
 
-const needLine = ({ projects, reason, since, title }: Need) => {
+// The ID names what has no task number in another command.
+const needLine = ({ id, projects, reason, since, taskId, title }: Need) => {
   const where = projects.map((p) => p.name).join(", ");
-  return `  ${title}: ${reason}${lasting(since)}${where && ` (${where})`}`;
+  return `  ${title}: ${reason}${lasting(since)}${where && ` (${where})`}${!taskId && id ? `, ID ${id}` : ""}`;
 };
 
 // The number is the one of the page, which does not count what is in no project.
@@ -90,11 +91,11 @@ export const tasksText = (answer: WorkAnswer) =>
   );
 
 // A design has no part of the path yet.
-const isWorking = ({ path, state }: Work) =>
+export const isWorking = ({ path, state }: Work) =>
   state.tone === "running" || !!path?.some((p) => p.state === "now");
 
 // A plan that did not start needs the owner, so it is said there.
-const isPlanned = ({ state }: Work) =>
+export const isPlanned = ({ state }: Work) =>
   state.kind === "plan" && state.tone === "idle";
 
 const running = (task: Work) =>

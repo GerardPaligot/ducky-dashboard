@@ -1,7 +1,7 @@
-import "../../testing/setup.ts";
+import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type PR } from "../../shared/schema/pulls.ts";
+import { type PR } from "./schema/pulls.ts";
 import { mostUseful, usesHere, withoutDesign } from "./uses.ts";
 
 const pull = (more: Partial<PR> = {}): PR => ({

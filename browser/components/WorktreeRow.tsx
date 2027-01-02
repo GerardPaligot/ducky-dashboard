@@ -8,7 +8,8 @@ import { computerOf, pathOf } from "../../shared/places.ts";
 import { nameOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { agentEntry, age } from "../../shared/state/work.ts";
-import { plural, reasonOf, type Result } from "../lib/worktrees.ts";
+import { type Result } from "../lib/worktrees.ts";
+import { plural, reasonOf } from "../../shared/state/worktrees.ts";
 import { Status } from "./ui.tsx";
 
 const focusable = ".act button:enabled, summary";

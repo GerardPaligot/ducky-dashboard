@@ -27,6 +27,9 @@ const ducky = [
   ],
   ...["/api/relay", "/api/relay/link", "/api/relay/remove"],
   "/api/task-commands/try",
+  // Each action says itself what it touches.
+  ...["/api/actions", "/api/confirmations/confirm"],
+  "/api/confirmations/propose",
 ];
 const whole = [
   ...["/api/projects", "/api/projects/pause", "/api/projects/remove"],

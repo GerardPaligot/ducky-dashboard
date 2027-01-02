@@ -181,6 +181,8 @@ for (const words of taskServices()) {
     assert.equal((await tasks.detail(id, home)).digest, first.digest);
     assert.equal((await tasks.state(id))?.state, "open");
     assert.equal(await tasks.wrote(id), true);
+    assert.equal(await tasks.hasOutside(id), false);
+    assert.ok(Array.isArray(await tasks.linkedPulls(id)));
     assert.equal(await tasks.state(missing), undefined);
     wait?.();
     state.down = true;
@@ -380,6 +382,7 @@ for (const words of codeServices()) {
       readCommenter: () => code.readCommenter(repository),
       readOwner: () => code.readOwner(repository),
       wrotePull: () => code.wrotePull(repository, number),
+      pullHasOutside: () => code.pullHasOutside(repository, number),
       readFindings: () => code.readFindings(repository, number, "", "fresh"),
       readHealth: () => code.readHealth(repository, "fresh"),
       readAftermath: () =>
