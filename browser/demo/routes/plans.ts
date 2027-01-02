@@ -151,8 +151,7 @@ function handle(data: Snapshot, value: PlanRequest): Snapshot {
 
 export const plans: Route[] = [
   {
-    method: "POST",
-    path: "/api/plans",
+    call: "change-plan",
     answer({ value }: Call<PlanRequest>) {
       change((old) => handle(old, value));
       return value.type === "start"

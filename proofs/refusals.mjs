@@ -75,7 +75,7 @@ await prove(async ({ page, base, map, shot }) => {
     ...{ at, lastAt: at, count: 1, seen: 1 },
   }));
   let reads = 0;
-  await page.route("**/api/refusals?*", (route) => {
+  await page.route("**/api/page/refusals?*", (route) => {
     reads++;
     return route.fulfill({ json: { refusals } });
   });

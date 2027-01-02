@@ -368,8 +368,8 @@ await prove(async (demo) => {
   const [code, first] = run.steps;
   show({ steps: [code, { ...first, review: "waiting" }] });
   let answer;
-  await page.route("**/api/workflows/*/findings", async (route) => {
-    assert(route.request().url().endsWith(`/api/workflows/${id}/findings`));
+  await page.route("**/api/page/findings?*", async (route) => {
+    assert(route.request().url().endsWith(`/api/page/findings?id=${id}`));
     const json = await answer;
     return route.fulfill(
       json
@@ -424,7 +424,7 @@ await prove(async (demo) => {
     local: { ...run.local, found: 1, open: 1, unanswered: true },
   });
   const posts = [];
-  await page.route("**/api/workflows", (route) => {
+  await page.route("**/api/page/change-workflow", (route) => {
     posts.push(route.request().postDataJSON());
     show({ state: { kind: "waiting", step: "open" } });
     return route.fulfill({ json: { ok: true } });
@@ -436,7 +436,7 @@ await prove(async (demo) => {
   assert.equal(await button("Send again").count(), 0);
   await shot("nobody-fixes");
   const anyway = button("Open the pull request anyway");
-  await sends(page, "/api/workflows", () => anyway.click());
+  await sends(page, "/api/page/change-workflow", () => anyway.click());
   await anyway.waitFor({ state: "detached" });
   assert.deepEqual(posts, [{ type: "anyway", id }]);
   // The texts go away after a time, and the rest stays.

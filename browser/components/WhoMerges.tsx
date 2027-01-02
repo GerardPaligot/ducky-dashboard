@@ -1,3 +1,4 @@
+import { guardWords, mergingWords } from "../../shared/state/workflow-words.ts";
 import { settingNames } from "../../shared/setting-names.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Plus, X } from "lucide-react";
@@ -54,10 +55,7 @@ export function WhoMerges({
       {/* Once, for a project where the Chief of Staff already merges. */}
       {by === "lead" && !decided && chiefOf(data.bots, sourceId) && (
         <section className="offer" aria-label="Answers to blocked agents">
-          <p>
-            The Chief of Staff merges here. Let it also answer an agent that is
-            blocked or that failed twice? Without it, that agent waits for you.
-          </p>
+          <p>{mergingWords.asksToAnswer}</p>
           <div className="flex flex-wrap gap-2">
             <button
               className="primary"
@@ -107,12 +105,12 @@ function Guard({ sourceId }: { sourceId: string }) {
   const problem = !added
     ? undefined
     : paths.includes(added)
-      ? "It is already in the list."
+      ? guardWords.known
       : paths.length >= guardLimit
-        ? `The list is full. It takes ${guardLimit} lines.`
+        ? guardWords.full
         : guarded.safeParse([added]).success
           ? undefined
-          : "Start at the root of the repository, without a / before it.";
+          : guardWords.root;
   const save = (next: string[]) => {
     act({ type: "guard", sourceId, guarded: next }, form);
     // The button that was used can go away.

@@ -1,3 +1,4 @@
+import { ruleWords } from "../../shared/state/workflow-words.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { useFailed } from "../lib/clicking.ts";
 import { dropForm, FormContext, useKept } from "../lib/forms.ts";
@@ -30,8 +31,6 @@ import { isTeam } from "../lib/team.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { Choose } from "./Choose.tsx";
 import { Explain } from "./Explain.tsx";
-
-const onlyDesigned = "Only for a task with a design.";
 
 // When a reviewer reviews, as a state that a click changes. One of them always does.
 export function ReviewRule({
@@ -72,7 +71,7 @@ export function ReviewRule({
         <span className="rule-state">
           {designed ? "With a design" : "Always"}
         </span>
-        <small>{designed ? onlyDesigned : alwaysNote(bot.name)}</small>
+        <small>{designed ? ruleWords.designed : alwaysNote(bot.name)}</small>
       </>
     );
   return (
@@ -91,10 +90,8 @@ export function ReviewRule({
         {ruleState(saved)}
         <Pencil />
       </button>
-      {designed && <small>{onlyDesigned}</small>}
-      {byLead && (
-        <small>Only if the Chief of Staff says that it is needed.</small>
-      )}
+      {designed && <small>{ruleWords.designed}</small>}
+      {byLead && <small>{ruleWords.byLead}</small>}
       {open && (
         <section
           className="review-rule"
@@ -138,15 +135,11 @@ function ruleIn(files: string, lines: string): Rule | string | undefined {
   const list = paths.length ? [...new Set(paths)] : undefined;
   const least = lines.trim() ? Number(lines) : undefined;
   if (!list && least === undefined) return;
-  if (list && list.length > mostPaths)
-    return `The list takes at most ${mostPaths} lines.`;
+  if (list && list.length > mostPaths) return ruleWords.full;
   if (list && !ruleSchema.safeParse({ files: list }).success)
-    return "Start each line at the root of the repository, without a / before it.";
+    return ruleWords.root;
   const { data } = ruleSchema.safeParse({ files: list, lines: least });
-  return (
-    data ??
-    `Write a whole number of lines, from 1 to ${mostLines.toLocaleString("en")}.`
-  );
+  return data ?? ruleWords.lines;
 }
 
 // Nothing here counts before it is saved, but the example below follows it.
@@ -241,11 +234,11 @@ function Tried({ project, rule }: { project: DuckyProject; rule?: Rule }) {
     retry: false,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) =>
-      read(
-        `/api/projects/${encodeURIComponent(project.id)}/merged`,
-        mergedChanges,
-        { signal, failure: "Ducky could not read the merged pull requests." },
-      ),
+      read("merged", mergedChanges, {
+        values: { id: project.id },
+        signal,
+        failure: "Ducky could not read the merged pull requests.",
+      }),
   });
   if (merged.isFetching && !merged.data)
     return <p role="status">Reading the last merged pull requests…</p>;

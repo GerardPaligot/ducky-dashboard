@@ -20,7 +20,10 @@ test("a planned agent of the demo asks, waits for the one that works there, then
   const { state } = plan(id)!;
   assert(state.kind === "stopped" && state.asks);
   assert.match(state.reason, /^An agent already works on this task/);
-  await post("/api/plans", { type: "wait", id } satisfies PlanRequest);
+  await post("/api/page/change-plan", {
+    type: "wait",
+    id,
+  } satisfies PlanRequest);
   assert.equal(plan(id)!.state.kind, "waiting");
   await post("/api/page/act", { type: "stop", id: "demo-" + requestId });
   assert.equal(plan(id), undefined);

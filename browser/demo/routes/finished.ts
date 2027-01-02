@@ -7,8 +7,7 @@ export const marks = new Map<string, string>();
 
 export const finished: Route[] = [
   {
-    method: "POST",
-    path: "/api/finished",
+    call: "finish",
     answer({ value }: Call<FinishedRequest>) {
       if (value.finished) marks.set(value.agentId, value.updatedAt);
       else marks.delete(value.agentId);

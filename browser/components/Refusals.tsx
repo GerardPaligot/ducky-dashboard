@@ -28,11 +28,11 @@ export function Refusals({ projectId }: { projectId: string }) {
   const { data, error } = useQuery({
     queryKey: ["refusals", projectId, version],
     queryFn: ({ signal }) =>
-      read(
-        "/api/refusals?project=" + encodeURIComponent(projectId),
-        refusalsAnswer,
-        { signal, failure: "Cannot read the refused commands." },
-      ),
+      read("refusals", refusalsAnswer, {
+        values: { project: projectId },
+        signal,
+        failure: "Cannot read the refused commands.",
+      }),
     placeholderData: (old, query) =>
       query?.queryKey[1] === projectId ? old : undefined,
     refetchInterval: ({ state }) => (state.error ? 60_000 : false),

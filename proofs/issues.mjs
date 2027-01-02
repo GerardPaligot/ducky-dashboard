@@ -235,7 +235,7 @@ try {
   await dialog.getByRole("button", { name: /^Hide/ }).click();
   await dialog.getByRole("alert").getByText("Proof.").waitFor();
   assert.deepEqual(sent.at(-1), [
-    "/api/quiet",
+    "/api/page/hide-quiet",
     { url: snapshot.prs[1].url, updatedAt: snapshot.prs[1].updatedAt },
   ]);
   await page.keyboard.press("Escape");

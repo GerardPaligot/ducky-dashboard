@@ -252,7 +252,7 @@ await prove(async (tools) => {
       overview.workflows.rules = [{ ...at, ...rule }];
       return route.fulfill({ json: { ok: true } });
     }
-    if (pathname.endsWith("/merged")) {
+    if (pathname === "/api/page/merged") {
       await server.wait;
       return server.merged
         ? route.fulfill({ json: server.merged })

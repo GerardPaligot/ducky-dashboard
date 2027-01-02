@@ -174,10 +174,10 @@ await prove(async (tools) => {
     await look(steps, name + "-plan-form", options);
     server.posts = [];
     const plans = () => button("Plan " + names.coder).click();
-    await sends(page, "/api/plans", plans);
+    await sends(page, "/api/page/change-plan", plans);
     await dialog.locator(".launch-actions").waitFor({ state: "detached" });
     const [address, { condition, request }] = server.posts[0];
-    assert.equal(address, "/api/plans");
+    assert.equal(address, "/api/page/change-plan");
     assert.equal(request.workflow.review.length, 7);
     const plan = {
       ...{ id: request.requestId, title: task.title, awaited: other.title },

@@ -44,15 +44,10 @@ function ConfirmMerge({ pr, source }: Props) {
     gcTime: 0,
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/merge?" +
-          new URLSearchParams({
-            url: pr.url,
-            ...(projectId && { project: projectId }),
-          }),
-        mergeOffer,
-        { signal },
-      ),
+      read("merge-offer", mergeOffer, {
+        values: { url: pr.url, project: projectId },
+        signal,
+      }),
   });
   const offer = reading.data;
   const [choice, setChoice] = useKept<MergeMethod | undefined>(

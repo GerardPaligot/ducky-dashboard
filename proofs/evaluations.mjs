@@ -248,7 +248,7 @@ const changed = prove(async (proof) => {
   });
   const sent = [];
   let refuse = true;
-  await page.route("**/api/completions", (route) => {
+  await page.route("**/api/page/change-result", (route) => {
     const request = completionRequest.parse(route.request().postDataJSON());
     sent.push(request);
     if (refuse)
@@ -302,7 +302,7 @@ const changed = prove(async (proof) => {
   await now.getByText("This result changed.").waitFor();
   refuse = false;
   const leave = () => button("Leave it open").click();
-  await sends(page, "/api/completions", leave);
+  await sends(page, "/api/page/change-result", leave);
   await button("Leave it open").waitFor({ state: "detached" });
   assert.deepEqual(sent.at(-1), { type: "leave", id, at });
 

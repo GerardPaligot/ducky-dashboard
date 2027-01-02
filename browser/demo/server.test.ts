@@ -83,7 +83,7 @@ test("the demo answers the same requests as the server", () => {
 
 test("the demo remembers a change and refuses what it cannot do", async () => {
   const pause = { type: "pause", paused: true };
-  assert.deepEqual(await ask("/api/plans", pause), {
+  assert.deepEqual(await ask("/api/page/change-plan", pause), {
     status: 200,
     body: { ok: true },
   });
@@ -109,7 +109,7 @@ test("the switch of the demo removes the reason of a pause, and nothing else doe
     plans: { ...data.plans!, paused: true, reason },
   }));
   const after = async (request: unknown) => {
-    await ask("/api/plans", request);
+    await ask("/api/page/change-plan", request);
     const { paused, reason } = (await ask("/api/page/overview")).body.plans;
     return { paused, reason };
   };

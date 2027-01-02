@@ -105,8 +105,7 @@ function start(request: TalkStart) {
 
 export const talks: Route[] = [
   {
-    method: "POST",
-    path: "/api/talks",
+    call: "talk",
     answer: ({ value }: Call<TalkStart>) => start(value),
   },
 ];

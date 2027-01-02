@@ -53,7 +53,8 @@ export function LocalFindings({ run, change }: { run: Local; change: Change }) {
     gcTime: 0,
     retry: false,
     queryFn: ({ signal }) =>
-      read(`/api/workflows/${id}/findings`, taskReview, {
+      read("findings", taskReview, {
+        values: { id },
         signal,
         failure: "Ducky could not read the findings.",
       }),

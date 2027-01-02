@@ -79,7 +79,7 @@ await prove(async (tools) => {
     merging: [{ sourceId, by: "lead", since, guarded: [] }],
   };
   const changes = [];
-  await page.route("**/api/workflows", (route) => {
+  await page.route("**/api/page/change-workflow", (route) => {
     const request = route.request().postDataJSON();
     changes.push(request);
     const { by } = request;
@@ -158,7 +158,7 @@ await prove(async (tools) => {
     await keyboard.press("Enter");
   };
   const refused = async () => {
-    const sent = page.waitForRequest("**/api/workflows");
+    const sent = page.waitForRequest("**/api/page/change-workflow");
     await press(again);
     await sent;
     await alert.waitFor();
@@ -302,7 +302,7 @@ await prove(async (tools) => {
   await reopen();
   await notSent.getByText("The first text.").waitFor();
   assert.equal(await field.inputValue(), old);
-  const answered = page.waitForResponse("**/api/workflows");
+  const answered = page.waitForResponse("**/api/page/change-workflow");
   await press(again);
   await again.waitFor({ state: "detached" });
   await answered;

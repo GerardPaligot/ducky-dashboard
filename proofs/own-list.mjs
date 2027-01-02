@@ -79,7 +79,7 @@ async function answer(page) {
         const revision = (body.revision ?? 0) + 1;
         return reply({ id: body.id ?? listId, revision });
       }
-      if (pathname === "/api/task-ends") return reply({ ok: true });
+      if (pathname === "/api/page/end-task") return reply({ ok: true });
       return reply({ error: "Not now. Nothing was changed." }, 409);
     }
     if (pathname === "/api/task-commands")
@@ -323,7 +323,8 @@ const saving = prove(async (demo) => {
   await row.getByRole("button", { name: "Try again" }).click();
   const ask = row.getByRole("group", { name: /^It can have worked already/ });
   await ask.getByRole("button", { name: "Run it again" }).click();
-  const sent = () => server.posts.filter(([path]) => path === "/api/task-ends");
+  const sent = () =>
+    server.posts.filter(([path]) => path === "/api/page/end-task");
   for (let i = 0; i < 50 && !sent().length; i++) await page.waitForTimeout(20);
   assert.deepEqual(
     sent().map(([, { tries, type }]) => [type, tries]),

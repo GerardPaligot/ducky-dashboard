@@ -92,7 +92,7 @@ const proveOn = (size) =>
       asked.push(id);
       return route.fulfill(alone.get(id)());
     });
-    await page.route("**/api/merge**", (route) => {
+    await page.route("**/api/page/merge**", (route) => {
       if (route.request().method() === "GET")
         return route.fulfill({
           json: {

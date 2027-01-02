@@ -6,7 +6,7 @@ import { answer } from "../server.ts";
 import { change } from "../state.ts";
 import { advance } from "./roadmaps.ts";
 
-const send = async (value: unknown, path = "/api/roadmaps") =>
+const send = async (value: unknown, path = "/api/page/change-roadmap") =>
   (await answer(path, { method: "POST", body: JSON.stringify(value) })).status;
 const overview = async (): Promise<Snapshot> =>
   (await answer("/api/page/overview")).json();
@@ -28,7 +28,9 @@ test("a plan starts once, from the version that the page showed", async () => {
   // Another page still has the version before it.
   assert.equal(await send({ type: "approve", id, version }), 409);
   const next = await planOf("browser");
-  const prompts = await (await answer(`/api/roadmaps/${id}/prompts`)).json();
+  const prompts = await (
+    await answer(`/api/page/roadmap-prompts?id=${id}`)
+  ).json();
   assert.equal(prompts.version, next.version);
   assert.match(prompts.steps[0].prompts[0].prompt, /Keep it small\./);
   const approve = { type: "approve", id, version: next.version };
@@ -43,10 +45,10 @@ test("a step waits for the merge, and a pause holds it", async () => {
   const { id } = await planOf("browser");
   advance(id);
   assert.deepEqual(await states("browser"), ["ready", "waiting"]);
-  await send({ type: "pause", paused: true }, "/api/plans");
+  await send({ type: "pause", paused: true }, "/api/page/change-plan");
   advance(id);
   assert.deepEqual(await states("browser"), ["done", "waiting"]);
-  await send({ type: "pause", paused: false }, "/api/plans");
+  await send({ type: "pause", paused: false }, "/api/page/change-plan");
   assert.deepEqual(await states("browser"), ["done", "working"]);
 });
 

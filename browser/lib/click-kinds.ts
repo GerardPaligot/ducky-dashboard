@@ -221,7 +221,7 @@ const changesWorkflow: WorkflowRequest["type"][] = [
 // One line for each kind. A new action adds its own, and its words in `click-words.ts`.
 export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
   merge: {
-    call: "/api/merge",
+    call: "merge",
     settle(request, at) {
       learnEnd(request.url, at);
       // The answer of an open task still has it.
@@ -236,7 +236,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     happened: (data, { requestId }) => started(data, requestId),
   },
   design: {
-    call: "/api/designs",
+    call: "change-design",
     missed: readForm,
     doubt: (body, { type }) =>
       type === "start" || type === "challenge"
@@ -249,7 +249,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
           started(data, request.requestId),
   },
   plan: {
-    call: "/api/plans",
+    call: "change-plan",
     missed: readForm,
     isChoice: ({ type }) => type === "pause",
     apply: (data, request) =>
@@ -267,7 +267,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
         : request.type === "start" && startedPlan(data, request.id),
   },
   workflow: {
-    call: "/api/workflows",
+    call: "change-workflow",
     isChoice: ({ type }) => changesWorkflow.includes(type),
     apply: (data, request) => ({
       ...data,
@@ -276,7 +276,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     }),
   },
   result: {
-    call: "/api/completions",
+    call: "change-result",
     apply: (data, request) => ({
       ...data,
       completions: withClick(
@@ -284,9 +284,9 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
       ),
     }),
   },
-  roadmap: { call: "/api/roadmaps" },
+  roadmap: { call: "change-roadmap" },
   split: {
-    call: "/api/splits",
+    call: "change-split",
     missed: readForm,
     happened: ({ splits = [] }, request) => {
       if (request.type === "start")
@@ -301,9 +301,9 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
       );
     },
   },
-  taskEnd: { call: "/api/task-ends", apply: withEnd },
+  taskEnd: { call: "end-task", apply: withEnd },
   publish: { call: "publish", doubt: publishDoubt },
-  finished: { call: "/api/finished" },
+  finished: { call: "finish" },
   written: { call: "finish-text" },
   goal: {
     call: "/api/goals",
@@ -318,7 +318,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
   },
   removeProject: { call: "/api/projects/remove" },
   star: {
-    call: "/api/stars",
+    call: "star",
     isChoice: always,
     apply: (data, request) => ({
       ...data,
@@ -351,7 +351,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     happened: isAnswered,
   },
   refusal: {
-    call: "/api/refusals/seen",
+    call: "seen-refusal",
     apply: (data, { agentId }) => withSeen(data, agentId),
   },
   chat: {
@@ -364,7 +364,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
         : (type === "start" || type === "ask") && started(data, id),
   },
   talk: {
-    call: "/api/talks",
+    call: "talk",
     missed: refreshAccounts,
     happened: (data, { id }) => started(data, id),
   },

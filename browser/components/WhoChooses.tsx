@@ -1,3 +1,4 @@
+import { startsAllReviewers } from "../../shared/state/workflow-words.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { chiefOf } from "../../shared/blocked.ts";
 import { reviewPlaceOf } from "../../shared/local.ts";
@@ -30,11 +31,7 @@ export function WhoChooses({
     sourceId,
   );
   const cannot = !inTeam && !chiefOf(data.bots, sourceId, final);
-  const note = inTeam
-    ? "A project without a Chief of Staff starts all its reviewers."
-    : cannot
-      ? noChooser
-      : undefined;
+  const note = inTeam ? startsAllReviewers : cannot ? noChooser : undefined;
   return (
     <>
       <Choose

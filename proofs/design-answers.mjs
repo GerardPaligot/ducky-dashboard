@@ -90,7 +90,7 @@ await prove(
               : project,
       });
     });
-    await page.route(/\/api\/designs/, (route) => {
+    await page.route(/\/api\/page\/(change-)?design\b/, (route) => {
       const request = route.request();
       if (request.method() === "GET") reads++;
       if (request.method() === "GET")
@@ -288,7 +288,9 @@ await prove(
     // It is disabled until the page has the text.
     await button("Approve this version").click({ trial: true });
     await button("Approve this version").focus();
-    await sends(page, "/api/designs", () => page.keyboard.press("Enter"));
+    await sends(page, "/api/page/change-design", () =>
+      page.keyboard.press("Enter"),
+    );
     await button("Approve this version").waitFor({ state: "detached" });
     assert.equal(sent.at(-1).version, versions.second);
     // The copy stays once the worktree is gone.

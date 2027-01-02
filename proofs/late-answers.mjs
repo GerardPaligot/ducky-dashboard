@@ -71,7 +71,7 @@ await prove(async (tools) => {
   await dialog.getByLabel("Start later").check();
   await tools.field("Start when").selectOption("agent");
   await tools.field("Agent to wait for").selectOption("other");
-  const no = await hold("/api/plans", {
+  const no = await hold("/api/page/change-plan", {
     status: 409,
     json: { error: "This is already done. Start the agent now." },
   });
@@ -82,7 +82,7 @@ await prove(async (tools) => {
   await dialog.getByText(/This is already done\./).waitFor();
   await tools.adjust();
   assert.equal(await tools.field("Agent to wait for").inputValue(), "other");
-  const late = await hold("/api/plans", { json: { ok: true } });
+  const late = await hold("/api/page/change-plan", { json: { ok: true } });
   await button("Plan Builder").click();
   await late.asked;
   await leave("#devices");
@@ -101,7 +101,7 @@ await prove(async (tools) => {
     status: 409,
     json: { error: "This agent already started." },
   };
-  const start = await hold("/api/plans", refused);
+  const start = await hold("/api/page/change-plan", refused);
   await map.getByText("Sample plan").click();
   await dialog.getByRole("button", { name: "Start now" }).click();
   await start.asked;

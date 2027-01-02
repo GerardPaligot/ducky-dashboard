@@ -16,7 +16,7 @@ const post = async (path: string, value: unknown) => {
 const setLimit = (account: QuotaLimit) =>
   post("/api/limits", { type: "account", account });
 const pause = (paused: boolean) =>
-  post("/api/plans", { type: "pause", paused });
+  post("/api/page/change-plan", { type: "pause", paused });
 
 const waiting = () => {
   const plan = read().plans!.list.find((p) => p.id === plans[0].id);

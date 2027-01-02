@@ -233,7 +233,7 @@ await prove(async (demo) => {
       ],
     });
   let answer;
-  await page.route("**/api/workflows/*/findings", (route) =>
+  await page.route("**/api/page/findings?*", (route) =>
     route.fulfill(
       answer
         ? { json: { reviews: [], findings: [], ...answer } }
@@ -243,7 +243,7 @@ await prove(async (demo) => {
   await page.route("**/api/page/screenshot?*", (route) =>
     route.fulfill({ status: 404, json: { error: "Proof" } }),
   );
-  await page.route("**/api/merge?*", (route) =>
+  await page.route("**/api/page/merge-offer?**", (route) =>
     route.fulfill({
       json: {
         ...{ url: pull.url, number: 7, title: pull.title, head },

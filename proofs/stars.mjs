@@ -213,7 +213,7 @@ await prove(async (tools) => {
   const asked = [];
   // How the next requests end. Each waits for it.
   let answer = Promise.withResolvers();
-  await page.route("**/api/stars", async (route) => {
+  await page.route("**/api/page/star", async (route) => {
     const request = route.request().postDataJSON();
     asked.push(request.starred);
     const { status, error } = await answer.promise;
@@ -247,7 +247,8 @@ await prove(async (tools) => {
   await unstar(other.name).waitFor();
   assert.deepEqual(asked, [false]);
   const second = page.waitForResponse(
-    (r) => r.url().endsWith("/api/stars") && r.request().postDataJSON().starred,
+    (r) =>
+      r.url().endsWith("/api/page/star") && r.request().postDataJSON().starred,
   );
   answer.resolve({ status: 200 });
   await second;

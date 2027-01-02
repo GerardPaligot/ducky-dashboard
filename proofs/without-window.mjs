@@ -71,7 +71,7 @@ await prove(async ({ page, base, dialog, button, ...more }) => {
     }),
   );
   const now = { text: "First version", version: design.state.version };
-  await page.route(/\/api\/designs\//, (route) =>
+  await page.route(/\/api\/page\/design\?/, (route) =>
     route.fulfill({ json: { design, now, file, notes: [] } }),
   );
   const { open, copied } = await toolsOf(

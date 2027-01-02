@@ -391,7 +391,7 @@ await prove(async (tools) => {
     };
     return route.fulfill({ json: run });
   });
-  await page.route("**/api/merge**", (route) => {
+  await page.route("**/api/page/merge**", (route) => {
     const request = route.request();
     if (request.method() === "POST") {
       const { url } = request.postDataJSON();

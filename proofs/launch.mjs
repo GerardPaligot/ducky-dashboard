@@ -70,7 +70,7 @@ try {
     const url = new URL(request.url());
     if (url.origin !== base) return route.abort();
     if (!url.pathname.startsWith("/api/")) return route.continue();
-    if (url.pathname === "/api/plans") {
+    if (url.pathname === "/api/page/change-plan") {
       planned.push(request.postDataJSON());
       return route.fulfill({ json: { ok: true } });
     }

@@ -84,7 +84,7 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
   const hiding = useMutation({
     mutationFn: async () => {
       const { url, updatedAt } = pr;
-      await send("/api/quiet", { url, updatedAt });
+      await send("hide-quiet", { url, updatedAt });
       report("“No activity” is hidden until this pull request changes");
       await Promise.all([
         refresh(),

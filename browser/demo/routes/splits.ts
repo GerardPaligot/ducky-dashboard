@@ -416,8 +416,7 @@ function handle(data: Snapshot, request: SplitRequest): Snapshot {
 
 export const splits: Route[] = [
   {
-    method: "POST",
-    path: "/api/splits",
+    call: "change-split",
     answer({ value }: Call<SplitRequest>) {
       change((old) => handle(old, value));
     },

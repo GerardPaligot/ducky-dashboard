@@ -68,7 +68,7 @@ await prove(
     });
     let opinionText;
     let launched = "uncertain";
-    await page.route(/\/api\/designs/, (route) => {
+    await page.route(/\/api\/page\/(change-)?design\b/, (route) => {
       if (route.request().method() === "POST")
         return route.fulfill({
           json: { assignment: { status: launched, orchestrator } },

@@ -13,7 +13,7 @@ const runOf = (number: number) =>
 
 const post = async (value: WorkflowRequest) =>
   (
-    await answer("/api/workflows", {
+    await answer("/api/page/change-workflow", {
       method: "POST",
       body: JSON.stringify(value),
     })
@@ -21,7 +21,7 @@ const post = async (value: WorkflowRequest) =>
 
 const findingsOf = async (number: number) => {
   const response = await answer(
-    `/api/workflows/${runOf(number).id}/findings`,
+    `/api/page/findings?id=${runOf(number).id}`,
     {},
   );
   return (await response.json()).findings;
@@ -76,7 +76,7 @@ test("the owner goes on with a pull request that misses commits, for this commit
 
 test("a workflow that is gone has no findings to read", async () => {
   const response = await answer(
-    `/api/workflows/${crypto.randomUUID()}/findings`,
+    `/api/page/findings?id=${crypto.randomUUID()}`,
     {},
   );
   assert.equal(response.status, 404);

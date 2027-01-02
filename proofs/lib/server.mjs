@@ -54,7 +54,7 @@ export async function answerOverview(page) {
       });
     if (req.url().includes("/api/events?"))
       return route.fulfill({ json: { events: [] } });
-    if (req.url().includes("/api/refusals?"))
+    if (req.url().includes("/api/page/refusals?"))
       return route.fulfill({ json: { refusals: [] } });
     if (req.url().includes("/api/tools?"))
       return route.fulfill({ json: toolList });
@@ -147,7 +147,7 @@ export async function answerProject(page) {
   // Both list the same agents, as the server does.
   synthetic.agents = scoped.agents;
   const ofProject =
-    /\/api\/(projects\/|page\/(author|project|pulls|task|worktree)\?)/;
+    /\/api\/(projects\/|page\/(author|merged|project|pulls|task|worktree)\?)/;
   await page.route(ofProject, (route) =>
     route.fulfill({
       json: route.request().url().endsWith("&task=123")
@@ -224,7 +224,7 @@ export async function answerTask(page) {
     }
     if (pathname === "/api/tools") return route.fulfill({ json: toolList });
     if (pathname === "/api/page/models") return route.fulfill({ json: [] });
-    if (pathname === "/api/stacks")
+    if (pathname === "/api/page/can-stack")
       return route.fulfill({ json: { can: true } });
     if (pathname === "/api/accounts")
       return route.fulfill({

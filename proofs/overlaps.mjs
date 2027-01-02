@@ -209,7 +209,7 @@ await prove(async (tools) => {
     ],
     leftOut: { [projectId]: 3 },
   };
-  await page.route("**/api/merge?**", (route) =>
+  await page.route("**/api/page/merge-offer?**", (route) =>
     route.fulfill({
       json: {
         ...{ url: prs[0].url, number: 42, title: prs[0].title },

@@ -441,13 +441,11 @@ export const baseOf = (project: { repository: string }) =>
 
 export const workflows: Route[] = [
   {
-    method: "GET",
-    path: "/api/projects/:id/merged",
+    call: "merged",
     answer: ({ params }) => projectOf(params.id) && merged,
   },
   {
-    method: "GET",
-    path: "/api/workflows/:id/findings",
+    call: "findings",
     answer({ params: { id } }): TaskReview {
       if (!read().workflows?.runs.some((r) => r.id === id))
         throw new Refusal(404, "This workflow is no longer available.");
@@ -460,16 +458,14 @@ export const workflows: Route[] = [
   },
   {
     // The demo has no folder to show.
-    method: "POST",
-    path: "/api/workflows/folder",
+    call: "open-folder",
     answer({ value: { id } }: Call<{ id: string }>) {
       if (!read().workflows?.runs.find((r) => r.id === id)?.local?.end?.path)
         throw new Refusal(404, "This folder is not on this Mac any more.");
     },
   },
   {
-    method: "POST",
-    path: "/api/workflows",
+    call: "change-workflow",
     answer({ value }: Call<WorkflowRequest>) {
       check(value);
       const designer = value.type === "answer" && askedDesign(value);

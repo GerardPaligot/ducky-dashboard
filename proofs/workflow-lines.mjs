@@ -247,7 +247,7 @@ const refused = prove(async (tools) => {
   };
   const posts = [];
   let reason = "Enable this project first.";
-  await page.route("**/api/workflows", (route) => {
+  await page.route("**/api/page/change-workflow", (route) => {
     const { workflow } = route.request().postDataJSON();
     posts.push(workflow);
     if (reason) return route.fulfill({ status: 409, json: { error: reason } });

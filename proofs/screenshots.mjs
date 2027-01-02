@@ -287,7 +287,7 @@ await prove(async (tools) => {
       body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#7a9"/></svg>`,
     });
   });
-  await page.route("**/api/merge?*", (route) => {
+  await page.route("**/api/page/merge-offer?**", (route) => {
     const asked = new URL(route.request().url()).searchParams.get("url");
     const {
       headRefOid: head,

@@ -5,8 +5,7 @@ import { endTask } from "./written.ts";
 
 export const taskEnds: Route[] = [
   {
-    method: "POST",
-    path: "/api/task-ends",
+    call: "end-task",
     // No command runs, so each one works at once.
     answer({ value }: Call<TaskEndRequest>) {
       if (value.type === "mark") return endTask(value.taskId);

@@ -41,7 +41,8 @@ function InProject({ project: { sourceId } }: { project: DuckyProject }) {
     // The server checks again when the owner chooses it. What stops the choice can be over.
     staleTime: ({ state }) => (state.data?.can ? 600_000 : 0),
     queryFn: ({ signal }) =>
-      read(`/api/stacks?${new URLSearchParams({ sourceId })}`, canStack, {
+      read("can-stack", canStack, {
+        values: { sourceId },
         ...{ signal, failure: "Ducky could not check this repository." },
       }),
   });

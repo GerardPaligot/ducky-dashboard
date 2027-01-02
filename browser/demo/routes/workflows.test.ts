@@ -16,7 +16,7 @@ afterEach(() => mock.timers.reset());
 const sourceId = source.id;
 const post = async (value: WorkflowRequest) =>
   (
-    await answer("/api/workflows", {
+    await answer("/api/page/change-workflow", {
       method: "POST",
       body: JSON.stringify(value),
     })

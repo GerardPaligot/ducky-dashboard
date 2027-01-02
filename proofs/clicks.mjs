@@ -201,7 +201,7 @@ async function serverOf(page) {
   const posts = [];
   // Each request waits for the next answer of the proof.
   const waiting = [];
-  await page.route(/\/api\/(roadmaps|workflows)$/, async (route) => {
+  await page.route(/\/api\/page\/change-(roadmap|workflow)$/, async (route) => {
     const { promise, resolve } = Promise.withResolvers();
     posts.push(route.request().postDataJSON());
     waiting.push(resolve);
@@ -498,12 +498,12 @@ const rows = prove(async (proof) => {
     Object.assign(data, { errors: {}, plans: { paused: false, list: [plan] } });
   const reason = "This agent already started.";
   let confirm;
-  await page.route("**/api/plans", (route) =>
+  await page.route("**/api/page/change-plan", (route) =>
     route.fulfill({ status: 409, json: { error: reason, confirm } }),
   );
   // Its tool did not confirm the start, so nothing says that it started.
   await page.route(
-    "**/api/plans",
+    "**/api/page/change-plan",
     (route) =>
       route.fulfill({
         json: { assignment: { status: "uncertain", orchestrator: "paseo" } },

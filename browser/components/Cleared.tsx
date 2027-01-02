@@ -8,7 +8,7 @@ export function Cleared({ agent }: { agent: Agent }) {
   const { refresh, report } = useDucky();
   const showing = useMutation({
     mutationFn: async () => {
-      await send("/api/show-again", { agentId: agent.id });
+      await send("show-again", { agentId: agent.id });
       report("This agent is in “Needs you” again");
       await refresh();
     },

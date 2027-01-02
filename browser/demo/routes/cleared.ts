@@ -35,8 +35,7 @@ export function clear(data: Snapshot) {
 
 export const cleared: Route[] = [
   {
-    method: "POST",
-    path: "/api/show-again",
+    call: "show-again",
     answer({ value: { agentId } }: Call<ShowRequest>) {
       clearings.set(agentId, { agentId, at: ago(0), reason: null });
       changed();

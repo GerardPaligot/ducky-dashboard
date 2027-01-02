@@ -71,7 +71,7 @@ await prove(async (tools) => {
     run.state = { kind: "waiting", step: "final" };
     return route.fulfill({ json: { ok: true } });
   };
-  const answered = page.waitForResponse("**/api/workflows");
+  const answered = page.waitForResponse("**/api/page/change-workflow");
   await button("New final check").focus();
   await page.keyboard.press("Enter");
   await answered;

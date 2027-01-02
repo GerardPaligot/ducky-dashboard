@@ -15,8 +15,7 @@ export function pullOf(projectId: string, number: string | null) {
 
 export const pulls: Route[] = [
   {
-    method: "POST",
-    path: "/api/quiet",
+    call: "hide-quiet",
     answer({ value: { url } }: Call<{ url: string }>) {
       change((old) => ({
         ...old,

@@ -30,7 +30,7 @@ await prove(async (tools) => {
   let reads = 0;
   const sent = [];
   const answers = [];
-  await page.route("**/api/merge**", async (route) => {
+  await page.route("**/api/page/merge**", async (route) => {
     const request = route.request();
     if (request.method() === "POST") {
       sent.push(request.postDataJSON());

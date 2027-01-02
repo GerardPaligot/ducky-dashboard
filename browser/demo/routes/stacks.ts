@@ -5,8 +5,7 @@ import { read } from "../state.ts";
 
 export const stacks: Route[] = [
   {
-    method: "GET",
-    path: "/api/stacks",
+    call: "can-stack",
     answer({ query }): CanStack {
       const { projects, workflows } = read();
       const project = projects!.find(
