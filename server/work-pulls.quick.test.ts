@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { launchBranch } from "../shared/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { agentOn } from "../shared/places.ts";
 import { type Split } from "../shared/schema/splits.ts";
 import { pullsOfWork, withSubTasks } from "./work-pulls.ts";
 
@@ -22,6 +23,7 @@ function setup() {
     // What the tools list now, which can be more than the page shows.
     listed: [] as object[],
     errors: [] as string[],
+    away: [] as object[],
     past: {} as Record<string, string[]>,
     linked: [] as string[],
     prs: [] as object[],
@@ -31,7 +33,7 @@ function setup() {
   const ducky = {
     branches: { of: (id: string) => known.names[id] },
     everyTool: async () => ({
-      ...{ agents: known.listed, errors: known.errors, away: [] },
+      ...{ agents: known.listed, errors: known.errors, away: known.away },
     }),
     progress: { knownPulls: () => new Map(Object.entries(known.past)) },
     projects: { assignments: () => known.launches },
@@ -90,6 +92,10 @@ test("Each place that can name a pull request of the work counts", async () => {
       k.launches = [launch("a", { taskId: undefined, workflow: "r" })];
       k.at[launchBranch("a")] = [3];
     },
+    "a launch that began a run": (k) => {
+      k.runs = [{ id: "r" }];
+      k.launches = [launch("r", { taskId: undefined, prNumber: 3 })];
+    },
     "the branch of the launch before it": (k) => {
       k.launches = [launch("b", { branchOf: "a" })];
       k.at[launchBranch("a")] = [3];
@@ -130,7 +136,12 @@ test("Each place that can name a pull request of the work counts", async () => {
   known.launches = [
     launch("a", { prNumber: 4 }),
     launch("b", { prNumber: 5, status: "failed" }),
+    launch("c", { prNumber: 6, taskId: "example/app#2" }),
+    // These two did not make a branch of their own.
+    launch("d", { existingAgentId: "one" }),
+    launch("e", { worktreeId: "w" }),
   ];
+  known.at = { [launchBranch("d")]: [7], [launchBranch("e")]: [8] };
   assert.deepEqual(await read(), [3, 4]);
 });
 
@@ -151,6 +162,13 @@ test("A read that fails gives no answer", async () => {
   silent.known.errors = [];
   silent.known.listed = [{ id: "one" }];
   await assert.rejects(silent.read(), /could not read every agent/);
+
+  // Its computer does not answer.
+  const computer = "computer-0000000a";
+  const away = setup();
+  away.known.launches = [launch("a", { agentId: agentOn(computer, "one") })];
+  away.known.away = [{ computer, tool: "orca" }];
+  await assert.rejects(away.read(), /could not read every agent/);
 
   const down = setup();
   down.known.launches = [launch("a")];

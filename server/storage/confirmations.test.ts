@@ -38,7 +38,14 @@ test("A code is taken once, and its result stays after a restart", () => {
   const same = { action: "merge", projectId: "p", input: { b: 2, a: 1 } };
   assert.equal(codes.recent(same, now + minute)?.code, "A");
   assert.equal(codes.recent(same, now + 16 * minute), undefined);
-  assert.equal(codes.recent({ ...same, input: {} }, now + minute), undefined);
+  for (const other of [{ input: {} }, { action: "start" }, { projectId: "q" }])
+    assert.equal(codes.recent({ ...same, ...other }, now + minute), undefined);
+  // Nobody confirmed this one.
+  codes.add(given("D", { action: "start" }));
+  assert.equal(
+    codes.recent({ ...same, action: "start" }, now + minute),
+    undefined,
+  );
   assert.equal(codes.takenSince("pull 1", at(now)), true);
   assert.equal(codes.takenSince("pull 1", at(now + 1)), false);
   assert.equal(codes.takenSince("pull 2", at(now)), false);
