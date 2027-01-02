@@ -5,7 +5,7 @@ import { choiceOf } from "../../shared/blocked.ts";
 import { correctsNames } from "../../shared/finding-kinds.ts";
 import { linkOf } from "../../shared/follow-sync.ts";
 import { mergerNames, mergingOf } from "../../shared/final.ts";
-import { harnessOf } from "../../shared/harness.ts";
+import { changedBy, harnessOf, withHarness } from "../../shared/harness.ts";
 import { placeNames, reviewPlaceOf } from "../../shared/local.ts";
 import {
   firstLimits,
@@ -14,11 +14,15 @@ import {
   runningName,
 } from "../../shared/limits.ts";
 import { guardLimit } from "../../shared/schema/checks.ts";
-import { type Harness } from "../../shared/schema/harness.ts";
+import {
+  harness as harnessSchema,
+  harnessUse,
+  type Harness,
+} from "../../shared/schema/harness.ts";
 import { hasUse, type KindId } from "../../shared/schema/kinds.ts";
 import { mostReviewers } from "../../shared/schema/launch.ts";
 import { mostRunning } from "../../shared/schema/limits.ts";
-import { type Allowed } from "../../shared/schema/setup.ts";
+import { type Allowed, type SetupValue } from "../../shared/schema/setup.ts";
 import { author, type TriggerId } from "../../shared/schema/workflows.ts";
 import {
   openPullNames,
@@ -37,12 +41,15 @@ import {
   workflowOf,
 } from "../../shared/workflows-bots.ts";
 import { teamNameOf } from "../../shared/team.ts";
+import { Refusal } from "../refusal.ts";
+import { factsOf } from "../team.ts";
 import {
   choice,
   inTeam,
   none,
   onOff,
   switched,
+  wordIn,
   type At,
   type Setting,
 } from "./setting.ts";
@@ -271,6 +278,33 @@ export const harnessLines = (harness: Harness) =>
         ]),
       ].map(([what, value]) => `${what}: ${value}`);
 
+// "ducky", "same" for the one of the team, or the JSON of a harness of the owner.
+function harnessIn(at: At, value: SetupValue): Harness | null {
+  const word = wordIn(value).trim();
+  if (word.toLowerCase() === "ducky") return { kind: "ducky" };
+  if (word.toLowerCase() === "same" && !inTeam(at)) return null;
+  let given: unknown;
+  try {
+    given = JSON.parse(word);
+  } catch {
+    given = undefined;
+  }
+  const { data } = harnessSchema.safeParse(
+    given && typeof given === "object" ? { kind: "custom", ...given } : given,
+  );
+  if (data) return data;
+  throw new Refusal(
+    409,
+    `Give ${inTeam(at) ? "ducky" : "ducky, same"}, or JSON with --stdin, such as ${JSON.stringify({ plugins: { claude: "<plugin>" }, uses: { build: { skill: "<skill>", note: "<one line>" } } })}. The uses are ${harnessUse.options.join(", ")}.`,
+  );
+}
+
+const harnessAfter = (at: At, harness: Harness | null) =>
+  harnessOf(at.sourceId, {
+    ...at.places,
+    harnesses: withHarness(at.places.harnesses, at.sourceId, harness),
+  });
+
 const harness: Setting = {
   ...{ key: "harness", name: settingNames.harness, group: "harness" },
   ...{ place: "team", inFile, first: "ducky" },
@@ -279,6 +313,25 @@ const harness: Setting = {
     form: `${inTeam(at) ? "ducky" : "ducky, same"}, or JSON with --stdin`,
   }),
   read: (at) => harnessLines(harnessOf(at.sourceId, at.places)),
+  normal: (at, value) => harnessLines(harnessAfter(at, harnessIn(at, value))),
+  request(at, _, value) {
+    const { ducky, places, sourceId } = at;
+    const chosen = harnessIn(at, value);
+    const enabled = [...ducky.projects.enabled()];
+    const named = changedBy(enabled, places, sourceId, chosen);
+    const { nameOf } = factsOf(ducky);
+    return {
+      path: "/api/harness",
+      request: {
+        ...{ place: sourceId, harness: chosen },
+        ...(inTeam(at) && { named }),
+      },
+      lines: inTeam(at)
+        ? [`Projects that change: ${named.map(nameOf).join(", ") || "none"}`]
+        : [],
+    };
+  },
+  asks: () => "The next agents start with other instructions.",
 };
 
 export const workSettings: Setting[] = [

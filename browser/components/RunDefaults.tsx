@@ -1,12 +1,8 @@
 import { useState } from "react";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
-import {
-  browserDefaults,
-  removeDefaults,
-  saveDefaults,
-  standard,
-} from "../lib/setup.ts";
+import { browserDefaults, removeDefaults, saveDefaults } from "../lib/setup.ts";
+import { standard } from "../../shared/first-bot.ts";
 import { type AgentChoice } from "./AgentFields.tsx";
 import { type Setup } from "../../shared/start-build.ts";
 

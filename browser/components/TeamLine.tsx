@@ -15,7 +15,7 @@ import {
 import { nameOf } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { computerOf } from "../../shared/places.ts";
-import { changesOf } from "../lib/effects.ts";
+import { changesOf } from "../../shared/state/effects.ts";
 import { factsOf, lacksTool } from "../../shared/state/follow.ts";
 import { Choice } from "./Choice.tsx";
 import { useFolderCommenter } from "./Commenter.tsx";

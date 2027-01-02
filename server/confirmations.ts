@@ -149,6 +149,12 @@ type End =
 export function endOf(answer: Answer): Exclude<End, { kind: "page" }> {
   const { status } = answer;
   const says = errorIn(answer);
+  // A change of a team that the owner has to see again did nothing.
+  if (status === 200 && "confirm" in Object(answer.body))
+    return {
+      kind: "refused",
+      says: "Something changed meanwhile, so nothing was done. Run the command again without the code.",
+    };
   if (status === 200) {
     const launch = launchIn(answer);
     if (!launch || launch.status === "started") return { kind: "done", answer };

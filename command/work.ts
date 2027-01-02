@@ -101,19 +101,18 @@ const wordsOf = ({ command, name }: Row) =>
       ? [command, name.slice(command.length + 1)]
       : [command];
 
-// "folder?" can be left out, and "value..." takes the rest.
-const nameOf = (value: string) => value.replace(/(\?|\.{3})$/, "");
+// "folder?" can be left out, and "value..." takes the rest. "bot?..." is both.
+const nameOf = (value: string) => value.replace(/\??(\.{3})?$/, "");
 
 const valueText = (value: string) =>
-  value.endsWith("?")
-    ? `[${nameOf(value)}]`
-    : `<${nameOf(value)}>${value.endsWith("...") ? "..." : ""}`;
+  (value.includes("?") ? `[${nameOf(value)}]` : `<${nameOf(value)}>`) +
+  (value.endsWith("...") ? "..." : "");
 
 export const usageOf = (row: Row) =>
   ["ducky", ...wordsOf(row), ...row.values.map(valueText)].join(" ");
 
 export const rowText = (row: Row) =>
-  `${usageOf(row)}\n    ${row.about}${row.needsCode ? "" : " It needs no code."}`;
+  `${usageOf(row)}\n    ${row.about}${row.needsCode ? "" : row.asks ? " It needs a code only for some values." : " It needs no code."}`;
 
 // The words of the command, each under the name that the service gives to its place.
 export function wordsFor(

@@ -8,7 +8,9 @@ import { learnedActions } from "./learned.ts";
 import { markActions } from "./marks.ts";
 import { goOn, pause, planActions } from "./plan.ts";
 import { set } from "./set.ts";
+import { botActions } from "./setup-bots.ts";
 import { projectActions } from "./setup-projects.ts";
+import { teamActions } from "./setup-teams.ts";
 import { start } from "./start.ts";
 
 // Every action of the command, each in the file of its part.
@@ -18,5 +20,5 @@ export const actions: Action[] = [
   ...[...planActions, ...chatActions, ...markActions, ...learnedActions],
   ...compassActions,
   ...[merge, complete, clean, ...endActions],
-  ...[set, ...projectActions],
+  ...[set, ...projectActions, ...botActions, ...teamActions],
 ];

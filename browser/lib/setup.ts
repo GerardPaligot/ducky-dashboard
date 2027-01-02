@@ -1,14 +1,12 @@
 import { firstTool } from "../../services/index.ts";
-import { suggestedFor } from "../../shared/bots.ts";
+import { firstSettings, type Settings } from "../../shared/first-bot.ts";
 import { type Setup } from "../../shared/start-build.ts";
 import { launchSettings } from "../../shared/schema/launch.ts";
-import { usesOf, type KindId } from "../../shared/schema/kinds.ts";
+import { type KindId } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { stored } from "./connection.ts";
-
-export type Settings = ReturnType<typeof launchSettings.parse>;
 
 export const sameSettings = (a: Settings, b: Settings) =>
   a.provider === b.provider &&
@@ -40,18 +38,12 @@ export const saveDefaults = (
 export const removeDefaults = (use: ProfileId, tool: OrchestratorId) =>
   localStorage.removeItem(keyOf(use, tool));
 
-export const standard: Settings = { provider: "codex" };
-
-// What a new bot starts with: the choices saved for its kind in the project, the
-// defaults of this browser, then the standard ones.
+// What a new bot starts with. The defaults of this browser come before the standard ones.
 export const setupFor = (
   { suggestions }: Pick<Snapshot, "suggestions">,
-  { sourceId, kind }: { sourceId: string; kind: KindId },
+  place: { sourceId: string; kind: KindId },
   orchestrator: OrchestratorId,
 ): Setup =>
-  suggestedFor(suggestions, { sourceId, kind }) ?? {
-    ...(usesOf(kind).flatMap(
-      (use) => browserDefaults(use, orchestrator) ?? [],
-    )[0] ?? standard),
-    orchestrator,
-  };
+  firstSettings(suggestions, place, orchestrator, (use) =>
+    browserDefaults(use, orchestrator),
+  );

@@ -68,6 +68,8 @@ export const actionList = z.object({
       values: z.array(text),
       needsCode: z.boolean(),
       place: z.enum(["project", "team", "ducky"]),
+      // It needs a code for some values.
+      asks: z.boolean(),
     }),
   ),
 });

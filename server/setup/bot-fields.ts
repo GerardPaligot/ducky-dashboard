@@ -1,26 +1,43 @@
 // The fields of a bot, in the shape of a setting.
+import { codeName } from "../../services/index.ts";
 import { formatOf, designs } from "../../shared/designs.ts";
+import { botsOf } from "../../shared/bots.ts";
 import { longestOf } from "../../shared/follow-sync.ts";
-import { placeNames } from "../../shared/own-bots.ts";
+import { ownKind, placeNames } from "../../shared/own-bots.ts";
 import { ruleOf } from "../../shared/rules.ts";
 import { nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { canReview, kinds, kindOf, usesOf } from "../../shared/schema/kinds.ts";
 import { formatLimit } from "../../shared/schema/launch.ts";
-import { ownJob, whenLimit } from "../../shared/schema/own-job.ts";
+import { ownJob, whenLimit, type OwnJob } from "../../shared/schema/own-job.ts";
 import { pictures } from "../../shared/schema/pictures.ts";
-import { profileOf } from "../../shared/schema/profiles.ts";
-import { mostLines, mostPaths } from "../../shared/schema/rules.ts";
+import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
+import { mostLines, mostPaths, type Rule } from "../../shared/schema/rules.ts";
 import { type Allowed, type SetupValue } from "../../shared/schema/setup.ts";
 import {
   orchestratorId,
   orchestratorNames,
 } from "../../shared/schema/tools.ts";
-import { reviewsOf, reviewUse, useAt } from "../../shared/workflows-bots.ts";
+import { type TeamEdit } from "../../shared/schema/team.ts";
+import {
+  botsAt,
+  reviewsOf,
+  reviewUse,
+  useAt,
+  usesIn,
+} from "../../shared/workflows-bots.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { type Context } from "../context.ts";
 import { readAccounts } from "../launch-accounts.ts";
 import { startFacts } from "../start-facts.ts";
-import { choice, none, onOff, switched, type At } from "./setting.ts";
+import {
+  choice,
+  none,
+  onOff,
+  switched,
+  wordIn,
+  wordsIn,
+  type At,
+} from "./setting.ts";
 import { workflowAt } from "./settings-work.ts";
 
 export type BotField = {
@@ -31,6 +48,38 @@ export type BotField = {
   of?(bot: Bot): boolean;
   allowed(at: At, bot: Bot): Allowed | Promise<Allowed>;
   read(bot: Bot, at: At): SetupValue;
+  // The bot with another value, or what the page sends for a value that is not in the bot.
+  write?(bot: Bot, value: SetupValue): Partial<Bot>;
+  edit?(at: At, bot: Bot, value: SetupValue): TeamEdit;
+  // Why this change needs a code.
+  asks?(before: SetupValue, after: SetupValue): string | undefined;
+};
+
+// Without the value that stands for no choice.
+const given = (value: SetupValue) => {
+  const word = wordIn(value);
+  return word === none ? undefined : word;
+};
+
+const isOn = (value: SetupValue) => value === "on";
+
+const toOn = (reason: string) => (_: SetupValue, after: SetupValue) =>
+  isOn(after) ? reason : undefined;
+
+const always = (reason: string) => () => reason;
+
+const nextAgents = always("Its next agents start with this.");
+
+const withSetup = (key: keyof Bot["settings"]) => ({
+  write: ({ settings }: Bot, value: SetupValue) => ({
+    settings: { ...settings, [key]: given(value) },
+  }),
+  asks: nextAgents,
+});
+
+// What a job starts with, as in the form of the page.
+export const firstJob: OwnJob = {
+  ...{ on: "task", writes: false, asks: true, perDay: 5 },
 };
 
 const isOwn = ({ job }: Bot) => !!job;
@@ -71,29 +120,75 @@ const fromJob = (
   key: string,
   name: string,
   allowed: Allowed,
-  read: (job: NonNullable<Bot["job"]>) => SetupValue,
+  read: (job: OwnJob) => SetupValue,
+  write: (value: SetupValue) => Partial<OwnJob>,
+  asks?: BotField["asks"],
 ): BotField => ({
-  ...{ key: "job." + key, name, of: isOwn },
+  ...{ key: "job." + key, name, of: isOwn, asks },
   allowed: () => allowed,
   read: ({ job }) => (job ? read(job) : none),
+  write: ({ job = firstJob }, value) => ({ job: { ...job, ...write(value) } }),
 });
+
+// The rule of a reviewer with another list or number. Without both, it always reviews.
+const ruleEdit =
+  (change: (value: SetupValue) => Rule): BotField["edit"] =>
+  ({ places, sourceId }, { id: botId }, value) => {
+    const now = ruleOf(places.workflows.rules, sourceId, botId);
+    const { files, lines } = {
+      ...{ files: now?.files, lines: now?.lines },
+      ...change(value),
+    };
+    const rule = files || lines ? { files, lines } : undefined;
+    return {
+      on: "workflow",
+      request: { type: "rule", sourceId, botId, rule },
+    };
+  };
+
+// Whether a list of files lets a file in that the list before kept out.
+export function isWider(before: SetupValue, after: SetupValue) {
+  const [was, is] = [wordsIn(before), wordsIn(after)];
+  const added = (list: string[]) => list.filter((l) => !l.startsWith("!"));
+  const without = (list: string[]) => list.filter((l) => l.startsWith("!"));
+  if (!was.length) return false;
+  return (
+    without(was).some((line) => !is.includes(line)) ||
+    (added(was).length > 0 &&
+      (!added(is).length || added(is).some((line) => !was.includes(line))))
+  );
+}
 
 export const botFields: BotField[] = [
   {
     ...{ key: "name", name: "Name" },
     allowed: () => text(nameLimit),
     read: (b) => b.name,
+    write: (_, value) => ({ name: wordIn(value).trim() }),
   },
   {
     ...{ key: "picture", name: "Picture" },
     allowed: () => choice(Object.fromEntries(pictures.map((p) => [p, p]))),
     read: (b) => b.picture,
+    write: (_, value) => ({ picture: value as Bot["picture"] }),
   },
   {
     ...{ key: "kind", name: "Kind" },
     allowed: () =>
       choice(Object.fromEntries(kinds.map(({ id, name }) => [id, name]))),
     read: (b) => b.kind,
+    write(bot, value) {
+      const kind = value as Bot["kind"];
+      const own = kind === ownKind;
+      return {
+        kind,
+        comments: bot.comments && canReview(kind),
+        createsIssues: kind === "assistant" ? bot.createsIssues : undefined,
+        format: usesOf(kind).some(designs) ? bot.format : undefined,
+        job: own ? (bot.job ?? firstJob) : undefined,
+      };
+    },
+    asks: always("Another kind changes what the bot can do."),
   },
   {
     ...{ key: "tool", name: "Agent tool" },
@@ -104,6 +199,7 @@ export const botFields: BotField[] = [
         ),
       ),
     read: (b) => b.settings.orchestrator,
+    ...withSetup("orchestrator"),
   },
   {
     ...{ key: "provider", name: "Provider" },
@@ -117,12 +213,14 @@ export const botFields: BotField[] = [
         );
       }, 64),
     read: (b) => b.settings.provider,
+    ...withSetup("provider"),
   },
   {
     ...{ key: "account", name: "Account" },
     allowed: ({ ducky }, { settings }) =>
       listed(() => accountNames(ducky, settings), 128),
     read: (b) => b.settings.account,
+    ...withSetup("account"),
   },
   {
     ...{ key: "model", name: "Model" },
@@ -137,6 +235,7 @@ export const botFields: BotField[] = [
           : {};
       }, 200),
     read: (b) => b.settings.model ?? none,
+    ...withSetup("model"),
   },
   {
     ...{ key: "reasoning", name: "Reasoning" },
@@ -150,47 +249,93 @@ export const botFields: BotField[] = [
         );
       }, 64),
     read: (b) => b.settings.reasoning ?? none,
+    ...withSetup("reasoning"),
   },
   {
     ...{ key: "instructions", name: "Instructions" },
     allowed: (_, bot) => text(longestOf(bot)),
     read: (b) => b.instructions || none,
+    write: (_, value) => ({ instructions: given(value) ?? "" }),
+    asks: always("Its next agents follow these instructions."),
   },
   {
     ...{ key: "comments", name: "Post its review" },
     of: ({ kind }) => canReview(kind),
     allowed: () => switched(),
     read: (b) => onOff(b.comments),
+    write: (_, value) => ({ comments: isOn(value) }),
+    asks: toOn(`It then posts its reviews on ${codeName()}.`),
   },
   {
     ...{ key: "creates-issues", name: "Create and edit issues" },
     of: ({ kind }) => kind === "assistant",
     allowed: () => switched(),
     read: (b) => onOff(b.createsIssues),
+    write: (_, value) => ({ createsIssues: isOn(value) || undefined }),
+    asks: toOn("It can then create and edit issues, each after your yes."),
   },
   {
     ...{ key: "format", name: "Format of a design" },
     of: ({ kind }) => usesOf(kind).some(designs),
     allowed: () => text(formatLimit, `a text, or ${none} for the usual one`),
     read: (b) => (b.format ? formatOf(b) : none),
+    write: (_, value) => ({ format: given(value) }),
   },
-  fromJob(
-    ...(["skill", "Skill of the project"] as const),
-    text(64, `the name of a skill, or ${none}`),
-    (job) => job.skill ?? none,
-  ),
+  {
+    ...fromJob(
+      ...(["skill", "Skill of the project"] as const),
+      text(64, `the name of a skill, or ${none}`),
+      (job) => job.skill ?? none,
+      (value) => ({ skill: given(value) }),
+      always("Its next agents follow another text."),
+    ),
+    // The skill takes the place of the text.
+    write({ instructions, job = firstJob }, value) {
+      const skill = given(value);
+      return {
+        job: { ...job, skill },
+        instructions: skill ? "" : instructions,
+      };
+    },
+  },
   fromJob(
     ...(["when", "When it starts"] as const),
     text(whenLimit, `a sentence, or ${none} for only by click`),
     (job) => job.when ?? none,
+    (value) => ({ when: given(value) }),
+    (_, after) =>
+      given(after) && "The Chief of Staff can then start it by itself.",
   ),
-  fromJob("on", "What it works on", choice(placeNames), (job) => job.on),
-  fromJob("writes", "Change code", switched(), (job) => onOff(job.writes)),
-  fromJob("asks", "Ask me", switched(), (job) => onOff(job.asks)),
+  fromJob(
+    ...(["on", "What it works on", choice(placeNames)] as const),
+    (job) => job.on,
+    (value) => ({ on: value as OwnJob["on"] }),
+  ),
+  fromJob(
+    ...(["writes", "Change code", switched()] as const),
+    (job) => onOff(job.writes),
+    (value) => ({ writes: isOn(value) }),
+    toOn("It can then change code."),
+  ),
+  fromJob(
+    ...(["asks", "Ask me", switched()] as const),
+    (job) => onOff(job.asks),
+    (value) => ({ asks: isOn(value) }),
+    (_, after) =>
+      isOn(after)
+        ? undefined
+        : "The Chief of Staff then starts it without asking you.",
+  ),
   fromJob(
     ...(["per-day", "Starts in one day at most"] as const),
     { kind: "number", min: minValue!, max: maxValue! },
     (job) => String(job.perDay),
+    (value) => ({ perDay: Number(value) }),
+    (before, after) =>
+      // A new job starts at all.
+      Number(after) > (Number(before) || 0)
+        ? "It can then start more often."
+        : undefined,
   ),
   {
     ...{ key: "review.files", name: "Files that need this review" },
@@ -198,6 +343,12 @@ export const botFields: BotField[] = [
     allowed: () => ({ kind: "list", most: mostPaths }),
     read: (b, { places, sourceId }) =>
       ruleOf(places.workflows.rules, sourceId, b.id)?.files ?? [],
+    edit: ruleEdit((value) => {
+      const files = wordsIn(value);
+      return { files: files.length ? files : undefined };
+    }),
+    asks: (before, after) =>
+      isWider(before, after) ? "It then reviews more tasks." : undefined,
   },
   {
     ...{ key: "review.lines", name: "Changed lines that need this review" },
@@ -208,6 +359,11 @@ export const botFields: BotField[] = [
     }),
     read: (b, { places, sourceId }) =>
       String(ruleOf(places.workflows.rules, sourceId, b.id)?.lines ?? none),
+    edit: ruleEdit((value) => ({ lines: Number(given(value)) || undefined })),
+    asks: (before, after) =>
+      given(before) && (Number(after) || 0) < Number(before)
+        ? "It then reviews more tasks."
+        : undefined,
   },
   {
     ...{ key: "review.use", name: "What does it do?" },
@@ -219,6 +375,19 @@ export const botFields: BotField[] = [
         ),
       ),
     read: (b, at) => reviewUse(workflowAt(at), b),
+    edit(at, { id }, value) {
+      const { places, sourceId } = at;
+      const workflow = workflowAt(at);
+      const uses = usesIn(
+        { uses: { ...workflow.uses, [id]: value as ProfileId } },
+        botsAt("review", workflow, botsOf(places.bots, sourceId)),
+      );
+      return {
+        on: "workflow",
+        request: { type: "save", workflow: { ...workflow, uses } },
+      };
+    },
+    asks: always("It then does another review in the workflow."),
   },
 ];
 

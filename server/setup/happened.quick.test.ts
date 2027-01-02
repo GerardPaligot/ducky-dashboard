@@ -1,17 +1,28 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { app, first, id } from "../../shared/follow.fixture.ts";
+import {
+  app,
+  first,
+  followed,
+  id,
+  starting,
+  two,
+  work,
+} from "../../shared/follow.fixture.ts";
+import { type Places } from "../../shared/team.ts";
 import { type Context } from "../context.ts";
 import { actions } from "../actions/index.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { lookFor, seenOf } from "./again.ts";
+import { placeMark } from "./outcome.ts";
 import { invented } from "./setup.fixture.ts";
 
-const setup = (command: string) => ["set", "project"].includes(command);
+const setup = (command: string) =>
+  ["set", "project", "bot", "team"].includes(command);
 
 // Those that never ask for a code. Nothing looks for their lost answer.
-const never: string[] = [];
+const never = ["bot-keep", "bot-keep-names", "team-rename"];
 
 test("Each new action that can have a code says later if it happened", () => {
   for (const { command, happened, name, needsCode } of actions)
@@ -83,4 +94,48 @@ test("A clone counts once Ducky knows where it is", async () => {
   const seen = lookFor({ sourceId: app, computer });
   assert.equal(await look("project-clone", at([{ computer }]), seen), "done");
   assert.equal(await look("project-clone", at([]), seen), undefined);
+});
+
+test("A bot is there, or not, or has the fields of the change", async () => {
+  const at = (name: string, more: object = {}) =>
+    look(name, ducky(), lookFor({ bot: id(12), ...more }));
+  assert.equal(await at("bot-add"), "done");
+  assert.equal(await at("bot-delete"), "nothing");
+  const gone = lookFor({ bot: id(99) });
+  assert.equal(await look("bot-add", ducky(), gone), "nothing");
+  assert.equal(await look("bot-delete", ducky(), gone), "done");
+  const of = { sourceId: app, bot: id(12), keys: ["name"] };
+  for (const name of ["bot-change", "bot-rename"]) {
+    const changed = (before: string, after: string) =>
+      look(name, ducky(), seenOf(of, [before], [after]));
+    assert.equal(await changed("Owl", "Cat"), "done");
+    assert.equal(await changed("Cat", "Owl"), "nothing");
+    assert.equal(await changed("Owl", "Fox"), undefined);
+  }
+});
+
+test("A team is there, or not", async () => {
+  const at = (name: string, team: string) =>
+    look(name, invented({ places: two() }), lookFor({ team }));
+  assert.equal(await at("team-add", work), "done");
+  assert.equal(await at("team-add", "team-other"), "nothing");
+  assert.equal(await at("team-remove", work), "nothing");
+  assert.equal(await at("team-remove", "team-other"), "done");
+});
+
+test("A project follows as before, or as after, whatever the IDs of its new bots", async () => {
+  const [before, after] = [first(), followed()];
+  const seen = (...places: Places[]) => {
+    const [was, is] = places.map((one) => [placeMark(one, app)]);
+    return seenOf({ places: [app] }, was, is);
+  };
+  const names = ["copy", "follow", "leave", "update"];
+  for (const word of [...names, "take", "own", "skip", "more"]) {
+    const at = (places: Places) =>
+      look("team-" + word, invented({ places }), seen(before, after));
+    // Each time, a follower gets new bots with other IDs.
+    assert.equal(await at(followed()), "done", word);
+    assert.equal(await at(first()), "nothing", word);
+    assert.equal(await at(starting(work, [app], two())), undefined, word);
+  }
 });

@@ -88,7 +88,12 @@ async function placeOf({ place }: Row, given: Given, tools: Own) {
 }
 
 // The options that are values of an action.
-const choices = ["computer", "team", "tool"] as const satisfies Option[];
+const choices = [
+  "computer",
+  "team",
+  "tool",
+  "where",
+] as const satisfies Option[];
 
 const actionOptions: Option[] = ["confirm", "json", "prompts", "stdin"];
 
@@ -108,7 +113,10 @@ async function change(given: Given, tools: Own, row: Row, words: string[]) {
         given[name] === undefined ? [] : [[name, given[name]]],
       ),
     ),
-    ...(given.stdin && (await readFields(tools))),
+    ...(given.stdin &&
+      (row.name === "set"
+        ? { json: await readFields(tools) }
+        : await readFields(tools))),
   };
   // A folder of this terminal, and not one of another computer.
   if (row.name === "project-add" && typeof input.folder === "string")
@@ -162,10 +170,12 @@ const groups: Group[] = [
     ...{ name: "bot", part: "bots", one: "Reviewer", near: nearTeam },
     about: "Shows the bots of a project or a team, or the fields of one.",
     options: ["project", "team"],
+    takes: ["tool", "where"],
   },
   {
     ...{ name: "team", part: "teams", one: '"My team"', near: ofDucky },
     ...{ about: "Shows the teams, or one of them.", options: [] },
+    takes: ["project"],
   },
   {
     ...{ name: "computer", part: "computers", one: "Studio", near: ofDucky },
@@ -211,7 +221,7 @@ const group = ({
   ...rest,
   about: `${rest.about} With another word, changes them: ducky ${rest.name} help lists the words.`,
   usage: `${usageFor(`${rest.name} [show <name> | <action> <values>]`, options)}
-      ${[...takes.map((o) => `[--${o} <${o}>]`), actionUsage].join(" ")}`,
+      ${[...takes.map((o) => `[--${o} <${o === "where" ? "here or team" : o}>]`), actionUsage].join(" ")}`,
   example: `ducky ${rest.name} show ${one}`,
   answers: jsonAnswer,
   options: [...new Set([...actionOptions, ...options, ...takes])],
@@ -260,13 +270,13 @@ export const setupCommands: Command[] = [
   },
   {
     name: "set",
-    usage: `${usageFor("set <setting> <value>", ["project", "team"])} ${actionUsage}`,
+    usage: `${usageFor("set <setting> <value>", ["project", "team"])} [--where here | team] ${actionUsage}`,
     about:
       "Changes one setting. Ducky shows a code first when the change gives a right, spends more or removes something.",
     example: "ducky set project.computer here",
     answers:
       "The value before and after. With a code, what will happen and the command that does it.",
-    options: [...actionOptions, "project", "team"],
+    options: [...actionOptions, "project", "team", "where"],
     kind: "owner",
     async run(given, tools) {
       const [row] = await actionsFor(tools, "set");

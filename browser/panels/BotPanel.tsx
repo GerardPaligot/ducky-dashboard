@@ -20,10 +20,10 @@ import {
 import { OwnBot, OwnStarts } from "../components/OwnBot.tsx";
 import { Progress } from "../components/Progress.tsx";
 import { useBotChange } from "../lib/bots.ts";
-import { leftBehind } from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { isTeam } from "../lib/team.ts";
+import { deletionOf } from "../../shared/state/effects.ts";
 import { factsOf } from "../../shared/state/follow.ts";
 import { agentEntry } from "../../shared/state/work.ts";
 import {
@@ -38,7 +38,6 @@ import { type Bot } from "../../shared/schema/bots.ts";
 import { isOwnBot } from "../../shared/own-bots.ts";
 import { usesOf } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { botsAt, triggers, workflowOf } from "../../shared/workflows-bots.ts";
 
 type Props = {
   project: DuckyProject;
@@ -125,13 +124,6 @@ function BotPanel({ project, id, deleting, results }: Props) {
   );
 }
 
-function plannedNote(count: number) {
-  if (!count) return "No planned agent uses it.";
-  return count === 1
-    ? "1 planned agent uses it and keeps its settings."
-    : `${count} planned agents use it and keep their settings.`;
-}
-
 function Details({
   project,
   bot,
@@ -154,13 +146,7 @@ function Details({
   const commenting = useCommenter(project.id, posts);
   const botOf = useBotOf();
   const agents = data.agents.filter((a) => botOf(a)?.id === bot.id);
-  const planned = (data.plans?.list ?? []).filter(
-    (p) => p.request.bot?.id === bot.id,
-  ).length;
-  const workflow = workflowOf(data.workflows?.saved, bot.sourceId);
-  const used = triggers
-    .filter(({ id }) => botsAt(id, workflow, [bot]).length > 0)
-    .map((trigger) => ({ id: trigger.id, title: trigger.title }));
+  const { lost, note } = deletionOf(bot, data);
   const change = useBotChange(() => {
     finish();
     report("Bot deleted");
@@ -235,32 +221,13 @@ function Details({
           className="mb-4"
         >
           <p>
-            Delete {bot.name}?{" "}
-            {!inTeam &&
-              plannedNote(planned) + " Its older agents keep its name."}
+            Delete {bot.name}? {note}
           </p>
-          {data.chats
-            ?.filter((c) => c.botId === bot.id)
-            .map((chat) => (
-              <p key={chat.id} className="waiting">
-                {leftBehind(chat, "Its")} It stays on the page of{" "}
-                {data.projects?.find((p) => p.id === chat.projectId)?.name}{" "}
-                until you unlink it there.
-              </p>
-            ))}
-          {used.map(({ id, title }) => (
-            <p key={id} className="waiting">
-              {botsAt(id, workflow, data.bots).length > 1
-                ? `The trigger “${title}” of the workflow keeps only its other bots.`
-                : `The trigger “${title}” of the workflow becomes empty and starts nothing.`}
+          {lost.map((text) => (
+            <p key={text} className="waiting">
+              {text}
             </p>
           ))}
-          {workflow.ci === bot.id && workflow.final && (
-            <p className="waiting">
-              When the final check of the workflow sends work back because CI
-              failed, the bot that wrote the code gets it.
-            </p>
-          )}
           <div className="flex flex-wrap gap-2">
             <button
               autoFocus

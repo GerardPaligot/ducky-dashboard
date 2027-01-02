@@ -21,10 +21,10 @@ const posts = routes.filter((r) => r.method === "POST");
 
 // The setup of Ducky, which has no command yet. See #320.
 const ofSetup = [
-  ...["/api/accounts", "/api/bots", "/api/team"],
+  ...["/api/accounts"],
   ...["/api/task-commands", "/api/task-commands/try", "/api/stand-ins"],
   ...["/api/computers", "/api/computers/check", "/api/tools"],
-  ...["/api/harness", "/api/limits"],
+  ...[],
   ...["/api/notifications", "/api/devices/key", "/api/devices/remove"],
   ...["/api/pair", "/api/relay", "/api/relay/remove", "/api/update"],
   ...["/api/update/repository", "/api/bug-tests"],

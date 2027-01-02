@@ -71,6 +71,8 @@ const changes: Change[] = [
   ["project.computer", "here", "Studio", true],
   ["project.computer", "Studio", "here", true],
   ["tasks.place.asana", "Home", "Work", false],
+  ["harness", "ducky", ["build: write"], true],
+  ["harness", ["build: write"], "ducky", true],
 ];
 
 test("A change needs a code when it gives a right, spends more or removes something", () => {

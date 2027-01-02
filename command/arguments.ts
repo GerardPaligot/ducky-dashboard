@@ -13,7 +13,7 @@ const flags = [
 const named = [
   ...["account", "after", "bot", "computer", "confirm", "design", "idea"],
   ...["key", "merge", "model", "note", "project", "pull", "reasoning"],
-  ...["team", "tool", "use"],
+  ...["team", "tool", "use", "where"],
 ] as const;
 // Each of them can be given several times.
 const lists = ["with", "without"] as const;

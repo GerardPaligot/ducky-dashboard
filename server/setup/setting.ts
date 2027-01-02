@@ -2,7 +2,7 @@
 // from it. See `.agents/docs/flows/setup.md`.
 import { type Allowed, type SetupValue } from "../../shared/schema/setup.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { isTeamId } from "../../shared/schema/team.ts";
+import { isTeamId, type TeamEdit } from "../../shared/schema/team.ts";
 import { type Context } from "../context.ts";
 import { placesOf } from "../team.ts";
 
@@ -43,11 +43,15 @@ export type Setting = {
   read(at: At): Maybe<SetupValue>;
   // The value as `read` will give it, or a refusal.
   normal?(at: At, value: SetupValue): Maybe<SetupValue>;
-  // What the page sends for a value that is allowed.
+  // What the page sends for a value that is allowed, and what else the owner has to know.
+  // `given` is the value as the owner wrote it.
   request?(
     at: At,
     value: SetupValue,
-  ): Maybe<{ path: string; request: unknown }>;
+    given: SetupValue,
+  ): Maybe<{ path: string; request: unknown; lines?: string[] }>;
+  // The same for what a team gives to the projects that follow it.
+  edit?(at: At, value: SetupValue): TeamEdit;
   // Why this change needs a code: it gives a right, spends more, or removes something.
   asks?(at: At, before: SetupValue, after: SetupValue): string | undefined;
   // A lost answer can leave a part of it, such as the folder in a tool.

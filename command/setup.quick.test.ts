@@ -103,7 +103,7 @@ test("A command says what is wrong before it asks Ducky", async () => {
     [["bot", "fire"], /There is no fire here/],
     [["bot", "show"], /Give one name/],
     [["bot", "--team", "A", "--project", "B"], /--project or --team/],
-    [["team", "--project", "B"], /does not have one of these options/],
+    [["computer", "--project", "B"], /does not have one of these options/],
     [["update", "now"], /takes no value/],
   ] as const)
     await assert.rejects(ducky(...args), reason, args.join(" "));

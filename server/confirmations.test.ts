@@ -5,6 +5,7 @@ import { type Outcome } from "../shared/schema/confirmations.ts";
 import { answer, checking, question } from "./final.fixture.ts";
 import { local } from "./local.fixture.ts";
 import { world, type World } from "./workflows.fixture.ts";
+import { cut } from "./lost.fixture.ts";
 
 const commands = (
   w: Pick<World, "post" | "project">,
@@ -29,12 +30,6 @@ const starting = async (w: World) => {
   const ask = commands(w, "start", { task: "1", bot: w.bots[0].name });
   return { ...ask, code: await ask.code() };
 };
-
-// Ducky stopped after it took the code, before it saved how the action ended.
-const cut = (w: World) =>
-  w.sql(
-    "UPDATE confirmations SET state='taken', record=json_remove(json_set(record,'$.state','taken'),'$.outcome','$.endedAt')",
-  );
 
 test("A code works after a restart, and gives the same result after another one", async (t) => {
   const w = await world(t);
