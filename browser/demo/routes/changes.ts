@@ -153,8 +153,7 @@ function list(patches: Patches): AgentChanges {
 
 export const changes: Route[] = [
   {
-    method: "GET",
-    path: "/api/changes",
+    call: "changes",
     answer({ query }): AgentChanges | FilePatch {
       const id = query.get("id")!;
       const file = query.get("file");

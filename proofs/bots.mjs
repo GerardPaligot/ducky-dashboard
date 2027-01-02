@@ -431,7 +431,7 @@ await prove(async (tools) => {
       return route.fulfill({ json: { ok: true } });
     }
     if (pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (pathname === "/api/models")
+    if (pathname === "/api/page/models")
       return route.fulfill({ json: server.models });
     if (pathname === "/api/accounts")
       return route.fulfill({
@@ -479,7 +479,7 @@ await prove(async (tools) => {
   await button("Start Coder").click();
   await page.locator(".toast").getByText("Agent launched").waitFor();
   const [path, sent] = server.posts[0];
-  assert.equal(path, "/api/launch");
+  assert.equal(path, "/api/page/launch");
   assert.deepEqual(sent.bot, { id: coder.id, instructions: "Own words." });
   for (const [name, value] of Object.entries(settings))
     assert.equal(sent[name], value, name);

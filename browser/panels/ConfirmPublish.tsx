@@ -1,3 +1,4 @@
+import { publishWords } from "../../shared/state/start-words.ts";
 import { FormNote } from "../components/ClickNotes.tsx";
 import { ActButton, Reason } from "../components/ui.tsx";
 import { onAgent, useClick, useOff } from "../lib/clicking.ts";
@@ -82,21 +83,13 @@ function ConfirmPublish({ agent: asked, source }: Props) {
           Open as a draft
         </label>
       )}
-      {!prNumber && !taskId && (
-        <p>
-          Ducky does not know the task of this work, so the pull request will
-          not link one.
-        </p>
-      )}
+      {!prNumber && !taskId && <p>{publishWords.noTask}</p>}
       {!prNumber &&
         partOf &&
         !tasksOf(partOf).prompts.partOf(partOf, unsent.repository) && (
-          <p>
-            This is a part of a bigger task, so the pull request does not link
-            that task.
-          </p>
+          <p>{publishWords.isPart}</p>
         )}
-      <p>The agent receives this message. Ducky itself changes nothing.</p>
+      <p>{publishWords.asks}</p>
       {toolOf(asked.orchestrator).activeAccount && !asked.account && (
         <p>{mayUseActive(asked.orchestrator)}</p>
       )}

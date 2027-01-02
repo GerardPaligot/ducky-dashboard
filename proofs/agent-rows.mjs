@@ -136,7 +136,7 @@ await prove(async (tools) => {
     },
   ];
   const sent = [];
-  await page.route("**/api/action", (route) => {
+  await page.route("**/api/page/act", (route) => {
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { ok: true } });
   });

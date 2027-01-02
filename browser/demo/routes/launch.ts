@@ -141,13 +141,11 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
 
 export const launch: Route[] = [
   {
-    method: "GET",
-    path: "/api/models",
+    call: "models",
     answer: ({ query }) => models[query.get("provider")!] ?? [],
   },
   {
-    method: "POST",
-    path: "/api/launch",
+    call: "launch",
     answer({ value }: Call<ApprovedLaunch>) {
       checkOutside(value);
       if (value.repair) checkRepair(value);

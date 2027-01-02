@@ -351,7 +351,7 @@ const reopening = prove(async (tools) => {
 
   // A message that nobody confirmed is also in the panel, which covers the page.
   bots.push(bot("p1", "Guide", { kind: "assistant" }));
-  await page.route("**/api/chats", (route) => route.abort());
+  await page.route("**/api/page/chat", (route) => route.abort());
   await page.goto("about:blank");
   await page.goto(base + "/");
   await need.click();

@@ -113,7 +113,7 @@ try {
       });
     }
     if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (url.pathname === "/api/models") {
+    if (url.pathname === "/api/page/models") {
       queries.push(query);
       return route.fulfill({ json: [] });
     }
@@ -135,7 +135,7 @@ try {
         },
       });
     }
-    if (url.pathname === "/api/changes")
+    if (url.pathname === "/api/page/changes")
       return route.fulfill({ json: { base: "main", files: [], hidden: 0 } });
     if (url.pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs: [] } });
@@ -441,7 +441,7 @@ await prove(async (demo) => {
       });
     }
     if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (url.pathname === "/api/models") {
+    if (url.pathname === "/api/page/models") {
       server.models.push(query);
       return route.fulfill({ json: [] });
     }
@@ -461,11 +461,11 @@ await prove(async (demo) => {
             },
       });
     }
-    if (url.pathname === "/api/setups" && server.silent)
+    if (url.pathname === "/api/page/setups" && server.silent)
       return route.fulfill({ status: 502, json: { error: "No answer." } });
-    if (url.pathname === "/api/setups")
+    if (url.pathname === "/api/page/setups")
       return route.fulfill({ json: { state: "missing", problem } });
-    if (url.pathname === "/api/changes")
+    if (url.pathname === "/api/page/changes")
       return route.fulfill({ json: { base: "main", files: [], hidden: 0 } });
     if (url.pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs: [] } });

@@ -73,7 +73,7 @@ try {
       const tracker = linked.tasks.tracker === "github" ? "GitHub" : "Asana";
       await panel.getByRole("link", { name: "Open " + tracker }).waitFor();
       const catalog = live
-        .waitForResponse((r) => r.url().startsWith(base + "/api/models?"))
+        .waitForResponse((r) => r.url().startsWith(base + "/api/page/models?"))
         .catch(() => undefined);
       await newAgent.click();
       const bots = panel

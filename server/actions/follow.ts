@@ -1,5 +1,6 @@
 // What the owner asks of work that started: a message, a stop, or that it goes on. Each one
 // sends what the button of the page would send in this state.
+import { publishWords } from "../../shared/state/start-words.ts";
 import { z } from "zod";
 import { toolOf } from "../../services/index.ts";
 import { answerable } from "../../shared/blocked.ts";
@@ -405,7 +406,7 @@ function publishing(work: WorkOf, requestId: string): Draft | undefined {
       `Agent: ${agent.title} · ${orchestratorNames[agent.orchestrator]}`,
       `Branch: ${branch} · ${files === 1 ? "1 changed file" : files + " changed files"}`,
       ...(prNumber ? [] : [draft ? "As a draft." : "Ready for review."]),
-      "The agent receives this message. Ducky itself changes nothing.",
+      publishWords.asks,
       ...(mayDiffer ? [mayUseActive(agent.orchestrator)] : []),
     ],
     prompts: [{ name: "Message", text: prompt }],

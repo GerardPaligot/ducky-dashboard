@@ -93,7 +93,7 @@ await prove(async (demo) => {
   const long = "/a/very/long/path".repeat(20);
   let reply = { status: 502, json: { error: "Paseo did not answer." } };
   let reads = 0;
-  await page.route("**/api/answer?*", (route) => {
+  await page.route("**/api/page/answer?*", (route) => {
     reads++;
     return route.fulfill(reply);
   });

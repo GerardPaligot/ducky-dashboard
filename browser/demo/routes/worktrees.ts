@@ -498,8 +498,7 @@ const removing =
 
 export const worktrees: Route[] = [
   {
-    method: "GET",
-    path: "/api/projects/:id/worktree",
+    call: "worktree",
     answer({ params, query }): WorktreeOffer {
       const data = read();
       const tool = query.get("orchestrator") as OrchestratorId;

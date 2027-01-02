@@ -9,7 +9,7 @@ import { toggleOutage } from "./projects.ts";
 
 const post = async (path: string, value: unknown) =>
   (await answer(path, { method: "POST", body: JSON.stringify(value) })).status;
-const chats = (value: unknown) => post("/api/chats", value);
+const chats = (value: unknown) => post("/api/page/chat", value);
 const overview = async (): Promise<Snapshot> =>
   (await answer("/api/page/overview")).json();
 const chatOf = async (projectId: string, botId?: string) =>

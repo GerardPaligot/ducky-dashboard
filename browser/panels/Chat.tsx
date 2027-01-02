@@ -1,3 +1,4 @@
+import { chatWords } from "../../shared/state/start-words.ts";
 import { leftBehind } from "../../shared/state/effects.ts";
 import { pathOf } from "../../shared/places.ts";
 import { agentsOff } from "../../shared/services.ts";
@@ -119,7 +120,7 @@ function Chat({ project, botId, step }: Props) {
             (misnamed ? null : "Ducky can open this conversation again."))
           : bot
             ? `This teammate has no conversation in this project. Once it has one, one click opens it in ${toolNames("or")}.`
-            : `One conversation with an AI teammate, for ideas and questions that are not about a single task. It stays in ${toolNames("or")}, and this button opens it.`}
+            : chatWords.about()}
       </p>
       <ChatName project={project} conversation={conversation} />
       {left && <p>{leftNote[left]}</p>}
@@ -171,10 +172,8 @@ function Chat({ project, botId, step }: Props) {
 }
 
 const leftNote = {
-  Deleted:
-    "This teammate was deleted, so you can only unlink its conversation.",
-  "Another kind":
-    "This bot is of another kind now, so you can only unlink its conversation.",
+  Deleted: chatWords.deleted,
+  "Another kind": chatWords.otherKind,
 };
 
 // Where a step works, and for whom unless its form shows it.
@@ -337,24 +336,9 @@ export function Start({
           {about?.subject && <p>{about.subject}</p>}
           <Place project={project} />
           <FormNote />
-          {about && (
-            <p>
-              This starts a conversation with your Assistant. You answer its
-              questions there, in {toolNames("or")}.
-            </p>
-          )}
-          <p>
-            It works in the main folder of the project, without a new worktree
-            or branch. Its prompt says to change nothing there, but Ducky cannot
-            block an edit.
-          </p>
-          {talkOf(only) === leadJob && (
-            <p>
-              Ducky gives it an address and a key, only to read the state of
-              this project and to propose a plan. The prompt preview shows where
-              they go.
-            </p>
-          )}
+          {about && <p>{chatWords.assistant()}</p>}
+          <p>{chatWords.place}</p>
+          {talkOf(only) === leadJob && <p>{chatWords.lead}</p>}
           {earlier && <p>{leftBehind(earlier)}</p>}
           <fieldset disabled={!!lost}>
             {about?.teammates || (
@@ -376,9 +360,7 @@ export function Start({
                     onChange={(e) => setQuestion(e.target.value)}
                   />
                 </label>
-                <small className="mb-3">
-                  Without one, the teammate says that it is ready, and waits.
-                </small>
+                <small className="mb-3">{chatWords.empty}</small>
               </>
             )}
             {picked && (
@@ -569,10 +551,7 @@ function Give({
           <Place project={project} />
           <FormNote />
           <p className="wrap-anywhere">{agent.title}</p>
-          <p>
-            In Ducky, the conversation gets the name and the picture of the
-            teammate. It keeps its model and its account.
-          </p>
+          <p>{chatWords.named}</p>
           <fieldset>
             <Cards
               legend="Teammate"
@@ -630,10 +609,7 @@ function Rules({ project, bot }: { project: DuckyProject; bot?: Bot }) {
   const copy = useCopy("Rules copied");
   return (
     <>
-      <p>
-        Ducky sends no message to a conversation when you link it. The rules
-        below were not given to it. Copy them, then send them there yourself.
-      </p>
+      <p>{chatWords.linked}</p>
       <details>
         <summary>
           {bot
@@ -673,8 +649,7 @@ function Unlink({
       <FormNote />
       {earlier.agent && <p className="wrap-anywhere">{earlier.agent.title}</p>}
       <p>
-        {leftBehind(earlier, "This")}{" "}
-        {earlier.agent && "In Ducky, it becomes an agent like the others."}
+        {leftBehind(earlier, "This")} {earlier.agent && chatWords.unlinked}
       </p>
       <div className="flex justify-end gap-2">
         <button className="secondary" onClick={close}>

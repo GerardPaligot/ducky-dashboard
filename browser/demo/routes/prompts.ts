@@ -37,8 +37,7 @@ const reads: PromptReads = {
 // The demo has no service, so it writes the prompts itself, with the same code.
 export const prompts: Route[] = [
   {
-    method: "POST",
-    path: "/api/prompts",
+    call: "prompts",
     async answer({ value }: Call<PromptsRequest>) {
       const { writePrompts } = await import("../../../shared/write-prompts.ts");
       const written = await writePrompts(value, reads);

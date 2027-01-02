@@ -82,7 +82,7 @@ export function setChecking(part: keyof typeof checking, value?: boolean) {
 // These change nothing that the page could show wrong.
 const whileChecking: string[] = [
   ...["pair", "remove-device", "change-notifications", "install-update"],
-  "/api/prompts",
+  "prompts",
 ] satisfies Change[];
 
 // An address of the service, which the page still calls by itself.

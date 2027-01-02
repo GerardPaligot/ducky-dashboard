@@ -448,7 +448,7 @@ async function serve(page) {
     if (pathname === "/api/accounts")
       return answer({ accounts: [{ id: "one", name: "One", usable: true }] });
     if (pathname === "/api/tools") return answer(toolList);
-    if (pathname === "/api/models")
+    if (pathname === "/api/page/models")
       return answer([
         { id: "sample-model", model: "Sample", thinkingOptionIds: ["low"] },
       ]);

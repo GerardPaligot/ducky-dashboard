@@ -15,7 +15,7 @@ const again = 15_000;
 
 async function readPrompts(asked: string, signal: AbortSignal) {
   const { body } = await sendChange(
-    "/api/prompts",
+    "prompts",
     JSON.parse(asked),
     "Ducky could not write the prompts.",
     signal,

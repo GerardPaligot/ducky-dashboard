@@ -32,6 +32,38 @@ export const pageCalls = {
   outside: { ...read, query: ["task"] },
   "confirm-outside": change,
   screenshot: { ...read, params: ["id"] },
+  // Starts
+  models: {
+    ...read,
+    query: ["orchestrator", "provider", "account", "computer"],
+  },
+  changes: { ...read, query: ["id", "file"] },
+  setups: {
+    ...read,
+    query: [
+      "computer",
+      "orchestrator",
+      "provider",
+      "account",
+      "model",
+      "reasoning",
+      "bot",
+    ],
+  },
+  answer: { ...read, query: ["id"] },
+  author: { ...read, params: ["id"], query: ["pr"] },
+  worktree: {
+    ...read,
+    params: ["id"],
+    query: ["pr", "orchestrator", "computer"],
+  },
+  launch: change,
+  act: change,
+  chat: change,
+  prompts: change,
+  publish: change,
+  "save-text": change,
+  "finish-text": change,
 } as const satisfies Record<string, Call>;
 
 type Calls = typeof pageCalls;

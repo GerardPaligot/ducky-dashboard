@@ -24,7 +24,7 @@ await prove(async ({ page, base, shot }) => {
   });
   let held = Promise.withResolvers();
   const asked = [];
-  await page.route("**/api/action", async (route) => {
+  await page.route("**/api/page/act", async (route) => {
     asked.push(route.request().postDataJSON());
     await route.fulfill(await held.promise);
   });
@@ -85,7 +85,7 @@ await prove(async ({ page, base, shot }) => {
 await prove(async ({ page, base, map }) => {
   const { projectId, scoped, synthetic } = await answerProject(page);
   const title = "Current conversation";
-  await page.route("**/api/action", (route) =>
+  await page.route("**/api/page/act", (route) =>
     route.fulfill({ json: { ok: true } }),
   );
   const answers = [

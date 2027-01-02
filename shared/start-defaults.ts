@@ -1,6 +1,7 @@
 // What a start of the command has before the owner changes anything, and the choices of it. It
 // decides nothing that the form decides too: both take that from `start-build.ts`, which also
 // writes the prompts.
+import { unplannable } from "./state/start-words.ts";
 import { canPlan } from "./plans.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
@@ -115,7 +116,7 @@ export function startDefaults(facts: StartFacts, ask: StartAsk = {}) {
     [refine.reason, refine.reason],
     [
       ask.later && profile && !canPlan(profile),
-      `“${profile && profileOf(profile).use}” can push, so it cannot be planned. It only starts when you start it.`,
+      unplannable(String(profile && profileOf(profile).use)),
     ],
   ];
   return {

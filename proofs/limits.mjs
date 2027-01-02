@@ -370,7 +370,7 @@ await prove(async (tools) => {
     const json =
       pathname === "/api/tools"
         ? toolList
-        : pathname === "/api/models"
+        : pathname === "/api/page/models"
           ? []
           : pathname === "/api/accounts"
             ? {

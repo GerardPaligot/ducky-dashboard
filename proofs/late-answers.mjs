@@ -44,7 +44,7 @@ await prove(async (tools) => {
   const toast = page.locator(".toast");
 
   await page.goto(base + "/" + project);
-  const launch = await hold("/api/launch", {
+  const launch = await hold("/api/page/launch", {
     json: { assignment: { status: "started", orchestrator: "paseo" } },
   });
   await map.getByText("Example task").first().click();

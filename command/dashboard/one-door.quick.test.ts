@@ -24,7 +24,7 @@ const page = files("browser/**/*.{ts,tsx}").filter(
 );
 
 // It only gets shorter. Lower this number with it.
-const still = 101;
+const still = 88;
 
 test("The page calls directly only the addresses of the list, which gets shorter", () => {
   assert.equal(direct.length, still);

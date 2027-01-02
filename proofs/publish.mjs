@@ -111,7 +111,7 @@ await prove(async (tools) => {
   };
   synthetic.agents = [sender];
   const sends = [];
-  await page.route("**/api/publish", (route) => {
+  await page.route("**/api/page/publish", (route) => {
     const sent = route.request().postDataJSON();
     sends.push(sent);
     if (sends.length === 1)

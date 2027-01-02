@@ -162,13 +162,13 @@ await prove(async (tools) => {
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname, search } = new URL(request.url());
-    if (pathname === "/api/launch") {
+    if (pathname === "/api/page/launch") {
       assert.equal(request.headers()["x-ducky-token"], "example");
       launches.push(request.postDataJSON());
       return answers.shift()(route);
     }
-    if (pathname.endsWith("/author")) {
-      assert.equal(search, "?pr=7");
+    if (pathname === "/api/page/author") {
+      assert.equal(search, `?id=${id}&pr=7`);
       return written
         ? route.fulfill({ json: written })
         : route.fulfill({ status: 502, json: { error: "Proof" } });

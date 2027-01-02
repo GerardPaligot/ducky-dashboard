@@ -50,7 +50,7 @@ await prove(async (demo) => {
   const accept = (route) => route.fulfill({ json: { ok: true } });
   const refuse = (error) => (route) =>
     route.fulfill({ status: 409, json: { error } });
-  for (const path of ["lessons", "launch"])
+  for (const path of ["lessons", "page/launch"])
     await page.route("**/api/" + path, (route) => {
       sent.push(route.request().postDataJSON());
       return answers.shift()(route);

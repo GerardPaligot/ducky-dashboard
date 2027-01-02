@@ -272,7 +272,7 @@ for (const size of ["wide", "narrow"])
     await page.goto(
       `${base}/#projects/${project.id}/tasks/tasks/${encodeURIComponent(taskId)}`,
     );
-    await page.route("**/api/launch", (route) =>
+    await page.route("**/api/page/launch", (route) =>
       route.fulfill({
         status: 409,
         json: {

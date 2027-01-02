@@ -1,5 +1,6 @@
 // `ducky start`: what the form of the page would send for the same choices, and what the owner
 // reads before it.
+import { needsPull } from "../../shared/state/start-words.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { workId } from "../../services/none/index.ts";
@@ -353,7 +354,7 @@ export async function draftStart(
   checkChosen(defaults, accepted && "Give one after the name");
   if (!profile) throw wrong("Choose what the agent does with --use.");
   const { pushes, requiresPR, use } = profileOf(profile);
-  if (requiresPR && !pr) throw wrong("This work needs a pull request.");
+  if (requiresPR && !pr) throw wrong(needsPull);
   if (pr && pushes && !canFixFeedback(pr))
     throw new Refusal(
       409,

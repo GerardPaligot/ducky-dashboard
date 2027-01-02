@@ -113,8 +113,8 @@ try {
       return route.fulfill({ status: 409, json: { error: "Proof." } });
     }
     if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (url.pathname === "/api/models") return route.fulfill({ json: [] });
-    if (url.pathname === "/api/changes")
+    if (url.pathname === "/api/page/models") return route.fulfill({ json: [] });
+    if (url.pathname === "/api/page/changes")
       return route.fulfill({
         json: {
           base: "origin/main",

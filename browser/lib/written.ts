@@ -69,7 +69,7 @@ export function useNewWork(
         : undefined,
     save: () =>
       send(
-        "/api/written",
+        "save-text",
         request,
         "The text was not saved, so no agent started.",
       ),

@@ -35,6 +35,19 @@ export const addresses: Record<PageCall, Address> = {
     why: "Only a click confirms a text from outside.",
   },
   screenshot: { path: "/api/screenshots/:id", command: "show image" },
+  models: { path: "/api/models", command: "start" },
+  changes: { path: "/api/changes", command: "show changes" },
+  setups: { path: "/api/setups", why: "It fills the form of a new bot." },
+  answer: { path: "/api/answer", command: "show answer" },
+  author: { path: "/api/projects/:id/author", command: "start" },
+  worktree: { path: "/api/projects/:id/worktree", command: "start" },
+  launch: { path: "/api/launch", command: "start" },
+  act: { path: "/api/action", command: "run" },
+  chat: { path: "/api/chats", command: "plan" },
+  prompts: { path: "/api/prompts", command: "start" },
+  publish: { path: "/api/publish", command: "message" },
+  "save-text": { path: "/api/written", command: "start" },
+  "finish-text": { path: "/api/written/done", command: "do written-done" },
 };
 
 const isCall = (name: string): name is PageCall =>

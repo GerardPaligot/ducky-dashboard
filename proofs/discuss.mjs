@@ -204,13 +204,13 @@ await prove(async (tools) => {
   };
   const requests = [];
   const answers = [];
-  await page.route("**/api/chats", (route) => {
+  await page.route("**/api/page/chat", (route) => {
     requests.push(chatRequest.parse(route.request().postDataJSON()));
     const answer = answers.shift();
     return answer ? route.fulfill(answer) : route.abort();
   });
   const opened = [];
-  await page.route("**/api/action", (route) => {
+  await page.route("**/api/page/act", (route) => {
     opened.push(route.request().postDataJSON());
     return route.fulfill({ json: {} });
   });

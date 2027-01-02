@@ -233,7 +233,7 @@ await prove(async (tools) => {
     sent.push(route.request().postDataJSON());
     return answers.shift()(route);
   });
-  await page.route("**/api/launch", (route) => {
+  await page.route("**/api/page/launch", (route) => {
     sent.push(route.request().postDataJSON());
     return answers.shift()(route);
   });

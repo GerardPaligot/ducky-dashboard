@@ -36,8 +36,7 @@ export const finishPush = (
 
 export const conflicts: Route[] = [
   {
-    method: "GET",
-    path: "/api/projects/:id/author",
+    call: "author",
     answer({ params, query }): AuthorOffer {
       const data = read();
       const { branch } = pullOf(params.id, query.get("pr"));

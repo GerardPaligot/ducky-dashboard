@@ -20,7 +20,7 @@ export function useOpening() {
       setLate(false);
       const late = setTimeout(() => setLate(true), 2000);
       try {
-        return await send("/api/action", { type: "open", id }, "Action failed");
+        return await send("act", { type: "open", id }, "Action failed");
       } finally {
         clearTimeout(late);
       }

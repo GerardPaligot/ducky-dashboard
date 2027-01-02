@@ -59,15 +59,13 @@ export function useWorktree({
     retry: false,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) =>
-      read(
-        `/api/projects/${project!.id}/worktree?` +
-          new URLSearchParams({
-            ...{ pr: String(pr!.number), orchestrator },
-            ...(computer && { computer }),
-          }),
-        worktreeOffer,
-        { signal },
-      ),
+      read("worktree", worktreeOffer, {
+        values: {
+          ...{ id: project!.id, pr: String(pr!.number) },
+          ...{ orchestrator, computer },
+        },
+        signal,
+      }),
   });
   const [separate, setSeparate] = useKept("separate", opening);
   const existing =

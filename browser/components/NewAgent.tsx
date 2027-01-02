@@ -1,10 +1,15 @@
+import {
+  needsPull,
+  reviewsHere,
+  startPlace,
+  unplannable,
+} from "../../shared/state/start-words.ts";
 import { LaunchButtons } from "./LaunchButtons.tsx";
 import { useKept } from "../lib/forms.ts";
 import { isWritten } from "../../shared/tasks.ts";
 import { AcceptedWork, acceptedOf, OnlyNow } from "./AcceptedWork.tsx";
 import { WorkFields } from "./WorkFields.tsx";
 import { type NewWork } from "../lib/written.ts";
-import { codeName } from "../../services/index.ts";
 import { useState } from "react";
 import { type Draft } from "./AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
@@ -430,7 +435,7 @@ export function NewAgent(props: AgentProps) {
           ? "Choose a teammate."
           : "Create a bot first.",
     ],
-    [!pr && selected?.requiresPR, "This work needs a pull request."],
+    [!pr && selected?.requiresPR, needsPull],
     [fork, "This work cannot start for a fork."],
     [!reuse && choice.blocked, choice.blocked],
     ...design.reasons,
@@ -611,12 +616,7 @@ export function NewAgent(props: AgentProps) {
           </p>
         )}
         {posting && <CommenterNote {...commenting} short />}
-        {goes === "ducky" && (
-          <p>
-            The bots of this task review in Ducky. This review also writes
-            there, and nothing on {codeName()}.
-          </p>
-        )}
+        {goes === "ducky" && <p>{reviewsHere()}</p>}
         {(!work || design.on) && (
           <label className="notes">
             <span>
@@ -653,11 +653,13 @@ export function NewAgent(props: AgentProps) {
           schedule={project && schedule}
           postable={goes === "pull" && !!picked}
           place={
-            challenge
-              ? "It works in the worktree of the design."
-              : reuse || worktree.id
-                ? undefined
-                : `New isolated worktree${sourcePR ? "" : " from " + from.base}${design.on ? ", for the design and then for the code" : ""}.`
+            !challenge && (reuse || worktree.id)
+              ? undefined
+              : startPlace({
+                  base: sourcePR ? undefined : String(from.base),
+                  challenges: !!challenge,
+                  designs: !!design.on,
+                })
           }
           first={open[0]?.id}
           needs={needs}
@@ -685,12 +687,7 @@ export function NewAgent(props: AgentProps) {
             !challenge &&
             !noTask &&
             selected &&
-            !plannable && (
-              <small>
-                “{selected.use}” can push, so it cannot be planned. It only
-                starts when you start it.
-              </small>
-            )}
+            !plannable && <small>{unplannable(selected.use)}</small>}
           {task && !challenge && (
             <RelatedOption
               task={task}

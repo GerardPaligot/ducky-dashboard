@@ -228,9 +228,9 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
       void client.invalidateQueries({ queryKey: ["task"] });
     },
   },
-  action: { call: "/api/action", missed: refreshAccounts },
+  action: { call: "act", missed: refreshAccounts },
   launch: {
-    call: "/api/launch",
+    call: "launch",
     missed: readForm,
     doubt: launchDoubt,
     happened: (data, { requestId }) => started(data, requestId),
@@ -302,9 +302,9 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     },
   },
   taskEnd: { call: "/api/task-ends", apply: withEnd },
-  publish: { call: "/api/publish", doubt: publishDoubt },
+  publish: { call: "publish", doubt: publishDoubt },
   finished: { call: "/api/finished" },
-  written: { call: "/api/written/done" },
+  written: { call: "finish-text" },
   goal: {
     call: "/api/goals",
     apply: (data, request) => ({
@@ -355,7 +355,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     apply: (data, { agentId }) => withSeen(data, agentId),
   },
   chat: {
-    call: "/api/chats",
+    call: "chat",
     missed: refreshAccounts,
     doubt: chatDoubt,
     happened: (data, { id, type }) =>

@@ -30,7 +30,7 @@ const read = async (): Promise<Snapshot> =>
 const shown = async () => (await read()).garden!;
 
 const launch = (requestId: string, { id }: GardenCleanup) =>
-  send("/api/launch", {
+  send("/api/page/launch", {
     ...{ requestId, projectId, lessons: id, cleanup: true, profile: "auto" },
     ...{ orchestrator: "paseo", provider: "claude", account: "claude" },
     ...{ instructions: "", prompt: "Sample" },
@@ -85,7 +85,7 @@ test("the demo refuses what the server refuses, and each cleanup has its pull re
   assert.equal((await launch(crypto.randomUUID(), first)).status, 409);
   const reopen = () => ask({ type: "reopen", id: first.id });
   assert.equal((await reopen()).status, 409);
-  await send("/api/action", { type: "stop", id: "demo-" + one });
+  await send("/api/page/act", { type: "stop", id: "demo-" + one });
   t.mock.timers.tick(5000);
   assert.equal((await reopen()).status, 200);
   const [again] = (await shown()).cleanups;

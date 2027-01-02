@@ -422,7 +422,7 @@ await prove(async (tools) => {
   const inOrca = { orchestrator: "orca", url: undefined, canOpen: true };
   now({ kind: "open" }, { own: { ...agent, ...inOrca } });
   let opened = 0;
-  await page.route("**/api/action", async (route) => {
+  await page.route("**/api/page/act", async (route) => {
     opened++;
     await page.waitForTimeout(300);
     await route.fulfill({ json: { ok: true } });

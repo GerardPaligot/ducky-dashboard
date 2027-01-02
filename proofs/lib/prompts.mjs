@@ -1,7 +1,7 @@
 import { pageOf } from "../../shared/state/page.ts";
 import { writePrompts } from "../../shared/write-prompts.ts";
 
-const address = "**/api/prompts";
+const address = "**/api/page/prompts";
 
 // Writes the prompts in place of the service, from the other answers of the proof. It stays
 // before the routes that the proof adds, so that no proof has to know this address.

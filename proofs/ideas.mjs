@@ -126,7 +126,7 @@ await prove(async (tools) => {
   };
   const requests = [];
   const answers = [];
-  await page.route("**/api/chats", async (route) => {
+  await page.route("**/api/page/chat", async (route) => {
     requests.push(chatRequest.parse(route.request().postDataJSON()));
     const answer = await answers.shift();
     return answer ? route.fulfill(answer) : route.abort();

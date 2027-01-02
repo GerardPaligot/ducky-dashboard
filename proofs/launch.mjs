@@ -77,7 +77,8 @@ try {
     if (request.method() === "POST") {
       const { orchestrator, tasks } = request.postDataJSON();
       sent.push([url.pathname, orchestrator, ...(tasks ? [tasks] : [])]);
-      if (url.pathname === "/api/launch") launches.push(request.postDataJSON());
+      if (url.pathname === "/api/page/launch")
+        launches.push(request.postDataJSON());
       if (launches.at(-1)?.worktreeId) {
         offer = { reason: "An agent is working there." };
         return route.fulfill({
@@ -88,7 +89,7 @@ try {
       return route.fulfill({ status: 409, json: { error: "Proof" } });
     }
     if (url.pathname === "/api/tools") return route.fulfill({ json: toolList });
-    if (url.pathname === "/api/models") return route.fulfill({ json: [] });
+    if (url.pathname === "/api/page/models") return route.fulfill({ json: [] });
     if (url.pathname === "/api/accounts")
       return route.fulfill({
         json: {
@@ -133,7 +134,7 @@ try {
         },
       });
     }
-    if (url.pathname.endsWith("/worktree"))
+    if (url.pathname === "/api/page/worktree")
       return offer
         ? route.fulfill({ json: offer })
         : route.fulfill({ status: 502, json: { error: "Proof" } });
@@ -200,7 +201,7 @@ try {
     dialog.getByLabel("Orchestrator"),
   );
   await noteIn(dialog).getByText("Proof").waitFor();
-  assert.deepEqual(sent, [["/api/launch", "orca"]]);
+  assert.deepEqual(sent, [["/api/page/launch", "orca"]]);
 
   const addProject = async () => {
     await page.getByRole("button", { name: "Add project" }).click();

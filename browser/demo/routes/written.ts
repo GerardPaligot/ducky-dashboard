@@ -65,8 +65,7 @@ export function finishHere(id: string) {
 
 export const written: Route[] = [
   {
-    method: "POST",
-    path: "/api/written",
+    call: "save-text",
     answer({ value }: Call<WrittenRequest>) {
       const project = projectOf(value.projectId);
       if (hasList(project) && !value.idea)
@@ -83,8 +82,7 @@ export const written: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/written/done",
+    call: "finish-text",
     answer({ value: { id } }: Call<z.infer<typeof writtenDone>>) {
       if (!read().tasks.some((t) => t.id === id))
         throw new Refusal(

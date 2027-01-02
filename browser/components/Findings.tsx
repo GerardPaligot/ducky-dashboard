@@ -1,6 +1,7 @@
+import { commentsWait, fixerRights } from "../../shared/state/start-words.ts";
 import { agentProblem } from "../../shared/state/computers.ts";
 import { mayUseActive } from "../../shared/start-notes.ts";
-import { codeName, toolOf } from "../../services/index.ts";
+import { toolOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Send as SendIcon } from "lucide-react";
 import { onPull, useClick, useOff } from "../lib/clicking.ts";
@@ -61,11 +62,10 @@ function Offer({
     retry: false,
     refetchInterval: 15000,
     queryFn: ({ signal }) =>
-      read(
-        `/api/projects/${encodeURIComponent(project.id)}/author?pr=${pr.number}`,
-        authorOffer,
-        { signal },
-      ),
+      read("author", authorOffer, {
+        values: { id: project.id, pr: String(pr.number) },
+        signal,
+      }),
   });
   if (author.isPending)
     return (
@@ -153,8 +153,7 @@ function Send({
         <span>Send to {agent.title}</span>
       </ActButton>
       <p>
-        It can push to this pull request, answer the robot comments and resolve
-        them, with your {codeName()} account. It never answers a person.
+        {fixerRights()}
         {toolOf(agent.orchestrator).activeAccount &&
           !agent.account &&
           " " + mayUseActive(agent.orchestrator)}
@@ -237,11 +236,11 @@ export function Findings({
         r.steps.some((s) => s.id === "fix"),
     );
     const refusal = reviewing
-      ? "A review is still running. You can send them when it ends."
+      ? commentsWait.reviewing
       : fixing
-        ? "An agent is already fixing this pull request. You can send them when it ends."
+        ? commentsWait.fixing
         : followed
-          ? "The workflow of its task sends them."
+          ? commentsWait.followed
           : !canFixFeedback(pr)
             ? worktreeReasons.branch
             : home?.repository.toLowerCase() !== repository &&
