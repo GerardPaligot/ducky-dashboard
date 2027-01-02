@@ -9,6 +9,7 @@ import {
 } from "../shared/schema/launch.ts";
 import { promptsOf } from "../shared/start-prompts.ts";
 import { stable } from "../shared/team.ts";
+import { NotStarted } from "./refusal.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 import { studio } from "./designs.fixture.ts";
 import { onGitHub, uuid, world, type World } from "./workflows.fixture.ts";
@@ -200,11 +201,28 @@ test("Ducky saves the text of an idea only with the code, just before its agent"
   assert.equal(hired.status, 200, JSON.stringify(hired.body));
   const { confirm, propose } = commands(w);
   const idea = { idea: "Cache the list\nIt is slow with many notes." };
+  const saved = () => {
+    const db = new DatabaseSync(w.dbPath, { readOnly: true });
+    const rows = db.prepare("SELECT record FROM writtenWorks").all();
+    db.close();
+    return rows.length;
+  };
+  const lost = await propose(idea);
+  assert.equal(saved(), 0);
+  // The agent does not start, and the next try uses the text that is saved.
+  const { answer } = w.state;
+  w.state.answer = () => Promise.reject(new NotStarted("Nothing came."));
+  const ended = await confirm(idea, lost.code);
+  assert.ok(ended.state === "refused", JSON.stringify(ended));
+  assert.match(ended.says, /Ducky saved your text/);
+  assert.equal(saved(), 1);
+  w.state.answer = answer;
   const thought = await propose(idea);
-  const saved = async () => (await w.read()).tasks.map((task) => task.title);
-  assert.ok(!(await saved()).includes("Cache the list"));
   const started = await confirm(idea, thought.code);
-  assert.equal(started.state, "done", JSON.stringify(started));
-  assert.equal(w.state.started.length, 1);
-  assert.ok(started.state === "done" && started.ids.task);
+  assert.equal(saved(), 1);
+  assert.ok(started.state === "done", JSON.stringify(started));
+  assert.deepEqual(
+    w.state.started.map(({ taskId }) => taskId),
+    [started.ids.task, started.ids.task],
+  );
 });

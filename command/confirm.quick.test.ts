@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { type Outcome } from "../shared/schema/confirmations.ts";
 import { run, type Tools } from "./commands.ts";
 import { withCode } from "./confirm.ts";
-import { Lost, Refused, type Service } from "./service.ts";
+import { Failed, Lost, Refused, type Service } from "./service.ts";
 
 const project = { id: "one", name: "App", here: true };
 
@@ -187,7 +187,9 @@ const task = (label: string, more: object = {}) => ({
 test("--wait ends when the work is over or needs the owner", async () => {
   const over = { state: { kind: "run", label: "Merged", tone: "passed" } };
   const asks = { needsYou: true, needs: [{ reason: "A question" }] };
-  for (const [looks, says] of [
+  const silent = new Failed(1, "Silent");
+  const unread = new Refused(409, "Ducky has not read anything yet.");
+  for (const [looks, says, ends = 0] of [
     [[task("Works"), task("", over)], "The work ended: Merged"],
     [[task("Works"), task("Works", asks)], "Needs you: A question"],
     [[task("Works"), new Refused(404, "Gone")], "No list has this task"],
@@ -195,16 +197,40 @@ test("--wait ends when the work is over or needs the owner", async () => {
     [[task("", { ...over, behind: true }), task("Works", asks)], "Needs you"],
     // Nothing reads the page of the project again, so it is right in the end.
     [[task("", { ...over, behind: true })], "The work ended: Merged"],
-  ] as const) {
-    const d = ducky([done]);
+    // Ducky restarts, then it did not read anything yet.
+    [[task("Works"), silent, unread, task("Works", asks)], "Needs you"],
+    [[silent], "Nobody knows how the work ended. Silent", 3],
+  ] as [unknown[], string, number?][]) {
+    const args = ["resume", "42", "--confirm", "A", "--wait"];
+    const d = ducky([done, done]);
     d.tasks.push(...looks);
-    const { code, text } = await d.act(
-      ...(["resume", "42", "--confirm", "A", "--wait"] as const),
-    );
-    assert.equal(code, 0);
+    const { code, text } = await d.act(...args);
+    assert.equal(code, ends);
     assert.ok(text.startsWith(says), text);
     assert.deepEqual(d.said, ["Stopped"]);
+
+    d.tasks.splice(0, 9, ...looks);
+    const json = await d.act(...args, "--json");
+    const { ended, ...result } = JSON.parse(json.text);
+    assert.deepEqual([json.code, result], [ends, done]);
+    assert.ok(ended.startsWith(says), ended);
   }
+});
+
+test("--wait says before anything happens that there is no task to follow", async () => {
+  const wait = ["approve", "a-plan", "--wait"];
+  for (const terminal of [false, true]) {
+    const d = ducky([shown], { terminal });
+    await assert.rejects(d.act(...wait), { code: 2, message: /has none/ });
+    assert.equal(d.sent.length, 1);
+  }
+  const d = ducky([{ ...shown, task: "42" }]);
+  assert.equal((await d.act(...wait)).code, 0);
+  // The code can come from a command without it, and the action is done then.
+  const plan = ducky([{ ...done, ids: {} }]);
+  const { code, text } = await plan.act(...wait, "--confirm", "A");
+  assert.deepEqual([code, plan.said], [0, ["Stopped"]]);
+  assert.match(text, /this work has none/);
 });
 
 test("A wrong command sends nothing", async () => {

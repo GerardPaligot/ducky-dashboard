@@ -13,7 +13,7 @@ import {
   startDefaults,
   type StartAsk,
   type StartFacts,
-} from "./start-build.ts";
+} from "./start-defaults.ts";
 import { firstWorkflow } from "./workflows-bots.ts";
 
 const sourceId = "/app";

@@ -85,12 +85,23 @@ export function endOf(task: TaskAnswer): string | undefined {
     : `The work ended: ${task.state.label}`;
 }
 
-async function waited(tools: Own, projectId: string, taskId: string) {
+const noTask = "--wait follows a task, and this work has none.";
+
+// What `--wait` says in the end. It comes after the action, so no failure here hides its result.
+type Ended = { says: string; code: Output["code"] };
+
+async function waited(
+  tools: Own,
+  projectId: string,
+  taskId: string | undefined,
+): Promise<Ended> {
+  if (!taskId) return { says: noTask, code: 0 };
   const path = `/api/work/${encodeURIComponent(taskId)}?project=${encodeURIComponent(projectId)}`;
   const service = tools.service();
   let last: string | undefined;
   let same = 0;
   let wasThere = false;
+  let silent = 0;
   for (;;) {
     await tools.pause(between);
     let end: string | undefined;
@@ -98,19 +109,29 @@ async function waited(tools: Own, projectId: string, taskId: string) {
     try {
       const { value } = await service.read(path, taskAnswer);
       wasThere = true;
+      silent = 0;
       end = endOf(value);
       behind = !!value.behind;
     } catch (error) {
+      if (!(error instanceof Failed)) throw error;
+      // Ducky can restart, or not have read anything yet. That says nothing about the task.
+      if (!(error instanceof Refused) || error.status !== 404) {
+        if (++silent < looks) continue;
+        return {
+          says: `Nobody knows how the work ended. ${error.message}`,
+          code: 3,
+        };
+      }
       // No list has it any more once it is over. It can also be too early to see it.
-      if (!(error instanceof Refused)) throw error;
+      silent = 0;
       behind = false;
       if (wasThere || same >= looks) end = "No list has this task any more.";
       else same++;
     }
-    if (end && !behind) return end;
+    if (end && !behind) return { says: end, code: 0 };
     same = end && end === last ? same + 1 : end ? 1 : same;
     last = end;
-    if (end && same >= looks) return end;
+    if (end && same >= looks) return { says: end, code: 0 };
   }
 }
 
@@ -150,16 +171,17 @@ export async function confirmed(
     const waits = given.wait && result.state === "done";
     const link =
       result.state === "page" ? `${service.address}/${result.link}` : undefined;
+    if (result.state === "shown" || result.state === "changed")
+      checkWait(given, !!result.task);
     if (given.json) {
-      const ended =
-        waits && taskId ? await waited(tools, projectId, taskId) : undefined;
+      const ended = waits ? await waited(tools, projectId, taskId) : undefined;
       return print(
         JSON.stringify({
           ...result,
           ...(link && { link }),
-          ...(ended && { ended: clean(ended) }),
+          ...(ended && { ended: clean(ended.says) }),
         }),
-        code,
+        ended?.code ?? code,
       );
     }
     switch (result.state) {
@@ -172,10 +194,12 @@ export async function confirmed(
       case "page":
         tools.openLink(link!);
         return print(`${clean(result.says)}\n${link}`, code);
-      case "done":
-        if (!waits || !taskId) return print(clean(result.says), code);
+      case "done": {
+        if (!waits) return print(clean(result.says), code);
         tools.say(clean(result.says));
-        return print(clean(await waited(tools, projectId, taskId)), code);
+        const ended = await waited(tools, projectId, taskId);
+        return print(clean(ended.says), ended.code);
+      }
       default:
         return print(clean(result.says), code);
     }
@@ -195,6 +219,7 @@ export async function confirmed(
   if (!tools.terminal || given.json || given.stdin)
     return printed(result, tools.words);
   while (result.state === "shown" || result.state === "changed") {
+    checkWait(given, !!result.task);
     tools.say(shownText(result, given.prompts));
     const answer = (await tools.ask("Do it? (y/N) ")) ?? "";
     if (!/^(y|yes)$/i.test(answer.trim()))
@@ -212,6 +237,5 @@ export async function confirmed(
 
 // A command that `--wait` cannot follow says it before anything happens.
 export function checkWait({ wait }: Given, hasTask: boolean) {
-  if (wait && !hasTask)
-    throw new Failed(2, "--wait follows a task, and this work has none.");
+  if (wait && !hasTask) throw new Failed(2, noTask);
 }

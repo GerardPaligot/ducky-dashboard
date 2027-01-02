@@ -36,13 +36,15 @@ import {
 } from "../../shared/schema/tools.ts";
 import { type WrittenRequest } from "../../shared/schema/written.ts";
 import {
-  buildStart,
   designersOf,
   firstTeam,
   reviewersOf,
+} from "../../shared/start-build.ts";
+import {
+  buildStart,
   startDefaults,
   type StartFacts,
-} from "../../shared/start-build.ts";
+} from "../../shared/start-defaults.ts";
 import { readersInShort } from "../../shared/start-notes.ts";
 import {
   formProblem,
@@ -146,8 +148,10 @@ async function subjectOf(
       ...(isIdea && { idea: true }),
     };
     const task = toTask({ ...written, sourceId: project.sourceId });
+    // An earlier try can have saved it.
+    const others = view.tasks.filter((t) => t.id !== task.id);
     return {
-      view: { ...view, tasks: [...view.tasks, task] },
+      view: { ...view, tasks: [...others, task] },
       ...{ prs: [], task, written },
     };
   }
@@ -495,15 +499,20 @@ export const start = define<Input>({
   ],
   input: startInput,
   draft,
-  async happened({ plans, projects, splits }, record) {
-    const launch = projects.assignment(launchOf(record));
-    if (launch) return launchEnd(launch);
+  keeps: ["work"],
+  async happened({ plans, projects, splits, written }, record) {
     const { ids, path } = record;
-    return (path === "/api/plans" && plans.get(ids.launch)) ||
-      (path === "/api/splits" &&
-        splits.list().some((s) => s.asked === ids.launch))
-      ? "done"
-      : "nothing";
+    const launch = projects.assignment(launchOf(record));
+    const end = launch
+      ? launchEnd(launch)
+      : (path === "/api/plans" && plans.get(ids.launch)) ||
+          (path === "/api/splits" &&
+            splits.list().some((s) => s.asked === ids.launch))
+        ? "done"
+        : "nothing";
+    return end === "nothing" && ids.work && written.get(workId(ids.work))
+      ? "saved"
+      : end;
   },
   result(record, answer) {
     const { ids, target } = record;

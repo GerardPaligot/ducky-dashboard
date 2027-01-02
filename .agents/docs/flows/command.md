@@ -47,7 +47,7 @@ Each command has one `kind`, and does not compile without it:
 
 `admit` also refuses the command every change that is not in `ofCommand`, so that it cannot skip [the code](confirmations.md).
 
-A new command needs only its `kind`, and its line in `command/kinds.quick.test.ts`. Write nothing in the service, because a new change is for the owner by default.
+A new command needs only its `kind`, and its line in `command/kinds.quick.test.ts`. One that only reads needs nothing else. One that changes something also needs [an action in `server/actions/`](confirmations.md#add-a-command), because `admit` refuses it every address of the page. The service needs no rule about bots for it: a new change is for the owner by default.
 
 It is not a wall. The guide lists [the known ways around](../../../docs/guide.md#what-a-bot-cannot-do-with-it). Without `X-Ducky-Command`, a request is the page or another program, and the rule lets it pass.
 

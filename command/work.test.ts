@@ -6,7 +6,7 @@ import { studio } from "../server/designs.fixture.ts";
 import { inFix, local } from "../server/local.fixture.ts";
 import { splitWorld } from "../server/splits.fixture.ts";
 import { automatic, review, world } from "../server/workflows.fixture.ts";
-import { refuses, terminal, twice } from "./flow.fixture.ts";
+import { confirms, refuses, terminal, twice } from "./flow.fixture.ts";
 
 test("start begins one agent, and only with the code", async (t) => {
   const w = await world(t);
@@ -76,8 +76,9 @@ test("stop ends an agent without a workflow, also by its ID", async (t) => {
   const stopped: string[] = [];
   w.services.orchestrators[0].stop = async ({ id }) => void stopped.push(id);
   await w.restart();
-  await twice(act, "stop", "1");
-  await twice(act, "stop", agent);
+  // Nothing says later who ended it.
+  await confirms(act, "stop", "1");
+  await confirms(act, "stop", agent);
   assert.deepEqual(stopped, [agent, agent]);
 });
 

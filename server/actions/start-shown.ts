@@ -5,7 +5,10 @@ import { type Bot } from "../../shared/schema/bots.ts";
 import { type Commenter } from "../../shared/schema/comments.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type buildStart, type StartFacts } from "../../shared/start-build.ts";
+import {
+  type buildStart,
+  type StartFacts,
+} from "../../shared/start-defaults.ts";
 import { readersInShort, startNotes } from "../../shared/start-notes.ts";
 import { plansOf, planSummary } from "../../shared/state/planned.ts";
 import { blockers } from "../../shared/state/work.ts";

@@ -10,7 +10,6 @@ import {
   pullTaskIds,
   repositoryOf,
 } from "../../shared/links.ts";
-import { projectHash } from "../../shared/page-address.ts";
 import { mergeRequest } from "../../shared/schema/merges.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -56,11 +55,10 @@ import {
   reasonOf,
 } from "../../shared/state/worktrees.ts";
 import { isWritten } from "../../shared/tasks.ts";
-import { define, type OnPage } from "../confirmations.ts";
+import { define } from "../confirmations.ts";
 import { type Context } from "../context.ts";
-import { askWhyPage, mergeFor, offerFor } from "../merge.ts";
+import { mergeFor, offerFor } from "../merge.ts";
 import { startFacts } from "../start-facts.ts";
-import { pullsOfWork } from "../work-pulls.ts";
 import { taskRef, taskTitle } from "./common.ts";
 import {
   byTask,
@@ -72,34 +70,8 @@ import {
   wrong,
 } from "./doing.ts";
 import { aboutResult, lastAt, resultMoved, runOf, workLine } from "./marks.ts";
+import { readWork, whyOnPage } from "./why-page.ts";
 import { ofWork, workOf } from "./work-of.ts";
-
-// Why only a click can end this work, whatever the owner confirmed before.
-async function whyOnPage(
-  ducky: Context,
-  project: DuckyProject,
-  overview: Snapshot,
-  taskId: string,
-): Promise<OnPage | undefined> {
-  const pulls = await startFacts(ducky)
-    .project(project.id, overview)
-    .then((view) =>
-      pullsOfWork(ducky, project, taskId, {
-        agents: [...view.agents, ...overview.agents],
-        prs: [...view.prs, ...overview.prs],
-        tasks: view.tasks,
-      }),
-    )
-    .catch(() => undefined);
-  if (!pulls)
-    return {
-      page: projectHash(project.id, { taskId }),
-      says: "Ducky could not read every pull request of this work, so only a click on the page can do this.",
-    };
-  return askWhyPage(ducky.services, {
-    ...{ projectId: project.id, taskIds: [taskId], pulls },
-  });
-}
 
 const mergeInput = z.strictObject({
   task: taskRef.optional(),
@@ -188,13 +160,12 @@ export const merge = define<z.infer<typeof mergeInput>>({
         ...(pr.taskIds ?? []),
         ...pullTaskIds(pr, prAgents(overview).get(pr.url) ?? [], overview),
       ]),
-    ].sort();
+    ];
     const closes = offer.closes.map(({ id }) => id);
-    const page = await askWhyPage(ducky.services, {
-      ...{ projectId: project.id, pulls: [pr.url] },
-      taskIds: [...taskIds, ...closes],
+    const work = await readWork(ducky, project, overview, {
+      ...{ taskIds: [...taskIds, ...closes], pulls: [pr.url] },
     });
-    if (page) return page;
+    if ("page" in work) return work;
     const { base, commits, files, head, preferred: method, title } = offer;
     const name = `#${offer.number} ${title}`;
     const around = aroundMerge(pr, closes, overview, view);
@@ -231,7 +202,8 @@ export const merge = define<z.infer<typeof mergeInput>>({
       ],
       seen: {
         ...(taskId && { task: taskId }),
-        ...{ tasks: JSON.stringify(taskIds), head },
+        ...{ tasks: JSON.stringify(work.taskIds), head },
+        pulls: JSON.stringify(work.pulls),
       },
       target: "pull " + pr.url.toLowerCase(),
       done: `Merged ${name}`,
@@ -240,9 +212,11 @@ export const merge = define<z.infer<typeof mergeInput>>({
   // The decider is not a click, so a text from outside that arrives now still gives the page.
   run: (ducky, { request, seen }) => {
     const asked = mergeRequest.parse(request);
+    const listIn = (value: string) =>
+      z.array(z.string()).parse(JSON.parse(value));
     return mergeFor(ducky, asked, {
       ...{ by: "command", projectId: asked.projectId! },
-      taskIds: z.array(z.string()).parse(JSON.parse(seen.tasks)),
+      ...{ taskIds: listIn(seen.tasks), pulls: listIn(seen.pulls) },
     });
   },
   async happened({ services }, record) {
@@ -288,7 +262,9 @@ export const complete = define<z.infer<typeof completeInput>>({
           ? `This task cannot be completed here now: ${describeCompletion(value).label}.`
           : `This task has no result that you can complete. Close it in ${name}.`,
       );
-    const page = await whyOnPage(ducky, project, overview, taskId);
+    const page = await whyOnPage(ducky, project, overview, {
+      taskIds: [taskId],
+    });
     if (page) return page;
     if (!isEnd)
       return madeDraft("/api/task-ends", {
@@ -426,7 +402,9 @@ const endRow = (
         throw wrong("The end of this task does not wait for that.");
       const { detail, label } = describeEnd(end);
       return (
-        (await whyOnPage(ducky, project, overview, taskId)) ?? {
+        (await whyOnPage(ducky, project, overview, {
+          taskIds: [taskId],
+        })) ?? {
           request: { type, id, tries },
           title,
           lines: [workLine(end), `Now: ${label}${detail ? ". " + detail : ""}`],
@@ -459,7 +437,9 @@ export const endActions = [
         throw wrong("No agent of this task waits for that.");
       checkOn(run.projectId, overview);
       return (
-        (await whyOnPage(ducky, place.project, overview, about.seen.task)) ?? {
+        (await whyOnPage(ducky, place.project, overview, {
+          taskIds: [about.seen.task],
+        })) ?? {
           request: { type: "nothingLeft", id: run.id, block: block.id },
           title: "You say that nothing is left to do for this agent.",
           lines: [
@@ -492,7 +472,9 @@ export const endActions = [
       if (run.local.done) throw wrong("This work is done already.");
       const { end } = run.local;
       return (
-        (await whyOnPage(ducky, place.project, overview, about.seen.task)) ?? {
+        (await whyOnPage(ducky, place.project, overview, {
+          taskIds: [about.seen.task],
+        })) ?? {
           request: { type: "done", id: run.id },
           title:
             "You say that you have what you need of this work, or do not want it.",
@@ -539,7 +521,9 @@ export const endActions = [
       if (ducky.written.get(taskId)?.doneAt)
         throw wrong("This work is done already.");
       return (
-        (await whyOnPage(ducky, project, overview, taskId)) ?? {
+        (await whyOnPage(ducky, project, overview, {
+          taskIds: [taskId],
+        })) ?? {
           request: { id: taskId },
           title: "Ends this work. It leaves the lists, and its agent goes on.",
           lines: ["Work: " + title],

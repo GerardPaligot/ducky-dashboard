@@ -1,5 +1,6 @@
 // The command of the owner against a whole Ducky, in one process.
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { type World } from "../server/workflows.fixture.ts";
 import { withPaths } from "../shared/history.ts";
 import { known } from "../shared/schema/known.ts";
@@ -21,7 +22,7 @@ type Around = Pick<
 >;
 
 export function terminal(
-  w: Pick<Around, "page" | "root">,
+  w: Pick<Around, "page" | "root" | "services">,
   more: Partial<Tools> = {},
 ) {
   const opened: string[] = [];
@@ -45,18 +46,28 @@ export function terminal(
     return answer as string;
   };
   // What a command that changes something prints, and its exit code.
-  const act = async (...args: string[]) => {
+  const does = async (...args: string[]) => {
     const answer = await run(args, tools);
     assert.ok(typeof answer === "object");
     return { code: answer.code, text: String(answer.body) };
   };
+  const act = Object.assign(does, {
+    // Ducky does not know any more how the action of this code ended.
+    lose(code: string) {
+      const db = new DatabaseSync(w.services.dbPath!);
+      db.prepare(
+        "UPDATE confirmations SET state='unknown', record=json_remove(record,'$.outcome') WHERE code=?",
+      ).run(code);
+      db.close();
+    },
+  });
   return { act, ducky, opened, said };
 }
 
 type Act = ReturnType<typeof terminal>["act"];
 
 // Reads the code from the JSON, as a script does, and confirms with it.
-export async function twice(act: Act, ...args: string[]) {
+export async function confirms(act: Act, ...args: string[]) {
   const asked = await act(...args, "--json");
   assert.equal(asked.code, 0, asked.text);
   const { code, shown } = JSON.parse(asked.text);
@@ -65,7 +76,16 @@ export async function twice(act: Act, ...args: string[]) {
   assert.equal(exit, 0, text);
   // The same code only says again what it did.
   assert.deepEqual(await confirm(), { code: 0, text });
-  return { shown, result: JSON.parse(text) };
+  return { confirm, code, shown, result: JSON.parse(text) };
+}
+
+// The same, and after a lost answer, Ducky finds in its records that the action happened.
+export async function twice(act: Act, ...args: string[]) {
+  const { code, confirm, result, shown } = await confirms(act, ...args);
+  act.lose(code);
+  const found = JSON.parse((await confirm()).text);
+  assert.deepEqual([found.state, found.says], ["done", result.says]);
+  return { shown, result };
 }
 
 export const refuses = async (act: Act, args: string[], reason: RegExp) => {

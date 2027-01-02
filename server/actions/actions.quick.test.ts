@@ -43,8 +43,10 @@ const ofCommand = [
 test("Each action has a route of the page and a command", () => {
   const names = actions.map((a) => a.name);
   assert.equal(new Set(names).size, names.length);
-  for (const { command, name, needsCode, path } of actions) {
+  for (const { command, happened, name, needsCode, path } of actions) {
     assert.equal(typeof needsCode, "boolean");
+    // Without it, nobody ever knows how it ended after a lost answer.
+    assert.ok(!needsCode || happened, name);
     for (const one of [path].flat())
       assert.ok(
         posts.some((r) => r.path === one && isForOwner(r)),

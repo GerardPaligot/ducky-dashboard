@@ -185,6 +185,20 @@ export const ofSplit = (split: ShownSplit, request: SplitRequest) => ({
   target: "split " + split.id,
 });
 
+// For `happened`: what the record of the action says now. Anything else stays unknown.
+export const doneIf = (is: unknown) => (is ? ("done" as const) : undefined);
+
+// Whether the owner started one of these with this code, or later. Ducky starts some by itself.
+export const beganIn = (
+  all: { createdAt: string; auto?: true; weekly?: true }[],
+  { takenAt }: Confirmation,
+) =>
+  doneIf(
+    all.some(
+      (o) => !o.auto && !o.weekly && !!takenAt && o.createdAt >= takenAt,
+    ),
+  );
+
 // The work that a record is about, as in "run <id>".
 export const idIn = ({ target }: Pick<Confirmation, "target">) =>
   target.split(" ")[1];

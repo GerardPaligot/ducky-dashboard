@@ -45,6 +45,7 @@ import {
   byTask,
   checkOn,
   doing,
+  doneIf,
   idIn,
   madeDraft,
   ofProject,
@@ -368,6 +369,16 @@ const aboutPart = (
   { key, title }: ShownSplit["parts"][0],
 ) => [`Work: ${split.title}`, `Sub task ${numberIn(split, key)}: ${title}`];
 
+const hasLeft = (
+  steps: { launch: { requestId: string }; state: { kind: string } }[] = [],
+  { seen }: Confirmation,
+) =>
+  doneIf(
+    steps.some(
+      (s) => s.launch.requestId === seen.launch && s.state.kind === "left",
+    ),
+  );
+
 const splitRows = [
   ofSplits({
     ...{ name: "split-goal", about: "Changes the goal of a split." },
@@ -523,7 +534,6 @@ const splitRows = [
   ofSplits({
     name: "split-leave",
     about: "Leaves out a sub task that could not go on.",
-    needsCode: false,
     input: { task: taskRef, part },
     make({ input, ...place }) {
       const split = splitIn(place, input.task);
@@ -531,11 +541,20 @@ const splitRows = [
       const next = waitingFor(left.key, asPlan(split));
       return {
         request: { type: "leave", id: split.id, launchId: left.launchId },
-        title: "Leaves this sub task out.",
-        target: "split " + split.id,
-        done: `Sub task left out. ${next.length ? `These then start without its work: ${next.map((s) => s.title).join(", ")}.` : "No other sub task waits for it."}`,
+        title: "Leaves this sub task out. Nothing takes this back.",
+        lines: [
+          ...aboutPart(split, left),
+          next.length
+            ? `These then start without its work: ${next.map((s) => s.title).join(", ")}.`
+            : "No other sub task waits for it.",
+        ],
+        seen: { task: split.taskId, launch: left.launchId },
+        ...{ target: "split " + split.id, done: "Sub task left out" },
       };
     },
+    happened: async ({ splits }, record) =>
+      hasLeft(splits.get(idIn(record))?.parts, record),
+    result: ofWork,
   }),
 ];
 
@@ -555,6 +574,9 @@ function stepIn({ steps }: ShownRoadmap, wanted: string) {
 }
 
 const planId = resourceId;
+
+const whoDoes = (steps: { key: string; botId: string }[]) =>
+  JSON.stringify(steps.map(({ botId, key }) => [key, botId]));
 
 const lostSteps = (plan: ShownRoadmap, data: Snapshot, key?: string) =>
   losers(plan, data, key).map(
@@ -601,9 +623,18 @@ const roadmapRows = [
             ? [`The message to ${message.title} is removed.`]
             : []),
         ],
+        seen: { version: String(version), steps: whoDoes(input.steps) },
         target: "plan " + id,
         done: "Plan changed. It waits for your approval.",
       };
+    },
+    happened: async ({ roadmaps }, record) => {
+      const now = roadmaps.get(idIn(record));
+      return doneIf(
+        now &&
+          String(now.version) !== record.seen.version &&
+          whoDoes(now.steps) === record.seen.steps,
+      );
     },
   }),
   ofRoadmaps({
@@ -674,32 +705,41 @@ const roadmapRows = [
         request: { type: "without", id: plan.id, launchId },
         title: `Goes on with ${quoted(title)} without the other plan.`,
         lines: [`Plan: ${nameOf(plan)}`, state.reason],
-        target: "plan " + plan.id,
+        ...{ seen: { launch: launchId }, target: "plan " + plan.id },
         done: "The step goes on without the other plan",
       };
+    },
+    happened: async ({ roadmaps }, record) => {
+      const state = roadmaps
+        .get(idIn(record))
+        ?.steps.find((s) => s.launch.requestId === record.seen.launch)?.state;
+      return doneIf(state && !(state.kind === "stopped" && state.lost));
     },
   }),
   ofRoadmaps({
     ...{ name: "roadmap-leave", about: "Leaves a step of a plan out." },
-    needsCode: false,
     input: { plan: planId, step: part },
     make({ input, ...place }) {
       const plan = roadmapIn(place, input.plan);
-      const { key, launchId } = stepIn(plan, input.step);
+      const { key, launchId, title } = stepIn(plan, input.step);
       const next = waitingFor(key, plan);
-      const says = [
-        next.length
-          ? `These steps start without its work: ${next.map((s) => s.title).join(", ")}.`
-          : "No step of this plan waits for it.",
-        ...lostSteps(plan, place.overview, key),
-      ];
       return {
         request: { type: "leave", id: plan.id, launchId },
-        title: "Leaves this step out.",
-        target: "plan " + plan.id,
-        done: ["Step left out.", ...says].join(" "),
+        title: "Leaves this step out. Nothing takes this back.",
+        lines: [
+          `Plan: ${nameOf(plan)}`,
+          "Step: " + title,
+          next.length
+            ? `These steps start without its work: ${next.map((s) => s.title).join(", ")}.`
+            : "No step of this plan waits for it.",
+        ],
+        warnings: lostSteps(plan, place.overview, key),
+        seen: { launch: launchId },
+        ...{ target: "plan " + plan.id, done: "Step left out" },
       };
     },
+    happened: async ({ roadmaps }, record) =>
+      hasLeft(roadmaps.get(idIn(record))?.steps, record),
   }),
   ofRoadmaps({
     ...{ name: "roadmap-rename", about: "Gives a plan another name." },

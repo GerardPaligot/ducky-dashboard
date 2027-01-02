@@ -21,24 +21,25 @@ A command of the owner says what it will do before it does it. The guide says [w
 ## The rules
 
 - A code works once, for 15 minutes, for one action, one project and the same values. Two codes of one target, such as a task or a pull request, never both count.
-- A lost answer is looked up with `happened`, and never sent again. Without `happened`, or when it cannot tell, the end stays `unknown`.
+- A lost answer is looked up with `happened`, and never sent again. When it cannot tell, the end stays `unknown`.
+- An action with two steps names in `keeps` the IDs of what the first one saved, such as the text of an idea. If `happened` answers `saved`, nothing started: the next proposal uses these IDs again, so the text is not saved twice.
 - `shown` and `seen` never have what changes alone, such as an age, because each confirmation would then be `changed`.
 - A prompt stays only until its code ends. The record goes a day later.
 - `admit` in `server/access.ts` refuses a request of the command to every address of the page, so the code cannot be skipped. The list `ofCommand` has the few addresses that it can use.
 - A text from outside gives `page`. Never confirm it here.
-- What ends work asks [`whyPage`](outside.md#the-command) in its draft, so at the proposal and again at the confirmation.
+- What ends work, and a message that can lead to a merge without the owner, asks [`whyPage`](outside.md#the-command) in its draft, so at the proposal and again at the confirmation.
 - A merge has `run` in place of the handler of the page, because [who decides](merge.md#with-the-command) is not the same. No other action needs it.
 
 ## Add a command
 
 1. Write its action in the file of its part in `server/actions/`, with `define`, and add it to `actions` in `index.ts`. Take the facts from `workOf` or `startFacts`, which read what the page reads, and its sentences from `shared/`.
 2. Give `seen` what must stay the same and is not in the request, such as a commit. Give `target` what it changes.
-3. Write `happened` if the record of this action says that it worked. What it needs goes in `seen` or in an ID of `id("…")`, because the request is removed.
-4. With `needsCode: false`, it runs at once through `POST /api/actions`. Only for a mark that a second command undoes.
+3. Write `happened`: what is saved says if it worked. Each action with a code needs it. What it needs goes in `seen` or in an ID of `id("…")`, because the request is removed.
+4. With `needsCode: false`, it runs at once through `POST /api/actions`. Only where the page asks for no confirmation, and where nothing starts and no work ends. `ducky do` then says "It needs no code."
 5. Write its line in `command/work.ts`, and its [kind](command.md#who-can-use-a-command) `owner` in `command/kinds.quick.test.ts`.
 
 `server/actions/actions.quick.test.ts` fails for a new change of the owner without an action, until it is in one of its lists with a reason.
 
 ## Tests
 
-`server/confirmations.quick.test.ts` has the codes with an invented action, and `server/confirmations.test.ts` has the restarts and the lost answers. `server/start-same.test.ts` compares a start with the one of the form. `command/flows/` takes whole tasks through the command, and compares it with the page after each step.
+`server/confirmations.quick.test.ts` has the codes with an invented action, and `server/confirmations.test.ts` has the restarts and the lost answers. `server/actions/drafts.quick.test.ts` takes the actions of the plans, the lessons, the principles and the marks through a code and a lost answer, with the demo data, so add a line there. `server/start-same.test.ts` compares a start with the one of the form. `command/flows/` takes whole tasks through the command, and compares it with the page after each step. Its `twice` also loses an answer, then expects that the same code finds the end.

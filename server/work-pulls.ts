@@ -15,6 +15,20 @@ type Ducky = Pick<
   "branches" | "everyTool" | "progress" | "projects" | "services" | "workflows"
 >;
 
+// These tasks with the sub tasks of their splits. Each one has its own pull requests and texts.
+export function withSubTasks(
+  { splits }: { splits: Pick<Context["splits"], "list"> },
+  taskIds: string[],
+) {
+  const all = new Set(taskIds);
+  // A set also gives what is added during the loop, so the split of a sub task counts too.
+  for (const taskId of all)
+    for (const split of splits.list())
+      if (split.taskId === taskId)
+        for (const part of split.parts) if (part.taskId) all.add(part.taskId);
+  return [...all];
+}
+
 // Throws when a part of the answer cannot be read. What is not there is no failure.
 export async function pullsOfWork(
   { branches, everyTool, progress, projects, services, workflows }: Ducky,

@@ -19,7 +19,7 @@ import {
 import { refuses, shown, terminal, twice } from "./flow.fixture.ts";
 
 // An action without a code, and one that reads JSON.
-function deciding(w: Pick<World, "page" | "root">) {
+function deciding(w: Pick<World, "page" | "root" | "services">) {
   const json: { value: object } = { value: {} };
   const t = terminal(w, {
     input: async () => Buffer.from(JSON.stringify(json.value)),

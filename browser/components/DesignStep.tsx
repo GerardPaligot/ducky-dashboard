@@ -1,6 +1,6 @@
 import { useKept } from "../lib/forms.ts";
 import { designJob } from "../../shared/designs.ts";
-import { designersOf, withoutUsual } from "../../shared/start-build.ts";
+import { designersOf } from "../../shared/start-build.ts";
 import {
   type ApprovedLaunch,
   type LaunchRequest,
@@ -43,7 +43,9 @@ export function useDesignStep({
 }) {
   const { data } = useDucky();
   const sourceId = project?.sourceId;
-  const { designers, first, later, lead, usual } = designersOf(data, sourceId);
+  const { designers, first, later, lead, undesigned, usual } = designersOf(
+    ...([data, sourceId] as const),
+  );
   const [wanted, want] = useKept(
     "design",
     planned ? !!planned.designer : !!usual,
@@ -79,9 +81,7 @@ export function useDesignStep({
     name,
     // Why the task has none, when its workflow does.
     undesigned:
-      offered && !wanted
-        ? (planned?.undesigned ?? (usual && withoutUsual))
-        : undefined,
+      offered && !wanted ? (planned?.undesigned ?? undesigned) : undefined,
     // Who approves it, unless the owner does.
     lead,
     // The Chief of Staff approves it when the owner did not answer.

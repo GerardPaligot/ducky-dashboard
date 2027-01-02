@@ -14,6 +14,7 @@ import {
 } from "../../shared/publish.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { words } from "../../shared/schema/checks.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type ShownSplit } from "../../shared/schema/splits.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
@@ -45,6 +46,7 @@ import { type Context } from "../context.ts";
 import { checkOn, idIn, madeDraft, ofTask, wrong } from "./doing.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { taskRef } from "./common.ts";
+import { whyOnPage } from "./why-page.ts";
 import {
   launchEnd,
   ofWork,
@@ -310,6 +312,8 @@ export const check = define<z.infer<typeof withText>>({
     if (!run || !last)
       throw wrong("This task has no answer of a final check to check again.");
     checkOn(run.projectId, work.overview);
+    const page = await whyNotNow(ducky, project, work, run);
+    if (page) return page;
     return madeDraft("/api/workflows", {
       request: { type: "recheck", id: run.id, check: last.requestId, text },
       title: "Asks for a new final check of this task.",
@@ -327,6 +331,20 @@ export const check = define<z.infer<typeof withText>>({
   happened: checkMoved,
   result: ofWork,
 });
+
+// Ducky can merge because of what the command sends, without another look of the owner.
+const whyNotNow = async (
+  ducky: Context,
+  project: DuckyProject,
+  { overview }: WorkOf,
+  run: ShownRun,
+) =>
+  mergesNextIn(run, overview)
+    ? whyOnPage(ducky, project, overview, {
+        taskIds: run.taskId ? [run.taskId] : [],
+        pulls: run.pull ? [run.pull.url] : [],
+      })
+    : undefined;
 
 const mergesNextIn = (run: ShownRun, overview: WorkOf["overview"]) =>
   !run.local?.stays && mergesAlone(run, overview);
@@ -430,6 +448,8 @@ export const message = define<z.infer<typeof withText>>({
               ? "Its design waits for you. Use ducky refuse to send your text to who writes it."
               : "No agent of this task can get a text from Ducky now. Without a text, this command sends what the page offers.",
         );
+      const page = await whyNotNow(ducky, project, work, run);
+      if (page) return page;
       return madeDraft("/api/workflows", {
         request: { type: "reply", id: run.id, check: last.requestId, text },
         title: "Sends your text to the author of this work.",

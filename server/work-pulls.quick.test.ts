@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { launchBranch } from "../shared/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { pullsOfWork } from "./work-pulls.ts";
+import { type Split } from "../shared/schema/splits.ts";
+import { pullsOfWork, withSubTasks } from "./work-pulls.ts";
 
 const taskId = "example/app#1";
 const url = (number: number) => `https://github.com/example/app/pull/${number}`;
@@ -161,4 +162,14 @@ test("A project without a code service reads nothing", async () => {
   const { known, read } = setup();
   known.launches = [launch("a", { prNumber: 3 })];
   assert.deepEqual(await read({ repository: "folder:/app" }), []);
+});
+
+test("The sub tasks of a split count, also those of a sub task that was split", () => {
+  const split = (taskId: string, ...parts: (string | undefined)[]) => ({
+    ...{ taskId, parts: parts.map((id) => ({ taskId: id })) },
+  });
+  const all = [split("3", "5"), split("1", "2", "3", undefined), split("8")];
+  const splits = { list: () => all as unknown as Split[] };
+  assert.deepEqual(withSubTasks({ splits }, ["1"]), ["1", "2", "3", "5"]);
+  assert.deepEqual(withSubTasks({ splits }, ["8", "9"]), ["8", "9"]);
 });

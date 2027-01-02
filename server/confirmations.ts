@@ -65,11 +65,15 @@ export type Action<Input = unknown> = {
   ): Promise<Draft | OnPage>;
   // Only where the decider differs from a click. Every other action uses the route.
   run?(ducky: Context, draft: Pick<Draft, "request" | "seen">): Promise<Answer>;
-  // Reads again if it happened. Without it, a lost answer stays unknown.
+  // The random IDs of what the draft sends `first`. A new try uses them again, so the same text
+  // is saved once.
+  keeps?: string[];
+  // Reads again if it happened. Without it, a lost answer stays unknown. "saved" when only what
+  // the draft sends `first` did.
   happened?(
     ducky: Context,
     record: Confirmation,
-  ): Promise<"done" | "nothing" | undefined>;
+  ): Promise<"done" | "nothing" | "saved" | undefined>;
   // The IDs that a script needs. Without an answer, nobody saw how it ended.
   result?(record: Confirmation, answer?: Answer): Record<string, string>;
 };
@@ -97,6 +101,14 @@ const newCode = () =>
 
 const nobodyKnows =
   "Nobody knows yet if it worked. Run the same command again to look.";
+
+const nothingEnds = {
+  nothing: "Nothing was done. Run the command again without the code.",
+  saved:
+    "Nothing started, but Ducky saved your text. Run the command again without the code, and it uses the same text.",
+};
+
+const textSaved = "Ducky saved your text, and a new try uses it again.";
 
 const unreadNow =
   "Ducky could not read everything that this needs. Nothing was done. Try again.";
@@ -231,17 +243,20 @@ export function createConfirmations(
     // Before the answer, because it can remove the record that the request names.
     const touched = ducky.touchOf(route, asked);
     try {
-      return endOf(
+      const ended = endOf(
         action.run
           ? await action.run(ducky, { request, seen })
           : ((await route.answer(asked)) as Answer),
       );
+      return first && ended.kind === "refused"
+        ? { ...ended, says: joined(ended.says, textSaved) }
+        : ended;
     } catch (error) {
       const page = pageOf(error, project.id);
       if (page) return { kind: "page", ...page };
-      return error instanceof Refusal
-        ? endOf({ status: error.status, body: { error: error.message } })
-        : { kind: "unsure" };
+      if (!(error instanceof Refusal)) return { kind: "unsure" };
+      const says = joined(error.message, first && textSaved);
+      return endOf({ status: error.status, body: { error: says } });
     } finally {
       ducky.changed(touched);
     }
@@ -280,16 +295,11 @@ export function createConfirmations(
     const ids = idsOf(action, record);
     if (found === "done")
       return end(code, "done", { state: "done", says: done, ids }, said);
-    if (found === "nothing")
+    if (found)
       return end(
         code,
         "refused",
-        refused(
-          joined(
-            said,
-            "Nothing was done. Run the command again without the code.",
-          ),
-        ),
+        refused(joined(said, nothingEnds[found])),
         said,
       );
     return end(
@@ -307,24 +317,29 @@ export function createConfirmations(
     const { action, project } = found;
     if (!action.needsCode)
       return refused("This action needs no code, so nothing was shown.");
-    const ids: Record<string, string> = {};
-    const made = await draftOf(found, ids);
-    if ("outcome" in made) return made.outcome;
-    const { done, first, path, request, seen, shown, target } = made.draft;
     const input = ask.input;
     const last = store.recent(
       { action: action.name, projectId: project.id, input },
       now(),
     );
+    const ids: Record<string, string> = {};
+    for (const name of action.keeps ?? [])
+      if (last && last.state !== "done" && last.ids[name])
+        ids[name] = last.ids[name];
+    const made = await draftOf(found, ids);
+    if ("outcome" in made) return made.outcome;
+    const { done, first, path, request, seen, shown, target } = made.draft;
     let code = newCode();
     while (store.get(code)) code = newCode();
-    store.add({
+    const record: Confirmation = {
       ...{ code, action: action.name, projectId: project.id, target },
       ...{ state: "shown", givenAt: new Date(now()).toISOString(), input },
       ...{ ids, path, request, first, shown, seen, done },
-    });
+    };
+    store.add(record);
+    const { task } = idsOf(action, record);
     return {
-      ...{ state: "shown", code, shown },
+      ...{ state: "shown", code, shown, ...(task && { task }) },
       until: new Date(now() + codeTime).toISOString(),
       ...(last && {
         before:
