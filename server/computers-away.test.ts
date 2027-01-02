@@ -1,17 +1,8 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { endPath } from "../shared/completions.ts";
-import { defaultFormat } from "../shared/designs.ts";
-import { type Bot } from "../shared/schema/bots.ts";
 import { taskCosts } from "../shared/schema/costs.ts";
 import {
   type Worktree,
@@ -20,10 +11,9 @@ import {
   type WorktreeRun,
 } from "../shared/schema/worktrees.ts";
 import { waitingForComputer } from "../shared/waiting.ts";
-import { file, plan } from "./designs.fixture.ts";
+import { designed } from "./designs-there.fixture.ts";
 import { ask, keyOf } from "./final.fixture.ts";
 import { after, leadWorld, step, type LeadWorld } from "./roadmaps.fixture.ts";
-import { uuid } from "./workflows.fixture.ts";
 import { claudeLine } from "./records.fixture.ts";
 import { farWorld } from "./computers/world.fixture.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -118,33 +108,6 @@ test("Work that waits for one silent agent tool there is shown after a day too",
   assert.equal((await f.w.read()).computers![0].awaySince, undefined);
   assert.equal(f.state.started.length, 1);
 });
-
-// A design whose designer worked there and ended.
-async function designed(f: Far) {
-  const designer: Bot = {
-    ...f.w.bots[0],
-    ...{ id: uuid(7), name: "Bot 7", kind: "architect", instructions: "Draw." },
-  };
-  const saved = await f.w.post("bots", { type: "save", bots: [designer] });
-  assert.equal(saved.status, 200, JSON.stringify(saved.body));
-  const { workflow: _, ...request } = f.onIt({
-    profile: "architect",
-    design: { kind: "write", format: defaultFormat },
-    bot: { id: designer.id, instructions: designer.instructions },
-  });
-  const build = f.onIt({ design: { kind: "follow" } });
-  const answer = await f.w.post("designs", { type: "start", request, build });
-  assert.equal(answer.status, 200, JSON.stringify(answer.body));
-  const id = request.requestId;
-  const tree = f.there.path("/srv/trees/" + id);
-  mkdirSync(join(tree, "specs"));
-  writeFileSync(join(tree, file), plan());
-  f.w.pass(1);
-  f.set("far-" + id, { status: "done" });
-  const shown = async () =>
-    (await f.w.read()).designs!.find((d) => d.id === id)!.state;
-  return { id, shown };
-}
 
 test("A design there stays while its computer is away, and hides nothing of this Mac", async (t) => {
   const f = await farWorld(t);
