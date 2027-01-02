@@ -108,6 +108,12 @@ const readObject = (file: string): Record<string, unknown> =>
     ? z.looseObject({}).parse(JSON.parse(readFileSync(file, "utf8")))
     : {};
 
+// The version of the code that runs now.
+export const packageVersion = () =>
+  z
+    .object({ version: z.string() })
+    .parse(readObject(join(import.meta.dirname, "../../package.json"))).version;
+
 // Where a version comes from. One from before this was recorded says it in its
 // package.json, with the name of the service in front. Undefined when nothing says it,
 // such as for a commit of this Mac, and then nobody can call it another repository.

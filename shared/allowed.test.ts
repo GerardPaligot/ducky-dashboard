@@ -23,6 +23,7 @@ test("The words of the owner become a value, whatever their capitals", () => {
   assert.deepEqual(value(bots, "judge", "Reader"), {
     value: ["Judge", "Reader"],
   });
+  assert.deepEqual(value(bots, "Judge", "judge"), { value: ["Judge"] });
   assert.deepEqual(value(bots, "none"), { value: [] });
   assert.deepEqual(value({ kind: "list", most: 2 }, "docs/**"), {
     value: ["docs/**"],

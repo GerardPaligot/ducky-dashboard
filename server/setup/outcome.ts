@@ -1,7 +1,7 @@
 // What a change of a bot, a workflow or a team does, before it is saved. The rules are those of
 // the page, in `shared/follow.ts`.
 import { editProblem, withEdit } from "../../shared/edits.ts";
-import { outcomeOf, wayOf } from "../../shared/follow.ts";
+import { wayOf } from "../../shared/follow.ts";
 import { linkOf } from "../../shared/follow-sync.ts";
 import {
   isTeamId,
@@ -17,38 +17,10 @@ import { asSaved } from "../../shared/bots.ts";
 import { stable, teamAt, teamNameOf, type Places } from "../../shared/team.ts";
 import { type Context } from "../context.ts";
 import { Refusal } from "../refusal.ts";
-import { checkSetups, factsOf, placesOf } from "../team.ts";
+import { factsOf, outcomeNow, placesOf } from "../team.ts";
 import { type At } from "./setting.ts";
 
 export type Where = "here" | "team";
-
-// The same computation as `changeTeam`, without the save. Nothing waits after it, so the
-// caller reads the rest at the same moment.
-export async function outcomeNow(
-  ducky: Context,
-  requestOf: (places: Places) => TeamRequest,
-) {
-  const setups = checkSetups(ducky);
-  const lessons = ducky.lessonEngine.team.saving();
-  for (;;) {
-    const before = placesOf(ducky);
-    const request = requestOf(before);
-    const outcome = outcomeOf(request, before, {
-      ...factsOf(ducky),
-      unusable: setups.unusable,
-    });
-    const refused =
-      "problem" in outcome ? undefined : lessons.problem(before, outcome.after);
-    if (setups.isMissing()) await setups.learn();
-    else if (lessons.isMissing()) await lessons.learn();
-    else {
-      if ("problem" in outcome)
-        throw new Refusal(outcome.status, outcome.problem);
-      if (refused) throw new Refusal(409, refused);
-      return { ...outcome, before, request };
-    }
-  }
-}
 
 // With what the owner saw, so that the route saves nothing else.
 export const asSeen = (request: TeamRequest, seen: string): TeamRequest =>

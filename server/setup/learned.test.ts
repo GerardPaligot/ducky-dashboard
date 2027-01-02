@@ -89,7 +89,9 @@ test("A reviewer is tested on known bugs, and its change is dropped", async (t) 
 test("The test that runs is stopped", async (t) => {
   const b = await tested(t);
   await b.begin();
-  const stopped = await terminal(b.w).act("do", "bug-test-stop");
-  assert.equal(stopped.code, 0, stopped.text);
+  const { shown } = await known(b.w)(
+    ...([terminal(b.w).act, "do", "bug-test-stop"] as const),
+  );
+  assert.match(shown.lines[0], /agents stop/);
   assert.equal(b.test().state.kind, "stopped");
 });

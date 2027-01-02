@@ -107,11 +107,12 @@ const notifications = defineShared({
           );
     return madeDraft("/api/devices/notifications", {
       request: { id, choices: next },
-      asks: on || undefined,
+      asks: on || !next || undefined,
       title: `Changes the notifications of ${name}.`,
       lines: [line],
-      warnings:
-        on && choice === "titles"
+      warnings: !next
+        ? ["Only the page of the device can turn them on again."]
+        : on && choice === "titles"
           ? [
               "The titles then pass through the servers of Apple or Google, encrypted.",
             ]

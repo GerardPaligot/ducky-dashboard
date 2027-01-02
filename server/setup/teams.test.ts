@@ -2,6 +2,8 @@ import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { refuses, terminal } from "../../command/flow.fixture.ts";
+import { asSaved } from "../../shared/bots.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
 import { world } from "../workflows.fixture.ts";
 import { known } from "../lost.fixture.ts";
 
@@ -105,8 +107,75 @@ test("A bot is added with what the page suggests, and deleted", async (t) => {
     ...["bot", "change", "Rat", "--stdin"],
   );
   assert.match(job.shown.warnings.join("\n"), /start it by itself/);
+  const kind = ["bot", "change", w.bots[1].name, "kind", "implementer"];
+  await act("bot", "change", w.bots[1].name, "review.files", "src/");
+  const { text } = await act(...kind, "--json");
+  const { lines, warnings } = JSON.parse(text).shown;
+  assert.match(lines.join("\n"), /cannot do this any more: Review/);
+  assert.doesNotMatch(warnings.join("\n"), /more tasks/);
   await twice(act, "bot", "delete", "Rat");
   assert.doesNotMatch(await ducky("bot"), /Rat/);
+});
+
+test("A project gets what it missed from its team", async (t) => {
+  const w = await world(t);
+  const { act, ducky } = terminal(w);
+  const twice = known(w);
+  const [writer] = w.bots.map((b) => b.name);
+  await twice(act, "team", "add", "Crew");
+  await twice(act, "team", "copy", "Crew");
+  await twice(act, "team", "follow", "Crew");
+  const accountHere = async () => {
+    const shown = JSON.parse(await ducky("bot", "show", writer, "--json"));
+    const rows: Row[] = shown.sections[0].rows;
+    return rows.find((r) => r.key === "account")!.value;
+  };
+  // The team chose an account that is signed out, so the project keeps what it had.
+  const { bots, teams } = (await w.get("known")).body;
+  const crew = teams.find((one: { name: string }) => one.name === "Crew").id;
+  const theirs = bots.find(
+    (b: Bot) => b.sourceId === crew && b.name === writer,
+  );
+  const next = asSaved({
+    ...theirs,
+    settings: { ...theirs.settings, account: "second" },
+  });
+  const edit = { on: "bots", request: { type: "save", bots: [next] } };
+  const asked = await w.post("team", { type: "all", edit });
+  const { seen } = asked.body.confirm;
+  const saved = await w.post("team", { type: "all", edit, seen });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(await accountHere(), "codex");
+
+  w.state.otherAccounts = ["second"];
+  const { shown } = await twice(act, "team", "update", "Crew");
+  assert.match(shown.lines.join(" "), new RegExp(writer));
+  assert.equal(await accountHere(), "second");
+});
+
+test("The questions of an update about the bots end with a code", async (t) => {
+  const w = await world(t);
+  const { act } = terminal(w);
+  const twice = known(w);
+  const keep = ["bot", "keep", "alike"];
+  await refuses(act, keep, /does not ask this/);
+  const [one, two, three] = w.bots;
+  for (const { id } of [one, two, three])
+    w.sql(
+      "UPDATE bots SET record=json_set(record,'$.alike',json('true')) WHERE id=?",
+      id,
+    );
+  await twice(act, ...keep, two.name);
+  await refuses(act, [...keep, two.name], /There is no bot/);
+  const all = await twice(act, ...keep);
+  assert.equal(all.result.says, `Kept “${one.name}”, “${three.name}”.`);
+  await refuses(act, keep, /does not ask this/);
+
+  const names = ["bot", "keep-names"];
+  await refuses(act, names, /offers no new names/);
+  await twice(act, "bot", "add", "tester", "Tester");
+  await twice(act, ...names);
+  await refuses(act, names, /offers no new names/);
 });
 
 test("A harness is JSON, and a project can have the one of its team again", async (t) => {

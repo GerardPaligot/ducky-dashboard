@@ -10,6 +10,7 @@ import { checkers, checking, keyOf } from "./final.fixture.ts";
 import { png } from "./images.fixture.ts";
 import { claudeLine, recordHome } from "./records.fixture.ts";
 import { openRecords } from "./records.ts";
+import { setupPart } from "../shared/schema/setup.ts";
 import { withServices } from "../shared/services.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openScreenshots } from "./storage/screenshots.ts";
@@ -132,6 +133,11 @@ async function inFinalCheck(t: TestContext): Promise<Scene> {
       ["/api/relay", "/api/relay"],
       ["/api/results/suspects", `/api/results/suspects?${about}&pull=7`],
       ["/api/screenshots/:id", "/api/screenshots/" + image],
+      ...setupPart.options.map((part): [string, string] => [
+        "/api/setup/:part",
+        `/api/setup/${part}?${about}`,
+      ]),
+      ["/api/setup/export", "/api/setup/export?" + about],
       everything,
       ["/api/talk", "/api/talk", talk],
       ["/api/talk/answers/:agent", "/api/talk/answers/" + agent, talk],

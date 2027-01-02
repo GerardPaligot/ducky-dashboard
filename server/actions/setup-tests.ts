@@ -143,7 +143,6 @@ export const testActions = [
   ofTests({
     name: "bug-test-stop",
     about: "Stops the test that runs, and its agents.",
-    needsCode: false,
     input: {},
     make({ ducky, project }) {
       const running = testsIn(ducky, project).filter(
@@ -153,9 +152,14 @@ export const testActions = [
       return {
         request: { type: "stop", id: test.id },
         title: `Stops the test of ${nameIn(ducky, test)}.`,
+        lines: ["Its agents stop, and it gives no result."],
+        seen: lookFor({ test: test.id }),
         ...{ target: "bug test " + test.id, done: "The test is stopped." },
       };
     },
+    happened: lookAt(testId, ({ bugTests }, { test }) =>
+      bugTests.get(test)?.state.kind === "running" ? "nothing" : "done",
+    ),
   }),
   ofTests({
     name: "bug-test-drop",

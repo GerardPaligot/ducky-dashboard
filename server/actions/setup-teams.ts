@@ -30,14 +30,8 @@ import { define, defineShared, type Action } from "../confirmations.ts";
 import { type Context } from "../context.ts";
 import { startFacts } from "../start-facts.ts";
 import { lookAgain, lookAt, lookFor, seenOf } from "../setup/again.ts";
-import {
-  asSeen,
-  effectsIn,
-  outcomeNow,
-  placeMark,
-  teamOf,
-} from "../setup/outcome.ts";
-import { factsOf, placesOf } from "../team.ts";
+import { asSeen, effectsIn, placeMark, teamOf } from "../setup/outcome.ts";
+import { factsOf, outcomeNow, placesOf } from "../team.ts";
 import { named } from "./common.ts";
 import { madeDraft, wrong } from "./doing.ts";
 

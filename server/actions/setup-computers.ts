@@ -1,5 +1,6 @@
 // The other computers of the owner: what Ducky uses there, and the ones that are paired.
 import { z } from "zod";
+import { firstTool } from "../../services/index.ts";
 import { changeLine } from "../../shared/allowed.ts";
 import { text } from "../../shared/schema/basics.ts";
 import {
@@ -67,7 +68,8 @@ const requestOf = ({
 const toolNames = (computer: UsedTools) =>
   toolsOn(computer).map((t) => orchestratorNames[t]);
 
-// `orca:Studio` names its pairing in the app of this computer, and `orca:none` removes it.
+// For a tool with a pairing, `<tool>:Studio` names the one in its app on this computer, and
+// `<tool>:none` removes it.
 async function toolsFrom(ducky: Context, words: string[], now: UsedTools) {
   let tools: UsedTools = {};
   const used = new Map(Object.entries(usedTools(now)));
@@ -244,7 +246,13 @@ const rename = defineShared({
 const tools = defineShared({
   ...{ ...ofDucky, name: "computer-tools", needsCode: true, path },
   about:
-    "Chooses the agent tools that Ducky uses on another computer. orca:<name> opens its windows from here with this pairing.",
+    "Chooses the agent tools that Ducky uses on another computer." +
+    orchestratorId.options
+      .filter(isPaired)
+      .map(
+        (id) => ` ${id}:<name> opens its windows from here with this pairing.`,
+      )
+      .join(""),
   values: ["computer", "tools..."],
   input: which.extend({ tools: z.array(text).min(1) }),
   async draft(ducky, _, { computer, tools: words }) {
@@ -298,8 +306,7 @@ const check = defineShared({
 const tryTool = defineShared({
   ...{ ...ofDucky, name: "computer-try", needsCode: false },
   ...{ path: "/api/tools", values: ["tool", "provider"] },
-  about:
-    "Looks again if an agent tool can start, such as paseo codex. --computer looks on another computer.",
+  about: `Looks again if an agent tool can start, such as ${firstTool()} codex. --computer looks on another computer.`,
   input: z.strictObject({
     ...{ tool: orchestratorId, provider, computer: text.optional() },
   }),

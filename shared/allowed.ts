@@ -58,12 +58,12 @@ export function valueIn(
     const isNone = !more.length && word !== undefined && isSame(word, "none");
     const isOffered = of?.some((one) => isSame(one, "none"));
     if (isNone && !isOffered) return { value: [] };
-    const given = [...new Set(words)];
-    const value = given.map(
+    const all = words.map(
       (one) => (of ? of.find((known) => isSame(known, one)) : one) ?? "",
     );
-    const unknown = value.indexOf("");
-    if (unknown >= 0) return problem(given[unknown], of);
+    const unknown = all.indexOf("");
+    if (unknown >= 0) return problem(words[unknown], of);
+    const value = [...new Set(all)];
     return !value.length || value.length > most ? problem() : { value };
   }
   if (word === undefined || more.length) return problem();

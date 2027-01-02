@@ -23,10 +23,12 @@ import { toolName } from "../../shared/tool-names.ts";
 import { usesTool } from "../../shared/services.ts";
 import { named } from "../actions/common.ts";
 import { type Context } from "../context.ts";
+import { readAccounts } from "../launch-accounts.ts";
 import { runsOn } from "../located.ts";
 import { Refusal } from "../refusal.ts";
+import { errorIn } from "../route.ts";
 import { startFacts } from "../start-facts.ts";
-import { accountNames, botLine, fieldsOf } from "./bot-fields.ts";
+import { botLine, fieldsOf } from "./bot-fields.ts";
 import { readLearned } from "./learned.ts";
 import { atPlace, none, onOff, type At, type Setting } from "./setting.ts";
 import { settingsAt } from "./settings.ts";
@@ -95,12 +97,19 @@ async function settings(ducky: Context, asked: Asked): Promise<SetupAnswer> {
   return {
     title: place ? `Settings of ${place.name}` : "Settings of Ducky",
     sections: await Promise.all(
-      chosen.map(async ({ id }) => ({
-        title: id,
-        rows: await Promise.all(
+      chosen.map(async ({ id }) => {
+        const rows = await Promise.all(
           all.filter((s) => s.group === id).map((s) => settingRow(s, now)),
-        ),
-      })),
+        );
+        const lost = rows.filter((r) => r.value === unread).map((r) => r.name);
+        return {
+          title: id,
+          ...(lost.length && {
+            note: `Ducky could not read this now: ${lost.join(", ")}.`,
+          }),
+          rows,
+        };
+      }),
     ),
   };
 }
@@ -352,7 +361,8 @@ async function accounts(ducky: Context, asked: Asked): Promise<SetupAnswer> {
     ({ id }) => !project || usesTool(project, id),
   );
   const found = await Promise.all(
-    tools.map(async ({ id }): Promise<SetupSection[]> => {
+    tools.map(async (orchestrator): Promise<SetupSection[]> => {
+      const { id } = orchestrator;
       const title = orchestratorNames[id];
       const answer = await startFacts(ducky)
         .tools({ orchestrator: id })
@@ -365,16 +375,22 @@ async function accounts(ducky: Context, asked: Asked): Promise<SetupAnswer> {
             const ref = { orchestrator: id, provider: tool.id };
             const chosen =
               project && projects.preferredAccount(project.sourceId, ref);
+            const reads = await readAccounts(
+              services.tools,
+              orchestrator,
+              tool.id,
+            );
             return {
               title: `${title} · ${tool.name} (${id} ${tool.id})`,
-              rows: Object.entries(
-                await accountNames(ducky, { ...ref, account: "" }),
-              ).map(([account, label]) =>
-                row(account, label, [
-                  account,
-                  account === chosen ? "default of the project" : "can be used",
-                ]),
-              ),
+              ...(!Array.isArray(reads) && { note: errorIn(reads) }),
+              rows: (Array.isArray(reads) ? reads : [])
+                .filter((a) => a.usable)
+                .map((a) =>
+                  row(a.id, a.name, [
+                    a.id,
+                    a.id === chosen ? "default of the project" : "can be used",
+                  ]),
+                ),
             };
           }),
       );

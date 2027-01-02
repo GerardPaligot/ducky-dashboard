@@ -119,7 +119,9 @@ test("The notifications of a device change, and the device is removed", async (t
   // Less needs no code.
   assert.equal((await r.act(...change, "prs", "off")).code, 0);
   assert.deepEqual([now().prs, now().titles], [false, true]);
-  assert.equal((await r.act(...change, "off")).code, 0);
+  // No command brings them back, so all of them need one.
+  const none = await twice(r.act, ...change, "off");
+  assert.match(none.shown.warnings[0], /Only the page of the device/);
   assert.equal(now(), undefined);
   await twice(r.act, "device", "remove", name);
   assert.deepEqual(store.list(), []);

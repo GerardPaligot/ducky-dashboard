@@ -2,6 +2,9 @@ import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { app, first, id } from "../../shared/follow.fixture.ts";
+import { reviewPlaceOf } from "../../shared/local.ts";
+import { botsOf } from "../../shared/bots.ts";
+import { workflowOf } from "../../shared/workflows-bots.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import { checkLeaks, fileOf, leakOf, readFile } from "./file.ts";
 import { invented, placeIn } from "./setup.fixture.ts";
@@ -57,6 +60,30 @@ test("A file with something private is refused, and the answer does not repeat i
   const settings = { "decide.never-merge": ["/home/me/"] };
   const guarded = { ...file(app), settings };
   assert.match(leakOf(readFile(guarded), []) ?? "", /of decide\.never-merge/);
+});
+
+test("A file names only who works, so another place can take it", () => {
+  const places = first();
+  const { bots, workflows } = places;
+  const [writer, reader, judge] = botsOf(bots, teamId);
+  const { saved } = workflows!;
+  const team = { ...workflowOf(saved, teamId), sourceId: app };
+  workflows!.saved = [...saved!.filter((w) => w.sourceId !== app), team];
+  for (const one of [writer, reader, judge]) one.sourceId = app;
+  workflows!.merging = [{ sourceId: app, by: "lead", guarded: [] }];
+  workflows!.answering = [{ sourceId: app, by: "later" }];
+  workflows!.places = [{ ...reviewPlaceOf([], app), chooses: "lead" }];
+  const now = () => {
+    const { settings } = fileOf(placeIn(app, { places }));
+    return [
+      ...["workflow.review", "workflow.final", "decide.merge"],
+      ...["decide.answer", "review.chooses"],
+    ].map((key) => settings[key]);
+  };
+  assert.deepEqual(now(), [["Reader"], "Judge", "lead", "later", "lead"]);
+  Object.assign(reader, { kind: "implementer", comments: false });
+  judge.kind = "tester";
+  assert.deepEqual(now(), [[], "none", "you", "you", "all"]);
 });
 
 test("Only what a file can have is taken", () => {

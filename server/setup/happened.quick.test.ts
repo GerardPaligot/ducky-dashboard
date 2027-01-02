@@ -30,9 +30,9 @@ const setup = ({ command, name }: { command: string; name: string }) =>
 
 // Those that never ask for a code. Nothing looks for their lost answer.
 const never = [
-  ...["bot-keep", "bot-keep-names", "team-rename"],
+  "team-rename",
   ...["computer-off", "computer-rename", "computer-check", "computer-try"],
-  ...["bug-test-stop", "bug-test-mark", "bug-test-bug"],
+  ...["bug-test-mark", "bug-test-bug"],
 ];
 
 test("Each new action that can have a code says later if it happened", () => {
@@ -127,6 +127,19 @@ test("A bot is there, or not, or has the fields of the change", async () => {
   }
 });
 
+test("A question about the bots is answered, or not", async () => {
+  const at = (name: string, bots: object, seen: unknown) =>
+    look(name, ducky({ bots }), lookFor(seen));
+  const asked = { question: "alike", ids: [id(12)] };
+  const list = (alike?: true) => ({ list: () => [{ id: id(12), alike }] });
+  assert.equal(await at("bot-keep", list(true), asked), "nothing");
+  assert.equal(await at("bot-keep", list(), asked), "done");
+  const names = (kept: string[]) => ({ keptNames: () => kept });
+  const place = { place: app };
+  assert.equal(await at("bot-keep-names", names([]), place), "nothing");
+  assert.equal(await at("bot-keep-names", names([app]), place), "done");
+});
+
 test("A team is there, or not", async () => {
   const at = (name: string, team: string) =>
     look(name, invented({ places: two() }), lookFor({ team }));
@@ -164,6 +177,9 @@ test("A bug test is there, and its change is dropped, or not", async () => {
   assert.equal(await at("bug-test-start"), "nothing");
   assert.equal(await at("bug-test-drop", { dropped: true }), "done");
   assert.equal(await at("bug-test-drop", {}), "nothing");
+  const state = (kind: string) => ({ state: { kind } });
+  assert.equal(await at("bug-test-stop", state("running")), "nothing");
+  assert.equal(await at("bug-test-stop", state("stopped")), "done");
 });
 
 test("A computer is there as the owner chose it", async () => {

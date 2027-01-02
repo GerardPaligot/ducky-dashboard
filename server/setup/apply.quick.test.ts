@@ -15,6 +15,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import { type Places } from "../../shared/team.ts";
 import { planNow } from "./apply.ts";
+import { firstJob } from "./bot-fields.ts";
 import { fileOf, fileSettings } from "./file.ts";
 import { invented, placeIn } from "./setup.fixture.ts";
 
@@ -112,7 +113,11 @@ test("Each new right has a warning", () => {
     ...{ on: "task", writes: true, asks: false },
     perDay: 5,
   } as const;
-  const own = { ...writer, name: "Gardener", kind: "own-job", job } as const;
+  const when = "When a task has no goal.";
+  const own = {
+    ...{ ...writer, name: "Gardener", kind: "own-job", instructions: "" },
+    job: { ...job, when, skill: "garden" },
+  } as const;
   const helper = { ...writer, name: "Helper", kind: "assistant" } as const;
   const { merges, shown } = plan(
     app,
@@ -127,6 +132,12 @@ test("Each new right has a warning", () => {
     }),
   );
   assert.ok(merges);
+  // The Chief of Staff follows this sentence, so the owner reads it.
+  const lines = shown.lines.join("\n");
+  assert.match(lines, /New bot Gardener: .*When it starts: When a task has/);
+  assert.match(lines, /New bot Gardener: .*Skill of the project: garden/);
+  assert.match(lines, /New bot Reader: .*What does it do\?: reviewer/);
+  assert.doesNotMatch(lines, /New bot .*(none|→)/);
   const warnings = shown.warnings.join("\n");
   for (const wanted of [
     /Cat: Another kind/,
@@ -141,6 +152,22 @@ test("Each new right has a warning", () => {
     /approve a design/,
   ])
     assert.match(warnings, wanted);
+});
+
+test("Each changed value of a job is in the lines", () => {
+  const places = first();
+  const cat = places.bots!.find((b) => b.id === id(12))!;
+  const job = { ...firstJob, when: "Each week." };
+  Object.assign(cat, { kind: "own-job", instructions: "Count.", job });
+  const [bot] = fileOf(placeIn(app, { places })).bots.filter(
+    (b) => b.name === "Cat",
+  );
+  const next = { ...bot, job: { ...job, when: "Each day.", perDay: 9 } };
+  const { shown } = plan(app, only({ bots: [next] }), { places });
+  assert.equal(
+    shown.lines[0],
+    "Cat: When it starts: Each week. → Each day.; Starts in one day at most: 5 → 9",
+  );
 });
 
 test("An absent field stays, and null takes a value away", () => {

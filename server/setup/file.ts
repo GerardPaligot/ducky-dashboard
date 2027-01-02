@@ -1,5 +1,4 @@
 // The setup file: what it holds, and what it never holds. See `.agents/docs/flows/setup.md`.
-import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { designs } from "../../shared/designs.ts";
 import { answererOf } from "../../shared/blocked.ts";
@@ -25,8 +24,9 @@ import { botsAt, reviewsOf, reviewUse } from "../../shared/workflows-bots.ts";
 import { type Context } from "../context.ts";
 import { Refusal } from "../refusal.ts";
 import { readTitles } from "../titles.ts";
+import { packageVersion } from "../storage/release.ts";
 import { atPlace, type At, type Setting } from "./setting.ts";
-import { workflowAt, workSettings } from "./settings-work.ts";
+import { chiefAt, workflowAt, workSettings } from "./settings-work.ts";
 
 const wrong = (says: string) => new Refusal(409, says);
 
@@ -198,9 +198,17 @@ export function fileBotOf(at: At, bot: Bot): FileBot {
   };
 }
 
+// What counts while the place has no Chief of Staff, in place of a choice for one.
+const withoutChief: Record<string, string> = {
+  ...{ "decide.merge": "you", "decide.answer": "you" },
+  "review.chooses": "all",
+};
+
 const valueOf = (setting: Setting, at: At): SetupFile["settings"][string] => {
   const { places, sourceId } = at;
   if (setting.key === "harness") return harnessOf(sourceId, places);
+  const alone = withoutChief[setting.key];
+  if (alone && !chiefAt(at)) return alone;
   // What the team of this project says, because the other place has no such team.
   if (setting.key === "decide.answer")
     return answererOf(
@@ -209,15 +217,6 @@ const valueOf = (setting: Setting, at: At): SetupFile["settings"][string] => {
     );
   return ready<SetupValue>(setting.read(at));
 };
-
-const packageVersion = () =>
-  z
-    .object({ version: z.string() })
-    .parse(
-      JSON.parse(
-        readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-      ),
-    ).version;
 
 export function fileOf(
   at: At,

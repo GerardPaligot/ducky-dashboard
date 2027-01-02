@@ -67,7 +67,7 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 
 ## Computers, checks and clones
 
-- `settings.json` has the computers, because their names and addresses are personal. Only `GET /api/computers` gives the SSH name and the pairing, and never to a paired device. `ssh` stays required in the file and is `joined.invalid` for a computer that never had it, and `there` means an Orca without a pairing. The version before could not read the file otherwise.
+- `settings.json` has the computers, because their names and addresses are personal. Only `GET /api/computers` and `GET /api/setup/computers`, for the command, give the SSH name and the pairing, and never to a paired device. `ssh` stays required in the file and is `joined.invalid` for a computer that never had it, and `there` means an Orca without a pairing. The version before could not read the file otherwise.
 - `server/computers/check.ts` has one line for each check, with its help. A service adds its own with `elsewhere` in its adapter, and a `Refusal` of it takes the place of the usual help. The checks run again before the first start of each connection.
 - `showThere` in `services/orca/show-there.ts` shows an agent of another computer in the Orca of this Mac. It is the only way to do it, and the only place with a request that is not a public command of Orca. Orca also says yes for a chat that does not exist, so `showThere` looks for it first, through the pairing of the Orca of this Mac. It is the only thing that needs this pairing.
 - `server/computers/clone.ts` clones into a folder beside the last one, then renames it. Each step can be done again. A checkout is saved only once each tool there has the folder.

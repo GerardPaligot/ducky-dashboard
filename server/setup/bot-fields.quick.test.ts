@@ -6,7 +6,7 @@ import { app, id, reader } from "../../shared/follow.fixture.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type SetupValue } from "../../shared/schema/setup.ts";
 import { teamEdit, teamId } from "../../shared/schema/team.ts";
-import { botFields, firstJob, isWider } from "./bot-fields.ts";
+import { botFields, firstJob, isWider, reasonFor } from "./bot-fields.ts";
 import { type At } from "./setting.ts";
 import { placeIn } from "./setup.fixture.ts";
 
@@ -57,6 +57,17 @@ test("The conditions and the review of a reviewer are in the workflow", () => {
   assert.deepEqual(none.places.workflows.rules, []);
   const use = fieldOf("review.use").allowed(at, bot);
   assert.ok("kind" in use && use.kind === "choice" && use.of.length);
+});
+
+test("A field that a bot does not have gives no reason", () => {
+  const files = fieldOf("review.files");
+  assert.match(reasonFor(files, ["src/"], [])!, /more tasks/);
+  assert.equal(reasonFor(files, ["src/"], undefined), undefined);
+  assert.equal(reasonFor(files, undefined, []), undefined);
+  const when = fieldOf("job.when");
+  assert.match(reasonFor(when, undefined, "Each week.")!, /by itself/);
+  assert.equal(reasonFor(when, undefined, "none"), undefined);
+  assert.match(reasonFor(fieldOf("job.asks"), undefined, "off")!, /without/);
 });
 
 test("Another kind takes away what it cannot have", () => {

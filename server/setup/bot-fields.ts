@@ -25,6 +25,7 @@ import {
   useAt,
   usesIn,
 } from "../../shared/workflows-bots.ts";
+import { stable } from "../../shared/team.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { type Context } from "../context.ts";
 import { readAccounts } from "../launch-accounts.ts";
@@ -53,7 +54,20 @@ export type BotField = {
   edit?(at: At, bot: Bot, value: SetupValue): TeamEdit;
   // Why this change needs a code.
   asks?(before: SetupValue, after: SetupValue): string | undefined;
+  // For a right: what a bot without it has.
+  right?: SetupValue;
 };
+
+// Why this change needs a code. Undefined stands for a bot that does not have the field.
+export function reasonFor(
+  { asks, right }: BotField,
+  was: SetupValue | undefined,
+  is: SetupValue | undefined,
+) {
+  const before = was ?? right;
+  if (is === undefined || before === undefined) return;
+  return stable(before) === stable(is) ? undefined : asks?.(before, is);
+}
 
 // Without the value that stands for no choice.
 const given = (value: SetupValue) => {
@@ -123,8 +137,9 @@ const fromJob = (
   read: (job: OwnJob) => SetupValue,
   write: (value: SetupValue) => Partial<OwnJob>,
   asks?: BotField["asks"],
+  right?: SetupValue,
 ): BotField => ({
-  ...{ key: "job." + key, name, of: isOwn, asks },
+  ...{ key: "job." + key, name, of: isOwn, asks, right },
   allowed: () => allowed,
   read: ({ job }) => (job ? read(job) : none),
   write: ({ job = firstJob }, value) => ({ job: { ...job, ...write(value) } }),
@@ -265,6 +280,7 @@ export const botFields: BotField[] = [
     read: (b) => onOff(b.comments),
     write: (_, value) => ({ comments: isOn(value) }),
     asks: toOn(`It then posts its reviews on ${codeName()}.`),
+    right: "off",
   },
   {
     ...{ key: "creates-issues", name: "Create and edit issues" },
@@ -273,6 +289,7 @@ export const botFields: BotField[] = [
     read: (b) => onOff(b.createsIssues),
     write: (_, value) => ({ createsIssues: isOn(value) || undefined }),
     asks: toOn("It can then create and edit issues, each after your yes."),
+    right: "off",
   },
   {
     ...{ key: "format", name: "Format of a design" },
@@ -305,6 +322,7 @@ export const botFields: BotField[] = [
     (value) => ({ when: given(value) }),
     (_, after) =>
       given(after) && "The Chief of Staff can then start it by itself.",
+    none,
   ),
   fromJob(
     ...(["on", "What it works on", choice(placeNames)] as const),
@@ -316,6 +334,7 @@ export const botFields: BotField[] = [
     (job) => onOff(job.writes),
     (value) => ({ writes: isOn(value) }),
     toOn("It can then change code."),
+    "off",
   ),
   fromJob(
     ...(["asks", "Ask me", switched()] as const),
@@ -325,6 +344,7 @@ export const botFields: BotField[] = [
       isOn(after)
         ? undefined
         : "The Chief of Staff then starts it without asking you.",
+    "on",
   ),
   fromJob(
     ...(["per-day", "Starts in one day at most"] as const),
@@ -332,10 +352,10 @@ export const botFields: BotField[] = [
     (job) => String(job.perDay),
     (value) => ({ perDay: Number(value) }),
     (before, after) =>
-      // A new job starts at all.
-      Number(after) > (Number(before) || 0)
+      Number(after) > Number(before)
         ? "It can then start more often."
         : undefined,
+    String(firstJob.perDay),
   ),
   {
     ...{ key: "review.files", name: "Files that need this review" },

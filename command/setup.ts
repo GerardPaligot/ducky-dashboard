@@ -14,8 +14,8 @@ import { type Given, type Option } from "./arguments.ts";
 import { type Command, type Own } from "./commands.ts";
 import { confirmed } from "./confirm.ts";
 import { readFields } from "./input.ts";
-import { findProject, projectHere } from "./project.ts";
-import { Failed } from "./service.ts";
+import { findProject, projectHere, SeveralHere } from "./project.ts";
+import { Failed, Refused } from "./service.ts";
 import { clean } from "./text.ts";
 import { rowText as actionText, usageOf, wordsFor, type Row } from "./work.ts";
 
@@ -80,11 +80,31 @@ export const placeNear: Near = async (given, tools) => {
   return { team };
 };
 
+// For what also has something to say without a project. `several` lists those of the folder,
+// when the owner has to choose one for the rest.
+async function placeOrDucky(
+  near: Near,
+  given: Given,
+  tools: Own,
+): Promise<{ scope: Scope; several?: SeveralHere }> {
+  try {
+    return { scope: await near(given, tools) };
+  } catch (error) {
+    if (error instanceof SeveralHere) return { scope: {}, several: error };
+    throw error;
+  }
+}
+
 // Where an action counts, as its row says. Undefined lets the command find the project.
-async function placeOf({ place }: Row, given: Given, tools: Own) {
+async function placeOf({ name, place }: Row, given: Given, tools: Own) {
   if (place === "project" && given.team === undefined) return undefined;
   const near = place === "team" ? placeNear : ofDucky;
-  return (await near(given, tools)).project ?? null;
+  // Only the service knows if a setting is of a project.
+  const { scope } =
+    name === "set"
+      ? await placeOrDucky(near, given, tools)
+      : { scope: await near(given, tools) };
+  return scope.project ?? null;
 }
 
 // The options that are values of an action.
@@ -143,6 +163,25 @@ async function shown(
   return given.json
     ? JSON.stringify(answer)
     : [clean(answer.title), ...answer.sections.map(sectionText)].join("\n\n");
+}
+
+// The same where a project only adds something.
+async function shownAnyway(
+  given: Given,
+  tools: Own,
+  part: SetupPart,
+  near: Near,
+  name?: string,
+) {
+  const { scope, several } = await placeOrDucky(near, given, tools);
+  if (!several) return shown(given, tools, part, { ...scope, name });
+  const text = await shown(given, tools, part, { name }).catch((error) => {
+    // What the owner named can be of a project.
+    throw error instanceof Refused ? several : error;
+  });
+  return given.json
+    ? text
+    : `${text}\n\nWithout what only a project has. ${several.message}`;
 }
 
 const jsonAnswer =
@@ -252,7 +291,7 @@ const group = ({
     const [name, ...more] = words;
     if (word && (name === undefined || more.length))
       throw wrong(`Give one name, such as ${this.example}.`);
-    return shown(given, tools, part, { ...(await near(given, tools)), name });
+    return shownAnyway(given, tools, part, near, name);
   },
 });
 
@@ -274,8 +313,7 @@ export const setupCommands: Command[] = [
     async run(given, tools) {
       const [name, ...more] = given.values;
       if (more.length) throw wrong("Give one group, or none for all of them.");
-      const near = await placeNear(given, tools);
-      return shown(given, tools, "settings", { ...near, name });
+      return shownAnyway(given, tools, "settings", placeNear, name);
     },
   },
   {

@@ -238,7 +238,7 @@ The page of a project has its services at the right. Each one says when Ducky re
 2. Choose **Change** on a line.
 3. Choose **Save**. Ducky checks everything first. If something cannot be used, the form says why and nothing is saved.
 
-This works from your Mac and from a paired device. Only the page on the computer of Ducky can choose [your own list](#use-your-own-task-list).
+This works from your Mac and from a paired device. Only the computer of Ducky can choose [your own list](#use-your-own-task-list), on its page or [with the command](#set-up-ducky-from-a-terminal), and never a paired device.
 
 - **Another task list.** The bots, the workflow, the conversations, the history, and the worktrees stay. An agent that worked on a task of the old list stays on the page, with the link to its task. The list cannot change while a plan, a planned agent, a design, or a workflow of the project still needs it. The form names what must end first. Work that [you wrote yourself](#write-the-work-yourself) needs no list, so it goes on.
 - **An agent tool that you add.** Ducky adds the folder to this tool.

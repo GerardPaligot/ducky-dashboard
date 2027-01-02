@@ -43,6 +43,7 @@ import {
   botFields,
   fieldsOf,
   firstJob,
+  reasonFor,
   type BotField,
 } from "../setup/bot-fields.ts";
 import {
@@ -311,9 +312,10 @@ const change = defineShared({
     });
     const changes = botFields.flatMap((one) => {
       const [was, is] = [before, after].map(({ at, bot }) =>
-        !one.of || one.of(bot) ? one.read(bot, at) : "none",
+        !one.of || one.of(bot) ? one.read(bot, at) : undefined,
       );
-      return stable(unordered(was)) === stable(unordered(is))
+      return stable(unordered(was ?? "none")) ===
+        stable(unordered(is ?? "none"))
         ? []
         : [{ field: one, was, is }];
     });
@@ -325,9 +327,11 @@ const change = defineShared({
       // The new kind says it already.
       hasKind && field.key === "review.use"
         ? []
-        : (field.asks?.(was, is) ?? []),
+        : (reasonFor(field, was, is) ?? []),
     );
-    const lines = changes.map(({ field, is, was }) => lineOf(field, was, is));
+    const lines = changes.map(({ field, is, was }) =>
+      lineOf(field, was ?? "none", is ?? "none"),
+    );
     const written = changes.filter(({ field }) => texts.includes(field.key));
     return madeDraft(plan.path, {
       request: plan.request,
@@ -342,7 +346,7 @@ const change = defineShared({
       prompts: written.length
         ? written.map(({ field, is }) => ({
             name: `${field.name} of ${after.bot.name}`,
-            text: valueWords(is),
+            text: valueWords(is ?? "none"),
           }))
         : undefined,
       seen: seenOf(
@@ -355,8 +359,6 @@ const change = defineShared({
   },
   happened,
 });
-
-const rights = ["comments", "creates-issues", "job.writes", "job.asks"];
 
 const add = defineShared({
   ...{ name: "bot-add", command: "bot", needsCode: true, place: "team" },
@@ -462,12 +464,7 @@ const add = defineShared({
         ...plan.lines,
       ],
       warnings: [
-        ...shown.flatMap((f) =>
-          rights.includes(f.key)
-            ? (f.asks?.(f.key === "job.asks" ? "on" : "off", f.read(bot, at)) ??
-              [])
-            : [],
-        ),
+        ...shown.flatMap((f) => reasonFor(f, undefined, f.read(bot, at)) ?? []),
         ...plan.warnings,
       ],
       prompts: instructions
@@ -550,9 +547,24 @@ const remove = defineShared({
   ),
 });
 
-// The two questions of an old update, which the page shows until they have an answer.
+// The bots that Ducky asks about since an old update.
+const askedAbout = ({ bots }: Context, question: "alike" | "instructed") =>
+  bots
+    .list()
+    .filter(
+      (b) =>
+        !b.deleted && (question === "alike" ? b.alike : b.was === "custom"),
+    );
+
+const kept = z.object({
+  question: z.enum(["alike", "instructed"]),
+  ids: z.array(z.uuid()),
+});
+
+// The two questions of an old update, which the page shows until they have an answer. Nothing
+// asks them again, so each one needs a code.
 const keep = defineShared({
-  ...{ name: "bot-keep", command: "bot", needsCode: false, place: "ducky" },
+  ...{ name: "bot-keep", command: "bot", needsCode: true, place: "ducky" },
   ...{ path: "/api/bots", values: ["question", "bot?..."] },
   about:
     "Keeps bots that an update of Ducky asks about: alike for those that got the same kind, instructed for those that only followed their instructions. Without a bot, all of them.",
@@ -561,41 +573,52 @@ const keep = defineShared({
     bot: z.array(text).max(1000).optional(),
   }),
   async draft(ducky, _, { bot: wanted, question }) {
-    const asked = ducky.bots
-      .list()
-      .filter(
-        (b) =>
-          !b.deleted && (question === "alike" ? b.alike : b.was === "custom"),
-      );
+    const asked = askedAbout(ducky, question);
     const chosen = wanted?.map((one) => named(asked, one, "bot")) ?? asked;
     if (!chosen.length) throw wrong("Ducky does not ask this about a bot now.");
     const names = chosen.map((b) => quoted(b.name)).join(", ");
+    const ids = chosen.map((b) => b.id);
     return madeDraft("/api/bots", {
-      request: { type: "keep", question, ids: chosen.map((b) => b.id) },
+      request: { type: "keep", question, ids },
       title: `Keeps ${names} as they are.`,
+      lines: ["Ducky does not ask this about them again."],
+      seen: lookFor({ question, ids }),
       ...{ target: "bots keep " + question, done: `Kept ${names}.` },
     });
   },
+  happened: lookAt(kept, (ducky, { ids, question }) =>
+    askedAbout(ducky, question).some((b) => ids.includes(b.id))
+      ? "nothing"
+      : "done",
+  ),
 });
 
+const offersNames = (ducky: Context, place: string) =>
+  !ducky.bots.keptNames().includes(place) &&
+  newNames(place, placesOf(ducky), (id) => ducky.projects.enabled().has(id))
+    .length > 0;
+
 const keepNames = defineShared({
-  ...{ name: "bot-keep-names", command: "bot", needsCode: false },
+  ...{ name: "bot-keep-names", command: "bot", needsCode: true },
   ...{ place: "team", path: "/api/bots", values: [] },
   about: "Keeps the names of the bots, so that Ducky offers no new ones here.",
   input: z.strictObject({ team: text.optional() }),
   async draft(ducky, project, { team }) {
     const { sourceId } = placeAsked(ducky, project, team);
-    const places = placesOf(ducky);
-    const place = offerPlace(sourceId, places.follows);
-    const isHere = (id: string) => ducky.projects.enabled().has(id);
-    if (!newNames(place, places, isHere).length)
+    const place = offerPlace(sourceId, placesOf(ducky).follows);
+    if (!offersNames(ducky, place))
       throw wrong("Ducky offers no new names here.");
     return madeDraft("/api/bots", {
       request: { type: "keepNames", sourceId: place },
       title: "Keeps the names of these bots.",
+      lines: ["Ducky does not offer new names here again."],
+      seen: lookFor({ place }),
       ...{ target: "bots names " + place, done: "Your names stay." },
     });
   },
+  happened: lookAt(z.object({ place: resourceId }), ({ bots }, { place }) =>
+    bots.keptNames().includes(place) ? "done" : "nothing",
+  ),
 });
 
 export const botActions: Action[] = [

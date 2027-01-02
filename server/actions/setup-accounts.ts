@@ -1,6 +1,7 @@
 // Which account pays for the work: the default of a project, and the one that takes the place of
 // another on a computer.
 import { z } from "zod";
+import { firstTool } from "../../services/index.ts";
 import { changeLine } from "../../shared/allowed.ts";
 import { resourceId, text } from "../../shared/schema/basics.ts";
 import { toolsOn } from "../../shared/schema/computers.ts";
@@ -31,8 +32,7 @@ const defaultOf = toolRef.extend({ sourceId: resourceId });
 const first = define({
   ...{ name: "account-default", command: "account", needsCode: true },
   ...{ path: "/api/accounts", values: ["tool", "provider", "account"] },
-  about:
-    "Chooses the account of this project for a tool, such as paseo codex work. none removes the choice.",
+  about: `Chooses the account of this project for a tool, such as ${firstTool()} codex work. none removes the choice.`,
   input: z.strictObject({ tool: orchestratorId, provider, account: text }),
   async draft(ducky, { name, sourceId }, { account, provider, tool }) {
     const ref = { orchestrator: tool, provider };
@@ -40,10 +40,10 @@ const first = define({
     const all = Object.entries(names).map(([id, name]) => ({ id, name }));
     const wanted = isNone(account) ? null : named(all, account, "account").id;
     const before = ducky.projects.preferredAccount(sourceId, ref);
-    const label = (id?: string | null) => (id ? (names[id] ?? id) : none);
+    // Ducky saves these lines with the code, so they have the ID and never the name.
     const line = changeLine(
       `Account for ${toolName(ref)} in ${orchestratorNames[tool]}`,
-      ...([label(before), label(wanted)] as const),
+      ...([before ?? none, wanted ?? none] as const),
     );
     return madeDraft("/api/accounts", {
       request: { ...ref, sourceId, account: wanted },
@@ -124,7 +124,7 @@ const allow = defineShared({
       throw wrong(
         `Several tools have this account, so add --tool, or the provider with --stdin: ${found.map(({ ref }) => `${ref.orchestrator} ${ref.provider}`).join(", ")}.`,
       );
-    const { ref, name } = found[0] ?? named(all, account, "account");
+    const { ref } = found[0] ?? named(all, account, "account");
     const key = { ...ref, computer: there.id };
     const orchestrator = services.orchestrators.find(
       (o) => o.id === ref.orchestrator,
@@ -143,12 +143,10 @@ const allow = defineShared({
           `Ducky could not read the accounts on ${there.name}.`,
       );
     const wanted = removes ? undefined : named(listed, other, "account").id;
-    const label = (id?: string) =>
-      id ? (listed.find((a) => a.id === id)?.name ?? id) : none;
     const before = inUse(ducky, { computer: there.id, ref });
     const line = changeLine(
-      `In place of ${name} for ${toolName(ref)} on ${there.name}`,
-      ...([label(before), label(wanted)] as const),
+      `In place of ${ref.account} for ${toolName(ref)} on ${there.name}`,
+      ...([before ?? none, wanted ?? none] as const),
     );
     return madeDraft("/api/stand-ins", {
       request: { ...key, other: wanted ?? null },

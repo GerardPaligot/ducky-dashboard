@@ -120,9 +120,11 @@ const startsBot = (_: At, before: SetupValue, after: SetupValue) =>
     ? "The workflow then starts it by itself."
     : undefined;
 
-// A bot that was deleted does nothing.
-const nameOf = (at: At, id?: string) =>
-  id === author ? author : botsAtPlace(at).find((b) => b.id === id)?.name;
+// A bot that was deleted or got another kind does nothing.
+const nameOf = (at: At, fits: (kind: KindId) => unknown, id?: string) =>
+  id === author
+    ? author
+    : botsAtPlace(at).find((b) => b.id === id && fits(b.kind))?.name;
 
 const inFile = true;
 const work = { group: "workflow", place: "team", inFile } as const;
@@ -145,7 +147,7 @@ const oneBot = (
       ...(byAuthor && { [author]: "Whoever wrote the code" }),
       [none]: "Nobody",
     }),
-  read: (at) => nameOf(at, read(at)) ?? none,
+  read: (at) => nameOf(at, fits, read(at)) ?? none,
   asks: startsBot,
 });
 
@@ -161,6 +163,8 @@ const step = (id: Exclude<TriggerId, "review">): Setting => ({
   edit: (at, value) =>
     save(at, { [id]: value === author ? author : workerNamed(at, value) }),
 });
+
+const canWork = (kind: KindId) => useAt("review", kind);
 
 const workflow: Setting[] = [
   {
@@ -187,11 +191,13 @@ const workflow: Setting[] = [
       kind: "list",
       most: limitsAt(at).reviewers,
       of: botsAtPlace(at)
-        .filter((b) => useAt("review", b.kind))
+        .filter((b) => canWork(b.kind))
         .map((b) => b.name),
     }),
     read: (at) =>
-      (workflowAt(at).review ?? []).flatMap((id) => nameOf(at, id) ?? []),
+      (workflowAt(at).review ?? []).flatMap(
+        (id) => nameOf(at, canWork, id) ?? [],
+      ),
     edit(at, value) {
       const names = wordsIn(value);
       const review = names.flatMap(
@@ -291,7 +297,7 @@ export const mergingAt = ({ places, sourceId }: At) =>
 export const teamAtPlace = ({ places, sourceId }: At) =>
   linkOf(places, sourceId)?.team;
 
-const chiefAt = (at: At) =>
+export const chiefAt = (at: At) =>
   chiefOf(at.places.bots, at.sourceId, workflowAt(at).final);
 
 // What only one place has. The schema refuses what the values do not say, such as a path.

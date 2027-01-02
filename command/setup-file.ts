@@ -2,7 +2,6 @@
 // can hold and what it changes. Here, it is only read and written.
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { setupFile } from "../shared/schema/setup-file.ts";
 import { type Command } from "./commands.ts";
 import { confirmed } from "./confirm.ts";
 import { Failed } from "./service.ts";
@@ -66,6 +65,8 @@ export const setup: Command = {
           ([, value]) => value !== undefined,
         ),
       );
+      // Only loaded here, because it needs much that no other command does.
+      const { setupFile } = await import("../shared/schema/setup-file.ts");
       const answer = await tools
         .service()
         .readOwn("/api/setup/export?" + query, setupFile);

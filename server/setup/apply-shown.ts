@@ -1,7 +1,7 @@
 // What the owner reads before a setup file is applied.
 import { answererOf } from "../../shared/blocked.ts";
 import { plain } from "../../shared/bots.ts";
-import { changeLine } from "../../shared/allowed.ts";
+import { changeLine, valueWords } from "../../shared/allowed.ts";
 import { botDifferences } from "../../shared/follow-differences.ts";
 import { changedBy } from "../../shared/harness.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
@@ -13,7 +13,7 @@ import { stable } from "../../shared/team.ts";
 import { toolName } from "../../shared/tool-names.ts";
 import { type Context } from "../context.ts";
 import { factsOf } from "../team.ts";
-import { botFields } from "./bot-fields.ts";
+import { botFields, reasonFor, type BotField } from "./bot-fields.ts";
 import { fileSettings, isForTeam, ready } from "./file.ts";
 import { differenceText } from "./outcome.ts";
 import { inTeam, none, type At, type Setting } from "./setting.ts";
@@ -21,13 +21,11 @@ import { botsAtPlace } from "./settings-work.ts";
 
 export const valueNow = (setting: Setting, at: At) => ready(setting.read(at));
 
-const rights = [
-  ...["kind", "comments", "creates-issues"],
-  ...["job.writes", "job.asks", "job.when", "job.per-day"],
-];
+// The fields that the lines show with their values. The owner reads every word of a job,
+// because the Chief of Staff follows it.
+const hasValue = ({ key }: BotField) => /^(job|review)\./.test(key);
 
-// What a bot without any right has.
-const noRight = (key: string) => (key === "job.asks" ? "on" : "off");
+const withoutJob = (bot: Bot): Bot => ({ ...bot, job: undefined });
 
 export function botLines(before: At, after: At, named: Set<string>) {
   const was = botsAtPlace(before);
@@ -35,27 +33,22 @@ export function botLines(before: At, after: At, named: Set<string>) {
     bot,
     old: was.find((b) => b.id === bot.id),
   }));
-  const read = (bot: Bot | undefined, at: At, key: string) => {
-    const field = botFields.find((f) => f.key === key)!;
-    return bot && (!field.of || field.of(bot))
-      ? field.read(bot, at)
-      : undefined;
-  };
-  const reviews = ["review.files", "review.lines", "review.use"];
+  const read = (bot: Bot | undefined, at: At, field: BotField) =>
+    bot && (!field.of || field.of(bot)) ? field.read(bot, at) : undefined;
   const lines = all.flatMap(({ bot, old }) => {
     const changes = [
-      ...(old ? botDifferences(old, bot).map(differenceText) : []),
-      ...reviews.flatMap((key) => {
-        const [a, b] = [read(old, before, key), read(bot, after, key)];
-        return b === undefined || stable(a) === stable(b) || (!old && !b.length)
-          ? []
-          : [
-              changeLine(
-                botFields.find((f) => f.key === key)!.name,
-                a ?? none,
-                b,
-              ),
-            ];
+      ...(old
+        ? botDifferences(...([withoutJob(old), withoutJob(bot)] as const)).map(
+            differenceText,
+          )
+        : []),
+      ...botFields.filter(hasValue).flatMap((field) => {
+        const [a, b] = [read(old, before, field), read(bot, after, field)];
+        if (b === undefined || valueWords(a ?? none) === valueWords(b))
+          return [];
+        return old
+          ? changeLine(field.name, a ?? none, b)
+          : `${field.name}: ${valueWords(b)}`;
       }),
     ];
     if (!old)
@@ -66,12 +59,14 @@ export function botLines(before: At, after: At, named: Set<string>) {
   });
   const warnings = all.flatMap(({ bot, old }) =>
     botFields.flatMap((field) => {
-      if (!rights.includes(field.key) || (!old && field.key === "kind"))
-        return [];
-      const is = read(bot, after, field.key);
-      const had = read(old, before, field.key) ?? noRight(field.key);
-      if (is === undefined || stable(is) === stable(had)) return [];
-      const reason = field.asks?.(had, is);
+      if (field.right === undefined && field.key !== "kind") return [];
+      const reason = reasonFor(
+        ...([
+          field,
+          read(old, before, field),
+          read(bot, after, field),
+        ] as const),
+      );
       return reason ? [`${bot.name}: ${reason}`] : [];
     }),
   );

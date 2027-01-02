@@ -39,6 +39,9 @@ const isNamed = ({ id, name }: Project, wanted: string) =>
     (known) => known.toLowerCase() === wanted.toLowerCase(),
   );
 
+// Several projects share the folder of the command.
+export class SeveralHere extends Failed {}
+
 // What the owner does first, in a Ducky without a project.
 export const noProject =
   "Ducky has no project yet. Add one with ducky project add <folder>.";
@@ -76,7 +79,7 @@ async function lookFor(
     wanted === undefined ? p.here : isNamed(p, wanted),
   );
   if (found.length > 1)
-    throw new Failed(
+    throw new (wanted === undefined ? SeveralHere : Failed)(
       1,
       (wanted === undefined
         ? "This folder has several projects, so choose one with --project:"

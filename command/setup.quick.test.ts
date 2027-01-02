@@ -100,6 +100,27 @@ test("A command works in a folder without a project, when it can", async () => {
   );
 });
 
+test("Where a folder has several projects, the rest needs no choice", async () => {
+  const two = [app, { ...app, id: "p2", name: "Site" }];
+  const { asked, ducky, sent } = terminal(two);
+  const shown = await ducky("settings", "limits");
+  assert.equal(asked.at(-1), "/api/setup/settings?name=limits");
+  assert.match(String(shown), /Without what only a project has\. .*\n.*App/);
+  assert.equal(await ducky("account", "--json"), JSON.stringify(answer));
+  await ducky("set", "limits.agents", "2");
+  assert.deepEqual(sent, [
+    [
+      "/api/actions",
+      {
+        action: "set",
+        input: { setting: "limits.agents", value: ["2"] },
+      },
+    ],
+  ]);
+  await assert.rejects(ducky("learned"), /several projects/);
+  await assert.rejects(ducky("setup", "export"), /several projects/);
+});
+
 test("A command says what is wrong before it asks Ducky", async () => {
   const { asked, ducky } = terminal([app]);
   for (const [args, reason] of [

@@ -4,7 +4,11 @@ import { test } from "node:test";
 import { refuses, terminal, twice } from "../../command/flow.fixture.ts";
 import { type KnownAccount } from "../orchestrators/index.ts";
 import { farWorld } from "../computers/world.fixture.ts";
+import { actions } from "../actions/index.ts";
 import { known } from "../lost.fixture.ts";
+import { folderRepository } from "../../services/none/index.ts";
+import { app, first } from "../../shared/follow.fixture.ts";
+import { invented } from "./setup.fixture.ts";
 import { type Services } from "../services.ts";
 import { world } from "../workflows.fixture.ts";
 
@@ -56,6 +60,15 @@ test("A computer is added, turned on, changed, checked and turned off", async (t
 
 test("A computer that joined is added by its name, and its pairing is removed", async (t) => {
   const f = await farWorld(t, {}, "paseo", { isJoined: true, runs: false });
+  const removed: string[] = [];
+  f.w.services.relay = {
+    ...f.w.services.relay!,
+    remove(id: string) {
+      removed.push(id);
+      f.pairings.splice(0);
+    },
+  } as Services["relay"];
+  await f.w.restart();
   const { act } = terminal(f.w);
   const [joined] = f.pairings;
   f.w.services.computers!.change(() => []);
@@ -64,6 +77,59 @@ test("A computer that joined is added by its name, and its pairing is removed", 
   assert.match(shown.warnings.join(" "), /They get your tasks/);
   const [saved] = f.w.services.computers!.saved();
   assert.deepEqual([saved.on, saved.pairing], [true, joined.id]);
+  const unpair = ["computer", "unpair", joined.name];
+  const gone = await known(f.w)(act, ...unpair);
+  assert.match(gone.shown.lines[0], /can not run agents/);
+  assert.match(gone.shown.warnings[0], /^Ducky cannot reach /);
+  assert.deepEqual(removed, [joined.id]);
+  await refuses(act, unpair, /There is no paired computer/);
+});
+
+test("A project is brought to another computer, when it can be there", async (t) => {
+  const f = await farWorld(t, {}, "paseo", { bare: true, runs: false });
+  const { act, ducky } = terminal(f.w);
+  const [{ name }] = f.w.services.computers!.saved();
+  const clone = ["project", "clone", name];
+  const sent = async (...args: string[]) => {
+    const asked = await act(...clone, ...args, "--json");
+    assert.equal(asked.code, 0, asked.text);
+    return JSON.parse(asked.text).shown.lines[0];
+  };
+  assert.match(await sent(), /^It clones example\/app into ~\/ducky\/app /);
+  assert.equal(await sent("~/work/app"), "It uses the clone at ~/work/app.");
+  await refuses(act, [...clone, "work/app"], /whole path/);
+  assert.equal((await act("computer", "off", name)).code, 0);
+  await refuses(act, clone, /computer on/);
+  await twice(act, "computer", "on", name);
+
+  // The folder there is a clone of this project already.
+  const there = f.there.folder("/srv/app");
+  await known(f.w)(act, ...clone, there);
+  assert.match(await ducky("project", "show", "App"), new RegExp(name));
+  await refuses(act, clone, /already on/);
+});
+
+test("A project without a service for its code needs its folder there", async () => {
+  const project = {
+    ...invented({ places: first() }).projects.list()[0],
+    repository: folderRepository(app),
+  };
+  const computers = {
+    saved: () => [{ id: "one", name: "Studio", on: true }],
+    nameOf: () => "Studio",
+  };
+  const ducky = invented({
+    places: first(),
+    more: { services: { computers } },
+  });
+  const { draft } = actions.find((a) => a.name === "project-clone")!;
+  const ask = (folder?: string) =>
+    draft(ducky, project as never, { computer: "Studio", folder }, () => "");
+  await assert.rejects(ask(), /no service for its code/);
+  const made = await ask("~/app");
+  assert.deepEqual("request" in made && made.request, {
+    ...{ projectId: project.id, computer: "one", folder: "~/app" },
+  });
 });
 
 test("An account of a computer takes the place of one that it does not have", async (t) => {
@@ -77,7 +143,8 @@ test("An account of a computer takes the place of one that it does not have", as
   const allow = ["account", "allow", far, "codex"];
   await refuses(act, [...allow, "other"], /There is no account/);
   const { shown } = await known(f.w)(act, ...allow, "usual");
-  assert.match(shown.lines[0], /none → usual@example\.com/);
+  // A name can be an email address, and Ducky saves the line.
+  assert.match(shown.lines[0], /In place of codex .*: none → usual$/);
   assert.match(await ducky("account"), /Allowed on other computers\n.*usual/);
   await known(f.w)(act, ...allow, "none");
   assert.doesNotMatch(await ducky("account"), /Allowed on other computers/);
