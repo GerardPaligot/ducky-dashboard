@@ -53,7 +53,7 @@ test("ducky refuse reaches the designer there", async (t) => {
   assert.equal((await shown()).kind, "working");
 });
 
-test("A second opinion reaches the designer there once", async (t) => {
+test("A second opinion reaches the designer there once, also after its computer was away", async (t) => {
   const f = await farWorld(t);
   const { id, shown, tree } = await designed(f);
   const challenger: Bot = {
@@ -75,6 +75,10 @@ test("A second opinion reaches the designer there once", async (t) => {
   f.set("far-" + request.requestId, { status: "done" });
   const { message, version } = (await detail()).opinion;
   const sent = { type: "send", id, requestId: randomUUID(), version, message };
+  f.there.become("away");
+  refused(await f.w.post("designs", sent), 409, /does not answer/);
+  f.there.become("ready");
+  assert.equal(f.state.sent.length, 0);
   for (let i = 0; i < 2; i++) {
     const { status, body } = await f.w.post("designs", sent);
     assert.equal(status, 200, JSON.stringify(body));

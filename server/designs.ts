@@ -646,6 +646,8 @@ export function createDesigns(
         : refuse(409, "This launch ID was already used.");
     const found = await find(id);
     const { catalog, design, heard, launch, project } = found;
+    const problem = await whyUnsendable(found);
+    if (problem) return refuse(catalog.errors.length ? 502 : 409, problem);
     if (
       heard?.text?.version !== version ||
       message !== opinionMessage(design.path, heard.path)
@@ -654,8 +656,6 @@ export function createDesigns(
         409,
         "The opinion changed since the page showed it. Nothing was sent. Read it again, then send it.",
       );
-    const problem = await whyUnsendable(found);
-    if (problem) return refuse(catalog.errors.length ? 502 : 409, problem);
     const { opinions } = design;
     // A crash can come before the message, and then it does not count as sent.
     designs.change(id, {
