@@ -1,3 +1,4 @@
+import { whatIsLeft } from "../before/left.ts";
 import { guard } from "./sources/guard.ts";
 import { createLimits } from "./sources/limits.ts";
 import { mkdirSync } from "node:fs";
@@ -133,9 +134,18 @@ try {
 ducky.watch();
 // The launcher is the same file for the agents that started before, so they get the socket too.
 // Nobody waits for it, and it never rejects.
-void (services.updates ? services.command.install() : services.command.at());
+void (services.updates
+  ? services.command.install()
+  : services.command.at().catch(() => {}));
 openDashboard({
   isInstalled: !!services.updates,
   note: failures.note,
   run: () => runDashboard({ socket: doors.dashboard, note: failures.note }),
 });
+if (services.updates)
+  try {
+    const left = whatIsLeft({ dbPath, door: doors.command });
+    failures.note("From before the dashboard: " + left);
+  } catch {
+    // Only the owner reads it, to know when that code can go.
+  }

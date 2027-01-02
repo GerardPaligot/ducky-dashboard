@@ -5,6 +5,7 @@ import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
+import { seePrompts } from "./lib/bots.mjs";
 
 // The demo plays the server, so nothing here starts an agent or opens a pull request.
 const reviewing = 61;
@@ -100,13 +101,13 @@ await proveDemo(async (demo) => {
       text.replace(/\s+/g, " ").trim(),
     );
   const promptTabs = async () => {
-    await button("See the full prompts").click();
+    await seePrompts(dialog);
     const names = await dialog.getByRole("tab").allTextContents();
     await button("Back").click();
     return names;
   };
   const promptOf = async (name) => {
-    await button("See the full prompts").click();
+    await seePrompts(dialog);
     await dialog.getByRole("tab", { name, exact: true }).click();
     const text = dialog.getByRole("tabpanel", { name }).locator("pre");
     return { text: await text.innerText(), pre: text };

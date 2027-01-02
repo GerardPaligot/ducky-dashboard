@@ -133,10 +133,10 @@ await eachCase("ideas", cases, ideas.length, async (idea, built) => {
   });
   const started = Date.now();
   await runAgent(
-    [fillEnd(prompt, ducky.address, key), names].filter(Boolean).join("\n"),
+    [fillEnd(prompt, key), names].filter(Boolean).join("\n"),
     built,
     {
-      ...{ longest: 15 * 60_000, model, more: sending.more(built) },
+      ...{ ducky, longest: 15 * 60_000, model, more: sending.more(built) },
       tools: [...sending.tools, "Bash(node:*)", "Bash(cp:*)", "Bash(mkdir:*)"],
     },
   );

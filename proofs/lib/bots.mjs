@@ -27,10 +27,22 @@ export const mate = (dialog, name) =>
     name: new RegExp(`^${name}( (${names}))?( As planned)?$`),
   });
 
+// Shows the prompts, once the service wrote them for what the form has now.
+export async function seePrompts(dialog) {
+  await dialog
+    .getByRole("button", { name: "See the full prompts", exact: true })
+    .click();
+  for (const text of [/^Preparing the (next|prompts)/, /^The prompts are not/])
+    await dialog
+      .locator("pre, small")
+      .filter({ hasText: text, visible: true })
+      .waitFor({ state: "detached" });
+}
+
 // What the form would send, one text for each tab. It then returns to the form.
 export async function readPrompt(dialog, tab = "Start") {
   const button = (name) => dialog.getByRole("button", { name, exact: true });
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   await dialog.getByRole("tab", { name: tab, exact: true }).click();
   // The panel of the tab before it can stay for a moment.
   const panel = dialog.getByRole("tabpanel", { name: tab, exact: true });

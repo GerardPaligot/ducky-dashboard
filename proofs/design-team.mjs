@@ -3,6 +3,7 @@ import { defaultFormat } from "../shared/designs.ts";
 import { proveDemo } from "./lib/demo.mjs";
 import { viewsOf } from "./lib/views.mjs";
 import { designTools } from "./lib/designs.mjs";
+import { seePrompts } from "./lib/bots.mjs";
 
 // Who writes the design, and in which format.
 await proveDemo(async (demo) => {
@@ -53,14 +54,14 @@ await proveDemo(async (demo) => {
   assert.equal(await direction.inputValue(), "Read the rules from one file.");
   assert.match(await readPrompt("Design"), /Write one page\./);
   // This project has no workflow, and the design does not need one.
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.deepEqual(await dialog.getByRole("tab").allInnerTexts(), [
     "Design",
     "Build",
   ]);
   await dialog
     .getByText(
-      "marked in the prompts: the name of the file of the design, the address of Ducky and the key of this task.",
+      "marked in the prompts: the name of the file of the design, the command of Ducky and the key of this task.",
     )
     .waitFor();
   await button("Back").click();

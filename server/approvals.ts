@@ -81,7 +81,6 @@ export function createApprovals(
     "launchFor" | "returns" | "start" | "talking" | "turnOf"
   >,
   linkedAgents: Agents["linkedAgents"],
-  address: () => string,
   { isGone }: Pick<typeof outsideDesigns, "isGone"> = outsideDesigns,
 ) {
   const { checks, designs, projects, workflows } = stores;
@@ -355,7 +354,7 @@ export function createApprovals(
                 checks.saveKey(check.id, hashOf(key));
                 return talking.message(
                   ...([run.id, check.id, "design"] as const),
-                  fillApproval(prompt, address(), key),
+                  fillApproval(prompt, key),
                 );
               },
             },

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { bot } from "./lib/bots.mjs";
+import { bot, seePrompts } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
@@ -80,7 +80,7 @@ await proveDemo(async (demo) => {
 
   // Escape leaves the prompts, also after a click beside them, and keeps the form.
   await known.fill("Keep the units.");
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   await dialog.getByRole("heading", { name: "The full prompts" }).click();
   await page.keyboard.press("Escape");
   await dialog.getByRole("tabpanel").waitFor({ state: "detached" });

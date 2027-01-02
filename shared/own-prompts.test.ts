@@ -31,7 +31,7 @@ const event = (n: number, title = "Issue"): SavedEvent => ({
 
 const ask = (more: Partial<ChooserFacts> = {}) =>
   chooserPrompt({
-    ...{ address: "http://127.0.0.1:4000", key: "the-key" },
+    ...{ key: "the-key" },
     ...{ events: [event(1)], bots: [], now: "2026-01-01T10:00:00Z", ...more },
   });
 
@@ -123,7 +123,7 @@ test("A reason stays in its quote, and a fork brings its rule", () => {
 test("The question says the limits of an answer, as the refusal does", () => {
   const text = chooserPrompt({
     ...{ now: "2026-01-01T10:00:00.000Z", events: [], bots: [] },
-    ...{ address: "http://127.0.0.1:1", key: "k" },
+    ...{ key: "k" },
   });
   for (const rule of howToAnswer.rules) assert.ok(text.includes(rule), rule);
 });

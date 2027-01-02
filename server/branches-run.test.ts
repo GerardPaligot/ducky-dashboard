@@ -138,7 +138,10 @@ test("A prompt that was approved before two names works with the usual one", asy
   w.write(request);
   await w.observe();
   assert.equal(w.state.sent.length, 1);
-  assert.doesNotMatch(w.state.sent[0].prompt, /Bearer [\w-]{43}".*api\/branch/);
+  assert.doesNotMatch(
+    w.state.sent[0].prompt,
+    /api\/branch .*Bearer [\w-]{43}"/,
+  );
   w.end(w.agent(request.requestId));
   w.openPull(request);
   await w.observe();

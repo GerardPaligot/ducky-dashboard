@@ -2,8 +2,7 @@ import { codeServices, codeOf } from "../services/index.ts";
 // The final check of a workflow: what its agent is told, where a check is, and what
 // Ducky never merges by itself.
 import { askRules } from "./asking.ts";
-import { onlyCurl, readCall, sameCall } from "./call.ts";
-import { leadBlanks } from "./chat.ts";
+import { readCall, sameCall } from "./call.ts";
 import { cleanupGoal } from "./garden.ts";
 import { lateLine } from "./schema/later.ts";
 import { lessonsGoal } from "./lessons.ts";
@@ -36,7 +35,6 @@ export const checkPath = "/api/check";
 
 // These stand for what only the agent gets, when it starts.
 export const checkBlanks = {
-  address: leadBlanks.address,
   key: "<key of this check>",
   missing: "<what is missing>",
 };
@@ -162,15 +160,12 @@ const unchangedText =
 // What the owner wrote comes after the blanks are filled, so that nothing is filled in it.
 export const fillCheck = (
   prompt: string,
-  address: string,
   key: string,
   words: OwnerWords[] = [],
   unchanged = false,
 ) =>
   [
-    prompt
-      .replaceAll(checkBlanks.address, () => address)
-      .replaceAll(checkBlanks.key, () => key),
+    prompt.replaceAll(checkBlanks.key, () => key),
     ...(unchanged ? [unchangedText] : []),
     ...(words.length ? ownerSection(words) : []),
   ].join("\n");
@@ -251,10 +246,10 @@ export function checkMethod(
   const goal = taskId ? "task" : "goal";
   // Without a code service, there is no pull request, no CI and no merge.
   const { command, none } = codeOf(repository);
-  const call = readCall(checkBlanks, checkPath);
+  const call = readCall(checkBlanks.key, checkPath);
   return [
     `You are the last one who looks at this work. ${none ? `It stays on ${hereIn(computer)}, and its owner takes it` : "It can be merged"} after your answer, so read the ${goal}, the whole change${none ? "" : " and CI"} yourself, and compare each report of the bots with them.`,
-    `${runNothing} Make no copy of the project to run it. Use only Git${none ? "" : `, ${command}`} and ${onlyCurl}, to read.`,
+    `${runNothing} Make no copy of the project to run it. Use only Git${none ? "" : `, ${command}`} and the command of Ducky, to read.`,
     none
       ? `1. Read what Ducky knows with \`${call}\`: the ${goal}, the commit of the work, where the change starts, the design, the reports, the findings of the review, and the earlier answers.`
       : `1. Read what Ducky knows with \`${call}\`: the ${goal}, CI, the open comments, the design, the reports, the commit that was reviewed, and the earlier answers.`,

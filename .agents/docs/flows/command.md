@@ -17,18 +17,18 @@ The command runs apart from the server, also on another computer. It imports onl
 
 ## How it gets on a computer
 
-1. `server/command.ts` packs `command/` into `ducky.mjs` with esbuild, and writes the launcher `ducky` beside it. The launcher has the address, the socket and the path of Node.js. Its second line is a hash of all of them, so the same one is not written again elsewhere.
-2. `at(computer)` gives the path of the launcher, and runs `version` first. Each connection of a computer tries once, and the starts at the same time share it. After a failure it gives nothing, and the log has one line with the number of the computer.
+1. `server/command.ts` packs `command/` into `ducky.mjs` with esbuild, and writes the launcher `ducky` beside it. The launcher has the socket and the path of Node.js, and on another computer the address too. Its second line is a hash of all of them, so the same one is not written again elsewhere.
+2. `at(computer, keyFile)` gives the path of the launcher. Each start and each message with a key first runs `version` there, then `ask /api/none`, which shows that it reaches the service. If one of them fails, it throws `NotStarted` with what to do, and nothing starts. It remembers a failure for one minute. A computer that is away is a wait, as everywhere.
 3. `install()` adds the link `~/.local/bin/ducky`. Only the installed version calls it. `server/command-link.ts` replaces and removes only a link of Ducky. `deploy/setup-run.mjs` uses it for a removal and for a first installation that failed.
 
 The folder is `<database>-command`, so a copy with its own database has its own command.
 
 ## How an agent gets it
 
-The prompts that the owner approves have `curl`, and `checkPrompt` compares them, so their text must not change. `sendCall` and `readCall` in `shared/call.ts` write every call. `server/keys.ts` hands a prompt over, and `withCommand` then turns each call with this key into `ducky ask <path> [--send] --key <file>`. Text of the owner that looks like a call has no key, so it stays.
+`sendCall` and `readCall` in `shared/call.ts` write every call, with the blank `<command of Ducky>` and the blank of the key. The owner approves this text. `server/keys.ts` hands a prompt over: it writes the file of the key, and `giveCommand` puts the command and that file in each call that has this key. Text of the owner that looks like a call has no key, so it stays.
 
-- Write a new call only with `shared/call.ts`. `server/keys-command.test.ts` fails when a prompt keeps a `curl`.
-- `curl` stays for a computer that cannot run the command, and for the agents that started before an update. Never remove its address, its files or its socket.
+- Write a new call only with `shared/call.ts`. `server/keys-command.test.ts` fails when a prompt has a `curl`.
+- An agent never gets `curl`. Only one that started before the prompts had the command still uses it. `before/prompts.ts` changes the calls of a prompt that was approved before, when it is compared and when it is sent, and `before/README.md` says when this can go.
 - `ask` prints the answer as it came. A refusal goes to the output too, and ends with 1, because the agent has to read it.
 
 ## Who can use a command

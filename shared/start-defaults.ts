@@ -1,5 +1,6 @@
-// What a start of the command has before the owner changes anything, and the whole of it. It
-// decides nothing that the form decides too: both take that from `start-build.ts`.
+// What a start of the command has before the owner changes anything, and the choices of it. It
+// decides nothing that the form decides too: both take that from `start-build.ts`, which also
+// writes the prompts.
 import { canPlan } from "./plans.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
@@ -7,15 +8,18 @@ import { kindsWith } from "./schema/kinds.ts";
 import { type Condition } from "./schema/plans.ts";
 import { profileOf, type ProfileId } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
+import {
+  type StepIds,
+  type TeamChoices,
+  type Unwritten,
+} from "./schema/prompts.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { type Task } from "./schema/tasks.ts";
 import { mostUseful } from "./uses.ts";
 import { designRequest } from "./workflows-bots.ts";
 import {
-  callOf,
   designersOf,
-  finalOf,
   firstBot,
   firstSteps,
   firstTeam,
@@ -23,12 +27,9 @@ import {
   refineOf,
   requestOf,
   reviewGoes,
-  teamOf,
   usesFor,
   type Setup,
   type StartChoices,
-  type StepIds,
-  type TeamChoices,
 } from "./start-build.ts";
 
 // What both sides know before a start.
@@ -129,9 +130,17 @@ export function startDefaults(facts: StartFacts, ask: StartAsk = {}) {
   };
 }
 
-// The whole start: where it goes, what it sends, and every prompt that the owner can read.
-export function buildStart(
-  choices: {
+// The choices of the command as the form sends them, before anybody wrote a prompt.
+export function askedStart(
+  {
+    agent,
+    awaited,
+    comments,
+    design,
+    refine,
+    team,
+    undesigned,
+  }: {
     agent: Omit<StartChoices, "design" | "requestId">;
     // Who writes the design that comes first, with what the owner has to say about it.
     design?: {
@@ -140,51 +149,26 @@ export function buildStart(
     };
     undesigned?: string;
     team: TeamChoices;
+    // Who posts the reviews of the team.
+    comments?: Commenter;
     refine?: boolean;
     awaited?: Condition;
   },
-  {
-    base,
-    comments,
-    ...facts
-  }: StartFacts & {
-    // The default branch, and who posts the reviews.
-    base?: string;
-    comments?: Commenter;
-  },
+  facts: Pick<StartFacts, "pr" | "project" | "task">,
   {
     design: designId,
     launch: requestId,
     ...ids
-  }: StepIds & {
-    launch: string;
-    design: string;
-  },
-) {
-  const { agent, awaited, design, refine, undesigned } = choices;
-  const { overview, project, task } = facts;
-  const request = requestOf(
+  }: StepIds & { launch: string; design: string },
+): Unwritten {
+  const launch = requestOf(
     { ...agent, requestId, design: design && "first" },
     facts,
   );
-  const team = teamOf(project, request, {
-    ...{ data: overview, designed: !!design, choices: choices.team, ids },
-    tasks: task && [task],
-  });
-  // A reviewer that cannot post never starts in silence.
-  const isReady = !team.on || (!!base && (!team.posting || !!comments));
-  const workflow = team.on ? team.after(base ?? "", comments) : undefined;
-  const designing =
-    design && designRequest(request, design.bot, design.direction, designId);
-  const { designer, launch, prompts } = finalOf(
-    { ...{ request, workflow, undesigned, designing }, designs: !!design },
-    facts,
-  );
   return {
-    ...{ isReady, request, team, prompts },
-    call: callOf(launch, {
-      ...(workflow && team.beside),
-      ...{ designer, refine, awaited },
-    }),
+    ...{ launch, undesigned, refine, awaited },
+    designer:
+      design && designRequest(launch, design.bot, design.direction, designId),
+    team: { choices: team, ids, comments },
   };
 }

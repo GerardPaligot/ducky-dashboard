@@ -24,7 +24,6 @@ import {
 } from "../../../shared/schema/local.ts";
 import { isTeamId } from "../../../shared/schema/team.ts";
 import {
-  type ProjectStart,
   type ShownRun,
   type WorkflowRequest,
 } from "../../../shared/schema/workflows.ts";
@@ -436,18 +435,15 @@ function endReview(id: string, requestId: string) {
   );
 }
 
+// The default branch of a project.
+export const baseOf = (project: { repository: string }) =>
+  project.repository === repository ? "develop" : "main";
+
 export const workflows: Route[] = [
   {
     method: "GET",
     path: "/api/projects/:id/merged",
     answer: ({ params }) => projectOf(params.id) && merged,
-  },
-  {
-    method: "GET",
-    path: "/api/projects/:id/start",
-    answer: ({ params }): ProjectStart => ({
-      base: projectOf(params.id).repository === repository ? "develop" : "main",
-    }),
   },
   {
     method: "GET",

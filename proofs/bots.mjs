@@ -4,7 +4,7 @@ import { withServices } from "../shared/services.ts";
 import { architectureMethod } from "../shared/architecture.ts";
 import { kinds } from "../shared/schema/kinds.ts";
 import { allParts } from "../shared/schema/parts.ts";
-import { bot } from "./lib/bots.mjs";
+import { bot, seePrompts } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
@@ -285,7 +285,7 @@ await proveDemo(async (demo) => {
   const review = await readPrompt();
   assert(review.includes(architectureMethod(codeOf(), allParts)));
   assert(review.endsWith("\nThe rules of the kitchen are in `docs/rules.md`."));
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.deepEqual(
     await dialog.getByRole("tabpanel").locator("mark").allInnerTexts(),
     ["<how to read the approved design>"],

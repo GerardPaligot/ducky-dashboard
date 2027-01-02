@@ -104,7 +104,6 @@ export function createWorkflows(
   ) => Promise<Snapshot>,
   readProject: ReadProject,
   // Where an agent on this Mac reaches Ducky.
-  address: () => string,
   // Ducky merged a pull request by itself.
   merged: (projectId: string) => void,
   talks: Talks,
@@ -120,7 +119,7 @@ export function createWorkflows(
   const turns = createTurns(services, stores);
   const { turnOf } = turns;
   const starts = createStarts(services, stores, slots, {
-    ...{ address, directory, does, linkedAgents, projectSnapshot },
+    ...{ directory, does, linkedAgents, projectSnapshot },
   });
   const {
     catalogAndAgents,
@@ -134,7 +133,7 @@ export function createWorkflows(
   } = starts;
 
   const talking = createTalking(stores, talks, {
-    ...{ address, directory, launchFor, services, start, turnOf },
+    ...{ directory, launchFor, services, start, turnOf },
   });
   const pulls = createPulls(services, stores, turnOf);
   const { accept, branchesFor, openingByHand } = pulls;
@@ -152,7 +151,7 @@ export function createWorkflows(
   const { endHere, lookingHere, noteEnd } = onMac;
   const { chooseAgain, chooseFirst, dropChoice } = createChoice(
     ...([services, stores] as const),
-    { address, launchFor, start, talking, turnOf },
+    { launchFor, start, talking, turnOf },
   );
   const reviewing = createReviews(services, stores, {
     ...{ chooseFirst, directory, startLocal, turnOf, wasStarted },
@@ -172,7 +171,7 @@ export function createWorkflows(
   const final = createFinal(
     services,
     stores,
-    { address, directory, heldAt, merged, talking, turnOf },
+    { directory, heldAt, merged, talking, turnOf },
     starts,
     conflicts,
   );
@@ -183,11 +182,11 @@ export function createWorkflows(
   const improving = createImprovements(services, stores, starts);
 
   const unblock = createUnblock(services, stores, {
-    ...{ launchFor, start, turnOf, address, talking },
+    ...{ launchFor, start, turnOf, talking },
   });
 
   const ending = createCompletions(services, stores, {
-    ...{ address, launchFor, mergesFor, start, talking, turnOf },
+    ...{ launchFor, mergesFor, start, talking, turnOf },
     ...{ completed: merged, lastSeen, readProject },
   });
   const shown = createShownWork(services, stores);

@@ -17,7 +17,7 @@ export const chosen = "fix/alex/round-total";
 
 // The key that a prompt has to name the branch.
 export const keyOf = (prompt: string) =>
-  /Bearer ([\w-]{43})".*\/api\/branch /.exec(prompt)?.[1];
+  /ask \/api\/branch .*?Bearer ([\w-]{43})"/.exec(prompt)?.[1];
 
 export async function sendName(
   { page }: Pick<World, "page">,
@@ -39,7 +39,7 @@ export async function sendName(
 export function lateKey(t: TestContext, w: World, request: ApprovedLaunch) {
   const stores = openStores(w.dbPath);
   t.after(() => stores.close());
-  return giveNameKey(stores, "", request.requestId, nameBlanks.key);
+  return giveNameKey(stores, request.requestId, nameBlanks.key);
 }
 
 export function namesIn(dbPath: string): BranchName[] {

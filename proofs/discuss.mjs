@@ -24,7 +24,11 @@ const parts = (demo) => {
     question: form.getByLabel("Your question (optional)"),
     send: button("Send to the Assistant"),
     start: button("Start conversation"),
-    prompt: () => form.locator("pre").textContent(),
+    async prompt() {
+      // The button waits for the text of what is written now.
+      await form.locator("button.primary:enabled").waitFor();
+      return form.locator("pre").textContent();
+    },
     toast: (text) => page.locator(".toast").getByText(text).waitFor(),
     // From the first tab of the project.
     async openCard(title) {

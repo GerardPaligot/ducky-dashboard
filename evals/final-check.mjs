@@ -193,7 +193,6 @@ async function play(made, one) {
 function promptFor(
   { commit, start, url },
   { cleanup, files, owner = [], title },
-  address,
 ) {
   const request = {
     ...{ requestId: crypto.randomUUID(), projectId: project.id },
@@ -218,14 +217,11 @@ function promptFor(
     },
     request,
   );
-  const ask = [
-    fillCheck(launchPrompt(request, data), address, key, words),
-    names,
-  ]
+  const ask = [fillCheck(launchPrompt(request, data), key, words), names]
     .filter(Boolean)
     .join("\n");
   // The first message of the conversation is not there, as after a long one.
-  return talkMessage(request.requestId, "check", ask, address, "none");
+  return talkMessage(request.requestId, "check", ask, "none");
 }
 
 const problemsOf = ({ expected }, { answer, lines }, commands) => {
@@ -259,17 +255,13 @@ await eachCase("final-check", cases, 4, async (one, built) => {
   const made = build(built, one);
   const ducky = await play(made, one);
   const started = Date.now();
-  const { error, stdout } = await runAgent(
-    promptFor(made, one, ducky.address),
-    built,
-    {
-      ...{ longest: 10 * 60_000, model, tools: sending.tools },
-      more: [
-        ...sending.more(built),
-        ...["--output-format", "stream-json", "--verbose"],
-      ],
-    },
-  );
+  const { error, stdout } = await runAgent(promptFor(made, one), built, {
+    ...{ ducky, longest: 10 * 60_000, model, tools: sending.tools },
+    more: [
+      ...sending.more(built),
+      ...["--output-format", "stream-json", "--verbose"],
+    ],
+  });
   const { commands, last } = saidBy(stdout);
   const said = error ? `${error.message}\n${last}` : last;
   ducky.close();

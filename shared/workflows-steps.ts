@@ -332,6 +332,8 @@ export function stepsAfter(
       update?: boolean;
     };
   },
+  // Without it, each prompt is empty: only who does what.
+  writes = true,
 ): NextSteps {
   const { repository } = project;
   // Every step is on the computer of the launch.
@@ -350,10 +352,12 @@ export function stepsAfter(
     updates?: true,
   ) => ({
     ...step,
-    prompt: promptWithBlanks(step, {
-      ...{ project, branch, base, inDucky, existingAgentId, tasks, updates },
-      ...{ fix: ids.fix, parts },
-    }),
+    prompt: writes
+      ? promptWithBlanks(step, {
+          ...{ project, branch, base, inDucky, existingAgentId, tasks },
+          ...{ fix: ids.fix, parts, updates },
+        })
+      : "",
   });
   const byBot = (
     requestId: string,
@@ -414,7 +418,9 @@ export function stepsAfter(
     ...(inDucky && {
       local: {
         requestId: ids.commit ?? "",
-        prompt: commitPrompt(branch, base, stays, request.computer),
+        prompt: writes
+          ? commitPrompt(branch, base, stays, request.computer)
+          : "",
         ...(stays && { stays: true as const }),
       },
     }),
@@ -437,19 +443,23 @@ export function stepsAfter(
       workflow.openPR && !stays
         ? {
             requestId: ids.open,
-            prompt: publishPrompt(
-              {
-                ...{ repository, branch, base, files: 0, draft: false },
-                asks: true,
-                ...{ taskId: request.taskId, partOf },
-                reviewed: inDucky
-                  ? {
-                      summary: local?.summary ? localBlanks.summary : undefined,
-                    }
-                  : undefined,
-              },
-              false,
-            ),
+            prompt: !writes
+              ? ""
+              : publishPrompt(
+                  {
+                    ...{ repository, branch, base, files: 0, draft: false },
+                    asks: true,
+                    ...{ taskId: request.taskId, partOf },
+                    reviewed: inDucky
+                      ? {
+                          summary: local?.summary
+                            ? localBlanks.summary
+                            : undefined,
+                        }
+                      : undefined,
+                  },
+                  false,
+                ),
           }
         : undefined,
     review: reviewers.length

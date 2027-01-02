@@ -20,10 +20,12 @@ import { commandVersion } from "../shared/command-version.ts";
 import { answering } from "../command/socket.fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { openCommand } from "./command.ts";
+import { ComputerAway } from "./computers/away.ts";
 import { diskHere } from "./computers/disk.ts";
 import { type Link } from "./computers/link.ts";
 import { computersWith, pretend } from "./computers/pretend.fixture.ts";
-import { runHere } from "./computers/run.ts";
+import { type Command, runHere } from "./computers/run.ts";
+import { NotStarted } from "./refusal.ts";
 import { leadWorld } from "./roadmaps.fixture.ts";
 
 const address = "http://127.0.0.1:4000";
@@ -38,11 +40,12 @@ function world(t: TestContext) {
   there.programs[launcher] = () => "1";
   const notes: string[] = [];
   const dbPath = join(folder("command"), "ducky.sqlite");
-  const open = (at = address) =>
+  const open = (at = address, now?: () => number) =>
     openCommand({
       ...{ address: at, computers, dbPath, home: folder("home") },
       socket: "/door/command.sock",
       note: (text) => notes.push(text),
+      now,
     });
   const writes = () =>
     there.state.asked.filter((asked) => asked === "write").length;
@@ -96,37 +99,65 @@ test("Another computer gets the command once, and again when it changes", async 
   assert.deepEqual(w.notes, []);
 });
 
-test("A computer that cannot run the command keeps curl, with one line in the log", async (t) => {
-  const w = world(t);
-  const fails = () => {
-    throw Error("private");
+const fails =
+  (error = {}) =>
+  () => {
+    throw Object.assign(Error("private"), error);
   };
+
+test("A computer that cannot run the command says why, and is asked again after a minute", async (t) => {
+  const w = world(t);
   const { [w.launcher]: runs, node } = w.there.programs;
-  for (const [name, program] of [
-    ["node", fails],
-    ["node", () => ["/usr/bin/node", "20.19.0"]],
-    ["node", () => ["node", "22.0.0"]],
-    [w.launcher, fails],
+  const nodeThere =
+    "The command of Ducky cannot run on The Linux computer, and an agent needs it to answer. Nothing was started or sent. Install Node.js 22 or later there, then try again in one minute.";
+  for (const [name, program, message] of [
+    ["node", fails(), nodeThere],
+    ["node", () => ["/usr/bin/node", "20.19.0"], nodeThere],
+    ["node", () => ["node", "22.0.0"], nodeThere],
+    [w.launcher, fails(), nodeThere],
+    [
+      w.launcher,
+      ({ argv }: Command) => (argv[1] === "ask" ? fails()() : "1"),
+      "The command of Ducky cannot reach Ducky on The Linux computer, and an agent needs it to answer. Nothing was started or sent. Turn The Linux computer off and on again in the settings of Ducky, then try again in one minute.",
+    ],
   ] as const) {
     Object.assign(w.there.programs, { node, [w.launcher]: runs });
     w.there.programs[name] = program;
-    const ducky = w.open();
-    assert.equal(await ducky.at(w.there.computer), undefined);
-    assert.equal(await ducky.at(w.there.computer), undefined);
+    let now = 0;
+    const ducky = w.open(address, () => now);
+    const at = () => ducky.at(w.there.computer, "/keys/one.header");
+    await assert.rejects(at, { message, temporary: true });
+    Object.assign(w.there.programs, { node, [w.launcher]: runs });
+    now = 59_999;
+    await assert.rejects(at, { message });
+    now = 60_000;
+    assert.equal(await at(), w.launcher);
   }
-  assert.deepEqual(
-    w.notes,
-    Array(4).fill(
-      "The command of Ducky cannot run on computer 1, so its agents use curl.",
-    ),
-  );
+  assert.equal(w.notes.length, 5);
+  for (const note of w.notes)
+    assert.match(note, /on computer 1, so no agent starts there\.$/);
+});
+
+test("Each start runs the command again, and a refusal says that it reached Ducky", async (t) => {
+  const w = world(t);
+  const ducky = w.open();
+  const ran = () =>
+    w.there.state.asked.filter((asked) => asked.startsWith(w.launcher));
+  w.there.programs[w.launcher] = ({ argv }) =>
+    argv[1] === "ask" ? fails({ code: 1, stdout: "{}" })() : "1";
+  for (const count of [2, 4]) {
+    await ducky.at(w.there.computer, "/keys/one.header");
+    assert.equal(ran().length, count);
+  }
+  w.there.programs[w.launcher] = fails();
+  await assert.rejects(ducky.at(w.there.computer), NotStarted);
 });
 
 test("A computer that is away is tried again, and nothing is said about it", async (t) => {
   const w = world(t);
   const ducky = w.open();
   w.there.state.lost = "after";
-  assert.equal(await ducky.at(w.there.computer), undefined);
+  await assert.rejects(ducky.at(w.there.computer), ComputerAway);
   assert.equal(await ducky.at(w.there.computer), w.launcher);
   assert.deepEqual(w.notes, []);
 });
@@ -143,7 +174,7 @@ test("The launcher runs the whole command here, and says when Node.js is gone", 
   const command = openCommand({
     ...{ address: origin, dbPath, home, note: assert.fail, socket },
   });
-  const launcher = (await command.at())!;
+  const launcher = await command.at();
   assert.equal(launcher, join(dirname(dbPath), "ducky-command", "ducky"));
   assert.equal(statSync(dirname(launcher)).mode & 0o777, 0o700);
   assert.deepEqual(await use(launcher, ["version"]), {
@@ -151,6 +182,7 @@ test("The launcher runs the whole command here, and says when Node.js is gone", 
   });
   const key = join(folder("key"), "one.header");
   writeFileSync(key, `Authorization: Bearer ${l.key}\n`);
+  assert.equal(await command.at(undefined, key), launcher);
   const read = await use(launcher, ["ask", leadPath, "--key", key]);
   assert.equal(read.code, 0, read.err);
   assert.deepEqual(JSON.parse(read.out), (await l.ask("GET")).body);
@@ -186,7 +218,7 @@ test("Two copies never reach each other, also when the shell names another one",
       ...{ address, home: folder("home"), note: assert.fail },
       ...{ dbPath: join(folder(name), "a.sqlite"), socket: env.DUCKY_SOCKET },
     });
-    return (await command.at())!;
+    return await command.at();
   };
   const one = await copy("one");
   const two = await copy("two");

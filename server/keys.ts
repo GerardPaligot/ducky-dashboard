@@ -4,7 +4,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { lstatSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { withCommand } from "../shared/call.ts";
+import { asCommand } from "../before/prompts.ts";
+import { giveCommand } from "../shared/call.ts";
 import { computerOf, type ComputerId } from "../shared/places.ts";
 import { type DuckyCommand } from "./command.ts";
 import { ComputerAway } from "./computers/away.ts";
@@ -23,14 +24,6 @@ export function newKey() {
 }
 
 // It goes at the end, because the start of a message says that it is of Ducky.
-export const aboutKeys =
-  '\n\nThe keys of Ducky: each file after `-H "@` above holds a key, and `curl` reads the header from it. Use these commands as they are. Never open, show, copy or change such a file, and never write its key in a command. What is said above about a key counts for its file too. If `curl` cannot open a file, its key is over: send nothing more with it, and say so in your answer.';
-
-// Only for an agent on another computer.
-const aboutSocket =
-  " Ducky runs on another computer. If `curl` cannot connect, wait one minute and run the same command again, for 30 minutes at most. Each call to Ducky needs the same `--unix-socket` and `-H \"@<file>\"`, also a POST with 'the same header' and the link to an answer.";
-
-// In the place of both when the prompt has the command of Ducky.
 export const aboutCommand = (command: string) =>
   `\n\nThe command of Ducky: \`"${command}" ask\` above calls Ducky, and each file after \`--key\` holds a key that it reads. Use these commands as they are. With \`--send\`, it sends the JSON of its standard input. To read a link of Ducky from an answer, put the link in the place of the path, and add \`> <file>\` for an image. Never open, show, copy or change such a file, and never write its key in a command. What is said above about a key counts for its file too. If the command cannot run or cannot read a file, send nothing more with it, and say so in your answer.`;
 
@@ -45,8 +38,7 @@ const notKept =
 const notKeptThere = (name: string) =>
   `Ducky could not keep the key of this agent in a private file on ${name}. Nothing was started or sent. Check that ${name} answers and has free disk space.`;
 
-const headerIn = (key: string) => `Authorization: Bearer ${key}`;
-const headerOf = (key: string) => headerIn(key) + "\n";
+const headerOf = (key: string) => `Authorization: Bearer ${key}\n`;
 
 const keysIn = (value: unknown) => {
   const text = JSON.stringify(value);
@@ -65,7 +57,8 @@ export type KeyFiles = {
 export function openKeyFiles(
   dbPath?: string,
   computers?: Pick<Computers, "link" | "nameOf">,
-  command?: Pick<DuckyCommand, "at">,
+  // Only a test has none. Its agents call the program of this name.
+  command: Pick<DuckyCommand, "at"> = { at: async () => "ducky" },
 ): KeyFiles {
   // Beside the database, and named after it, because two can share a folder.
   let folder = dbPath && resolve(dbPath.replace(/(\.sqlite)?$/, "-keys"));
@@ -109,23 +102,14 @@ export function openKeyFiles(
     return path;
   }
 
-  // What takes the place of the header in the command of the agent, and the file of the key
-  // where the agent works.
+  // The file of the key where the agent works.
   async function given(key: string, written: string[], computer?: ComputerId) {
-    if (!computer) {
-      const file = write(key, written);
-      return { file, from: headerIn(key), to: "@" + file };
-    }
-    const far = there(write(key, written, computer));
+    const here = write(key, written, computer);
+    if (!computer) return here;
+    const far = there(here);
     if (!far) throw Error();
-    const { disk, there: known } = far.link!;
-    const socket = quoted(known()!.socket);
-    await disk.write(quoted(far.path), headerOf(key), 0o600);
-    return {
-      file: far.path,
-      from: `-H "${headerIn(key)}"`,
-      to: `--unix-socket "${socket}" -H "@${far.path}"`,
-    };
+    await far.link!.disk.write(quoted(far.path), headerOf(key), 0o600);
+    return far.path;
   }
 
   async function hand<T>(
@@ -139,25 +123,19 @@ export function openKeyFiles(
     if (!keys.length) return call(prompt);
     const written: string[] = [];
     try {
-      let safe = prompt;
-      let about = "";
+      let safe = asCommand(prompt, keys);
+      let path = "";
       try {
-        let usesCurl = false;
         for (const key of keys) {
-          const { file, from, to } = await given(key, written, computer);
-          const path = await command?.at(computer);
-          const before = safe;
-          if (path) safe = withCommand(safe, key, { command: path, file });
-          if (path && safe !== before)
-            about = aboutCommand(path) + (computer ? aboutAway : "");
-          usesCurl ||= !path || safe.includes(from);
-          // What is left of `curl`.
-          safe = safe.replaceAll(from, () => to);
+          const file = await given(key, written, computer);
+          // Each start and each message looks again, because the agent has no other way.
+          path ||= await command.at(computer, file);
+          safe = giveCommand(safe, key, { command: path, file });
         }
-        if (usesCurl) about = aboutKeys + (computer ? aboutSocket : "") + about;
-      } catch {
-        // Its error can name the path, so it stays here.
+      } catch (error) {
         await remove(written);
+        if (error instanceof NotStarted) throw error;
+        // Another error can name the path, so it stays here.
         throw new NotStarted(
           computer ? notKeptThere(computers!.nameOf(computer)) : notKept,
           true,
@@ -169,7 +147,9 @@ export function openKeyFiles(
       }
       let result: T;
       try {
-        result = await call(safe + about);
+        result = await call(
+          safe + aboutCommand(path) + (computer ? aboutAway : ""),
+        );
       } catch (error) {
         // After another error, an agent can have the prompt.
         if (error instanceof NotStarted) await remove(written);

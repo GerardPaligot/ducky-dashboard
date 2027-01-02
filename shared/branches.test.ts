@@ -144,11 +144,7 @@ test("Only a plain name goes in a command", () => {
 });
 
 test("What Ducky fills in is taken as it is", () => {
-  const known = { address: "http://a", key: "$&" };
-  assert.equal(
-    fillName(`${nameBlanks.key} ${nameBlanks.address}`, known),
-    "$& http://a",
-  );
+  assert.equal(fillName(`The ${nameBlanks.key}`, "$&"), "The $&");
 });
 
 test("A request with anything else is not read", () => {

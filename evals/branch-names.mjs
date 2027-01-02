@@ -176,7 +176,7 @@ await eachCase("branch-names", cases, 3, async (one, made) => {
       },
       false,
     ),
-    { address: ducky.address, key },
+    key,
   );
   const more = [
     ...sending.more(made).slice(0, 1),
@@ -185,6 +185,7 @@ await eachCase("branch-names", cases, 3, async (one, made) => {
   ];
   const { error, stdout } = await runAgent(prompt, made, {
     ...{
+      ducky,
       longest,
       model,
       more,

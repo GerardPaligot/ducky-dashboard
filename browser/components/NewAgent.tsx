@@ -19,14 +19,15 @@ import { ChosenAccount, LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
 import { SkillNotes, useSkills } from "./HarnessNotes.tsx";
 import { LaunchNotes, RepairNotice } from "./LaunchNotes.tsx";
 import { LaunchTitle } from "./LaunchTitle.tsx";
-import { type Choices } from "../lib/launch.ts";
-import { designerOf, initialInstructions } from "../lib/new-agent.ts";
+import { designerOf } from "../lib/new-agent.ts";
+import { usePrompts } from "../lib/prompts.ts";
+import { firstWords } from "../../shared/state/first-words.ts";
 import { waitsInForm } from "../../shared/state/outside.ts";
 import { useNextSteps } from "./NextSteps.tsx";
 import { OutsideNotice, ReadInForm } from "./Outside.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
-import { LongPrompts, Prompts } from "./Prompts.tsx";
+import { LongPrompts, PromptProblem, Prompts } from "./Prompts.tsx";
 import { usedAccounts } from "../../shared/quotas.ts";
 import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
 import { runFrom, type RunPlace } from "./RunProject.tsx";
@@ -44,15 +45,14 @@ import { type Awaited } from "../lib/plans.ts";
 import { useTask } from "../lib/task.ts";
 import { designJob } from "../../shared/designs.ts";
 import {
-  finalOf,
   firstBot,
   firstSteps,
   offeredBots,
   requestOf,
   reviewGoes,
+  type StartCall,
   usesFor,
 } from "../../shared/start-build.ts";
-import { promptsOf } from "../../shared/start-prompts.ts";
 import { mostUseful } from "../../shared/uses.ts";
 import {
   blockers,
@@ -63,7 +63,6 @@ import {
 import { criteriaOf } from "../../shared/criteria.ts";
 import {
   canFixFeedback,
-  globalPrompt,
   lacksInstructions,
   taskWriters,
 } from "../../shared/launch.ts";
@@ -72,8 +71,7 @@ import { canPlan } from "../../shared/plans.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import {
   instructionLimit,
-  promptLimit,
-  type ApprovedLaunch,
+  type LaunchRequest,
 } from "../../shared/schema/launch.ts";
 import { kindFor, kinds, type KindId } from "../../shared/schema/kinds.ts";
 import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
@@ -86,8 +84,13 @@ import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { refusesFork } from "../../shared/testing.ts";
 import { twoTools } from "../../shared/workflows-bots.ts";
 
-// A launch, and what the owner chose about its reviewers.
-export type Sent = { request: ApprovedLaunch } & Choices;
+// A start that the owner confirmed: the request that the service wrote, and what it is about.
+export type Sent = {
+  call: StartCall;
+  // The first agent that starts.
+  first: LaunchRequest;
+  awaited?: Awaited;
+};
 
 type AgentProps = {
   data: Snapshot;
@@ -107,9 +110,7 @@ type AgentProps = {
       unread: boolean;
       // The agents of every project.
       agents: Agent[];
-      submit: (value: Sent, more: { awaited?: Awaited; refine?: true }) => void;
-      // The same launch, once the owner approved what `designer` writes.
-      submitDesign: (designer: ApprovedLaunch, value: Sent) => void;
+      submit: (value: Sent) => void;
     }
   | {
       entry: Entry;
@@ -248,7 +249,7 @@ export function NewAgent(props: AgentProps) {
     () =>
       plan?.request.instructions ??
       outside?.kept.current.text ??
-      initialInstructions(entry),
+      firstWords(entry),
     { text: true },
   );
   const [requestId] = useKept("requestId", () => crypto.randomUUID(), {
@@ -337,36 +338,32 @@ export function NewAgent(props: AgentProps) {
       },
       { project, task, pr },
     );
-  const next = useNextSteps(
-    ...([project, request || undefined, design.on, plan] as const),
-    task && [task],
-  );
+  const next = useNextSteps(project, request || undefined, design.on, plan);
   const { designer, undesigned } = design;
   const designing = request ? design.requestFor(request) : undefined;
-  const final =
-    project &&
-    request &&
-    finalOf(
-      {
-        ...{ request, designing, undesigned, designs: design.on },
-        workflow: next.steps,
-      },
-      { view: data, overview, project, prs },
-    );
-  // Nothing to read yet in a project. Outside one, there is only the prompt of the run.
-  const prompt = project ? "" : globalPrompt(global, computer, from.id);
-  const prompts = final
-    ? final.prompts
-    : promptsOf(
-        ...([prompt, promptLimit.global, undefined, undefined] as const),
-        design.on ? "" : undefined,
-      );
+  const asking = usePrompts<StartCall["kind"] | "action">(
+    !project
+      ? {
+          ...{ kind: "run", computer },
+          request: { ...global, type: "start", sourceId: from.id },
+        }
+      : request && !next.missing && !work?.missing
+        ? {
+            ...{ kind: "start", launch: request, designer: designing },
+            ...{ undesigned, team: next.asked, refine: refine.on },
+            awaited: schedule.awaited?.condition,
+            ...{ replaces: plan?.id, challenges: challenge?.design.id },
+            written: work?.request,
+          }
+        : undefined,
+  );
+  const { call, prompts } = asking;
   const skills = useSkills({
     ...{ ...at.where, sourceId: home?.sourceId ?? from.id },
     designer: design.on && { ...designer, start: designing },
     worker: !reuse &&
       (picked || !home) && { ...chosen, choice, start: profile && common },
-    later: next.steps,
+    later: next.team,
   });
   const required =
     (!project && !global.taskId) ||
@@ -456,9 +453,13 @@ export function NewAgent(props: AgentProps) {
     ],
     [
       next.missing,
-      next.start.isError || next.commenting.poster.isError
+      next.commenting.poster.isError
         ? "The next steps are not ready."
         : "Preparing the next steps…",
+    ],
+    [
+      !call,
+      asking.problem ? "The prompts are not ready." : "Preparing the prompts…",
     ],
   ];
   const reason = reasons.find(([applies]) => applies)?.[1];
@@ -476,24 +477,12 @@ export function NewAgent(props: AgentProps) {
   const [tab, setTab] = useState("start");
   const reading = useReading(() => leaveTo("outside"));
   function submit() {
-    if ("project" in props) {
-      if (!final) return;
-      const { designer } = final;
-      const launch = { request: final.launch, ...next.choices };
-      // A plan holds both starts. Now, the first one opens its design.
-      if (designer && !schedule.awaited && !refine.on)
-        props.submitDesign(designer, launch);
-      else
-        props.submit(
-          { ...launch, request: { ...launch.request, designer } },
-          refine.on ? { refine: true } : { awaited: schedule.awaited },
-        );
-    } else
+    if ("entry" in props) {
+      if (call?.kind === "action") props.submit(call.request);
+    } else if (call && call.kind !== "action" && request)
       props.submit({
-        ...global,
-        type: "start",
-        sourceId: from.id,
-        prompt,
+        ...{ call, awaited: schedule.awaited },
+        first: (call.kind === "design" && designing) || request,
       });
   }
   // Who gets the work, if it has a name.
@@ -711,6 +700,7 @@ export function NewAgent(props: AgentProps) {
             />
           )}
         </LaunchDetails>
+        <PromptProblem {...asking} />
         <LongPrompts
           prompts={prompts}
           show={(id) => {
@@ -784,11 +774,7 @@ export function NewAgent(props: AgentProps) {
           shown={tab}
           show={setTab}
           empty={reason}
-          waiting={
-            next.missing
-              ? "The prompts of the next steps are not ready yet."
-              : undefined
-          }
+          waiting={asking.waits ? "The prompts are not ready yet." : undefined}
           back={() => back()}
         />
       )}

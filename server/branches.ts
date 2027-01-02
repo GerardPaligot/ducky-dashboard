@@ -52,16 +52,11 @@ function isOver({ completions, talks, workflows }: Works, launch: string) {
 }
 
 // Each start has a new key, and only its hash is kept.
-export function giveNameKey(
-  stores: Works,
-  address: string,
-  launch: string,
-  prompt: string,
-) {
+export function giveNameKey(stores: Works, launch: string, prompt: string) {
   if (!prompt.includes(nameBlanks.key)) return prompt;
   const key = newKey();
   stores.branches.saveKey(launch, hashOf(key), isOver(stores, launch));
-  return fillName(prompt, { address, key });
+  return fillName(prompt, key);
 }
 
 // The launch whose branch gets a name with this key. The key ends with the work, but the owner

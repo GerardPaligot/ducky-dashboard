@@ -5,10 +5,12 @@ import { useForm, useKept } from "../lib/forms.ts";
 import { tasksOf, toolOf } from "../../services/index.ts";
 import { mayUseActive } from "../../shared/start-notes.ts";
 import { Dialog } from "@base-ui/react/dialog";
-import { publishLabel, publishPrompt } from "../../shared/publish.ts";
+import { publishLabel } from "../../shared/publish.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { usePrompts } from "../lib/prompts.ts";
+import { PromptProblem } from "../components/Prompts.tsx";
 import { warningIn } from "../lib/launch.ts";
 import { withAgent, type Popup } from "../lib/popup.ts";
 import { type Entry } from "../../shared/state/work.ts";
@@ -32,16 +34,24 @@ function ConfirmPublish({ agent: asked, source }: Props) {
   const unsent = agent?.unsent ?? asked.unsent!;
   const { branch, files, partOf, prNumber, taskId } = unsent;
   const draft = choice ?? unsent.draft;
-  const prompt = publishPrompt(unsent, draft);
   const ready =
     !!agent?.unsent &&
     !unsent.blocked &&
     ["idle", "done"].includes(agent.status);
+  const asking = usePrompts<"publish">(
+    agent?.unsent && {
+      kind: "publish",
+      request: {
+        ...{ requestId, agentId: asked.id, draft },
+        updatedAt: agent.updatedAt,
+      },
+    },
+  );
+  const { call } = asking;
   function send() {
-    const { updatedAt } = agent!;
+    if (!call) return;
     const accepted = act({
-      ...{ kind: "publish", title: asked.title, on, form },
-      request: { requestId, agentId: asked.id, updatedAt, draft, prompt },
+      ...{ ...call, title: asked.title, on, form },
       again: { kind: "publish", agent: asked, source },
       said: (body) => "Request sent" + warningIn(body, asked.orchestrator),
     });
@@ -90,7 +100,8 @@ function ConfirmPublish({ agent: asked, source }: Props) {
       {toolOf(asked.orchestrator).activeAccount && !asked.account && (
         <p>{mayUseActive(asked.orchestrator)}</p>
       )}
-      <pre className="whole">{prompt}</pre>
+      <PromptProblem {...asking} />
+      <pre className="whole">{asking.prompts.at(0)?.text}</pre>
       {!ready && (
         <p role="alert">
           {agent?.unsent?.blocked ??
@@ -105,7 +116,7 @@ function ConfirmPublish({ agent: asked, source }: Props) {
         <ActButton
           className="primary"
           off={off}
-          disabled={!ready}
+          disabled={!ready || !call}
           onClick={send}
         >
           Send

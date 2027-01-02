@@ -52,12 +52,11 @@ export const howToAnswer = {
 // What the Chief of Staff is asked. Nothing is filled in it later, so no title of an event can
 // get the key.
 export function chooserPrompt({
-  address,
   bots,
   events,
   key,
   now,
-}: ChooserFacts & { address: string; key: string }) {
+}: ChooserFacts & { key: string }) {
   const facts = {
     now,
     // Who led to an event is not a matter of the sentence, so the agent never reads it.
@@ -74,7 +73,7 @@ export function chooserPrompt({
     "Answer with this JSON, where `events` has the IDs of the events that fit:",
     JSON.stringify(answerFormat),
     ...answerRules,
-    sendCall({ address, key }, ownPath, "before"),
+    sendCall(key, ownPath),
     "If Ducky refuses the answer, correct it and send it again. Then end your turn.",
     "The key is for this one answer. Never show it, write it in a file or give it to an agent.",
   ].join("\n");

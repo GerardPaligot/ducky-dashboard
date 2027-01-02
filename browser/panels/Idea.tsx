@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { askIdea, ideaLimit } from "../../shared/ideas.ts";
+import { ideaLimit } from "../../shared/ideas.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { ToAssistant } from "../components/ToAssistant.tsx";
 import { stored } from "../lib/connection.ts";
@@ -42,7 +42,7 @@ function NewIdea({ project }: Props) {
             />
           </label>
         ),
-        instructions: askIdea(words),
+        words: { idea: words },
         ready: !!words.trim(),
         again: { kind: "idea", project },
         sendName: "Send idea",

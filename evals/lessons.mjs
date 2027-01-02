@@ -196,12 +196,12 @@ await eachCase("lessons", cases, cases.length, async (_, built) => {
     { ...{ agents: [], errors: {}, prs: [], tasks: [] }, projects: [project] },
   );
   const method = lessonMethod({
-    ...{ address: ducky.address, key, repository },
+    ...{ key, repository },
     principles: "docs/principles.md",
   });
   const started = Date.now();
   const { error } = await runAgent(prompt + "\n" + method, built, {
-    ...{ longest: 10 * 60_000, model, more: sending.more(built) },
+    ...{ ducky, longest: 10 * 60_000, model, more: sending.more(built) },
     tools: sending.tools,
   });
   ducky.close();

@@ -3,6 +3,7 @@ import { proveDemo } from "./lib/demo.mjs";
 import { areaViewsOf as viewsOf } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
 import { workflowTools } from "./lib/workflow-start.mjs";
+import { seePrompts } from "./lib/bots.mjs";
 
 // The project of the demo with a workflow, and one without.
 await proveDemo(async (demo) => {
@@ -126,7 +127,7 @@ await proveDemo(async (demo) => {
 
   // Opens one of the prompts, and checks what Ducky fills in later.
   const showPrompt = async (name, ...more) => {
-    await button("See the full prompts").click();
+    await seePrompts(dialog);
     await dialog.getByRole("tab", { name, exact: true }).click();
     const prompt = dialog.getByRole("tabpanel", { name }).locator("pre");
     assert.deepEqual(
@@ -168,7 +169,7 @@ await proveDemo(async (demo) => {
     )
     .waitFor();
   await views("form", dialog, steps);
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.deepEqual(await dialog.getByRole("tab").allTextContents(), [
     "Start",
     "Open PR",
@@ -205,7 +206,7 @@ await proveDemo(async (demo) => {
   // It stays there, so that a click brings it back, but it has no prompt.
   assert.equal(await taster.isChecked(), false);
   assert(await stopwatch.isChecked());
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   await dialog
     .getByRole("tab", { name: "Review · Stopwatch", exact: true })
     .waitFor();
@@ -268,7 +269,7 @@ await proveDemo(async (demo) => {
   await stopwatch.waitFor();
   assert.equal(await taster.isChecked(), false);
   assert(await stopwatch.isChecked());
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   await dialog
     .getByRole("tab", { name: "Review · Stopwatch", exact: true })
     .waitFor();

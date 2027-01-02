@@ -123,12 +123,10 @@ export function createGarden(
     use: "cleanup-finder",
     store: { ...looks, refusedOf: () => [] },
     botOf: gardenerOf,
-    fill: (prompt, address, key, { projectId }) => {
+    fill: (prompt, key, { projectId }) => {
       const { principles } = compass.pathsOf(projectId);
       const ownLists = meetsOwnLists(projectOf(projectId));
-      return (
-        prompt + "\n" + finderMethod({ address, key, ownLists, principles })
-      );
+      return prompt + "\n" + finderMethod({ key, ownLists, principles });
     },
     decided: () => ({ refused: [], forget: [] }),
     undone: () => [],

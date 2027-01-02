@@ -430,7 +430,7 @@ test("Each way in which work ends also ends its key", () => {
       completions: { get: () => ending },
     }) as unknown as Works;
   const goesOn = works({ state: { kind: "stopped" } }, {}, { events: [] });
-  const key = giveNameKey(goesOn, "", uuid(1), nameBlanks.key);
+  const key = giveNameKey(goesOn, uuid(1), nameBlanks.key);
   assert.equal(findName(goesOn, key), uuid(1));
   for (const over of [
     works({ state: { kind: "ready" }, dismissed: true }),

@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { type Prompt } from "../../shared/start-prompts.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
+import { type Asking } from "../lib/prompts.ts";
 import { Added, Blanks } from "./NextSteps.tsx";
 
 const shorten: Record<string, string> = {
@@ -31,6 +32,20 @@ export const LongPrompts = ({
         </p>
       ),
   );
+
+// Why the service wrote none, next to the button that waits for them.
+export const PromptProblem = ({ problem, refetch }: Asking) =>
+  problem && (
+    <p role="alert">
+      {problem}{" "}
+      <button type="button" className="inline-action" onClick={refetch}>
+        Retry
+      </button>
+    </p>
+  );
+
+// Nothing can be written before the form is filled.
+const none: Prompt[] = [{ id: "start", name: "Start", text: "", excess: 0 }];
 
 // The exact text of each prompt, in the place of the form.
 export function Prompts({
@@ -71,8 +86,9 @@ export function Prompts({
     window.addEventListener("keydown", leave, true);
     return () => window.removeEventListener("keydown", leave, true);
   }, [back]);
+  const list = prompts.length ? prompts : none;
   // A step can go away meanwhile.
-  const { id } = prompts.find((p) => p.id === shown) ?? prompts[0];
+  const { id } = list.find((p) => p.id === shown) ?? list[0];
   return (
     <div className="prompts">
       <button className="textbtn" onClick={back}>
@@ -82,7 +98,7 @@ export function Prompts({
       <h2>The full prompts</h2>
       <Tabs.Root ref={tabs} value={id} onValueChange={(id) => show(id)}>
         <Tabs.List activateOnFocus aria-label="Prompts" className="prompt-tabs">
-          {prompts.map(({ id, name, excess }) => (
+          {list.map(({ id, name, excess }) => (
             <Tabs.Tab
               key={id}
               value={id}
@@ -92,7 +108,7 @@ export function Prompts({
             </Tabs.Tab>
           ))}
         </Tabs.List>
-        {prompts.map(({ id, text, excess }) => (
+        {list.map(({ id, text, excess }) => (
           <Tabs.Panel key={id} value={id}>
             <p className="muted">
               <code>{text.length} characters</code>

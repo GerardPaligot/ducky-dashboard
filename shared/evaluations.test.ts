@@ -49,8 +49,8 @@ test("The longest instructions still fit in the prompt of an evaluation", () => 
     ...{ agents: [], errors: {}, prs: [], tasks: [], projects: [project] },
   });
   assert.ok(prompt.length < promptLimit.project, String(prompt.length));
-  const filled = fillEnd(prompt, "http://127.0.0.1:1", "k".repeat(43));
-  assert.match(filled, /127\.0\.0\.1:1\/api\/end/);
+  const filled = fillEnd(prompt, "k".repeat(43));
+  assert.match(filled, /ask \/api\/end --send --key "k{43}"/);
 });
 
 test("Only an agent that builds the task, or designs it, begins its work", () => {

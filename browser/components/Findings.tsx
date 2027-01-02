@@ -2,11 +2,14 @@ import { agentProblem } from "../../shared/state/computers.ts";
 import { mayUseActive } from "../../shared/start-notes.ts";
 import { codeName, toolOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Send } from "lucide-react";
+import { Plus, Send as SendIcon } from "lucide-react";
 import { onPull, useClick, useOff } from "../lib/clicking.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { launchedOf, launchNotice } from "../lib/launch.ts";
+import { usePrompts } from "../lib/prompts.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { PromptProblem } from "./Prompts.tsx";
 import {
   findingOf,
   prEntry,
@@ -15,11 +18,7 @@ import {
   pullLabel,
   type Entry,
 } from "../../shared/state/work.ts";
-import {
-  canFixFeedback,
-  launchPrompt,
-  worktreeReasons,
-} from "../../shared/launch.ts";
+import { canFixFeedback, worktreeReasons } from "../../shared/launch.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { computerOf } from "../../shared/places.ts";
 import { authorOffer } from "../../shared/schema/conflicts.ts";
@@ -68,9 +67,6 @@ function Offer({
         { signal },
       ),
   });
-  const act = useClick();
-  const on = onPull(pr, data);
-  const off = useOff(on);
   if (author.isPending)
     return (
       <small role="status">Checking which agent wrote this pull request…</small>
@@ -111,29 +107,49 @@ function Offer({
     revision: pr.headRefOid,
     instructions: "",
   };
-  const prompt = launchPrompt(request, {
-    ...data,
-    findings: [finding],
-    projects: [project],
-    prs: [pr],
-  });
+  return <Send {...{ agent, data, from, pr, request, silent }} />;
+}
+
+// What the agent gets, and the button that sends it.
+function Send({
+  agent,
+  data,
+  from,
+  pr,
+  request,
+  silent,
+}: {
+  agent: Agent;
+  data: Snapshot;
+  from?: Entry;
+  pr: PR;
+  request: LaunchRequest;
+  // Why the agent cannot take it now.
+  silent?: string;
+}) {
+  const act = useClick();
+  const on = onPull(pr, data);
+  const off = useOff(on);
+  const asking = usePrompts<"launch">({ kind: "start", launch: request });
+  const { call } = asking;
+  const text = asking.prompts.at(0)?.text;
   return (
     <>
       <ActButton
         className="secondary"
-        disabled={!!silent}
+        disabled={!!silent || !call}
         off={off}
         title={silent ?? off}
         onClick={() =>
+          call &&
           act({
-            ...{ kind: "launch", title: pr.title, on },
-            request: { ...request, prompt },
+            ...{ ...call, title: pr.title, on },
             again: { entry: from ?? prEntry(pr) },
             said: (body) => launchNotice(launchedOf(body), "Findings sent"),
           })
         }
       >
-        <Send />
+        <SendIcon />
         <span>Send to {agent.title}</span>
       </ActButton>
       <p>
@@ -143,12 +159,15 @@ function Offer({
           !agent.account &&
           " " + mayUseActive(agent.orchestrator)}
       </p>
-      <details>
-        <summary>
-          Message <code>{prompt.length} characters</code>
-        </summary>
-        <pre className="whole">{prompt}</pre>
-      </details>
+      <PromptProblem {...asking} />
+      {text && (
+        <details>
+          <summary>
+            Message <code>{text.length} characters</code>
+          </summary>
+          <pre className="whole">{text}</pre>
+        </details>
+      )}
     </>
   );
 }

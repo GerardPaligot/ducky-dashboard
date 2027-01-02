@@ -1,6 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
-  askProposal,
   nameOfProposal,
   type Proposal,
   questionLimit,
@@ -68,7 +67,7 @@ function Question({ project, ...props }: Props & { project: DuckyProject }) {
             />
           </label>
         ),
-        instructions: askProposal(props.about, question),
+        words: { about: props.about, question },
         ready: true,
         again: { kind: "discuss", ...props },
         sendName: "Send to the Assistant",

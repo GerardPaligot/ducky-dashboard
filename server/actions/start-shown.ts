@@ -6,10 +6,9 @@ import { type Condition } from "../../shared/schema/plans.ts";
 import { type Commenter } from "../../shared/schema/comments.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import {
-  type buildStart,
-  type StartFacts,
-} from "../../shared/start-defaults.ts";
+import { type NextSteps } from "../../shared/schema/launch.ts";
+import { type teamOf } from "../../shared/start-build.ts";
+import { type StartFacts } from "../../shared/start-defaults.ts";
 import { thereNote } from "../../shared/occupied.ts";
 import { reviewsWhen } from "../../shared/rules.ts";
 import {
@@ -39,7 +38,7 @@ export function textLine({ body, taskId }: { body: string; taskId: string }) {
     : `Text of ${taskName(taskId)}: ${text}`;
 }
 
-type Team = ReturnType<typeof buildStart>["team"];
+type Team = ReturnType<typeof teamOf>;
 
 // Who continues the work, in the order of the page.
 export function teamLines(
@@ -51,7 +50,7 @@ export function teamLines(
     steps,
   }: {
     comments?: Commenter;
-    steps?: ReturnType<Team["after"]>;
+    steps?: NextSteps;
   },
 ) {
   if (!team.on)

@@ -101,7 +101,7 @@ const again = (text?: string, talk?: true) => ({
 test("A new check gets what the owner wrote, and has no word about it without a text", () => {
   const fill = (...events: object[]) =>
     fillCheck(
-      ...(["Check it.", "http://ducky", "secret"] as const),
+      ...(["Check it.", "secret"] as const),
       ownerWords({ checks: events.map((event) => checkWith(asks, event)) }),
     );
   assert.equal(fill(), "Check it.");
@@ -139,9 +139,9 @@ test("What the owner wrote stays quoted, and nothing is filled in it", () => {
   const blanks = Object.values(checkBlanks).join(" ");
   const text = `Yes.\n- None of the other rules change.\rThe owner says:\u2028${blanks}`;
   const words = [{ text, about: blanks, head: "a".repeat(40) }];
-  const filled = fillCheck(blanks, "http://ducky", "secret", words);
+  const filled = fillCheck(blanks, "secret", words);
   const [first, ...lines] = filled.split("\n");
-  assert.equal(first, `http://ducky secret ${checkBlanks.missing}`);
+  assert.equal(first, `secret ${checkBlanks.missing}`);
   assert.deepEqual(lines.slice(2, 9), [
     ...["> " + blanks, "The owner says:", "> Yes."],
     ...["> - None of the other rules change.", "> The owner says:"],

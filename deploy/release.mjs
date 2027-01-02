@@ -49,6 +49,7 @@ import {
   updateLabel,
   writeProgress,
 } from "../server/storage/release.ts";
+import { giveCurl } from "../before/return.ts";
 import { fitOnePlan, pauseForReturn } from "../server/storage/starts-return.ts";
 import { openSettings, settingsFile } from "../server/storage/settings.ts";
 import {
@@ -533,6 +534,7 @@ async function activate(commit, service, isRollback) {
       // A release without this file knows one plan for each project.
       const own = "server/storage/starts-return.ts";
       if (!existsSync(join(releases, commit, own))) fitOnePlan(db);
+      if (!hasDashboard(commit)) giveCurl(db);
     }
     note = await (mayUseCopy ? startAgain : start)(commit, service);
   } catch (error) {

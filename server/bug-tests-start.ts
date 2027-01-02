@@ -49,7 +49,6 @@ export type StartParts = {
     project: DuckyProject,
     catalog: Catalog,
   ) => Promise<Snapshot>;
-  address: () => string;
 };
 
 // One agent to start. Without a version, it compares the findings.
@@ -100,8 +99,7 @@ export async function startAgent(
   start: Start,
   began: () => boolean,
 ): Promise<Held | Answer> {
-  const { address, directory, projectSnapshot, services, slots, stores } =
-    parts;
+  const { directory, projectSnapshot, services, slots, stores } = parts;
   const { bots, checks, designs, projects, workflows } = stores;
   const { job, one, test, version } = start;
   const { id } = job;
@@ -141,7 +139,7 @@ export async function startAgent(
       const key = newKey();
       checks.saveKey(id, hashOf(key));
       const filled = fillLocal(version ? fillApproved(prompt, how) : prompt, {
-        ...{ address: address(), key },
+        key,
       });
       if (!version) return filled;
       return [

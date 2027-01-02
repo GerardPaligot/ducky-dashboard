@@ -62,6 +62,7 @@ test("the demo answers the same requests as the server", () => {
       ].includes(r.path) &&
       // Only the command asks these.
       !/^\/api\/(actions|confirmations\/)/.test(r.path) &&
+      r.path !== "/api/projects/:id/start" &&
       !r.path.startsWith(checkPath) &&
       !/^\/api\/talk(\/|$)/.test(r.path) &&
       !r.path.startsWith(screenshotPath),

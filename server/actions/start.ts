@@ -41,9 +41,11 @@ import {
   designersOf,
   firstTeam,
   reviewersOf,
+  type StartCall,
+  teamOf,
 } from "../../shared/start-build.ts";
 import {
-  buildStart,
+  askedStart,
   startDefaults,
   type StartFacts,
 } from "../../shared/start-defaults.ts";
@@ -64,6 +66,7 @@ import { type Planning } from "../launch-planning.ts";
 import { Refusal } from "../refusal.ts";
 import { errorIn, type Answer } from "../route.ts";
 import { launchAsked } from "../routes/launch.ts";
+import { writtenStart } from "../prompts.ts";
 import { startFacts, type StartReads } from "../start-facts.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { computerLine, named, taskIdOf, taskRef, taskTitle } from "./common.ts";
@@ -215,10 +218,7 @@ async function authorOf(
 }
 
 // Checks the start as the click would, and starts nothing. Gives its account.
-async function look(
-  ducky: Context,
-  call: ReturnType<typeof buildStart>["call"],
-) {
+async function look(ducky: Context, call: StartCall) {
   const begin = async (value: ApprovedLaunch, how: Planning) =>
     ducky.designEngine.start(value, await ducky.directory(), how);
   const { request } = call;
@@ -369,7 +369,7 @@ async function draft(
   )
     throw wrong("Write what it must do, with --note.");
 
-  const choices: Parameters<typeof buildStart>[0] = {
+  const choices: Parameters<typeof askedStart>[0] = {
     agent: {
       ...{ profile, computer, comments, worktreeId },
       bot: bot && { id: bot.id, instructions: bot.instructions },
@@ -387,26 +387,36 @@ async function draft(
       },
     ...{ undesigned, team: defaults.team, refine, awaited },
   };
-  const ids: Parameters<typeof buildStart>[2] = {
+  const ids: Parameters<typeof askedStart>[2] = {
     ...{ launch: id("launch"), design: id("design") },
-    ids: {
-      ...{ commit: id("commit"), open: id("open"), fix: id("fix") },
-      conflicts: Array.from({ length: conflictLimit }, (_, i) =>
-        id("conflict " + i),
-      ),
-    },
-    reviewId: (one) => id("review " + one),
+    ...{ commit: id("commit"), open: id("open"), fix: id("fix") },
+    conflicts: Array.from({ length: conflictLimit }, (_, i) =>
+      id("conflict " + i),
+    ),
+    review: Object.fromEntries(
+      reviewersOf(project, overview).map((one) => [
+        one.id,
+        id("review " + one.id),
+      ]),
+    ),
   };
+  const unwritten = askedStart(choices, facts, ids);
+  const { launch: request } = unwritten;
   // Who continues it says what else has to be read.
-  const { team } = buildStart(choices, facts, ids);
+  const team = teamOf(project, request, {
+    ...{ data: overview, designed: !!designer, choices: defaults.team },
+  });
   const poster = team.posting ? await reads.commenter(project.id) : undefined;
-  const base = team.on ? (await reads.base(project.id)).base : undefined;
   if (asked.merge === "ducky" && !(team.on && team.byDucky))
     throw new Refusal(
       409,
       "Ducky does not merge this work by itself. Change who merges on the page of the project first.",
     );
-  const built = buildStart(choices, { ...facts, base, comments: poster }, ids);
+  const built = await writtenStart(
+    reads,
+    { ...unwritten, team: { ...unwritten.team!, comments: poster } },
+    facts,
+  );
   const long = built.prompts.find((p) => p.excess > 0);
   if (long)
     throw wrong(
@@ -436,10 +446,9 @@ async function draft(
       ? `“${task.title}”`
       : taskTitle(task)
     : `#${pr!.number} ${pr!.title}`;
-  const steps = team.on ? built.team.after(base ?? "", poster) : undefined;
   const waits = after && view.tasks.find((t) => t.id === after);
   const evaluated =
-    beginsWork(built.request) &&
+    beginsWork(request) &&
     !!overview.completions?.some(
       (c) =>
         c.taskId === task?.id && c.projectId === project.id && evaluationOf(c),
@@ -479,10 +488,13 @@ async function draft(
         ...(asked.related ? ["It also reads the related tasks."] : []),
         ...(note ? [`Note: ${note}`] : []),
         ...given.flatMap((one) => textLine(one)),
-        ...teamLines(built.team, overview, mate, { comments: poster, steps }),
+        ...teamLines(team, overview, mate, {
+          comments: poster,
+          steps: built.steps,
+        }),
       ],
       warnings: warningsOf(facts, {
-        ...{ author, awaited, evaluated, profile, team: built.team },
+        ...{ author, awaited, evaluated, profile, team },
         shared: !!worktreeId,
         undesigned,
       }),

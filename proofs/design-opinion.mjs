@@ -5,6 +5,7 @@ import { said } from "./lib/clicks.mjs";
 import { later } from "./lib/page.mjs";
 import { viewsOf } from "./lib/views.mjs";
 import { designTools } from "./lib/designs.mjs";
+import { seePrompts } from "./lib/bots.mjs";
 
 // The opinion of a teammate about a design.
 await proveDemo(async (demo) => {
@@ -92,7 +93,7 @@ await proveDemo(async (demo) => {
   assert.equal(await dialog.getByLabel("Start later").count(), 0);
   await dialog.getByText("do not message the other agents of this").waitFor();
   await views("ask");
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.deepEqual(await dialog.getByRole("tab").allInnerTexts(), ["Start"]);
   assert.deepEqual(
     [...new Set(await marks.allInnerTexts())],

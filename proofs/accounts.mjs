@@ -7,6 +7,7 @@ import { serveApp, showFailure } from "./lib/app.mjs";
 import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { prove } from "./lib/demo.mjs";
+import { answerPrompts } from "./lib/prompts.mjs";
 import { toolList } from "./lib/tools.mjs";
 import { viewsOf } from "./lib/views.mjs";
 
@@ -62,6 +63,7 @@ try {
     viewport: { width: 390, height: 844 },
   });
   page.setDefaultTimeout(6000);
+  await answerPrompts(page);
   const server = {
     preferred: new Map(),
     claude: [

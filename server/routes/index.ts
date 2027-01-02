@@ -42,6 +42,7 @@ export { places } from "./places.ts";
 export { plans } from "./plans.ts";
 export { projectPulls } from "./project-pulls.ts";
 export { projects } from "./projects.ts";
+export { prompts } from "./prompts.ts";
 export { publish } from "./publish.ts";
 export { pulls } from "./pulls.ts";
 export { quotas } from "./quotas.ts";

@@ -7,6 +7,7 @@ import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { openMore } from "./lib/page.mjs";
+import { answerPrompts } from "./lib/prompts.mjs";
 import { toolList } from "./lib/tools.mjs";
 
 // A form must never start work in a tool that the user did not choose.
@@ -52,6 +53,7 @@ const pull = {
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(6000);
+  await answerPrompts(page);
   let orchestrators = ["paseo", "orca"];
   const sent = [];
   let searches = 0;

@@ -390,10 +390,10 @@ export function createContext(
       }),
     });
   };
-  const fillEnd = (task: Parameters<typeof giveEnd>[2], prompt: string) =>
-    giveEnd(stores, address(), task, prompt);
+  const fillEnd = (task: Parameters<typeof giveEnd>[1], prompt: string) =>
+    giveEnd(stores, task, prompt);
   const fillName = (requestId: string, prompt: string) =>
-    giveNameKey(stores, address(), requestId, prompt);
+    giveNameKey(stores, requestId, prompt);
   const fillReport = (
     requestId: string,
     prompt: string,
@@ -401,7 +401,7 @@ export function createContext(
     work: Pick<Run, "cleanup" | "lessons" | "repair">,
   ) =>
     giveReport(
-      ...([stores, address(), prompt] as const),
+      ...([stores, prompt] as const),
       // The launch and its workflow have the same ID.
       ...([{ requestId, runId: requestId, profile, work }] as const),
     );
@@ -456,7 +456,6 @@ export function createContext(
     directory,
     (project, catalog) => snapshots.projectSnapshot(project, catalog),
     (id) => readProject(id),
-    address,
     // In the background, because it takes long.
     (projectId) =>
       worktreeCheck.changed(
@@ -481,7 +480,6 @@ export function createContext(
     designEngine,
     workflowEngine,
     agents.linkedAgents,
-    address,
   );
   const roadmapEngine = createRoadmaps(
     services,
@@ -567,7 +565,7 @@ export function createContext(
     ...{ keptView, lastView },
   });
   const fillReview = (requestId: string, prompt: string, runId: string) =>
-    giveKey(stores, address(), requestId, prompt, runId);
+    giveKey(stores, requestId, prompt, runId);
   // The owner can start an agent in any tool, and its worktree must stay.
   const cleanup = { ...stores, ...agents, services, directory: everyTool };
   const { computers } = services;
@@ -693,7 +691,7 @@ export function createContext(
       directory,
       fillReview,
       fillEnd,
-      (requestId, prompt) => giveSplitKey(stores, address(), requestId, prompt),
+      (requestId, prompt) => giveSplitKey(stores, requestId, prompt),
       stores.completions,
     ),
     fillReview,

@@ -74,7 +74,7 @@ export function setChecking(part: keyof typeof checking, value?: boolean) {
 // These change nothing that the page could show wrong.
 const whileChecking = [
   ...["/api/pair", "/api/devices/remove", "/api/notifications"],
-  "/api/update",
+  ...["/api/update", "/api/prompts"],
 ];
 
 // Every request of the page passes here, so the demo needs no other switch.

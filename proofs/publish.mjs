@@ -36,15 +36,14 @@ await proveDemo(async (demo) => {
     .filter({ hasText: "Changed files" })
     .getByText("3", { exact: true })
     .waitFor();
-  assert.match(
-    await preview.innerText(),
-    /against `main`, ready for review[\s\S]*^Fixes #12$/m,
-  );
+  await preview
+    .getByText(/against `main`, ready for review[\s\S]*Fixes #12/)
+    .waitFor();
   assert(await preview.evaluate((el) => el.scrollHeight <= el.clientHeight));
   assert(!(await draft.isChecked()));
   assert.equal(await dialog.getByText("will not link one").count(), 0);
   await draft.check();
-  assert.match(await preview.innerText(), /as a draft/);
+  await preview.getByText(/as a draft/).waitFor();
   await views("publish-confirm");
   await button("Cancel").click();
   assert.equal(await dialog.getByText("Request sent").count(), 0);
@@ -80,7 +79,7 @@ await proveDemo(async (demo) => {
   await button("Push to #8428").waitFor();
   await views("publish-agent");
   await button("Push to #8428").click();
-  assert.match(await preview.innerText(), /update pull request #8428/);
+  await preview.getByText(/update pull request #8428/).waitFor();
   assert.equal(await draft.count(), 0);
   await views("publish-push");
   // Cancel returns to the agent.
@@ -136,6 +135,7 @@ await prove(async (tools) => {
   await map.getByText("Finished without PR").first().click();
   await button("Open PR").click();
   await dialog.getByText("will not link one").waitFor();
+  await preview.getByText(/Push normally/).waitFor();
   await views("publish-no-task");
   const request = await preview.innerText();
   await button("Send").click();
@@ -146,6 +146,7 @@ await prove(async (tools) => {
   await tryAgain(page);
   await button("Send").waitFor();
   await why.waitFor();
+  await preview.getByText(/Push normally/).waitFor();
   assert.equal(await preview.innerText(), request);
   await button("Send").click();
   await dialog

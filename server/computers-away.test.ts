@@ -517,7 +517,7 @@ test("A correction for a computer that is off for 20 days reaches its bot once",
   const request = await f.start(f.onIt());
   const id = request.requestId;
   const [{ prompt }] = f.state.started;
-  const [, header] = /-H "@([^"]+)"/.exec(prompt)!;
+  const [, header] = /--key "([^"]+)"/.exec(prompt)!;
   const key = keyOf(readFileSync(f.there.path(header), "utf8").trim() + '"');
   const goal = {
     ...{ answer: "goal", goal: "A page opens where it was." },

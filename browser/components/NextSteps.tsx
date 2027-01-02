@@ -1,6 +1,4 @@
 import { useKept } from "../lib/forms.ts";
-import { type Task } from "../../shared/schema/tasks.ts";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   conflictLimit,
@@ -10,14 +8,11 @@ import {
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import {
-  author,
-  projectStart,
-  type StepId,
-} from "../../shared/schema/workflows.ts";
+import { author, type StepId } from "../../shared/schema/workflows.ts";
 import {
   firstTeam,
   reviewersOf,
+  stepsOf,
   teamOf,
   teamOfPlan,
 } from "../../shared/start-build.ts";
@@ -25,6 +20,8 @@ import { sentBack, shown } from "../../shared/start-prompts.ts";
 import { blanks, opensItself } from "../../shared/workflows-steps.ts";
 import { stepNames } from "../../shared/workflows-words.ts";
 import { approvedBlank } from "../../shared/architecture.ts";
+import { oldAddress } from "../../before/prompts.ts";
+import { commandBlank } from "../../shared/call.ts";
 import { nameBlanks } from "../../shared/branches.ts";
 import { endBlanks } from "../../shared/completions.ts";
 import { fileBlank, opinionBlank } from "../../shared/designs.ts";
@@ -32,7 +29,6 @@ import { updateBlanks } from "../../shared/early.ts";
 import { checkBlanks, sendBacks } from "../../shared/final.ts";
 import { worktreeBlank } from "../../shared/launch.ts";
 import { localBlanks } from "../../shared/local.ts";
-import { read } from "../lib/connection.ts";
 import { whereName } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useCommenter } from "./Commenter.tsx";
@@ -48,8 +44,6 @@ export function useNextSteps(
   designed: boolean,
   // The plan that is changed.
   plan?: Pick<Plan, "request" | "always" | "byHand">,
-  // The work that only Ducky has the text of.
-  tasks: Task[] = [],
 ) {
   const { data } = useDucky();
   // A plan that is changed keeps its own choices.
@@ -75,6 +69,7 @@ export function useNextSteps(
   const [reviewIds] = useKept("reviewIds", () => new Map<string, string>(), {
     once: true,
   });
+  // Each reviewer keeps its ID while the form is open.
   const reviewId = (bot: string) => {
     if (!reviewIds.has(bot)) reviewIds.set(bot, crypto.randomUUID());
     return reviewIds.get(bot)!;
@@ -85,30 +80,17 @@ export function useNextSteps(
   const [checked, setChecked] = useKept("checked", first.checked);
   const [byYou, setByYou] = useKept("byYou", first.byYou);
   const [place, setPlace] = useKept("place", first.place);
-  const { after, beside, exists, posting, ...team } = teamOf(project, request, {
-    ...{ data, designed, tasks, ids: { ids, reviewId } },
-    choices: { follow, chosen, byHand, always, checked, byYou, place },
-  });
-  const { on } = team;
+  const choices = { follow, chosen, byHand, always, checked, byYou, place };
+  const found = teamOf(project, request, { data, designed, choices });
+  const { exists, on, posting, ...team } = found;
   const commenting = useCommenter(project?.id, posting);
   const { comments } = commenting;
-  const start = useQuery({
-    enabled: on,
-    queryKey: ["base", project?.id],
-    gcTime: 0,
-    staleTime: Infinity,
-    retry: false,
-    refetchOnWindowFocus: false,
-    queryFn: ({ signal }) =>
-      read(`/api/projects/${project!.id}/start`, projectStart, {
-        signal,
-        failure: "Ducky could not read the default branch.",
-      }),
-  });
-  const base = start.isFetching ? undefined : start.data?.base;
-  // A reviewer that cannot post never starts in silence.
-  const steps =
-    on && base && (!posting || comments) ? after(base, comments) : undefined;
+  const stepIds = {
+    ...ids,
+    review: Object.fromEntries(
+      team.reviewers.map(({ id }) => [id, reviewId(id)]),
+    ),
+  };
   return {
     ...team,
     // Whether the project has a workflow at all.
@@ -116,17 +98,21 @@ export function useNextSteps(
     // Its agent opens the pull request by itself.
     alone: !!request && opensItself(request),
     work: request?.repair ? "repair" : request?.lessons ? "work" : "task",
-    // Who does each step, unless the owner wants nobody. It does not depend on what
-    // Ducky still reads, but the prompts do, so only `steps` can be shown and sent.
-    team: steps ?? (on ? after("", comments) : undefined),
+    // Who does each step, without its prompt. Undefined when the owner wants nobody.
+    team:
+      on && project && request
+        ? stepsOf(request, found, {
+            ...{ data, project, comments, ids: stepIds, writes: false },
+          })
+        : undefined,
+    // What the service needs to write their prompts.
+    asked: { choices, ids: stepIds, comments },
     follow,
     setFollow,
     want(id: string, on: boolean) {
       choose((old) => ({ ...old, [id]: on }));
       setByHand((old) => [...old.filter((x) => x !== id), ...(on ? [id] : [])]);
     },
-    // What a start gets beside its steps.
-    choices: steps && beside,
     wantAlways: (id: string, on: boolean) =>
       setAlways((old) => [...old.filter((x) => x !== id), ...(on ? [id] : [])]),
     // Whether this task wants the final check.
@@ -140,9 +126,8 @@ export function useNextSteps(
     setPlace,
     posting,
     commenting,
-    start,
-    steps,
-    missing: on && !steps,
+    // A reviewer that cannot post never starts in silence.
+    missing: posting && !comments,
   };
 }
 
@@ -268,7 +253,9 @@ const filled: Record<string, string> = {
   [blanks.revision]: "its commit",
   [blanks.findings]: "the findings",
   [checkBlanks.missing]: "what the final check or you found missing",
-  [checkBlanks.address]: "the address of Ducky",
+  [commandBlank]: "the command of Ducky",
+  // In a prompt that was approved before.
+  [oldAddress]: "the address of Ducky",
   [checkBlanks.key]: "the key of this check",
   [endBlanks.key]: "the key of this task",
   [localBlanks.key]: "the key of this review",

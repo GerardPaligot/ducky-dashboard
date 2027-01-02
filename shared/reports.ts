@@ -213,7 +213,7 @@ export const reportLimits = (
   "Never write the value of a secret, a path of this computer, or a text that you copied from a task.",
 ];
 
-const call = (path: string) => sendCall(localBlanks, path, "around");
+const call = (path: string) => sendCall(localBlanks.key, path);
 
 // What a bot is told after its approved prompt, when it starts.
 export function reportRules(

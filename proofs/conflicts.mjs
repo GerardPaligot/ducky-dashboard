@@ -7,6 +7,7 @@ import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { noteIn, tryAgain } from "./lib/clicks.mjs";
 import { later, nowOf, openLine, openTask } from "./lib/page.mjs";
+import { answerPrompts } from "./lib/prompts.mjs";
 import { toolList } from "./lib/tools.mjs";
 
 // A task shows its conflicts, and nothing is sent before the prompt is confirmed.
@@ -22,6 +23,7 @@ async function open(answer) {
     viewport: { width: 1500, height: 1000 },
   });
   page.setDefaultTimeout(8000);
+  await answerPrompts(page);
   await page.clock.install();
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());

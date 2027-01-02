@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
+import { seePrompts } from "./lib/bots.mjs";
 
 // What the panel of a task shows, and every agent that it can start.
 await proveDemo(async (demo) => {
@@ -131,7 +132,7 @@ await proveDemo(async (demo) => {
     assert(await button("Start " + bot).isEnabled());
     await later(page.locator(".toast"), { state: "hidden" });
     await shot(name + "-form-light");
-    await button("See the full prompts").click();
+    await seePrompts(dialog);
     await shot(name + "-light");
     await narrow();
     assert(await fits(dialog));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { withServices } from "../shared/services.ts";
-import { bot } from "./lib/bots.mjs";
+import { bot, seePrompts } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { noteIn } from "./lib/clicks.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
@@ -492,7 +492,7 @@ await prove(async (tools) => {
       await group.scrollIntoViewIfNeeded();
       await shot(`ten-${size}-${theme}`);
     }
-    await button("See the full prompts").click();
+    await seePrompts(dialog);
     assert.equal(
       await dialog.getByRole("tab", { name: /^Review/ }).count(),
       10,

@@ -247,6 +247,8 @@ await prove(async (tools) => {
   await plain.choose("Give it a teammate");
   assert(await mate("Guide").isChecked());
   const rules = chatRules(project) + "\nOnly answer questions.";
+  // The button waits for the text.
+  await dialog.locator("button.primary:enabled").waitFor();
   assert.equal(await dialog.locator("pre").textContent(), rules);
   await button("Give teammate").dblclick();
   await note.getByText("Ducky gave no answer about Guide").waitFor();

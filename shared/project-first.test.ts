@@ -276,7 +276,7 @@ test("An older prompt is the one of today without what came since", () => {
   // words in `reworded`, so that what was approved stays valid.
   assert.equal(
     createHash("sha256").update(text).digest("hex").slice(0, 16),
-    "8714ba73d500f716",
+    "e8a8a492c4e7820e",
   );
 });
 

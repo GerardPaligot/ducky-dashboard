@@ -122,7 +122,12 @@ export function createDucky(
       const { lead, check, lesson, block, design, talk, review, fix, judge } =
         admitted;
       if (!route) return await json(refuse(404, "Not found."));
-      if (route.method === "POST" && !route.duringUpdate && services.updates) {
+      if (
+        route.method === "POST" &&
+        !route.reads &&
+        !route.duringUpdate &&
+        services.updates
+      ) {
         release = services.updates.hold();
         if (!release)
           return await json(
@@ -159,13 +164,13 @@ export function createDucky(
       };
       let answer: Answer | Picture;
       // Before the answer, because it can remove the record that the request names.
-      const touched =
-        route.method === "POST" ? ducky.touchOf(route, call) : undefined;
+      const changes = route.method === "POST" && !route.reads;
+      const touched = changes ? ducky.touchOf(route, call) : undefined;
       try {
         const asked = call;
         answer = await why.run({ kind: "click" }, () => route.answer(asked));
       } finally {
-        if (route.method === "POST") {
+        if (changes) {
           // Taken before the build that the change starts, so that build is not older.
           const at = Date.now();
           ducky.changed(touched);
@@ -174,7 +179,7 @@ export function createDucky(
         }
       }
       // An agent sent a report or an answer, which its workflow can wait for.
-      const work = route.method === "POST" ? workOf(call) : undefined;
+      const work = changes ? workOf(call) : undefined;
       if (work && "status" in answer && answer.status === 200)
         signals.ask(work);
       if ("content" in answer) await give(answer);

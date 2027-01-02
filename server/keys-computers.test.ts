@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { duplexPair } from "node:stream";
 import { test, type TestContext } from "node:test";
 import { promisify } from "node:util";
+import { commandBlank, readCall } from "../shared/call.ts";
 import { folder } from "../testing/folder.ts";
 import { linked, until } from "./computers/helper.fixture.ts";
 import { openComputers } from "./computers/index.ts";
@@ -23,7 +24,7 @@ import { admit } from "./access.ts";
 import { ok, type Route } from "./route.ts";
 import { createContext } from "./context.ts";
 import { createKeyCleaner } from "./keys-end.ts";
-import { address, prompts } from "./keys-prompts.fixture.ts";
+import { prompts } from "./keys-prompts.fixture.ts";
 import { newKey, openKeyFiles } from "./keys.ts";
 import { type Catalog, type Orchestrator } from "./orchestrators/index.ts";
 import { NotStarted } from "./refusal.ts";
@@ -33,7 +34,7 @@ import { openSettings } from "./storage/settings.ts";
 
 // The keys of the agents on another computer.
 
-const text = (key: string) => `-H "Authorization: Bearer ${key}"`;
+const text = (key: string) => readCall(key, "/api/end");
 const ready = async () => {};
 
 function world(t: TestContext, more: Partial<Orchestrator> = {}) {
@@ -81,7 +82,7 @@ function world(t: TestContext, more: Partial<Orchestrator> = {}) {
 
 test("Each kind of key goes to a private file on the computer of the agent", async (t) => {
   const w = world(t);
-  const { keys, socket } = w.there.there;
+  const { keys } = w.there.there;
   for (const [kind, texts] of Object.entries(prompts))
     for (const [i, fill] of texts.entries()) {
       const key = newKey();
@@ -97,16 +98,14 @@ test("Each kind of key goes to a private file on the computer of the agent", asy
       const safe = w.got.at(-1)!;
       assert.ok(!safe.includes(key), kind);
       assert.ok(safe.includes("Ducky runs on another computer."), kind);
-      // The address stays, and each command goes through the socket.
-      assert.ok(safe.includes(address), kind);
       const back = safe.replace(
-        /--unix-socket "([^"]+)" -H "@([^"]+)"/g,
-        (_, at: string, path: string) => {
-          assert.equal(at, socket);
+        /"ducky" ask (\S+(?: --send)?) --key "([^"]+)"/g,
+        (_, call: string, path: string) => {
           assert.equal(dirname(path), keys);
           assert.equal(lstatSync(w.there.path(path)).mode & 0o777, 0o600);
-          const header = readFileSync(w.there.path(path), "utf8").trimEnd();
-          return `-H "${header}"`;
+          const header = readFileSync(w.there.path(path), "utf8");
+          assert.equal(header, `Authorization: Bearer ${key}\n`);
+          return `"${commandBlank}" ask ${call} --key "${key}"`;
         },
       );
       assert.ok(back.startsWith(prompt), kind);

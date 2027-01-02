@@ -52,7 +52,7 @@ await prove(async (tools) => {
   await open({ noBase: true });
   await dialog.getByText("Git did not answer.").waitFor();
   assert(await launch.isDisabled());
-  await dialog.getByText("The next steps are not ready.").waitFor();
+  await dialog.getByText("The prompts are not ready.").waitFor();
   server.noBase = false;
   await button("Retry").click();
   await launch.click({ trial: true });

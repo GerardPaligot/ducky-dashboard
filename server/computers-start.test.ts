@@ -51,7 +51,7 @@ test("A reviewer there reads that the work stays on its own computer", async (t)
     request.requestId,
   );
   // Its key is only in a file there.
-  const [, file] = /-H "@([^"]+)"/.exec(f.state.started[1].prompt)!;
+  const [, file] = /--key "([^"]+)"/.exec(f.state.started[1].prompt)!;
   const key = keyOf(readFileSync(f.there.path(file), "utf8").trim() + '"');
   const { body, status } = await ask(f.w, undefined, key, reviewPath);
   assert.equal(status, 200, JSON.stringify(body));

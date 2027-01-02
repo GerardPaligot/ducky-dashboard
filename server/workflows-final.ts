@@ -119,14 +119,12 @@ export function createFinal(
   services: Services,
   stores: Stores,
   {
-    address,
     directory,
     heldAt,
     merged,
     talking,
     turnOf,
   }: {
-    address: () => string;
     directory: Directory;
     // When something else than the task last held back each workflow.
     heldAt: Map<string, number>;
@@ -175,7 +173,7 @@ export function createFinal(
       checks.saveKey(requestId, hashOf(key));
       return talking.message(
         ...([runId, requestId, "check"] as const),
-        fillCheck(prompt, address(), key, ownerWords(run), isUnchanged(run)),
+        fillCheck(prompt, key, ownerWords(run), isUnchanged(run)),
       );
     }
     const state = checkState(last);

@@ -42,6 +42,13 @@ test("The page calls directly only the addresses of the list, which gets shorter
     }
 });
 
+// The service writes each prompt, and the page shows it. The demo stands in for the service.
+test("No file of the page writes a prompt", () => {
+  const writers =
+    /\b(ask(Idea|Proposal)|chat(Message|Prompt|Rules)|commitPrompt|globalPrompt|launchPrompt|prompt(For|sOf)|publishPrompt|stepsAfter|write(Prompts|Start))\b/;
+  for (const { file, text } of page) assert.doesNotMatch(text, writers, file);
+});
+
 test("Only the code of the command talks to the service", () => {
   const allowed: Record<string, string> = {
     "command/doors.ts":

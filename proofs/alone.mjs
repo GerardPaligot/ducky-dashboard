@@ -4,6 +4,7 @@ import { later, openLine } from "./lib/page.mjs";
 import { press } from "./lib/team.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
 import { workflowIn } from "./lib/workflow.mjs";
+import { seePrompts } from "./lib/bots.mjs";
 
 // A project with only a Git folder and an agent tool. Its work ends on this Mac. And one
 // without an agent tool.
@@ -189,7 +190,7 @@ const whole = proveDemo(async (demo) => {
     assert.equal(await steps.getByText("pull request").count(), 0);
     assert(await fits(dialog));
     await shot("new-work-" + size);
-    await button("See the full prompts").click();
+    await seePrompts(dialog);
     for (const name of await dialog.getByRole("tab").allTextContents()) {
       await dialog.getByRole("tab", { name, exact: true }).click();
       const panel = dialog.getByRole("tabpanel", { name, exact: true });

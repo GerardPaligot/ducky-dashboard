@@ -3,6 +3,7 @@ import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { readPrompt } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { answerPrompts } from "./lib/prompts.mjs";
 import { answerProject } from "./lib/server.mjs";
 
 const { base, close } = await serveApp();
@@ -10,6 +11,7 @@ const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(6000);
+  await answerPrompts(page);
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     return url.origin === base && !url.pathname.startsWith("/api/")

@@ -67,7 +67,7 @@ await proveDemo(async (demo) => {
   await key("ArrowRight");
   await mate("Release planner").and(page.locator(":checked")).waitFor();
   assert.equal(await field.inputValue(), "Another idea");
-  assert(await send.isEnabled());
+  await send.and(page.locator(":enabled")).waitFor();
   await key("Escape");
 
   // Notes has no assistant. The form offers one, and keeps the words.

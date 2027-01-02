@@ -15,7 +15,7 @@ test("The conversation gets a key that the page never shows", async (t) => {
   const l = await leadWorld(t);
   assert.ok(l.conversation.prompt.includes(leadBlanks.key));
   assert.ok(!l.given.includes(leadBlanks.key));
-  assert.ok(l.given.includes(l.w.page().origin + "/api/lead"));
+  assert.ok(l.given.includes("ask /api/lead --key"));
   assert.ok(l.key.length > 40);
   assert.ok(!JSON.stringify(await l.w.read()).includes(l.key));
   const db = new DatabaseSync(l.w.dbPath);

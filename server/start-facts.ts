@@ -30,7 +30,8 @@ const params = (values: Record<string, string | undefined>) =>
     ),
   );
 
-export function startFacts(ducky: Context) {
+// Without `waits`, it takes what the pages have now, and reads no source again first.
+export function startFacts(ducky: Context, { waits = true } = {}) {
   async function read<Schema extends z.ZodType>(
     path: string,
     schema: Schema,
@@ -60,7 +61,7 @@ export function startFacts(ducky: Context) {
     // What the page knows of every project. A page can show an older answer first, but a start
     // needs what is there now.
     async overview(): Promise<Snapshot> {
-      await ducky.work.recent();
+      if (waits) await ducky.work.recent();
       const [seen, found] = await Promise.all([
         read("/api/snapshot", shownSnapshot),
         read("/api/known", known),
@@ -69,7 +70,7 @@ export function startFacts(ducky: Context) {
     },
     // What the page of a project shows beside it.
     async project(id: string, overview: Snapshot): Promise<Snapshot> {
-      await ducky.projectView(id).recent();
+      if (waits) await ducky.projectView(id).recent();
       const seen = await read("/api/projects/:id", shownSnapshot, { id });
       const view = pageOf(overview, newest(seen), id);
       return { ...view, tasks: view.tasks.filter((t) => !t.linkedOnly) };

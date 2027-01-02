@@ -7,17 +7,10 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Copy, Link, MessagesSquare, Unlink2, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { botsOf } from "../../shared/bots.ts";
-import {
-  canCreateIssues,
-  chatJob,
-  chatPrompt,
-  chatRules,
-  leadJob,
-  talkOf,
-} from "../../shared/chat.ts";
+import { chatJob, leadJob, talkOf } from "../../shared/chat.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
-import { instructionLimit, promptLimit } from "../../shared/schema/launch.ts";
+import { instructionLimit } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
@@ -38,7 +31,8 @@ import { ChatName } from "../components/ChatName.tsx";
 import { FormNote } from "../components/ClickNotes.tsx";
 import { LaunchDetails, useWorktree } from "../components/LaunchDetails.tsx";
 import { type About } from "../components/ToAssistant.tsx";
-import { TooLong } from "../components/TooLong.tsx";
+import { PromptProblem } from "../components/Prompts.tsx";
+import { isTooLong, TooLong } from "../components/TooLong.tsx";
 import { ActButton, Empty, Reason } from "../components/ui.tsx";
 import {
   conversationsOf,
@@ -59,6 +53,7 @@ import {
 } from "../../shared/state/computers.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKept } from "../lib/forms.ts";
+import { usePrompts, type Asking } from "../lib/prompts.ts";
 import { emptyLabel } from "../../shared/state/labels.ts";
 import { type Popup } from "../lib/popup.ts";
 import { age, projectProblem, toolsOf } from "../../shared/state/work.ts";
@@ -263,14 +258,22 @@ function WithNewBot({
   );
 }
 
-export const PromptPreview = ({ prompt }: { prompt: string }) => (
-  <details>
-    <summary>
-      Prompt preview <code>{prompt.length} characters</code>
-    </summary>
-    <pre>{prompt || "Choose a teammate to preview the prompt."}</pre>
-  </details>
-);
+export function PromptPreview({ prompts, waits }: Asking) {
+  const text = prompts.at(0)?.text ?? "";
+  return (
+    <details>
+      <summary>
+        Prompt preview <code>{text.length} characters</code>
+      </summary>
+      <pre>
+        {text ||
+          (waits
+            ? "Preparing the prompt…"
+            : "Choose a teammate to preview the prompt.")}
+      </pre>
+    </details>
+  );
+}
 
 export function Start({
   project,
@@ -287,7 +290,6 @@ export function Start({
   // A retry must never start a second conversation.
   const [id] = useKept("id", () => crypto.randomUUID(), { text: true });
   const [written, setQuestion] = useKept("question", "", { text: true });
-  const question = about?.instructions ?? written;
   const { offered, reason } = useOffered({ project, bot: only });
   const chosen = useBotChoice({
     // The form about something has one for each teammate.
@@ -307,14 +309,17 @@ export function Start({
     orchestrator: choice.value.orchestrator,
     ...{ offered: false, ready: false, separate: false },
   });
-  const prompt = bot
-    ? chatPrompt(
-        project,
-        { bot, instructions: question },
-        canCreateIssues(project, picked),
-        talkOf(picked),
-      )
-    : "";
+  const asking = usePrompts<"chat">(
+    bot &&
+      (about?.ready ?? true) && {
+        ...{ kind: "chat", words: about?.words ?? written },
+        request: {
+          ...{ ...choice.value, type: "start", id, projectId, bot },
+          replaces: earlier?.id,
+        },
+      },
+  );
+  const { call } = asking;
   const problem = projectProblem(project, data);
   const arrived = () => about?.arrived?.();
   const ready =
@@ -322,8 +327,8 @@ export function Start({
     !problem &&
     !chosen.stale &&
     !choice.blocked &&
-    (about?.ready ?? true) &&
-    prompt.length <= promptLimit.chat;
+    !!call &&
+    !isTooLong(asking);
   return (
     <WithNewBot project={project} saved={chosen.pick}>
       {(create) => (
@@ -366,7 +371,7 @@ export function Start({
                   First question (optional)
                   <textarea
                     placeholder="Ask something about the project…"
-                    value={question}
+                    value={written}
                     maxLength={instructionLimit.project}
                     onChange={(e) => setQuestion(e.target.value)}
                   />
@@ -385,8 +390,9 @@ export function Start({
                 needs={choice.problem || undefined}
               />
             )}
-            <TooLong length={prompt.length} limit={promptLimit.chat} />
-            <PromptPreview prompt={prompt} />
+            <TooLong {...asking} />
+            <PromptProblem {...asking} />
+            <PromptPreview {...asking} />
           </fieldset>
           {problem === agentsOff ? (
             <Reason projectId={projectId}>{problem}</Reason>
@@ -405,21 +411,7 @@ export function Start({
               onClick={() => {
                 const accepted = lost
                   ? act(lost.request, lost.title, arrived)
-                  : ready &&
-                    act(
-                      {
-                        ...choice.value,
-                        type: "start",
-                        id,
-                        projectId,
-                        replaces: earlier?.id,
-                        bot,
-                        instructions: question,
-                        prompt,
-                      },
-                      nameOfChat(picked),
-                      arrived,
-                    );
+                  : ready && act(call.request, nameOfChat(picked), arrived);
                 if (accepted) finish();
               }}
             >
@@ -631,12 +623,10 @@ function Give({
 
 // What a conversation that Ducky did not start does not know.
 function Rules({ project, bot }: { project: DuckyProject; bot?: Bot }) {
-  const rules = [
-    chatRules(project, canCreateIssues(project, bot)),
-    bot?.instructions.trim(),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const asking = usePrompts({
+    ...{ kind: "rules", projectId: project.id, bot: bot?.id },
+  });
+  const rules = asking.prompts.at(0)?.text;
   const copy = useCopy("Rules copied");
   return (
     <>
@@ -652,7 +642,12 @@ function Rules({ project, bot }: { project: DuckyProject; bot?: Bot }) {
         </summary>
         <pre>{rules}</pre>
       </details>
-      <button className="secondary mb-4" onClick={() => copy(rules)}>
+      <PromptProblem {...asking} />
+      <button
+        className="secondary mb-4"
+        disabled={!rules}
+        onClick={() => rules && copy(rules)}
+      >
         <Copy />
         Copy the rules
       </button>

@@ -287,7 +287,7 @@ await proveDemo(async (demo) => {
     await warning.innerText(),
     /^Claude \(Personal\) used 94% of its limit for the session, and planned work waits from 90%\. The agent can stop before its work is done\. The reset is (at|on) /,
   );
-  assert(await button("Start Gardener").isEnabled());
+  await button("Start Gardener").and(page.locator("button:enabled")).waitFor();
   await views("form", dialog, use);
   await views("form-warning", dialog, warning);
   await dialog.getByLabel("Start later").check();

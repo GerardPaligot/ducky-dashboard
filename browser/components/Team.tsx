@@ -39,7 +39,7 @@ export function Team({
 }) {
   const { data, go } = useDucky();
   const { team, follow, setFollow, reviewers, wanted, want } = next;
-  const { posting, commenting, start, withDesign, withoutDesign } = next;
+  const { posting, commenting, withDesign, withoutDesign } = next;
   const { conditional, always, wantAlways } = next;
   const ruleId = useId();
   const { checker, checked, setChecked, byDucky, byYou, setByYou } = next;
@@ -194,21 +194,6 @@ export function Team({
             </p>
           )}
           {posting && <CommenterNote {...commenting} short />}
-          {start.isFetching ? (
-            <small role="status">Reading the default branch…</small>
-          ) : (
-            start.isError && (
-              <p role="alert">
-                {start.error.message}{" "}
-                <button
-                  className="inline-action"
-                  onClick={() => start.refetch()}
-                >
-                  Retry
-                </button>
-              </p>
-            )
-          )}
           {data.plans?.paused && (
             <p className="waiting">
               Planned starts are paused, so the team waits.{" "}

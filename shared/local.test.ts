@@ -131,14 +131,10 @@ test("In Ducky first, every step before the pull request forbids GitHub", () => 
           /If you open a pull request|pull\/|90000000000|0{40}|<number of the pull request>/,
         );
       // What Ducky adds is visible before the start.
-      for (const blank of [
-        localBlanks.address,
-        localBlanks.key,
-        localBlanks.commit,
-      ])
+      for (const blank of [localBlanks.key, localBlanks.commit])
         assert.ok(review.prompt.includes(blank), blank);
       for (const blank of [
-        ...[localBlanks.address, localBlanks.fixKey],
+        localBlanks.fixKey,
         ...[localBlanks.commit, localBlanks.pull],
       ])
         assert.ok(next.fix!.prompt.includes(blank), blank);
@@ -183,7 +179,7 @@ test("Without its design, a task in Ducky keeps who fixes the other findings", (
 test("Every prompt of a review in Ducky fits with the longest instructions", () => {
   const instructions = "a".repeat(instructionLimit.project);
   const filled = {
-    ...{ address: "http://127.0.0.1:41790", commit: sha("a") },
+    ...{ commit: sha("a") },
     ...{ key: "k".repeat(43), fixKey: "k".repeat(43), pull: "#123456" },
   };
   for (const { id } of profiles.filter((p) => canPost(p.id))) {

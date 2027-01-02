@@ -8,6 +8,7 @@ import { bot, openDetails } from "./lib/bots.mjs";
 import { proveDemo } from "./lib/demo.mjs";
 import { noteIn } from "./lib/clicks.mjs";
 import { openLine, openMore, openTask } from "./lib/page.mjs";
+import { answerPrompts } from "./lib/prompts.mjs";
 import { toolList } from "./lib/tools.mjs";
 
 // Issues as tasks with a live server's answers: links, failures and launches.
@@ -99,6 +100,7 @@ try {
     viewport: { width: 1500, height: 1000 },
   });
   page.setDefaultTimeout(6000);
+  await answerPrompts(page);
   const sent = [];
   const opened = [];
   await page.route("**/*", (route) => {

@@ -113,7 +113,7 @@ for (const tool of ["paseo", "orca"] as const) {
     const { connect } = f.there;
     // Its key is only in a file there.
     const keyIn = (prompt: string) => {
-      const [, file] = [...prompt.matchAll(/-H "@(\/[^"]+)"/g)].at(-1)!;
+      const [, file] = [...prompt.matchAll(/--key "(\/[^"]+)"/g)].at(-1)!;
       return keyOf(readFileSync(f.there.path(file), "utf8").trim() + '"');
     };
     const request = await f.start(f.onIt());

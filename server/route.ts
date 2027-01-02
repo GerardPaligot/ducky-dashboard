@@ -98,6 +98,8 @@ export interface Route {
   duringUpdate?: boolean;
   // What a change makes wrong, when what it names does not tell. See `touched.ts`.
   touches?: "ducky" | "everything";
+  // It changes nothing, and is a POST only because of its size.
+  reads?: true;
   answer(call: Call): Answer | Picture | Promise<Answer | Picture>;
 }
 

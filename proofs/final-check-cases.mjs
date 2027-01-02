@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { bot } from "./lib/bots.mjs";
+import { bot, seePrompts } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerCheck } from "./lib/final-check.mjs";
 import { answerProject } from "./lib/server.mjs";
@@ -34,7 +34,7 @@ await proveDemo(async (demo) => {
   assert.equal(await end(), "You merge");
   // Its prompts can be read, also those for what it sends back.
   const names = () => dialog.getByRole("tab").allTextContents();
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.deepEqual((await names()).slice(-2), [
     "Final check",
     "Sent back · Finish the work",
@@ -58,7 +58,7 @@ await proveDemo(async (demo) => {
   assert.equal(await group.getByRole("checkbox").isChecked(), false);
   assert.equal(await end(), "You merge");
   assert.equal(await own.count(), 0);
-  await button("See the full prompts").click();
+  await seePrompts(dialog);
   assert.equal((await names()).includes("Final check"), false);
   await button("Back").click();
   await views("form-without");

@@ -57,13 +57,11 @@ export function createChoice(
   >,
   stores: Stores,
   {
-    address,
     launchFor,
     start,
     talking,
     turnOf,
   }: {
-    address: () => string;
     talking: Pick<ReturnType<typeof createTalking>, "message" | "ready">;
   } & Pick<Starts, "launchFor" | "start"> &
     Pick<Turns, "turnOf">,
@@ -105,7 +103,7 @@ export function createChoice(
         choice.about.includes(r.requestId),
       ),
       ...{ bots: bots.list(), design: approved && how, taskId: run.taskId },
-      ...{ address: address(), key },
+      key,
     });
   }
 
