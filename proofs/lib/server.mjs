@@ -147,7 +147,7 @@ export async function answerProject(page) {
   // Both list the same agents, as the server does.
   synthetic.agents = scoped.agents;
   const ofProject =
-    /\/api\/(projects\/|page\/(author|merged|project|pulls|task|worktree)\?)/;
+    /\/api\/(page\/(author|commenter|merged|project|pulls|task|worktrees?)\?)/;
   await page.route(ofProject, (route) =>
     route.fulfill({
       json: route.request().url().endsWith("&task=123")
@@ -233,7 +233,7 @@ export async function answerTask(page) {
           sourceId: root,
         },
       });
-    if (pathname.endsWith("/commenter"))
+    if (pathname === "/api/page/commenter")
       return server.unread
         ? refuse("Ducky could not read your GitHub account.")
         : route.fulfill({

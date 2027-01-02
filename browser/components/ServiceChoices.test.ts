@@ -5,8 +5,7 @@ import { folderRepository } from "../../services/none/index.ts";
 import { withoutList } from "../../shared/tasks.ts";
 
 Object.assign(globalThis, { location: { hostname: "127.0.0.1", search: "" } });
-const { listedWith, taskOptions, withoutAgents } =
-  await import("./ServiceChoices.tsx");
+const { listedWith, taskOptions } = await import("./ServiceChoices.tsx");
 
 const root = "/work/app";
 const { tracker: own } = withoutList(root);
@@ -26,15 +25,4 @@ test("Only a folder with a code service offers the issues of its repository", ()
   const others = ["Asana", "My own list", "None"];
   assert.deepEqual(labels("example/app"), ["GitHub Issues", ...others]);
   assert.deepEqual(labels(folderRepository(root)), others);
-});
-
-test("Without an agent tool, the form names only what is left to read", () => {
-  assert.match(
-    withoutAgents({ list: true, code: true }),
-    / You can still read the tasks and pull requests\.$/,
-  );
-  assert.equal(
-    withoutAgents({ list: false, code: false }),
-    "Nothing starts an agent.",
-  );
 });

@@ -229,7 +229,7 @@ await prove(async (tools) => {
   synthetic.projects = [project, twin];
   const sent = [];
   const answers = [];
-  await page.route("**/api/health/rerun", (route) => {
+  await page.route("**/api/page/rerun-checks", (route) => {
     sent.push(route.request().postDataJSON());
     return answers.shift()(route);
   });

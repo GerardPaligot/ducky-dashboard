@@ -437,7 +437,7 @@ await prove(async (tools) => {
       return route.fulfill({
         json: { accounts: server.accounts, sourceId: root, preferred: "work" },
       });
-    if (pathname.endsWith("/commenter"))
+    if (pathname === "/api/page/commenter")
       return route.fulfill({
         json: { account: "sample-owner", audience: "private" },
       });

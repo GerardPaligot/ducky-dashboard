@@ -132,13 +132,13 @@ test("the demo changes and pauses the services of a project", async () => {
   const { id, tasks } = await project("Browser");
   const pause = async (paused: boolean) => {
     const request = { projectId: id, role: "code", paused };
-    assert.equal((await ask("/api/projects/pause", request)).status, 200);
+    assert.equal((await ask("/api/page/pause-project", request)).status, 200);
     return !!(await project("Browser")).services.code.pausedAt;
   };
   assert.equal(await pause(true), true);
   assert.equal(await pause(false), false);
   const request = { projectId: id, tools: ["paseo"], tasks };
-  assert.equal((await ask("/api/projects/services", request)).status, 200);
+  assert.equal((await ask("/api/page/change-services", request)).status, 200);
   const now = await project("Browser");
   assert.deepEqual(now.services.agents.tools, ["paseo"]);
 });

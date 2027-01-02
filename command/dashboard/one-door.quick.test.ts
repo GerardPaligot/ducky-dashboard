@@ -24,7 +24,7 @@ const page = files("browser/**/*.{ts,tsx}").filter(
 );
 
 // It only gets shorter. Lower this number with it.
-const still = 65;
+const still = 43;
 
 test("The page calls directly only the addresses of the list, which gets shorter", () => {
   assert.equal(direct.length, still);
@@ -65,6 +65,11 @@ test("Each call of the page goes to its address, and to no other one", () => {
   for (const wrong of ["task?id=1", "known?more=1", "toString", "", "x"])
     assert.equal(find("GET", callsPath + wrong), undefined, wrong);
   assert.equal(find("POST", addressOf("known")), undefined);
+  // What the page does not know, it does not say.
+  assert.equal(
+    addressOf("folder", { path: "/work/a b", computer: undefined }),
+    callsPath + "folder?path=%2Fwork%2Fa+b",
+  );
 });
 
 test("Each call of the page has a command that exists, or a reason", () => {

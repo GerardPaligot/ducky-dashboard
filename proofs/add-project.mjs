@@ -551,7 +551,7 @@ const live = prove(async (tools) => {
         502,
       );
     }
-    if (url.pathname === "/api/folders") {
+    if (url.pathname === "/api/page/folders") {
       if (!listed) return route.abort();
       await reading?.promise;
       asked.push(url.searchParams.get("path"));
@@ -570,7 +570,7 @@ const live = prove(async (tools) => {
         ],
       });
     }
-    if (url.pathname === "/api/folder")
+    if (url.pathname === "/api/page/folder")
       return answer({
         ...{ id: root, name, repository: "example/" + name },
         added: false,

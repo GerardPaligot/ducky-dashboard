@@ -71,6 +71,37 @@ export const addresses: Record<PageCall, Address> = {
   "hide-quiet": { path: "/api/quiet", command: "do quiet" },
   "show-again": { path: "/api/show-again", command: "do show-again" },
   merged: { path: "/api/projects/:id/merged", command: "show merged" },
+  "add-project": { path: "/api/projects", command: "project" },
+  "pause-project": { path: "/api/projects/pause", command: "pause" },
+  "remove-project": { path: "/api/projects/remove", command: "project" },
+  "change-services": { path: "/api/projects/services", command: "set" },
+  folder: { path: "/api/folder", command: "project" },
+  "folder-commenter": {
+    path: "/api/folder/commenter",
+    why: "It fills the form of a new project.",
+  },
+  folders: {
+    path: "/api/folders",
+    why: "It fills the list of folders in that form.",
+  },
+  commenter: { path: "/api/projects/:id/commenter", command: "start" },
+  "task-lists": { path: "/api/task-lists", command: "show lists" },
+  "task-places": { path: "/api/task-places", command: "settings" },
+  "choose-place": { path: "/api/task-places", command: "set" },
+  "task-commands": { path: "/api/task-commands", command: "list" },
+  "save-commands": { path: "/api/task-commands", command: "list" },
+  "try-commands": { path: "/api/task-commands/try", command: "list" },
+  worktrees: { path: "/api/projects/:id/worktrees", command: "clean" },
+  "worktree-check": { path: "/api/worktrees/check", command: "show worktrees" },
+  "worktree-sizes": { path: "/api/worktrees/sizes", command: "show worktrees" },
+  "worktree-run": { path: "/api/worktrees/run", command: "show worktrees" },
+  "keep-worktree": { path: "/api/worktrees/keep", command: "do keep" },
+  "remove-worktrees": { path: "/api/worktrees/remove", command: "clean" },
+  "dismiss-removal": {
+    path: "/api/worktrees/dismiss",
+    command: "do dismiss-worktree",
+  },
+  "rerun-checks": { path: "/api/health/rerun", command: "do rerun" },
 };
 
 const isCall = (name: string): name is PageCall =>

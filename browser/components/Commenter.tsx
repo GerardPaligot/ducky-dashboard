@@ -15,25 +15,33 @@ const readers: Record<Commenter["audience"], string> = {
 // The account that would post the comments, and who can read them.
 export const useCommenter = (projectId: string | undefined, enabled: boolean) =>
   useCommenterAt(
-    `/api/projects/${projectId}/commenter`,
+    ["project", projectId],
+    (signal) =>
+      read("commenter", commenter, { values: { id: projectId! }, signal }),
     enabled && !!projectId,
   );
 
 // The same for a folder, also before it is in Ducky.
 export const useFolderCommenter = (path: string, enabled: boolean) =>
   useCommenterAt(
-    "/api/folder/commenter?path=" + encodeURIComponent(path),
+    ["folder", path],
+    (signal) =>
+      read("folder-commenter", commenter, { values: { path }, signal }),
     enabled,
   );
 
-function useCommenterAt(address: string, enabled: boolean) {
+function useCommenterAt(
+  place: (string | undefined)[],
+  ask: (signal: AbortSignal) => Promise<Commenter>,
+  enabled: boolean,
+) {
   const poster = useQuery({
     enabled,
-    queryKey: ["commenter", address],
+    queryKey: ["commenter", ...place],
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
-    queryFn: ({ signal }) => read(address, commenter, { signal }),
+    queryFn: ({ signal }) => ask(signal),
   });
   return {
     poster,

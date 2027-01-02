@@ -95,6 +95,8 @@ export const gatewayNote =
 
 // What the owner reads before a change of the version.
 export const updateWords = {
+  reads:
+    "Ducky reads this repository first, and installs nothing before you confirm its first version.",
   other: (repository: string) =>
     `This is the first version from ${repository}. It can run any code on this Mac. Your database, projects, bots and paired devices stay, and you can return to the previous version.`,
   away: "Ducky stays available until it restarts, then is away for a few seconds, or some minutes on a busy Mac. Running agents are not affected.",

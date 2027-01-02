@@ -1,3 +1,4 @@
+import { harnessWords } from "../../shared/state/project-words.ts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { changedBy, withHarness } from "../../shared/harness.ts";
 import { type ComputerId } from "../../shared/places.ts";
@@ -71,23 +72,20 @@ export function draftOf(harness: Harness): Draft {
   };
 }
 
-const wrongName = "Use only letters, numbers, “-”, “_” and “.” in a name.";
-
 // What to save, or what to correct first.
 export function harnessIn({
   plugins,
   uses,
 }: Draft): { harness: Harness } | { problem: string } {
   const given = Object.values(plugins).filter((name) => name);
-  if (!given.length) return { problem: "Choose a plugin for one tool." };
-  if (given.some(isOwnPlugin))
-    return { problem: "This plugin is for your own conversations." };
+  if (!given.length) return { problem: harnessWords.none };
+  if (given.some(isOwnPlugin)) return { problem: harnessWords.own };
   const skills = Object.values(uses).flatMap(({ skill }) => skill || []);
   if (
     given.some((name) => !pluginName.safeParse(name).success) ||
     skills.some((name) => !skillName.safeParse(name).success)
   )
-    return { problem: wrongName };
+    return { problem: harnessWords.name };
   const { data } = harnessSchema.safeParse({
     kind: "custom",
     plugins: Object.fromEntries(
@@ -101,9 +99,7 @@ export function harnessIn({
       ),
     ),
   });
-  return data
-    ? { harness: data }
-    : { problem: "Shorten the sentences, and write each one on one line." };
+  return data ? { harness: data } : { problem: harnessWords.note };
 }
 
 // The projects whose bots start with something else after this change.

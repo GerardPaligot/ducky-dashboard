@@ -519,8 +519,7 @@ export const worktrees: Route[] = [
     answer: shownList,
   },
   {
-    method: "GET",
-    path: "/api/worktrees/check",
+    call: "worktree-check",
     answer: (): WorktreeCheck => ({
       list: shownList(),
       checking: checks > 0,
@@ -528,8 +527,7 @@ export const worktrees: Route[] = [
     }),
   },
   {
-    method: "GET",
-    path: "/api/projects/:id/worktrees",
+    call: "worktrees",
     answer({ params }): WorktreeList {
       const { sourceId } = projectOf(params.id);
       const source = withOutage(read()).sources?.find((s) => s.id === sourceId);
@@ -542,23 +540,20 @@ export const worktrees: Route[] = [
     },
   },
   {
-    method: "GET",
-    path: "/api/worktrees/sizes",
+    call: "worktree-sizes",
     answer: ({ query }) => measure(query.has("all")),
   },
   {
-    method: "POST",
-    path: "/api/worktrees/keep",
+    call: "keep-worktree",
     answer({ value }: Call<WorktreeKeeping>) {
       list = list.map((w) =>
         w.id === value.id ? { ...w, kept: value.kept } : w,
       );
     },
   },
-  { method: "GET", path: "/api/worktrees/run", answer: () => run },
+  { call: "worktree-run", answer: () => run },
   {
-    method: "POST",
-    path: "/api/worktrees/remove",
+    call: "remove-worktrees",
     answer({ value }: Call<WorktreeRemovals>) {
       if (isRemoving(run)) throw new Refusal(409, removing);
       run = {
@@ -574,8 +569,7 @@ export const worktrees: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/worktrees/dismiss",
+    call: "dismiss-removal",
     answer({ value }: Call<Pick<WorktreeRun, "id">>) {
       if (run?.id !== value.id) return;
       if (isRemoving(run)) throw new Refusal(409, removing);

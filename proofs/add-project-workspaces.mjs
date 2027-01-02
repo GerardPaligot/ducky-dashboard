@@ -21,7 +21,7 @@ await prove(async (tools) => {
       asked.push(request.postDataJSON());
       return answer({ ok: true });
     }
-    if (url.pathname === "/api/task-places")
+    if (url.pathname === "/api/page/task-places")
       return answer({
         places: [
           { id: "1", name: "Sample team" },
@@ -29,18 +29,18 @@ await prove(async (tools) => {
         ],
         ...{ chosen, fixed: false },
       });
-    if (url.pathname === "/api/task-lists") {
+    if (url.pathname === "/api/page/task-lists") {
       asked.push("search");
       return answer({
         lists: [{ id: "7", name: "List of " + chosen, kind: "project" }],
       });
     }
-    if (url.pathname === "/api/folders")
+    if (url.pathname === "/api/page/folders")
       return answer({
         ...{ id: "/work", name: "~/work" },
         folders: [{ id: root, name: "fresh", git: true, added: false }],
       });
-    if (url.pathname === "/api/folder")
+    if (url.pathname === "/api/page/folder")
       return answer({
         ...{ id: root, name: "fresh", repository: "example/fresh" },
         added: false,

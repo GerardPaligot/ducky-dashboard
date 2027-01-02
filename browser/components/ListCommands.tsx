@@ -47,16 +47,12 @@ export function useListCommands(tracker: Tracker | "none", id?: string) {
     gcTime: 0,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/task-commands?" + new URLSearchParams({ id: id! }),
-        commandsSchema,
-        { signal },
-      ),
+      read("task-commands", commandsSchema, { values: { id: id! }, signal }),
   });
   const trying = useMutation<Tried, Error, string>({
     mutationFn: (list) =>
       send(
-        "/api/task-commands/try",
+        "try-commands",
         { list, confirmed: true },
         "Ducky could not run the command.",
       ),
@@ -100,7 +96,7 @@ export function useListCommands(tracker: Tracker | "none", id?: string) {
       if (isKept) return source;
       const { done, ...rest } = fields;
       const { id, revision } = await send(
-        "/api/task-commands",
+        "save-commands",
         {
           ...{ name: rest.name, list: rest.list, writers: rest.writers },
           ...(saved && { id: saved.id, revision: saved.revision }),

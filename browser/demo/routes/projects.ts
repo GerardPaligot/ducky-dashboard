@@ -399,27 +399,24 @@ function changeServices(request: ServicesRequest) {
 
 export const projects: Route[] = [
   {
-    method: "GET",
-    path: "/api/task-lists",
+    call: "task-lists",
     answer: ({ query }) => ({ lists: search(query.get("q")!) }),
   },
   {
-    method: "GET",
-    path: "/api/task-places",
+    call: "task-places",
     answer: () => ({
       places: [{ id: "1", name: "Sample" }],
       ...{ chosen: "1", fixed: true },
     }),
   },
   // There is only one, so the form does not ask.
-  { method: "POST", path: "/api/task-places", answer: () => {} },
+  { call: "choose-place", answer: () => {} },
   {
     call: "project",
     answer: ({ params }) => forOverview(view(projectOf(params.id))),
   },
   {
-    method: "POST",
-    path: "/api/projects",
+    call: "add-project",
     answer({ value }: Call<ProjectRequest>) {
       if ("tasks" in value) {
         checkLink(value);
@@ -430,8 +427,7 @@ export const projects: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/projects/pause",
+    call: "pause-project",
     answer({ value: { paused, projectId, role } }: Call<PauseRequest>) {
       const project = projectOf(projectId);
       const service = project.services[role];
@@ -443,13 +439,11 @@ export const projects: Route[] = [
     },
   },
   {
-    method: "POST",
-    path: "/api/projects/remove",
+    call: "remove-project",
     answer: ({ value }: Call<{ sourceId: string }>) => remove(value.sourceId),
   },
   {
-    method: "POST",
-    path: "/api/projects/services",
+    call: "change-services",
     answer: ({ value }: Call<ServicesRequest>) => changeServices(value),
   },
 ];

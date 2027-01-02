@@ -79,7 +79,7 @@ await prove(async (tools) => {
   });
   // Ducky does not answer without one.
   let checked;
-  await page.route("**/api/worktrees/check", (route) =>
+  await page.route("**/api/page/worktree-check", (route) =>
     checked ? route.fulfill({ json: checked }) : route.abort(),
   );
   // Nothing asks by the clock. The page asks again when the owner comes back to it.
@@ -87,7 +87,7 @@ await prove(async (tools) => {
     page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   const nextCheck = (event) =>
     page.waitForEvent(event, {
-      predicate: (r) => r.url().endsWith("/api/worktrees/check"),
+      predicate: (r) => r.url().endsWith("/api/page/worktree-check"),
     });
   const offers = page.getByRole("status").filter({ hasText: "is merged" });
   await page.goto(base + "/#pull%20requests");

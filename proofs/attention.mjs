@@ -305,14 +305,14 @@ await prove(async (tools) => {
   let known;
   let asked = 0;
   const held = Promise.withResolvers();
-  await page.route("**/api/worktrees/check", async (route) => {
+  await page.route("**/api/page/worktree-check", async (route) => {
     asked++;
     await held.promise;
     return known ? route.fulfill({ json: known }) : route.abort();
   });
   const next = (event) =>
     page.waitForEvent(event, {
-      predicate: (r) => r.url().endsWith("/api/worktrees/check"),
+      predicate: (r) => r.url().endsWith("/api/page/worktree-check"),
     });
   // Nothing asks by the clock. The page asks again when the owner comes back to it.
   const comeBack = () =>

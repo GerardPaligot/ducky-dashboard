@@ -1,3 +1,8 @@
+import {
+  serviceWords,
+  withoutAgents,
+  withoutTasks,
+} from "../../shared/state/project-words.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -8,9 +13,6 @@ import {
   LostList,
   taskOptions,
   TasksChoice,
-  toolList,
-  withoutAgents,
-  withoutTasks,
   type Listed,
 } from "../components/ServiceChoices.tsx";
 import {
@@ -58,11 +60,10 @@ function Services({ projectId }: Props) {
     refetchInterval: ({ state }) =>
       state.data?.tools.some((t) => t.problem) ? 15000 : false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/folder?path=" + encodeURIComponent(project!.sourceId),
-        folderCheck,
-        { signal },
-      ),
+      read("folder", folderCheck, {
+        values: { path: project!.sourceId },
+        signal,
+      }),
   });
   if (!project)
     return <Dialog.Title>This project is not in Ducky any more</Dialog.Title>;
@@ -148,11 +149,7 @@ function Form({
     mutationKey: holding("services"),
     async mutationFn(request: ServicesRequest) {
       if (own.words) request = { ...request, tasks: await own.save() };
-      return send(
-        "/api/projects/services",
-        request,
-        "The services were not saved.",
-      );
+      return send("change-services", request, "The services were not saved.");
     },
     async onSuccess() {
       await saved();
@@ -197,14 +194,10 @@ function Form({
                   })}
                 </small>
               )}
-              {adding.length > 0 && (
-                <small>Ducky adds the folder to {toolList(adding)}.</small>
-              )}
+              {adding.length > 0 && <small>{serviceWords.adds(adding)}</small>}
               {removed.length > 0 && (
                 <small className="waiting">
-                  Agents at work in {toolList(removed)} stay on the page until
-                  they end. Bots and planned agents that use it need another
-                  tool.
+                  {serviceWords.leaves(removed)}
                 </small>
               )}
             </>
@@ -245,12 +238,7 @@ function Form({
                 </small>
               )}
               <LostList lost={lost} />
-              {moved && (
-                <small>
-                  The bots, the workflow, the history and the worktrees of the
-                  project stay.
-                </small>
-              )}
+              {moved && <small>{serviceWords.moves}</small>}
             </>
           }
         >
@@ -276,18 +264,14 @@ function Form({
                 </small>
               )}
               {code !== hadCode && (
-                <small className="waiting">
-                  Every project of this folder gets this choice. Work in
-                  progress ends in the way that it started.
-                </small>
+                <small className="waiting">{serviceWords.recode}</small>
               )}
             </>
           }
         />
         {chosen.length > 0 && !usable && (
           <p role="alert" className="waiting">
-            {toolList(chosen)} does not answer now, so nothing can start in this
-            project.
+            {serviceWords.silent(chosen)}
           </p>
         )}
         {saving.isError && (

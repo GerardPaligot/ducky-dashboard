@@ -10,8 +10,7 @@ export const commenterOf = (repository: string): Commenter => ({
 
 export const comments: Route[] = [
   {
-    method: "GET",
-    path: "/api/projects/:id/commenter",
+    call: "commenter",
     answer: ({ params }) => commenterOf(projectOf(params.id).repository),
   },
 ];

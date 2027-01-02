@@ -78,14 +78,14 @@ try {
       return route.fulfill(
         status ? { json: status } : { status: 404, json: {} },
       );
-    if (url.pathname === "/api/folders")
+    if (url.pathname === "/api/page/folders")
       return route.fulfill({
         json: {
           ...{ id: "/work", name: "~/work" },
           folders: [{ id: source.id, name: "app", git: true, added: true }],
         },
       });
-    if (url.pathname === "/api/folder")
+    if (url.pathname === "/api/page/folder")
       return route.fulfill({
         json: {
           ...{ id: source.id, name: source.name, added: true },
@@ -94,9 +94,9 @@ try {
           ...{ workspaces: [], links: [] },
         },
       });
-    if (url.pathname === "/api/worktrees/run")
+    if (url.pathname === "/api/page/worktree-run")
       return route.fulfill({ json: removing });
-    if (url.pathname === "/api/worktrees")
+    if (url.pathname === "/api/page/worktree-check")
       return route.fulfill({ json: { worktrees: [], errors: [] } });
     if (url.pathname === "/api/page/devices")
       return route.fulfill({ json: { devices: [] } });
@@ -263,7 +263,7 @@ try {
   await page.clock.runFor(1500);
   await see("1 of 1 worktree removed");
   // The page sends this when the owner leaves. A reload before it would cancel it.
-  const left = page.waitForResponse("**/api/worktrees/dismiss");
+  const left = page.waitForResponse("**/api/page/dismiss-removal");
   await page.goto(base + "/#updates");
   await left;
 
@@ -468,7 +468,7 @@ try {
     sent.map(([path]) => path),
     [
       ...["/api/page/install-update", "/api/page/install-update"],
-      "/api/worktrees/dismiss",
+      "/api/page/dismiss-removal",
     ],
   );
   console.log("an update asks first, reloads the page and explains a failure");

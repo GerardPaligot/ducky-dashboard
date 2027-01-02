@@ -14,7 +14,8 @@ test("the checks of an untested branch run again once, then pass", async (t) => 
   const { id } = read().projects!.find((p) => p.repository === repository)!;
   const ask = async (value: unknown) => {
     const body = JSON.stringify(value);
-    return (await answer("/api/health/rerun", { method: "POST", body })).status;
+    return (await answer("/api/page/rerun-checks", { method: "POST", body }))
+      .status;
   };
   assert.equal(await ask({ projectId: id, commit: "f".repeat(40) }), 409);
   assert.equal(stateOf().kind, "untested");

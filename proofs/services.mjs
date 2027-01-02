@@ -268,7 +268,7 @@ const problem = prove(async (tools) => {
   await shot("problem-phone-dark");
   await tools.wide();
   // Its folder lost the origin, so its code can only leave.
-  await page.route("**/api/folder?**", (route) =>
+  await page.route("**/api/page/folder?**", (route) =>
     route.fulfill({
       json: {
         ...{ id: first.sourceId, name: "app", added: true },
@@ -308,7 +308,7 @@ const relink = prove(async (tools) => {
       sent.push(request.postDataJSON());
       return answer({ error: "Proof" }, 409);
     }
-    if (pathname === "/api/task-places")
+    if (pathname === "/api/page/task-places")
       return answer({
         places: [
           { id: "1", name: "Sample" },
@@ -316,16 +316,16 @@ const relink = prove(async (tools) => {
         ],
         ...{ chosen: "1", fixed: true },
       });
-    if (pathname === "/api/task-lists")
+    if (pathname === "/api/page/task-lists")
       return works
         ? answer({ lists: [{ id: "7", name: "App", kind: "project" }] })
         : answer({ error: reason }, 502);
-    if (pathname === "/api/folders")
+    if (pathname === "/api/page/folders")
       return answer({
         ...{ id: "/work", name: "~/work" },
         folders: [{ id: root, name: "app", git: true, added: true }],
       });
-    if (pathname === "/api/folder")
+    if (pathname === "/api/page/folder")
       return answer({
         ...{ id: root, name: "app", repository: "example/app", added: true },
         tools: ["paseo", "orca"].map((id) => ({ id, known: true })),

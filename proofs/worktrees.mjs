@@ -113,7 +113,7 @@ await prove(async ({ page, base, shot }) => {
             headers: { host: new URL(base).host },
           }),
         });
-      if (pathname === "/api/worktrees/keep") {
+      if (pathname === "/api/page/keep-worktree") {
         const { id, kept } = request.postDataJSON();
         sent.push([pathname, { id, kept }]);
         if (refusal)
@@ -129,13 +129,13 @@ await prove(async ({ page, base, shot }) => {
           instead = undefined;
           return answer(route, value);
         }
-        if (pathname.endsWith("dismiss")) run = null;
+        if (pathname.endsWith("/dismiss-removal")) run = null;
         else start(value);
         return route.fulfill({ json: run ?? { ok: true } });
       }
-      if (pathname === "/api/worktrees/run")
+      if (pathname === "/api/page/worktree-run")
         return route.fulfill({ json: run });
-      if (pathname === "/api/worktrees/check" && known) {
+      if (pathname === "/api/page/worktree-check" && known) {
         const json = {
           list: { worktrees: rows, errors: [] },
           checking: false,
@@ -144,7 +144,7 @@ await prove(async ({ page, base, shot }) => {
         if (held) return held.push(() => route.fulfill({ json }));
         return route.fulfill({ json });
       }
-      if (pathname === "/api/projects/a1/worktrees") {
+      if (pathname === "/api/page/worktrees") {
         reads++;
         const json = { worktrees: rows, errors };
         if (gate) return gate.push(() => route.fulfill({ json }));
@@ -152,7 +152,7 @@ await prove(async ({ page, base, shot }) => {
           ? route.fulfill({ json })
           : route.fulfill({ status: 502, json: { error: "Proof." } });
       }
-      if (pathname === "/api/worktrees/sizes") {
+      if (pathname === "/api/page/worktree-sizes") {
         asked.push(search);
         return route.fulfill({
           json: {
@@ -269,7 +269,7 @@ await prove(async ({ page, base, shot }) => {
   ])
     await row(name).getByText(text).waitFor();
   await row("risk").getByText("700 MB").waitFor();
-  assert.equal(asked.at(-1), "?all");
+  assert.equal(asked.at(-1), "?all=1");
   assert.equal(
     await row("gone")
       .getByText(/size|MB/i)
@@ -374,7 +374,7 @@ await prove(async ({ page, base, shot }) => {
   assert.equal(await bar.count(), 0);
   assert.equal(reads, before);
   assert.deepEqual(sent, [
-    ["/api/worktrees/keep", { id: "/work/one", kept: true }],
+    ["/api/page/keep-worktree", { id: "/work/one", kept: true }],
   ]);
   await map.getByText("Select all 2").waitFor();
   // A kept one also says what is not pushed.
@@ -455,7 +455,7 @@ await prove(async ({ page, base, shot }) => {
   await later(page.getByText("2 of 4 worktrees removed"));
   // One request has them all, however fast the owner clicks.
   assert.deepEqual(sent, [
-    ["/api/worktrees/remove", { place: {}, worktrees: chosen }],
+    ["/api/page/remove-worktrees", { place: {}, worktrees: chosen }],
   ]);
 
   // The ones that are gone have no row. The others stay where they were, once, also when
@@ -512,7 +512,7 @@ await prove(async ({ page, base, shot }) => {
   const { id } = run;
   await button("Dismiss").click();
   await map.getByText(line).waitFor({ state: "detached" });
-  assert.deepEqual(sent.at(-1), ["/api/worktrees/dismiss", { id }]);
+  assert.deepEqual(sent.at(-1), ["/api/page/dismiss-removal", { id }]);
   await heading("Needs a look").click();
   await shows(["Ready to clean 1", "Needs a look 5", "In use 3"]);
   await look.getByText(long).waitFor();
@@ -582,7 +582,7 @@ await prove(async ({ page, base, shot }) => {
   await heading("In use").focus();
   assert.deepEqual(
     sent.map(([path]) => path.split("/").at(-1)),
-    ["keep", "remove", "dismiss"],
+    ["keep-worktree", "remove-worktrees", "dismiss-removal"],
   );
 
   // The last Keep leaves the focus on its section.
@@ -654,7 +654,7 @@ await prove(async ({ page, base, shot }) => {
   assert.equal(await map.evaluate((el) => el.scrollTop), 0);
   await row("row-10").waitFor();
   const read = page.waitForEvent("requestfinished", {
-    predicate: (r) => r.url().endsWith("/api/worktrees/run"),
+    predicate: (r) => r.url().endsWith("/api/page/worktree-run"),
   });
   await page.clock.runFor(16000);
   await read;
@@ -663,14 +663,15 @@ await prove(async ({ page, base, shot }) => {
 
   // When every one is removed, the line goes away after the owner leaves.
   const all5 = "5 worktrees removed, 0 stayed.";
-  const dismissals = () => sent.filter(([path]) => path.endsWith("dismiss"));
+  const dismissals = () =>
+    sent.filter(([path]) => path.endsWith("/dismiss-removal"));
   await map.getByText(all5).waitFor();
   assert.equal(dismissals().length, 1);
   sent.length = 0;
   let last = run.id;
   await button("Reviews").click();
   await until(() => sent.length, "The page did not dismiss it.");
-  assert.deepEqual(sent, [["/api/worktrees/dismiss", { id: last }]]);
+  assert.deepEqual(sent, [["/api/page/dismiss-removal", { id: last }]]);
   await button("Worktrees").click();
   await row("row-10").waitFor();
   assert.equal(await map.getByText(all5).count(), 0);
@@ -826,7 +827,7 @@ await prove(async ({ page, base, shot }) => {
   await button("Clean up 2 worktrees").click();
   await begins("Removing 1 of 2…");
   assert.deepEqual(sent, [
-    ["/api/worktrees/remove", { place: {}, worktrees: chosenNow }],
+    ["/api/page/remove-worktrees", { place: {}, worktrees: chosenNow }],
   ]);
   assert.equal(sent[0][1].worktrees[1].group, "recent");
   // Ducky checks it again, and the row says why it stays.

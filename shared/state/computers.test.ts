@@ -6,7 +6,6 @@ import { withServices } from "../services.ts";
 import {
   accountsOf,
   agentProblem,
-  folderQuery,
   formProblem,
   nameOf,
   placesOf,
@@ -134,15 +133,6 @@ test("A tool that is silent on this Mac says nothing about an agent elsewhere", 
   assert.equal(problem(ready + "_sample"), undefined);
   assert.equal(problem(away + "_sample"), "Attic does not answer now.");
   assert.equal(problem(off + "_sample"), "Its computer does not answer now.");
-});
-
-test("An address names the computer only when it is not this Mac", () => {
-  assert.equal(folderQuery({}), "");
-  assert.equal(folderQuery({ path: "/work/a b" }), "?path=%2Fwork%2Fa+b");
-  assert.equal(
-    folderQuery({ path: "~", computer: ready }),
-    "?path=%7E&computer=" + ready,
-  );
 });
 
 test("a bot has an account of another computer only when its tool is not here", () => {

@@ -471,7 +471,7 @@ await prove(async (demo) => {
       return route.fulfill({ json: { task, prs: [] } });
     if (
       !["/api/page/overview", "/api/page/project"].includes(url.pathname) &&
-      !url.pathname.startsWith("/api/projects/")
+      url.pathname !== "/api/page/commenter"
     )
       return route.fulfill({ status: 404, json: { error: "Not here." } });
     return route.fulfill({

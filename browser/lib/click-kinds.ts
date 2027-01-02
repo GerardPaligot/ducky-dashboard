@@ -313,10 +313,10 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     }),
   },
   rerun: {
-    call: "/api/health/rerun",
+    call: "rerun-checks",
     apply: (data, { commit }) => withRerun(data, commit),
   },
-  removeProject: { call: "/api/projects/remove" },
+  removeProject: { call: "remove-project" },
   star: {
     call: "star",
     isChoice: always,
@@ -333,7 +333,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
       limits: withLimit(data.limits, request),
     }),
   },
-  pause: { call: "/api/projects/pause", isChoice: always, apply: withPause },
+  pause: { call: "pause-project", isChoice: always, apply: withPause },
   lesson: {
     call: "/api/lessons",
     isChoice: ({ type }) => type === "decide" || type === "weekly",
@@ -369,7 +369,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     happened: (data, { id }) => started(data, id),
   },
   removal: {
-    call: "/api/worktrees/remove",
+    call: "remove-worktrees",
     body: (request) => removalBody(request),
     own: (request, body) => ownRemoval(request, body),
   },
@@ -423,7 +423,7 @@ export const kinds: { [Name in ClickKind]: Kind<Requests[Name]> } = {
     own: ({ computer }) => readOwn(["stand-ins", computer]),
   },
   taskPlace: {
-    call: "/api/task-places",
+    call: "choose-place",
     isChoice: always,
     own: ({ tracker }) => readOwn(["task-places", tracker]),
   },

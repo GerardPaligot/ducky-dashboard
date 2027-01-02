@@ -20,7 +20,7 @@ test("the demo adds and removes a star, and a folder takes its own", async () =>
   const { projects, starred } = await snapshot();
   assert.deepEqual(starred?.toSorted(), ["browser", "notes", "tablets"]);
   const { sourceId } = projects!.find((p) => p.id === "browser")!;
-  assert.equal(await post("/api/projects/remove", { sourceId }), 200);
+  assert.equal(await post("/api/page/remove-project", { sourceId }), 200);
   assert.deepEqual((await snapshot()).starred, ["notes"]);
   assert.equal(await star("notes", false), 200);
   assert.deepEqual((await snapshot()).starred, []);

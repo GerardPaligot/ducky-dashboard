@@ -102,14 +102,14 @@ try {
           ],
         },
       });
-    if (url.pathname === "/api/folders")
+    if (url.pathname === "/api/page/folders")
       return route.fulfill({
         json: {
           ...{ id: "/work", name: "~/work" },
           folders: [{ id: source.id, name: "app", git: true, added: true }],
         },
       });
-    if (url.pathname === "/api/folder")
+    if (url.pathname === "/api/page/folder")
       return route.fulfill({
         json: {
           ...{ id: source.id, name: source.name, added: true },
@@ -119,14 +119,14 @@ try {
           links: [{ ...project, gone: false }],
         },
       });
-    if (url.pathname === "/api/task-places")
+    if (url.pathname === "/api/page/task-places")
       return route.fulfill({
         json: {
           places: [{ id: "1", name: "Sample" }],
           ...{ chosen: "1", fixed: true },
         },
       });
-    if (url.pathname === "/api/task-lists") {
+    if (url.pathname === "/api/page/task-lists") {
       searches++;
       return route.fulfill({
         json: {
@@ -138,7 +138,7 @@ try {
       return offer
         ? route.fulfill({ json: offer })
         : route.fulfill({ status: 502, json: { error: "Proof" } });
-    if (url.pathname.endsWith("/commenter"))
+    if (url.pathname === "/api/page/commenter")
       return commenter
         ? route.fulfill({ json: commenter })
         : route.fulfill({
@@ -220,7 +220,7 @@ try {
   );
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   const roadmap = { tracker: "asana", kind: "project", id: "8" };
-  assert.deepEqual(sent.at(-1), ["/api/projects", "orca", roadmap]);
+  assert.deepEqual(sent.at(-1), ["/api/page/add-project", "orca", roadmap]);
 
   await page.reload();
   await addProject();
@@ -231,7 +231,7 @@ try {
   await button("Add").click();
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   assert.deepEqual(sent.at(-1), [
-    "/api/projects",
+    "/api/page/add-project",
     "paseo",
     { tracker: "github" },
   ]);

@@ -377,7 +377,7 @@ await prove(async (tools) => {
                 accounts: [{ id: "one", name: "One", usable: true }],
                 sourceId: root,
               }
-            : pathname.endsWith("/commenter")
+            : pathname === "/api/page/commenter"
               ? { account: "sample-owner", audience: "private" }
               : pathname.endsWith("/start")
                 ? { commit: "a".repeat(40), latest: true, base: "trunk" }

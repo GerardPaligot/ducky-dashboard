@@ -3,7 +3,7 @@ import { ChevronRight, CornerLeftUp, Folder, FolderGit2 } from "lucide-react";
 import { useState } from "react";
 import { folderList, type FolderList } from "../../shared/schema/folders.ts";
 import { type ComputerId } from "../../shared/places.ts";
-import { folderQuery, nameOf } from "../../shared/state/computers.ts";
+import { nameOf } from "../../shared/state/computers.ts";
 import { ComputerField } from "./WhichComputer.tsx";
 import { read, Refused, remote } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -40,11 +40,10 @@ export function FolderPicker({
     queryKey: ["folders", computer, place],
     retry: false,
     queryFn: ({ signal }) =>
-      read(
-        "/api/folders" + folderQuery({ path: place, computer }),
-        folderList,
-        { signal },
-      ),
+      read("folders", folderList, {
+        values: { path: place || undefined, computer },
+        signal,
+      }),
   });
   const here = list.data ?? last;
   const enter = (id: string) => {

@@ -72,7 +72,7 @@ const proveOn = (size) =>
       pulls: [pull.url.toLowerCase()],
     };
     const list = { worktrees: [worktree], errors: [] };
-    await page.route("**/api/projects/*/worktrees", (route) =>
+    await page.route("**/api/page/worktrees?*", (route) =>
       route.fulfill({ json: list }),
     );
     // What Ducky answers for one task that it reads alone.
