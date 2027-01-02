@@ -55,8 +55,13 @@ function placeFor(
 
 const of = z.object({ key: text, sourceId: resourceId.or(z.literal("")) });
 
-const readNow = async (ducky: Context, { key, sourceId }: z.infer<typeof of>) =>
-  unordered(await settingOf(ducky, key).read(atPlace(ducky, sourceId)));
+const marked = ({ ordered }: Setting, value: SetupValue) =>
+  ordered ? value : unordered(value);
+
+async function readNow(ducky: Context, { key, sourceId }: z.infer<typeof of>) {
+  const setting = settingOf(ducky, key);
+  return marked(setting, await setting.read(atPlace(ducky, sourceId)));
+}
 
 // What the page would send, with the value before and after it.
 async function sentBy(
@@ -143,7 +148,11 @@ export const set = defineShared({
       title: `Changes a setting of ${where}.`,
       lines: [line, ...plan.lines],
       warnings: [...(reason ? [reason] : []), ...plan.warnings],
-      seen: seenOf({ key, sourceId }, unordered(before), unordered(after)),
+      seen: seenOf(
+        { key, sourceId },
+        marked(setting, before),
+        marked(setting, after),
+      ),
       ...{ target: `setting ${sourceId} ${key}`, done: line },
     });
   },

@@ -54,6 +54,8 @@ export type Setting = {
   edit?(at: At, value: SetupValue): TeamEdit;
   // Why this change needs a code: it gives a right, spends more, or removes something.
   asks?(at: At, before: SetupValue, after: SetupValue): string | undefined;
+  // The order of a list counts.
+  ordered?: true;
   // A lost answer can leave a part of it, such as the folder in a tool.
   partly?: true;
 };

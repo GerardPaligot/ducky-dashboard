@@ -50,16 +50,22 @@ const projectAt = ({ projects }: Ducky, sourceId: string | null) =>
     ? projects.list().find((p) => p.sourceId === sourceId)
     : undefined;
 
+// Why the owner cannot choose it now.
+export async function stackProblem(ducky: Ducky, sourceId: string) {
+  const project = projectAt(ducky, sourceId);
+  if (!project) return notInDucky;
+  const found = await check(ducky, project);
+  if (!found.can) return found.failed ? found.why + " Try again." : found.why;
+}
+
 // The choice of the owner. Only the second one needs a check.
 export async function setStacking(
   ducky: Ducky,
   { on, sourceId }: Extract<WorkflowRequest, { type: "stacking" }>,
 ): Promise<Answer> {
-  const project = projectAt(ducky, sourceId);
-  if (!project) return refuse(403, notInDucky);
-  const found = on ? await check(ducky, project) : undefined;
-  if (found && !found.can)
-    return refuse(409, found.failed ? found.why + " Try again." : found.why);
+  if (!projectAt(ducky, sourceId)) return refuse(403, notInDucky);
+  const problem = on ? await stackProblem(ducky, sourceId) : undefined;
+  if (problem) return refuse(409, problem);
   ducky.workflows.setStacking(sourceId, on);
   return ok();
 }

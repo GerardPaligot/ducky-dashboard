@@ -30,8 +30,8 @@ const ofSetup = [
   ...["/api/update/repository", "/api/bug-tests"],
 ];
 
-// What opens something on the Mac, and the text from outside that only a click confirms.
-const ofPage = ["/api/outside", "/api/workflows/folder"];
+// Only a click confirms a text from outside.
+const ofPage = ["/api/outside"];
 
 // What the command uses without an action.
 const ofCommand = [

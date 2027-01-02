@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { refuses, terminal, twice } from "../../command/flow.fixture.ts";
 import { setupAnswer } from "../../shared/schema/setup.ts";
+import { known } from "../lost.fixture.ts";
 import { world } from "../workflows.fixture.ts";
 
 test("Each group shows what Ducky has, as text and as JSON", async (t) => {
@@ -109,4 +110,50 @@ test("set changes the services of a project, and asks before it removes one", as
   );
   assert.equal(JSON.parse(late.text).state, "changed");
   assert.equal(await valueOf("project.tasks"), tasks);
+});
+
+test("set changes the workflow, who decides and the limits of a project", async (t) => {
+  const w = await world(t);
+  const { act, ducky } = terminal(w);
+  const twice = known(w);
+  const set = (key: string, ...value: string[]) =>
+    twice(act, "set", key, ...value);
+  const valueOf = async (key: string) => {
+    const [group] = key.split(".");
+    const text = await ducky("settings", group, "--json");
+    const rows: { key: string; value: unknown }[] =
+      JSON.parse(text).sections[0].rows;
+    return rows.find((r) => r.key === key)?.value;
+  };
+  const reviewer = w.bots[1].name;
+  await act("set", "workflow.review", "none");
+  assert.deepEqual(await valueOf("workflow.review"), []);
+  await refuses(
+    act,
+    ["set", "workflow.review", "Bot 22"],
+    /Did you mean Bot 2/,
+  );
+  const back = await set("workflow.review", reviewer);
+  assert.equal(back.result.says, `Review: none → ${reviewer}`);
+  await refuses(act, ["set", "decide.merge", "lead"], /no Chief of Staff/);
+  await refuses(act, ["set", "start.stack", "on"], /./);
+  const boss = ["chief", "Boss"];
+  await twice(act, "bot", "add", ...boss);
+  await set("workflow.final", "Boss");
+  const merges = await set("decide.merge", "lead");
+  assert.match(merges.shown.warnings[0], /nobody else looks/);
+  assert.equal(await valueOf("decide.merge"), "lead");
+  await set("decide.answer", "lead");
+  await set("decide.design", "later");
+  const files = ["docs/", "*.sql"];
+  await act("set", "decide.never-merge", ...files);
+  assert.deepEqual(await valueOf("decide.never-merge"), files);
+  await set("decide.never-merge", "docs/");
+  await refuses(act, ["set", "limits.reviewers", "11"], /Allowed: 1 to 10/);
+  await set("limits.reviewers", "7");
+  await act("set", "limits.running", "2");
+  await set("limits.running", "same");
+  assert.equal(await valueOf("limits.running"), "same");
+  await act("set", "start.refine", "off");
+  assert.equal(await valueOf("start.refine"), "off");
 });
