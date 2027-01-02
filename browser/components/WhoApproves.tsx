@@ -1,3 +1,4 @@
+import { settingNames } from "../../shared/setting-names.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { chiefOf, noChief } from "../../shared/blocked.ts";
 import { workflowOf } from "../../shared/workflows-bots.ts";
@@ -32,7 +33,7 @@ export function WhoApproves({
   return (
     <>
       <Choose
-        name="Who approves the design?"
+        name={settingNames.design}
         explain={<Explain of="approval" />}
         options={[
           { value: "you", name: answererNames.you },

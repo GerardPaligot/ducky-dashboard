@@ -1,9 +1,9 @@
 import "../testing/setup.ts";
 import { fakeServices } from "./services.fixture.ts";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer, request, type Server } from "node:http";
+import { createServer } from "node:http";
 import {
   instructionLimit,
   formatLimit,
@@ -15,13 +15,8 @@ import { commandVersion, versionHeader } from "../shared/command-version.ts";
 import { admit } from "./access.ts";
 import { ok, type Route } from "./route.ts";
 import { createDucky } from "./server.ts";
+import { pairing, start, type Asked } from "./access.fixture.ts";
 
-const publicOrigin = "https://ducky.example.com";
-const { host: publicHost } = new URL(publicOrigin);
-
-type Asked = Pick<Route, "method" | "path">;
-
-const pairing = "/api/pair";
 const isChange = (r: Asked) => r.method === "POST";
 // They need a key instead of the page token. `leads.test.ts`, `verdicts.test.ts`,
 // `lessons.test.ts`, `garden.test.ts`, `blocks.test.ts`, `approvals.test.ts`, `talks.test.ts`,
@@ -35,91 +30,6 @@ const managesDevices = (r: Asked) => /^\/api\/devices(\/|$)/.test(r.path);
 // These are about the device that asks, so this Mac has no such route.
 const onlyDevices = [pairing, "/api/notifications"];
 const name = (r: Asked) => r.method + " " + r.path;
-
-// An address that the route accepts.
-const sample = (path: string) =>
-  path.replace(":id", crypto.randomUUID()).replace(/:\w+/, "123");
-
-type Answer = { status: number; error?: string; cookie?: string };
-
-async function start(t: TestContext) {
-  const { local, remote, routes } = createDucky(
-    {
-      ...fakeServices,
-      readSources: async () => ({ tasks: [], prs: [], errors: {} }),
-    },
-    publicOrigin,
-  );
-  const listen = async (server: Server) => {
-    server.listen(0, "127.0.0.1");
-    t.after(() => server.close());
-    await once(server, "listening");
-    const address = server.address();
-    assert.ok(address && typeof address === "object");
-    return address.port;
-  };
-  const ports = { mac: await listen(local), device: await listen(remote!) };
-  const hosts = { mac: "127.0.0.1:" + ports.mac, device: publicHost };
-  const origins = { mac: "http://" + hosts.mac, device: publicOrigin };
-  const send = (
-    from: "mac" | "device",
-    { method, path }: Asked,
-    headers: Record<string, string | undefined> = {},
-    body = "{}",
-  ) =>
-    new Promise<Answer>((resolve, reject) => {
-      const all = {
-        host: hosts[from],
-        ...(method === "POST" && {
-          origin: origins[from],
-          "content-type": "application/json",
-        }),
-        ...headers,
-      };
-      const sent = request({
-        host: "127.0.0.1",
-        port: ports[from],
-        path: sample(path),
-        method,
-        headers: Object.fromEntries(
-          Object.entries(all).filter(([, value]) => value !== undefined),
-        ),
-      });
-      sent.on("error", reject);
-      sent.on("response", async (response) => {
-        let text = "";
-        for await (const part of response) text += part;
-        resolve({
-          status: response.statusCode!,
-          error: JSON.parse(text)?.error,
-          cookie: response.headers["set-cookie"]?.[0].split(";")[0],
-        });
-      });
-      sent.end(method === "POST" ? body : undefined);
-    });
-  const page = await fetch(origins.mac + "/api/snapshot");
-  const token = { "x-ducky-token": (await page.json()).csrf as string };
-  async function pair() {
-    const offer = await fetch(origins.mac + "/api/devices/key", {
-      method: "POST",
-      headers: {
-        origin: origins.mac,
-        "content-type": "application/json",
-        ...token,
-      },
-      body: "{}",
-    });
-    const { cookie } = await send(
-      "device",
-      { method: "POST", path: pairing },
-      {},
-      JSON.stringify({ key: (await offer.json()).key }),
-    );
-    assert.ok(cookie);
-    return { cookie };
-  }
-  return { send, token, pair, routes };
-}
 
 const macOnly =
   /on your Mac\.$|^Only the page on the computer of Ducky can use these commands\.$/;
@@ -343,6 +253,7 @@ test("Only these routes have rules of their own", async (t) => {
       "GET /api/blocked": "block",
       "POST /api/blocked": "block",
       "POST /api/branch": "name",
+      "GET /api/setup/:part": "mac",
       "GET /api/command": "mac",
       "GET /api/check": "check",
       "POST /api/check": "check",

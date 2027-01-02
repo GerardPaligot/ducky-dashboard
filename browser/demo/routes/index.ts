@@ -42,6 +42,7 @@ export { relay } from "./relay.ts";
 export { results } from "./results.ts";
 export { roadmaps } from "./roadmaps.ts";
 export { runs } from "./runs.ts";
+export { setup } from "./setup.ts";
 export { setups } from "./setups.ts";
 export { snapshot } from "./snapshot.ts";
 export { splits } from "./splits.ts";

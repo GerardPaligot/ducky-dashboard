@@ -1,3 +1,4 @@
+import { settingNames } from "../../shared/setting-names.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
@@ -145,7 +146,7 @@ export function ProjectWorkflow({
             type="checkbox"
             role="switch"
             className="switch"
-            aria-label="Use this workflow"
+            aria-label={settingNames.workflow}
             checked={workflow.on}
             // Without bots, one that is on can still be turned off.
             disabled={!bots.length && !workflow.on}

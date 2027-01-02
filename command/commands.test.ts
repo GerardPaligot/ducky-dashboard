@@ -142,7 +142,7 @@ test("What the command cannot do is refused with one sentence and nothing is sen
   const service: Tools["service"] = () => assert.fail("asked Ducky");
   const { ducky } = terminal(w, { service });
   for (const [args, says] of [
-    [["settings"], /cannot do this yet, so use the page/],
+    [["set"], /cannot do this yet, so use the page/],
     [["dance"], /There is no such command/],
     [["event"], /Give the type/],
     [["event", "ci", "one", "two"], /between quotes/],

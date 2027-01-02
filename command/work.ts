@@ -5,6 +5,7 @@ import { type Given, type Option } from "./arguments.ts";
 import { type Command } from "./commands.ts";
 import { checkWait, confirmed } from "./confirm.ts";
 import { readFields } from "./input.ts";
+import { noProject } from "./project.ts";
 import { Failed, type Service } from "./service.ts";
 import { clean } from "./text.ts";
 import { hereAnswer } from "./answers.ts";
@@ -87,7 +88,7 @@ async function anyProject(service: Service) {
   const { value } = await service.read("/api/here", hereAnswer);
   const [first] = value.projects;
   if (first) return first.id;
-  throw new Failed(1, "Ducky has no project yet, so add one on its page.");
+  throw new Failed(1, noProject);
 }
 
 type Row = ActionList["actions"][number];

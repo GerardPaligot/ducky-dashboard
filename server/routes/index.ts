@@ -53,6 +53,7 @@ export { reviewChoice } from "./review-choice.ts";
 export { roadmaps } from "./roadmaps.ts";
 export { runs } from "./runs.ts";
 export { screenshots } from "./screenshots.ts";
+export { setup } from "./setup.ts";
 export { setups } from "./setups.ts";
 export { snapshot } from "./snapshot.ts";
 export { split } from "./split.ts";

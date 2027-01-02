@@ -1,3 +1,4 @@
+import { settingNames } from "../../shared/setting-names.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { useClick } from "../lib/clicking.ts";
 import { onClone, placesOf, runsOnOf } from "../../shared/state/computers.ts";
@@ -20,7 +21,7 @@ export function RunsOn({ project }: { project: DuckyProject }) {
   return (
     <div className="line-setting runs-on">
       <ComputerField
-        label="Runs on"
+        label={settingNames.computer}
         places={places}
         value={computer}
         fixed={places.length < 2}

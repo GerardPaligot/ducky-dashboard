@@ -8,6 +8,7 @@ import { readArguments, type Given, type Option } from "./arguments.ts";
 import { notJson, readInput } from "./input.ts";
 import { findProject, type Place } from "./project.ts";
 import { Failed, Refused, type Asking, type Service } from "./service.ts";
+import { setupCommands } from "./setup.ts";
 import { workCommands } from "./work.ts";
 import { needsText, statusText, tasksText, taskText } from "./text.ts";
 
@@ -227,6 +228,7 @@ export const commands: Command[] = [
     },
   },
   ...workCommands,
+  ...setupCommands,
   {
     name: "event",
     usage: "ducky event [--project <name>] [--stdin] <type> [text]",
@@ -371,7 +373,7 @@ const help = () =>
 const actions = new Set([
   ...["launch", "run", "cancel", "accept", "review", "publish"],
   ...["add", "create", "new", "remove", "delete", "close", "done"],
-  ...["set", "settings", "update", "send", "assign"],
+  ...["set", "send", "assign"],
 ]);
 
 // Ducky says if the agent around the command is one of its bots. Without an agent, nothing asks

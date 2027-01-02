@@ -39,22 +39,43 @@ const isNamed = ({ id, name }: Project, wanted: string) =>
     (known) => known.toLowerCase() === wanted.toLowerCase(),
   );
 
+// What the owner does first, in a Ducky without a project.
+export const noProject =
+  "Ducky has no project yet. Add one with ducky project add <folder>.";
+
 // The project that the owner named, or the one of this folder.
 export async function findProject(
   service: Service,
-  { project: wanted }: Pick<Given, "project">,
+  given: Pick<Given, "project">,
   place: Place,
 ): Promise<Project> {
+  const { all, found } = await lookFor(service, given, place);
+  if (found) return found;
+  if (!all.length) throw new Failed(1, noProject);
+  throw new Failed(
+    1,
+    "This folder is in no project of Ducky, so choose one with --project:" +
+      list(all),
+  );
+}
+
+// The same for what also works without a project. Nothing when the folder is in none.
+export const projectHere = async (
+  ...[service, given, place]: Parameters<typeof findProject>
+): Promise<Project | undefined> => (await lookFor(service, given, place)).found;
+
+async function lookFor(
+  service: Service,
+  { project: wanted }: Pick<Given, "project">,
+  place: Place,
+): Promise<{ all: Project[]; found?: Project }> {
   const query = wanted === undefined ? `?${await placeQuery(place)}` : "";
   const { value } = await service.read("/api/here" + query, hereAnswer);
   const { projects } = value;
-  if (!projects.length)
-    throw new Failed(1, "Ducky has no project yet, so add one on its page.");
   const found = projects.filter((p) =>
     wanted === undefined ? p.here : isNamed(p, wanted),
   );
-  if (found.length === 1) return found[0];
-  if (found.length)
+  if (found.length > 1)
     throw new Failed(
       1,
       (wanted === undefined
@@ -62,11 +83,12 @@ export async function findProject(
         : "Several projects have this name, so give the whole name or the ID:") +
         list(found),
     );
+  if (found.length || wanted === undefined)
+    return { all: projects, found: found[0] };
+  if (!projects.length) throw new Failed(1, noProject);
   throw new Failed(
     1,
-    (wanted === undefined
-      ? "This folder is in no project of Ducky, so choose one with --project:"
-      : "Ducky has no project with this name, so choose one of these:") +
+    "Ducky has no project with this name, so choose one of these:" +
       list(projects),
   );
 }

@@ -1,3 +1,4 @@
+import { settingNames } from "../../shared/setting-names.ts";
 import { useId, useState } from "react";
 import { harnessName, harnessOf, sameHarness } from "../../shared/harness.ts";
 import {
@@ -72,7 +73,7 @@ export function HarnessSetting({ project }: { project: DuckyProject }) {
       <div className="panel line-content alone harness">
         <fieldset disabled={change.isPending}>
           <Choose
-            name="Bots start with"
+            name={settingNames.harness}
             options={[
               ...(inTeam
                 ? []

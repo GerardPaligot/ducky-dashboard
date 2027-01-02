@@ -1,3 +1,4 @@
+import { settingNames } from "../../shared/setting-names.ts";
 import { Download, Undo2 } from "lucide-react";
 import {
   gatewayNote,
@@ -195,7 +196,7 @@ export function Version() {
         {repository && (
           <div className="row">
             <span>
-              <b>Updates come from</b>
+              <b>{settingNames.updates}</b>
               <small>{repository}</small>
             </span>
             {!remote && !run?.active && (

@@ -1,3 +1,4 @@
+import { settingNames } from "../../shared/setting-names.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -39,7 +40,7 @@ export function WhoMerges({
   return (
     <>
       <Choose
-        name="Who merges?"
+        name={settingNames.merge}
         options={[
           { value: "you", name: mergerNames.you },
           { value: "lead", name: mergerNames.lead, disabled: !checked },
@@ -120,7 +121,7 @@ function Guard({ sourceId }: { sourceId: string }) {
   return (
     <section className="guard" aria-label="Ducky always asks you">
       <span className="name-about">
-        <h4>Ducky always asks you before it merges</h4>
+        <h4>{settingNames.guard}</h4>
         <Explain of="guard" />
       </span>
       {paths.length > 0 && (

@@ -41,7 +41,7 @@ export const takesBots = (
     ? team.teams().some((t) => t.id === sourceId)
     : projects.enabled().has(sourceId);
 
-const placesOf = ({
+export const placesOf = ({
   bots,
   checks,
   harnesses,
@@ -63,7 +63,7 @@ const placesOf = ({
     },
   }) satisfies Places;
 
-function factsOf({
+export function factsOf({
   projects,
 }: Pick<Context, "projects">): Omit<Facts, "unusable"> {
   const enabled = projects.enabled();
@@ -124,7 +124,7 @@ export async function problemThere(
 
 // Whether the projects can use the setups of the bots, for one request. The rules of
 // the teams cannot wait for a tool, so they learn what is not known yet, and start again.
-function checkSetups(ducky: Context) {
+export function checkSetups(ducky: Context) {
   const { directory, projects, services } = ducky;
   const reads = readsOnce(services);
   const known = new Map<string, Problem>();
