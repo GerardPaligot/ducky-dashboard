@@ -32,7 +32,6 @@ import { teamLessonsPath } from "../../shared/team-lessons.ts";
 import { mergesItself } from "../../shared/workflows-deciders.ts";
 import { define, type Draft } from "../confirmations.ts";
 import { type Context } from "../context.ts";
-import { digest } from "../roadmaps-shape.ts";
 import { startFacts } from "../start-facts.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { taskIdOf, taskRef } from "./common.ts";
@@ -42,6 +41,7 @@ import {
   checkOn,
   madeDraft,
   ofProject,
+  ofSplit,
   quoted,
   wrong,
 } from "./doing.ts";
@@ -219,16 +219,6 @@ const leftOut = (split: ShownSplit) => {
       ]
     : [];
 };
-
-// The digest finds a click again whose answer was lost.
-const ofSplit = (
-  split: ShownSplit,
-  request: { type: string; id: string; version: number },
-) => ({
-  request,
-  seen: { task: split.taskId, clicked: digest(request) },
-  target: "split " + split.id,
-});
 
 const pausedStarts = ({ plans }: Snapshot) =>
   plans?.paused ? ["Planned starts are paused, so nothing of it starts."] : [];

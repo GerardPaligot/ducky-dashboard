@@ -37,7 +37,6 @@ import { asPlan, numberIn } from "../../shared/state/splits.ts";
 import { projectProblem } from "../../shared/state/work.ts";
 import { define } from "../confirmations.ts";
 import { type Context } from "../context.ts";
-import { digest } from "../roadmaps-shape.ts";
 import { startFacts } from "../start-facts.ts";
 import { type Confirmation } from "../storage/confirmations.ts";
 import { named, taskRef } from "./common.ts";
@@ -49,6 +48,8 @@ import {
   idIn,
   madeDraft,
   ofProject,
+  ofSplit,
+  ofTask,
   oneOf,
   quoted,
   wrong,
@@ -242,9 +243,6 @@ const designRows = [
   }),
 ];
 
-const ofTask = ({ taskId }: { taskId?: string }): Record<string, string> =>
-  taskId ? { task: taskId } : {};
-
 const planIn = ({ overview, project }: Place, wanted: string) => {
   const all = (overview.plans?.list ?? [])
     .filter((p) => p.request.projectId === project.id)
@@ -357,13 +355,6 @@ function partIn(split: ShownSplit, wanted: string) {
 
 const part = text.min(1).max(300);
 
-// A click counts only for the version that the owner saw.
-const seenSplit = (split: ShownSplit, request: SplitRequest) => ({
-  request,
-  seen: { task: split.taskId, clicked: digest(request) },
-  target: "split " + split.id,
-});
-
 const splitDone = {
   happened: async ({ splits }: Context, record: Confirmation) =>
     splits.get(idIn(record))?.clicked === record.seen.clicked
@@ -385,7 +376,7 @@ const splitRows = [
       const split = splitIn(place, input.task);
       const { goal, id, version } = split;
       return {
-        ...seenSplit(split, { type: "goal", id, version, goal: input.goal }),
+        ...ofSplit(split, { type: "goal", id, version, goal: input.goal }),
         title: "Changes the goal that every agent of a sub task reads.",
         lines: [
           `Work: ${split.title}`,
@@ -415,7 +406,7 @@ const splitRows = [
         ),
       };
       return {
-        ...seenSplit(split, { type: "edit", id, version, key, ...next }),
+        ...ofSplit(split, { type: "edit", id, version, key, ...next }),
         title: "Changes this sub task.",
         lines: [
           ...aboutPart(split, known),
@@ -443,7 +434,7 @@ const splitRows = [
       if (!second) throw wrong("No sub task comes after this one.");
       const { id, version } = split;
       return {
-        ...seenSplit(split, { type: "merge", id, version, key: first.key }),
+        ...ofSplit(split, { type: "merge", id, version, key: first.key }),
         title: "Makes one sub task of these two.",
         lines: [...aboutPart(split, first), aboutPart(split, second)[1]],
         done: "Two sub tasks are one now",
@@ -459,7 +450,7 @@ const splitRows = [
       const gone = partIn(split, input.part);
       const { id, version } = split;
       return {
-        ...seenSplit(split, { type: "remove", id, version, key: gone.key }),
+        ...ofSplit(split, { type: "remove", id, version, key: gone.key }),
         title: "Removes this sub task.",
         lines: aboutPart(split, gone),
         done: "Sub task removed",
@@ -481,7 +472,7 @@ const splitRows = [
           `This sub task is already the ${to === "up" ? "first" : "last"} one.`,
         );
       return {
-        ...seenSplit(split, { type: "move", id, version, key: moved.key, to }),
+        ...ofSplit(split, { type: "move", id, version, key: moved.key, to }),
         title: `Moves this sub task ${to}, ${to === "up" ? "before" : "after"} ${quoted(other.title)}.`,
         lines: aboutPart(split, moved),
         done: "Order changed",
@@ -498,7 +489,7 @@ const splitRows = [
       const split = splitIn(place, input.task);
       const { id, version } = split;
       return {
-        ...seenSplit(split, { type: "whole", id, version }),
+        ...ofSplit(split, { type: "whole", id, version }),
         title: "Starts this work as one task, without a split.",
         lines: [
           `Work: ${split.title}`,
@@ -518,7 +509,7 @@ const splitRows = [
       const { changed, id, version } = split;
       if (!changed) throw wrong("The task of this split did not change.");
       return {
-        ...seenSplit(split, { type: "goOn", id, version, digest: changed }),
+        ...ofSplit(split, { type: "goOn", id, version, digest: changed }),
         title: "Goes on with this split as planned.",
         lines: [
           `Work: ${split.title}`,

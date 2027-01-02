@@ -20,8 +20,7 @@ import { withPaths } from "../shared/history.ts";
 import { type Setup } from "../shared/start-build.ts";
 import { type Context } from "./context.ts";
 import { Refusal } from "./refusal.ts";
-import { errorIn, type Call, type Route } from "./route.ts";
-import * as features from "./routes/index.ts";
+import { errorIn, type Call } from "./route.ts";
 
 const params = (values: Record<string, string | undefined>) =>
   new URLSearchParams(
@@ -30,27 +29,6 @@ const params = (values: Record<string, string | undefined>) =>
     ),
   );
 
-// The handlers of each Ducky. A test can run several.
-const opened = new WeakMap<Context, Route[]>();
-
-function routesOf(ducky: Context) {
-  const routes =
-    opened.get(ducky) ??
-    [
-      ...[features.accounts, features.comments, features.conflicts],
-      ...[
-        features.known,
-        features.launch,
-        features.projectPulls,
-        features.projects,
-      ],
-      ...[features.snapshot, features.tasks, features.workflows],
-      ...[features.tools, features.worktrees],
-    ].flatMap((open) => open(ducky));
-  opened.set(ducky, routes);
-  return routes;
-}
-
 export function startFacts(ducky: Context) {
   async function read<Schema extends z.ZodType>(
     path: string,
@@ -58,9 +36,9 @@ export function startFacts(ducky: Context) {
     names: Record<string, string> = {},
     query: Record<string, string | undefined> = {},
   ): Promise<z.infer<Schema>> {
-    const route = routesOf(ducky).find(
-      (r) => r.method === "GET" && r.path === path,
-    )!;
+    const route = ducky.confirmations
+      .routes()
+      .find((r) => r.method === "GET" && r.path === path)!;
     const call: Call = {
       ...{ params: names, query: params(query), value: undefined },
       remember() {},

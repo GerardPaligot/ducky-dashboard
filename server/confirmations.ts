@@ -83,6 +83,8 @@ export type Confirmations = {
   // The routes exist only after the context.
   open(ducky: Context, actions: Action[], routes: Route[]): void;
   list(): Action[];
+  // For the actions, which read what the page reads.
+  routes(): Route[];
   propose(ask: ActionAsk): Promise<Outcome>;
   confirm(ask: ConfirmAsk, call: Call): Promise<Outcome>;
   runNow(ask: ActionAsk, call: Call): Promise<Outcome>;
@@ -344,6 +346,7 @@ export function createConfirmations(
       known = { ducky, actions, routes };
     },
     list: () => opened().actions,
+    routes: () => opened().routes,
     propose,
     async confirm({ code: given, ...ask }, call) {
       const code = given.toUpperCase();
