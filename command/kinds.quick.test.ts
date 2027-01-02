@@ -23,7 +23,7 @@ test("Each command says who can use it", () => {
       ...{ merge: "owner", complete: "owner", clean: "owner" },
       ...{ settings: "owner", project: "owner", bot: "owner", team: "owner" },
       ...{ computer: "owner", device: "owner", account: "owner" },
-      ...{ list: "owner", learned: "owner", update: "owner" },
+      ...{ list: "owner", learned: "owner", update: "owner", set: "owner" },
       ...{ join: "owner, here", leave: "owner, here" },
     },
   );

@@ -41,7 +41,25 @@ export type Setting = {
   first?: SetupValue;
   allowed(at: At): Maybe<Allowed>;
   read(at: At): Maybe<SetupValue>;
+  // The value as `read` will give it, or a refusal.
+  normal?(at: At, value: SetupValue): Maybe<SetupValue>;
+  // What the page sends for a value that is allowed.
+  request?(
+    at: At,
+    value: SetupValue,
+  ): Maybe<{ path: string; request: unknown }>;
+  // Why this change needs a code: it gives a right, spends more, or removes something.
+  asks?(at: At, before: SetupValue, after: SetupValue): string | undefined;
+  // A lost answer can leave a part of it, such as the folder in a tool.
+  partly?: true;
 };
+
+// For a setting with one value.
+export const wordIn = (value: SetupValue) =>
+  Array.isArray(value) ? value.join(" ") : value;
+
+export const wordsIn = (value: SetupValue) =>
+  Array.isArray(value) ? value : [value];
 
 export const none = "none";
 

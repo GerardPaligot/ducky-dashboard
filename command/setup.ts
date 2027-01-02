@@ -1,8 +1,10 @@
 // The commands for the setup of Ducky: its projects, bots, teams, computers and settings. The
 // service decides every value and every text. Here, they are only asked for and printed.
+import { resolve } from "node:path";
+import { allowedText } from "../shared/allowed.ts";
+import { actionList } from "../shared/schema/confirmations.ts";
 import {
   setupAnswer,
-  type Allowed,
   type SetupPart,
   type SetupRow,
   type SetupSection,
@@ -10,9 +12,12 @@ import {
 } from "../shared/schema/setup.ts";
 import { type Given, type Option } from "./arguments.ts";
 import { type Command, type Own } from "./commands.ts";
+import { confirmed } from "./confirm.ts";
+import { readFields } from "./input.ts";
 import { findProject, projectHere } from "./project.ts";
 import { Failed } from "./service.ts";
 import { clean } from "./text.ts";
+import { rowText as actionText, usageOf, wordsFor, type Row } from "./work.ts";
 
 const wrong = (sentence: string) => new Failed(2, sentence);
 
@@ -31,38 +36,13 @@ const valueText = (value: SetupValue) =>
         .join("")
     : " " + wordOf(value);
 
-const choiceText = ({ name, value }: { name: string; value: string }) =>
-  name.toLowerCase() === value.toLowerCase()
-    ? clean(value)
-    : `${clean(value)} (${clean(name)})`;
-
-export function allowedText(allowed: Allowed): string {
-  switch (allowed.kind) {
-    case "choice":
-      return allowed.of.map(choiceText).join(", ") || "none";
-    case "number":
-      return [`${allowed.min} to ${allowed.max}`, ...(allowed.words ?? [])]
-        .map(clean)
-        .join(", ");
-    case "list":
-      return (
-        `up to ${allowed.most}` +
-        (allowed.of ? ` of ${allowed.of.map(clean).join(", ") || "none"}` : "")
-      );
-    case "text":
-      return allowed.form
-        ? clean(allowed.form)
-        : `a text of up to ${allowed.most} characters`;
-  }
-}
-
 function rowText({ allowed, change, first, key, name, value }: SetupRow) {
   // Only what a command can name.
   const shown = allowed || first !== undefined ? clean(key) + "  " : "";
   return [
     `  ${shown}${clean(name)}:${valueText(value)}`,
     ...(first === undefined ? [] : ["      Default: " + wordOf(first)]),
-    ...(allowed ? ["      Allowed: " + allowedText(allowed)] : []),
+    ...(allowed ? ["      Allowed: " + clean(allowedText(allowed))] : []),
     ...(change === undefined ? [] : ["      Change: " + clean(change)]),
   ].join("\n");
 }
@@ -79,7 +59,11 @@ type Scope = { project?: string; team?: string };
 // What a group is about: nothing, or the project and the team of the command.
 type Near = (given: Given, tools: Own) => Promise<Scope>;
 
-const ofDucky: Near = async () => ({});
+const ofDucky: Near = async ({ project, team }) => {
+  if (project !== undefined || team !== undefined)
+    throw wrong("This is for all of Ducky, so leave out --project and --team.");
+  return {};
+};
 
 const ofProject: Near = async (given, tools) => ({
   project: (await findProject(tools.service(), given, tools)).id,
@@ -95,6 +79,46 @@ const nearTeam: Near = async (given, tools) => {
   if (project !== undefined) throw wrong("Give --project or --team, not both.");
   return { team };
 };
+
+// Where an action counts, as its row says. Undefined lets the command find the project.
+async function placeOf({ place }: Row, given: Given, tools: Own) {
+  if (place === "project" && given.team === undefined) return undefined;
+  const near = place === "team" ? nearTeam : ofDucky;
+  return (await near(given, tools)).project ?? null;
+}
+
+// The options that are values of an action.
+const choices = ["computer", "team", "tool"] as const satisfies Option[];
+
+const actionOptions: Option[] = ["confirm", "json", "prompts", "stdin"];
+
+const actionUsage = "[--stdin] [--prompts] [--confirm <code>]";
+
+const actionsFor = async (tools: Own, command: string) =>
+  (await tools.service().readOwn("/api/actions", actionList)).actions.filter(
+    (a) => a.command === command,
+  );
+
+// Does one action, or shows it with its code.
+async function change(given: Given, tools: Own, row: Row, words: string[]) {
+  const input = {
+    ...wordsFor(row, words),
+    ...Object.fromEntries(
+      choices.flatMap((name) =>
+        given[name] === undefined ? [] : [[name, given[name]]],
+      ),
+    ),
+    ...(given.stdin && (await readFields(tools))),
+  };
+  // A folder of this terminal, and not one of another computer.
+  if (row.name === "project-add" && typeof input.folder === "string")
+    if (given.computer === undefined && !input.folder.startsWith("~"))
+      input.folder = resolve(tools.folder, input.folder);
+  return confirmed(given, tools, {
+    ...{ action: row.name, input, needsCode: row.needsCode },
+    projectId: await placeOf(row, given, tools),
+  });
+}
 
 async function shown(
   given: Given,
@@ -124,12 +148,15 @@ type Group = {
   one: string;
   near: Near;
   options: Option[];
+  // The options that only its actions take.
+  takes?: Option[];
 };
 
 const groups: Group[] = [
   {
     ...{ name: "project", part: "projects", one: "App", near: ofDucky },
     ...{ about: "Shows the projects, or one of them.", options: [] },
+    takes: ["computer", "project", "tool"],
   },
   {
     ...{ name: "bot", part: "bots", one: "Reviewer", near: nearTeam },
@@ -173,19 +200,36 @@ const usageFor = (words: string, options: Option[]) =>
     "[--json]",
   ].join(" ");
 
-const group = ({ near, one, options, part, ...rest }: Group): Command => ({
+const group = ({
+  near,
+  one,
+  options,
+  part,
+  takes = [],
+  ...rest
+}: Group): Command => ({
   ...rest,
-  usage: usageFor(`${rest.name} [show <name>]`, options),
+  about: `${rest.about} With another word, changes them: ducky ${rest.name} help lists the words.`,
+  usage: `${usageFor(`${rest.name} [show <name> | <action> <values>]`, options)}
+      ${[...takes.map((o) => `[--${o} <${o}>]`), actionUsage].join(" ")}`,
   example: `ducky ${rest.name} show ${one}`,
   answers: jsonAnswer,
-  options: ["json", ...options],
+  options: [...new Set([...actionOptions, ...options, ...takes])],
   kind: "owner",
   async run(given, tools) {
-    const [word, name, ...more] = given.values;
-    if (word !== undefined && word !== "show")
+    const [word, ...words] = given.values;
+    if (word !== undefined && word !== "show") {
+      const rows = await actionsFor(tools, rest.name);
+      if (word === "help") return rows.map(actionText).join("\n");
+      const row = rows.find((a) => a.name === `${rest.name}-${word}`);
+      if (row) return change(given, tools, row, words);
       throw wrong(
-        `There is no ${clean(word)} here. Write ducky ${rest.name}, or ducky ${rest.name} show <name>.`,
+        `There is no ${clean(word)} here. Write one of these: ${[this.example, ...rows.map(usageOf)].join(", ")}.`,
       );
+    }
+    if (given.confirm || given.stdin)
+      throw wrong("This only shows values, so it takes no such option.");
+    const [name, ...more] = words;
     if (word && (name === undefined || more.length))
       throw wrong(`Give one name, such as ${this.example}.`);
     return shown(given, tools, part, { ...(await near(given, tools)), name });
@@ -212,6 +256,21 @@ export const setupCommands: Command[] = [
       if (more.length) throw wrong("Give one group, or none for all of them.");
       const near = await nearTeam(given, tools);
       return shown(given, tools, "settings", { ...near, name });
+    },
+  },
+  {
+    name: "set",
+    usage: `${usageFor("set <setting> <value>", ["project", "team"])} ${actionUsage}`,
+    about:
+      "Changes one setting. Ducky shows a code first when the change gives a right, spends more or removes something.",
+    example: "ducky set project.computer here",
+    answers:
+      "The value before and after. With a code, what will happen and the command that does it.",
+    options: [...actionOptions, "project", "team"],
+    kind: "owner",
+    async run(given, tools) {
+      const [row] = await actionsFor(tools, "set");
+      return change(given, tools, row, given.values);
     },
   },
   ...groups.map(group),

@@ -5,19 +5,31 @@ import {
   firstOrchestrator,
 } from "./OrchestratorSelect.tsx";
 import {
-  AgentsChoice,
+  addingFor,
   chosenTasks,
+  firstTools,
+  firstTracker,
+  homeFor,
+  isAlone,
+  movedWords,
+  nameFor,
+  newWorkspace,
+  silentTool,
+  toolsIn,
+  type Tools,
+  type Workspace,
+} from "../../shared/add-project.ts";
+import {
+  AgentsChoice,
   CodeChoice,
   listedWith,
   LostList,
   taskOptions,
   TasksChoice,
   toolList,
-  toolsIn,
   withoutAgents,
   withoutTasks,
   type Listed,
-  type Tools,
 } from "./ServiceChoices.tsx";
 import { ListCommandsForm, useListCommands } from "./ListCommands.tsx";
 import { TeamLine, useTeamLine } from "./TeamLine.tsx";
@@ -27,29 +39,13 @@ import { useAsk } from "../lib/team.ts";
 import { type Adding } from "../panels/AddProject.tsx";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { computerOf, pathOf } from "../../shared/places.ts";
-import { workspaceTitle } from "../../shared/schema/projects.ts";
 import { type FoundList, type TaskSource } from "../../shared/schema/tasks.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { agentServices, tasksIn, toolOf } from "../../services/index.ts";
-import { folderRepository } from "../../services/none/index.ts";
-import {
-  hasList,
-  sameSource,
-  shortName,
-  sourceLink,
-  suggestedTracker,
-  withoutList,
-} from "../../shared/tasks.ts";
-
-const moves = {
-  inside: "The folder that you chose is inside this repository.",
-  worktree: "The folder that you chose is a worktree of this repository.",
-};
-
-type Place = "main" | "new" | "existing";
+import { hasList, sourceLink } from "../../shared/tasks.ts";
 
 // What Ducky will do with a folder that it checked. A new check of the same folder
 // changes no choice.
@@ -88,10 +84,9 @@ export function AddProjectChoices({
   const known = tools.filter((t) => t.known).map((t) => t.id);
   // Those of the project. At first, the ones that have the folder, or a tool that can
   // get it.
-  const [wanted, setWanted] = useState<Tools>(() => {
-    const open = tools.filter((t) => !t.problem).map((t) => t.id);
-    return known.length || !open.length ? known : [firstOrchestrator(open)];
-  });
+  const [wanted, setWanted] = useState<Tools>(() =>
+    firstTools({ tools }, firstOrchestrator),
+  );
   // Ducky took a tool because none had the folder. When one has it after all, only
   // the owner can want another one.
   const [decided, setDecided] = useState(false);
@@ -102,34 +97,14 @@ export function AddProjectChoices({
   )
     setWanted(known);
   const kept = links.filter((l) => !l.gone);
-  const [alone, setAlone] = useState(() =>
-    links.some((l) => l.code === "none"),
-  );
+  const [alone, setAlone] = useState(() => isAlone(folder));
   const code = !!repository && !alone;
-  // The repository of the project, with or without a code service.
-  const home = code ? repository : folderRepository(folder.id);
-  const [{ lost, tracker }, setListed] = useState<Listed>(() => {
-    // The links of a removed project come back. Without a tool, the project needs
-    // one, not more tasks.
-    if (added ? !known.length : kept.length) return { tracker: "none" };
-    const taken = kept.map((l) => l.tasks);
-    // Nothing says which list a folder without a code service could have.
-    const { tracker } = withoutList(folder.id);
-    return {
-      tracker:
-        code || taken.some((tasks) => !hasList({ tasks }))
-          ? suggestedTracker(home, taken, data.projects ?? [])
-          : tracker,
-    };
-  });
-  // A removed project without an agent tool comes back as it was. Any other one only needs
-  // its folder.
-  const returning =
-    !added && tracker === "none" && kept.every((l) => l.agents === "none")
-      ? kept.at(0)
-      : undefined;
+  const home = homeFor(folder, code);
+  const [{ lost, tracker }, setListed] = useState<Listed>(() => ({
+    tracker: firstTracker(folder, code, data.projects ?? []),
+  }));
   const [chosen, setChosen] = useState<FoundList>();
-  const suggested = repository ? shortName(repository) : folder.name;
+  const suggested = nameFor(folder);
   const [name, setName] = useState(suggested);
   const service = tracker === "none" ? undefined : tasksIn({ tracker });
   const commands = useListCommands(tracker);
@@ -142,33 +117,17 @@ export function AddProjectChoices({
     : commands.words
       ? commands.step
       : service?.lists && "Choose " + service.lists.what;
-  const idle = !!returning || (tracker !== "none" && wanted === "none");
-  // A folder without tasks has every tool that knows it.
-  const own = idle
-    ? []
-    : tracker === "none"
-      ? [...new Set([...known, ...toolsIn(wanted)])]
-      : toolsIn(wanted);
-  const missing = tools.filter((t) => !t.known && own.includes(t.id));
-  const adding = missing.map((t) => t.id);
-  const usable = tools
-    .filter((t) => own.includes(t.id) && !t.problem)
-    .map((t) => t.id);
-  const linked = tasks && links.find((l) => sameSource(l.tasks, tasks));
-  // Linking the same tasks again can use the place that they had.
-  const mainFree = !links.some(
-    (l) => l.workspaceId === folder.id && !(l === linked && l.gone),
-  );
-  const others = workspaces.filter(
-    (w) => w.id !== folder.id && !links.some((l) => l.workspaceId === w.id),
-  );
-  const [placed, setPlace] = useState<Place>("main");
-  // Other tasks can have the main checkout.
-  const place = idle ? "main" : placed === "main" && !mainFree ? "new" : placed;
+  const [placed, setPlace] = useState<Workspace>("main");
   const [workspace, setWorkspace] = useState("");
   // Until the owner chooses, the tool of the worktree follows the tools above.
   const [picked, setPicked] = useState<OrchestratorId>();
-  const builder = picked ?? firstOrchestrator(usable);
+  const choices = addingFor({
+    ...{ code, name, placed, tasks, tracker, wanted, workspace },
+    folder: { ...folder, tools },
+    toolFor: (usable) => picked ?? firstOrchestrator(usable),
+  });
+  const { adding, alive, builder, conflict, idle, mainFree } = choices;
+  const { others, own, place, returning, silent, usable } = choices;
 
   // What the owner opened or closed. The rest is open when it needs a choice.
   const [opened, setOpened] = useState<{
@@ -190,61 +149,20 @@ export function AddProjectChoices({
   const toggle = (id: keyof typeof open) =>
     setOpened({ ...opened, [id]: !open[id] });
 
-  const alive = !!linked && !linked.gone;
-  const conflict = alive
-    ? service?.taken.chosen
-    : tasks && idle && !mainFree
-      ? "The main checkout has other tasks, and a project without an agent tool needs it. Choose an agent tool."
-      : !tasks || place !== "new"
-        ? undefined
-        : workspaces.some((w) => w.name === name.trim())
-          ? "Use the existing workspace or enter a new name."
-          : name.trim() && !workspaceTitle.safeParse(name).success
-            ? "Enter a workspace name of 120 characters at most that does not start with a hyphen."
-            : undefined;
-  const silent = missing.filter((t) => t.problem);
   const teamReady = !team.checking && !team.problem;
-  const ready =
-    teamReady &&
-    !conflict &&
-    !silent.length &&
-    (idle || !!usable.length) &&
-    (tasks
-      ? place === "main" ||
-        (place === "new"
-          ? !!name.trim() && usable.includes(builder)
-          : others.some((w) => w.id === workspace))
-      : tracker === "none" && (!added || adding.length > 0 || team.following));
+  const ready = teamReady && choices.isReady(team.following);
   function choose(next: Listed) {
     setListed(next);
     setChosen(undefined);
     setName(suggested);
     onChange();
   }
-  // What Ducky saves about a project beside its folder.
-  const linkOf = (tasks: TaskSource) => ({
-    ...{ tasks, code: code ? undefined : ("none" as const) },
-    agents: idle ? ("none" as const) : undefined,
-  });
   const submit = () => {
     setDecided(true);
     // The check that runs after a failure must not choose again.
     team.choose(team.picked?.id ?? null);
     onSubmit({
-      request: {
-        sourceId: folder.id,
-        orchestrators: tasks ? own : adding,
-        ...(returning && {
-          ...linkOf(returning.tasks),
-          workspaceId: returning.workspaceId,
-        }),
-        ...(tasks && {
-          ...linkOf(tasks),
-          ...(place === "new"
-            ? { workspaceName: name.trim(), orchestrator: builder }
-            : { workspaceId: place === "main" ? folder.id : workspace }),
-        }),
-      },
+      request: choices.request,
       before:
         tasks && commands.words
           ? async () => ({ tasks: await commands.save() })
@@ -346,7 +264,7 @@ export function AddProjectChoices({
               </small>
               {folder.moved && (
                 <small className="waiting">
-                  {moves[folder.moved]} Ducky uses the main checkout.
+                  {movedWords[folder.moved]} Ducky uses the main checkout.
                 </small>
               )}
               {added && (
@@ -517,13 +435,9 @@ export function AddProjectChoices({
                 <>
                   <b>New worktree</b>
                   <small>
-                    {!mainFree && "The main checkout has other tasks. "}
-                    Ducky creates it from{" "}
-                    {code
-                      ? "origin/HEAD"
-                      : "the default branch of this folder"}{" "}
-                    with {orchestratorNames[builder]}, which may run the setup
-                    commands of the repository.
+                    {newWorkspace({
+                      ...{ code, mainFree, tool: orchestratorNames[builder] },
+                    })}
                   </small>
                 </>
               ) : (
@@ -602,8 +516,7 @@ export function AddProjectChoices({
         )}
         {silent.map((t) => (
           <p key={t.id} role="alert" className="waiting">
-            {t.problem} Wait for {orchestratorNames[t.id]}, or do not add the
-            project there.
+            {silentTool(t.problem, orchestratorNames[t.id])}
           </p>
         ))}
         {alerts}

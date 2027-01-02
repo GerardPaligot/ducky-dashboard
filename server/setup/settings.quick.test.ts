@@ -53,3 +53,35 @@ test("A project that follows a team says what the team decides", async () => {
   assert.equal(await valueOf("decide.answer", placeIn(app)), "you");
   assert.equal(await valueOf("limits.reviewers", at), "4");
 });
+
+type Change = [
+  key: string,
+  before: string | string[],
+  after: string | string[],
+  asks: boolean,
+];
+
+const changes: Change[] = [
+  ["project.tools", ["orca", "paseo"], ["paseo"], true],
+  ["project.tools", ["paseo"], ["orca", "paseo"], false],
+  ["project.tasks", "github", "none", true],
+  ["project.tasks", "none", "github", false],
+  ["project.code", "origin", "none", true],
+  ["project.code", "none", "origin", false],
+  ["project.computer", "here", "Studio", true],
+  ["project.computer", "Studio", "here", true],
+  ["tasks.place.asana", "Home", "Work", false],
+];
+
+test("A change needs a code when it gives a right, spends more or removes something", () => {
+  const at = placeIn(app);
+  for (const [key, before, after, asks] of changes) {
+    const setting = allSettings(at.ducky).find((s) => s.key === key);
+    assert.ok(setting?.request, key);
+    assert.equal(
+      !!setting.asks?.(at, before, after),
+      asks,
+      `${key}: ${before} → ${after}`,
+    );
+  }
+});

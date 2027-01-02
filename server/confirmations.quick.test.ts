@@ -7,6 +7,7 @@ import { stable } from "../shared/team.ts";
 import {
   createConfirmations,
   define,
+  defineShared,
   type Action,
   type Draft,
 } from "./confirmations.ts";
@@ -342,4 +343,84 @@ test("Only a known action, project and value make a code", async () => {
       "refused",
     );
   assert.deepEqual(asked, []);
+});
+
+// The same invented action for each place, with a code only for the text "much".
+function shared(place: "project" | "team" | "ducky", needsCode = false) {
+  const w = world();
+  const seen: (string | undefined)[] = [];
+  const [first] = w.confirmations.list();
+  const action = defineShared<{ text: string }>({
+    ...({ ...first, needsCode, place } as Parameters<typeof defineShared>[0]),
+    input: z.strictObject({ text: z.string() }),
+    async draft(ducky, project, input, id) {
+      seen.push(project?.id);
+      const made = (await first.draft(ducky, project, input, id)) as Draft;
+      return input.text === "much" ? { ...made, asks: true } : made;
+    },
+    once: () => ({ text: "the key" }),
+  });
+  const route: Route = { method: "POST", path, answer: () => ok() };
+  const ducky = {
+    projects: { list: () => [{ id: projectId }] },
+    touchOf: () => "touched",
+    changed() {},
+  } as unknown as Context;
+  w.confirmations.open(ducky, [action], [route]);
+  const ask = (text: string, project?: string) => ({
+    ...{ action: "sample", input: { text } },
+    ...(project && { projectId: project }),
+  });
+  return { ...w, ask, seen };
+}
+
+test("An action takes a project only where it has a place for one", async () => {
+  for (const [place, withOne, without] of [
+    ["project", "done", "refused"],
+    ["team", "done", "done"],
+    ["ducky", "refused", "done"],
+  ] as const) {
+    const { ask, confirmations, seen } = shared(place);
+    const state = async (project?: string) =>
+      (await confirmations.runNow(ask("a", project), call)).state;
+    assert.equal(await state(projectId), withOne, place);
+    assert.equal(await state(), without, place);
+    assert.equal(await state(crypto.randomUUID()), "refused", place);
+    assert.deepEqual(
+      seen,
+      [projectId, undefined].filter((_, i) => [withOne, without][i] === "done"),
+    );
+  }
+});
+
+test("A code without a project counts only without one", async () => {
+  const { ask, confirmations, store } = shared("team", true);
+  const shown = await confirmations.propose(ask("a"));
+  assert.ok(shown.state === "shown");
+  const { code } = shown;
+  assert.equal(store.get(code)?.projectId, "ducky");
+  const other = { ...ask("a", projectId), code };
+  assert.equal((await confirmations.confirm(other, call)).state, "refused");
+  const same = { ...ask("a"), code };
+  const done = await confirmations.confirm(same, call);
+  // Only the first answer has it, and nothing keeps it.
+  assert.partialDeepStrictEqual(done, {
+    ...{ state: "done", once: { text: "the key" } },
+  });
+  assert.ok(!JSON.stringify(store.get(code)).includes("the key"));
+  const again = await confirmations.confirm(same, call);
+  assert.ok(again.state === "done" && !again.once);
+});
+
+test("An action without a code can ask for one, for some values", async () => {
+  const { ask, confirmations, fact } = shared("ducky");
+  assert.equal((await confirmations.runNow(ask("a"), call)).state, "done");
+  const asked = await confirmations.runNow(ask("much"), call);
+  assert.ok(asked.state === "shown");
+  fact.head = "two";
+  const late = { ...ask("much"), code: asked.code };
+  const changed = await confirmations.confirm(late, call);
+  assert.ok(changed.state === "changed");
+  const now = { ...ask("much"), code: changed.code };
+  assert.equal((await confirmations.confirm(now, call)).state, "done");
 });

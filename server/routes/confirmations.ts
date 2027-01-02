@@ -49,8 +49,9 @@ export const confirmations: Routes = ({ confirmations }) => [
       ok({
         actions: confirmations
           .list()
-          .map(({ about, command, name, needsCode, values }) => ({
+          .map(({ about, command, name, needsCode, place, values }) => ({
             ...{ name, command, about, values, needsCode },
+            place: place ?? "project",
           })),
       } satisfies ActionList),
   },

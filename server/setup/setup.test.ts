@@ -1,7 +1,7 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { terminal } from "../../command/flow.fixture.ts";
+import { refuses, terminal, twice } from "../../command/flow.fixture.ts";
 import { setupAnswer } from "../../shared/schema/setup.ts";
 import { world } from "../workflows.fixture.ts";
 
@@ -46,4 +46,67 @@ test("Each group shows what Ducky has, as text and as JSON", async (t) => {
   });
   await assert.rejects(ducky("settings", "limit"), /Did you mean limits\?/);
   assert.ok(writer);
+});
+
+test("A Ducky without a project gets its first one with the command", async (t) => {
+  const w = await world(t);
+  const { act, ducky } = terminal(w);
+  const removed = await twice(act, "project", "remove", w.project.name);
+  assert.equal(removed.result.says, `Removed ${w.project.name}.`);
+  assert.match(await ducky("project"), /Ducky has no project yet\./);
+  const add = ["project", "add", w.root];
+  const before = await twice(act, ...add);
+  assert.match(before.shown.lines.join("\n"), /Tasks: .*, as before/);
+  assert.match(await ducky("project"), /example\/app/);
+  // The same again has nothing to add.
+  const input = async () => Buffer.from('{"tasks":"later"}');
+  const again = terminal(w, { input });
+  await refuses(again.act, [...add, "--stdin"], /already in Ducky/);
+  // Another list is a choice of the owner, so Ducky does not guess it.
+  await refuses(act, add, /^Choose .* --stdin/);
+});
+
+test("set changes the services of a project, and asks before it removes one", async (t) => {
+  const w = await world(t);
+  const { act, ducky } = terminal(w);
+  const set = (...args: string[]) => act("set", ...args);
+  const list = async () =>
+    JSON.parse(await ducky("settings", "project", "--json")).sections[0].rows;
+  const valueOf = async (key: string) =>
+    (await list()).find((r: { key: string }) => r.key === key).value;
+  await refuses(
+    act,
+    ["set", "project.task", "none"],
+    /Did you mean project\.tasks\?/,
+  );
+  await refuses(act, ["set", "project.tools", "pasea"], /Did you mean paseo\?/);
+  await refuses(act, ["set", "project.tasks", "asana"], /asana:project:<ID>/);
+  await refuses(act, ["set", "project.star", "on"], /ducky do star/);
+  const [tools, tasks] = [
+    await valueOf("project.tools"),
+    await valueOf("project.tasks"),
+  ];
+  await refuses(act, ["set", "project.tools", ...tools], /already so/);
+  const left = await twice(act, "set", "project.tools", "none");
+  assert.equal(left.result.says, `Agents: ${tools.join(", ")} → none`);
+  assert.deepEqual(await valueOf("project.tools"), []);
+  // It removes nothing, so it happens at once.
+  assert.deepEqual(await set("project.tools", ...tools), {
+    ...{ code: 0, text: `Agents: none → ${tools.join(", ")}\n` },
+  });
+  const asked = JSON.parse((await set("project.tasks", "none", "--json")).text);
+  assert.equal(asked.state, "shown");
+  // Somebody changes it on the page meanwhile.
+  await w.post("projects/services", {
+    ...{ projectId: w.project.id, tools: [], tasks: w.project.tasks },
+  });
+  const late = await set(
+    "project.tasks",
+    "none",
+    "--json",
+    "--confirm",
+    asked.code,
+  );
+  assert.equal(JSON.parse(late.text).state, "changed");
+  assert.equal(await valueOf("project.tasks"), tasks);
 });

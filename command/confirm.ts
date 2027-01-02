@@ -15,9 +15,11 @@ import { clean, isPlanned, isWorking } from "./text.ts";
 type Asked = {
   action: string;
   input: Record<string, unknown>;
-  // In place of the project of this folder, for what every project shares.
-  projectId?: string;
-  // False for what loses nothing. It then happens at once.
+  // In place of the project of this folder, for what every project shares. Null for what has
+  // no project.
+  projectId?: string | null;
+  // False for what loses nothing. It then happens at once, unless Ducky asks for a code all
+  // the same.
   needsCode?: boolean;
 };
 
@@ -121,8 +123,11 @@ export async function confirmed(
   { action, input, needsCode = true, projectId: shared }: Asked,
 ): Promise<Output> {
   const service = tools.service();
-  const projectId = shared ?? (await findProject(service, given, tools)).id;
-  const ask = { action, projectId, input };
+  const projectId =
+    shared === null
+      ? ""
+      : (shared ?? (await findProject(service, given, tools)).id);
+  const ask = { action, ...(projectId && { projectId }), input };
   const print = (text: string, code: Output["code"]): Output => ({
     body: text + "\n",
     code,
@@ -162,6 +167,16 @@ export async function confirmed(
         code,
       );
     }
+    if (result.state === "done" && result.once) {
+      const { text, until } = result.once;
+      return print(
+        [
+          ...[clean(result.says), lines(text)],
+          ...(until ? ["It works until " + clean(until) + "."] : []),
+        ].join("\n"),
+        code,
+      );
+    }
     switch (result.state) {
       case "shown":
       case "changed":
@@ -185,13 +200,9 @@ export async function confirmed(
     const result = await act(given.confirm);
     return printed(result, tools.words);
   }
-  if (!needsCode) return printed(await act(), tools.words);
-  let result = await service.change(
-    "/api/confirmations/propose",
-    ask,
-    outcome,
-    limit,
-  );
+  let result = needsCode
+    ? await service.change("/api/confirmations/propose", ask, outcome, limit)
+    : await act();
   if (!tools.terminal || given.json || given.stdin)
     return printed(result, tools.words);
   while (result.state === "shown" || result.state === "changed") {

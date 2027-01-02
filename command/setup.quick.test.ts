@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { type SetupAnswer } from "../shared/schema/setup.ts";
 import { run, type Tools } from "./commands.ts";
 import { type Service } from "./service.ts";
-import { allowedText } from "./setup.ts";
 
 const answer: SetupAnswer = {
   title: "Settings of App",
@@ -23,20 +22,40 @@ const answer: SetupAnswer = {
   ],
 };
 
-function terminal(projects: { id: string; name: string; here: boolean }[]) {
+const row = (name: string, place: string, values: string[]) => ({
+  ...{ name, command: name.split("-")[0], place, values, about: "It acts." },
+  needsCode: name !== "set",
+});
+
+const actions = [
+  row("set", "team", ["setting", "value..."]),
+  row("project-add", "ducky", ["folder"]),
+  row("project-clone", "project", ["computer", "folder?"]),
+];
+
+function terminal(
+  projects: { id: string; name: string; here: boolean }[],
+  once = {},
+) {
   const asked: string[] = [];
   const read = async (path: string) => {
     asked.push(decodeURIComponent(path).replace(/^(\/api\/here).*/, "$1"));
+    if (path === "/api/actions") return { actions };
     return path.startsWith("/api/here")
       ? { value: { projects }, raw: "" }
       : answer;
   };
-  const service = () => ({ read, readOwn: read }) as unknown as Service;
+  const sent: unknown[] = [];
+  const change = async (path: string, body: object) => {
+    sent.push([path, body]);
+    return { state: "done", says: "Limit: 6 → 4", ids: {}, ...once };
+  };
+  const service = () => ({ read, readOwn: read, change }) as unknown as Service;
   const tools = {
     ...{ service, folder: "/app", git: async () => undefined },
     signs: async () => ({ agents: [], unclear: false }),
   } as unknown as Tools;
-  return { asked, ducky: (...args: string[]) => run(args, tools) };
+  return { asked, sent, ducky: (...args: string[]) => run(args, tools) };
 }
 
 const app = { id: "p1", name: "App", here: true };
@@ -88,30 +107,69 @@ test("A command says what is wrong before it asks Ducky", async () => {
     [["update", "now"], /takes no value/],
   ] as const)
     await assert.rejects(ducky(...args), reason, args.join(" "));
-  assert.deepEqual(asked, []);
+  assert.deepEqual(
+    asked.filter((path) => path !== "/api/actions"),
+    [],
+  );
 });
 
-test("allowedText says each form of value", () => {
-  assert.equal(
-    allowedText({
-      kind: "choice",
-      of: [
-        { value: "on", name: "On" },
-        { value: "off", name: "You open it" },
-      ],
-    }),
-    "on, off (You open it)",
+test("A command sends the words of the owner under their names, where they count", async () => {
+  const { ducky, sent } = terminal([app]);
+  assert.deepEqual(await ducky("set", "workflow.review", "A", "B"), {
+    ...{ body: "Limit: 6 → 4\n", code: 0 },
+  });
+  await ducky("set", "workflow.on", "on", "--team", "My team");
+  await ducky("project", "add", "../site", "--tool", "paseo");
+  await ducky("project", "add", "~/site", "--computer", "Studio");
+  await ducky("project", "clone", "Studio");
+  assert.deepEqual(sent, [
+    [
+      "/api/actions",
+      {
+        ...{ action: "set", projectId: "p1" },
+        input: { setting: "workflow.review", value: ["A", "B"] },
+      },
+    ],
+    [
+      "/api/actions",
+      {
+        action: "set",
+        input: { setting: "workflow.on", value: ["on"], team: "My team" },
+      },
+    ],
+    [
+      "/api/confirmations/propose",
+      { action: "project-add", input: { folder: "/site", tool: "paseo" } },
+    ],
+    [
+      "/api/confirmations/propose",
+      {
+        action: "project-add",
+        input: { folder: "~/site", computer: "Studio" },
+      },
+    ],
+    [
+      "/api/confirmations/propose",
+      {
+        ...{ action: "project-clone", projectId: "p1" },
+        input: { computer: "Studio" },
+      },
+    ],
+  ]);
+  await assert.rejects(
+    ducky("project", "add", "/site", "--project", "App"),
+    /This is for all of Ducky/,
   );
-  assert.equal(
-    allowedText({ kind: "number", min: 1, max: 20, words: ["none"] }),
-    "1 to 20, none",
-  );
-  assert.equal(
-    allowedText({ kind: "list", most: 2, of: ["A", "B"] }),
-    "up to 2 of A, B",
-  );
-  assert.equal(
-    allowedText({ kind: "text", most: 60 }),
-    "a text of up to 60 characters",
-  );
+  await assert.rejects(ducky("project", "list"), {
+    message:
+      "There is no list here. Write one of these: ducky project show App, ducky project add <folder>, ducky project clone <computer> [folder].",
+  });
+});
+
+test("What only one answer has is printed after what Ducky did", async () => {
+  const once = { once: { text: "a\nb", until: "10:10" } };
+  const { ducky } = terminal([app], once);
+  assert.deepEqual(await ducky("project", "add", "/site"), {
+    ...{ body: "Limit: 6 → 4\na\nb\nIt works until 10:10.\n", code: 0 },
+  });
 });

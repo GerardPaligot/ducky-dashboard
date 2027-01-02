@@ -91,19 +91,46 @@ async function anyProject(service: Service) {
   throw new Failed(1, noProject);
 }
 
-type Row = ActionList["actions"][number];
+export type Row = ActionList["actions"][number];
 
-const usageOf = ({ name, values }: Row) =>
-  ["ducky do", name, ...values.map((v) => `<${v}>`)].join(" ");
+// The words that run an action: `do` and its name, its own command, or a word of a group.
+const wordsOf = ({ command, name }: Row) =>
+  command === "do"
+    ? ["do", name]
+    : name.startsWith(command + "-")
+      ? [command, name.slice(command.length + 1)]
+      : [command];
 
-const rowText = (row: Row) =>
+// "folder?" can be left out, and "value..." takes the rest.
+const nameOf = (value: string) => value.replace(/(\?|\.{3})$/, "");
+
+const valueText = (value: string) =>
+  value.endsWith("?")
+    ? `[${nameOf(value)}]`
+    : `<${nameOf(value)}>${value.endsWith("...") ? "..." : ""}`;
+
+export const usageOf = (row: Row) =>
+  ["ducky", ...wordsOf(row), ...row.values.map(valueText)].join(" ");
+
+export const rowText = (row: Row) =>
   `${usageOf(row)}\n    ${row.about}${row.needsCode ? "" : " It needs no code."}`;
 
 // The words of the command, each under the name that the service gives to its place.
-function wordsFor(row: Row, words: string[]) {
-  if (words.length > row.values.length)
+export function wordsFor(
+  row: Row,
+  words: string[],
+): Record<string, string | string[]> {
+  const { values } = row;
+  const last = values.length - 1;
+  const takesRest = values.at(-1)?.endsWith("...");
+  if (words.length > values.length && !takesRest)
     throw wrong(`Too many values. Put a text between quotes: ${usageOf(row)}.`);
-  return Object.fromEntries(words.map((word, i) => [row.values[i], word]));
+  const named = takesRest ? words.slice(0, last) : words;
+  return {
+    ...Object.fromEntries(named.map((word, i) => [nameOf(values[i]), word])),
+    ...(takesRest &&
+      words.length > last && { [nameOf(values[last])]: words.slice(last) }),
+  };
 }
 
 // The less used actions, without a command of their own.

@@ -7,7 +7,8 @@ import { text } from "./basics.ts";
 export const actionAsk = z.strictObject({
   // A name of the list in `server/actions/`, such as "merge".
   action: text.min(1).max(60),
-  projectId: z.uuid(),
+  // Absent for what is not about one project.
+  projectId: z.uuid().optional(),
   // The schema of the action checks it.
   input: z.record(z.string(), z.unknown()),
 });
@@ -43,7 +44,11 @@ export const outcome = z.discriminatedUnion("state", [
     // What the last same action did, or that nobody knows.
     before: text.optional(),
   }),
-  z.object({ state: z.literal("done"), says: text, ids }),
+  z.object({
+    ...{ state: z.literal("done"), says: text, ids },
+    // Only in the first answer, because Ducky never saves it: a key, or what a check found.
+    once: z.object({ text, until: text.optional() }).optional(),
+  }),
   // Nobody knows if it happened.
   z.object({ state: z.literal("unknown"), says: text, ids }),
   z.object({ state: z.literal("refused"), says: text }),
@@ -62,6 +67,7 @@ export const actionList = z.object({
       about: text,
       values: z.array(text),
       needsCode: z.boolean(),
+      place: z.enum(["project", "team", "ducky"]),
     }),
   ),
 });

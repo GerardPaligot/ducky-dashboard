@@ -100,6 +100,16 @@ const ofTrackers = (): Setting[] =>
             const { chosen, places } = await placesAt(ducky, tracker);
             return places.find((p) => p.id === chosen)?.name ?? none;
           },
+          request: async ({ ducky }, value) => {
+            const { fixed, places } = await placesAt(ducky, tracker);
+            if (fixed)
+              throw new Refusal(
+                409,
+                "A project uses this place, so it cannot change.",
+              );
+            const { id } = places.find((p) => p.name === value)!;
+            return { path: "/api/task-places", request: { tracker, id } };
+          },
         }
       : [],
   );

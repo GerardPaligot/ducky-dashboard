@@ -373,7 +373,7 @@ const help = () =>
 const actions = new Set([
   ...["launch", "run", "cancel", "accept", "review", "publish"],
   ...["add", "create", "new", "remove", "delete", "close", "done"],
-  ...["set", "send", "assign"],
+  ...["send", "assign"],
 ]);
 
 // Ducky says if the agent around the command is one of its bots. Without an agent, nothing asks
