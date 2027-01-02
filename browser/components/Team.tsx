@@ -1,7 +1,8 @@
 import { codeName } from "../../services/index.ts";
 import { Check, User, X } from "lucide-react";
 import { useId, type ReactNode } from "react";
-import { conditionOf } from "../../shared/rules.ts";
+import { reviewsWhen } from "../../shared/rules.ts";
+import { leftOutNote } from "../../shared/start-notes.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type Picture } from "../../shared/schema/pictures.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -124,11 +125,7 @@ export function Team({
           {placeable && <PlaceChoice on={on} place={place} choose={setPlace} />}
           {conditional.map(({ bot: { id, name }, byLead, rule }) => (
             <div key={id} className="reviews-when">
-              <p id={ruleId + id}>
-                {rule && `${name} reviews only when ${conditionOf(rule)}. `}
-                {byLead &&
-                  `${name} reviews only if the Chief of Staff says that it is needed.`}
-              </p>
+              <p id={ruleId + id}>{reviewsWhen(name, { byLead, rule })}</p>
               <label className="related-option">
                 <input
                   type="checkbox"
@@ -173,10 +170,7 @@ export function Team({
             </p>
           )}
           {withoutDesign.length > 0 && (
-            <p>
-              {namesOf(withoutDesign)} {withoutDesign.length > 1 ? "are" : "is"}{" "}
-              left out, because this {work} has no design.
-            </p>
+            <p>{leftOutNote(withoutDesign, work)}</p>
           )}
           {withDesign.length > 0 && (
             <p>

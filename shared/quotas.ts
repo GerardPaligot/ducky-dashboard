@@ -7,6 +7,7 @@ import {
 } from "./schema/quotas.ts";
 import { orchestratorNames } from "./schema/tools.ts";
 import { toolName } from "./tool-names.ts";
+import { whenText } from "./when.ts";
 
 export const windowNames: Record<QuotaWindow["kind"], string> = {
   session: "Session",
@@ -101,3 +102,88 @@ export const quotaNote = (
   `The ${toolName({ orchestrator, provider })} account in ${orchestratorNames[orchestrator]} ` +
   // Never more than it is, or 89.6 would look like the limit.
   `used ${Math.floor(used)}% of its limit for the ${windowNames[kind].toLowerCase()}${group ? ` (${group})` : ""}.`;
+
+// For a window without a reset.
+export const silentNote = ({
+  orchestrator,
+}: Pick<AccountRef, "orchestrator">) =>
+  orchestratorNames[orchestrator] + " does not say when it starts again";
+
+export type UsedAccount = {
+  ref: AccountRef & { model?: string };
+  name: string;
+};
+
+// The accounts that a start uses. Ducky does not know the one of every agent.
+export function usedAccounts(
+  choices: {
+    accounts: Omit<AccountRef, "account"> & {
+      account?: { id: string; name: string };
+    };
+    computer?: string;
+    value: { model?: string };
+  }[],
+  // The agent that exists and gets the work instead.
+  agent?: Omit<AccountRef, "account"> & { account?: string },
+): UsedAccount[] {
+  if (agent)
+    return agent.account
+      ? [
+          {
+            name: "The account of this agent",
+            ref: { ...agent, account: agent.account },
+          },
+        ]
+      : [];
+  return choices.flatMap(
+    ({ accounts: { account, orchestrator, provider }, computer, value }) =>
+      // Ducky does not read what the accounts of another computer used.
+      account && !computer
+        ? {
+            name: account.name,
+            ref: {
+              orchestrator,
+              provider,
+              account: account.id,
+              model: value.model,
+            },
+          }
+        : [],
+  );
+}
+
+// Warns about the accounts of a start that are over the limit. The owner still decides.
+export function quotaWarnings(
+  accounts: UsedAccount[],
+  {
+    later,
+    limit,
+    quotas,
+  }: {
+    quotas: Quotas;
+    limit: QuotaLimit;
+    // It is planned, so it waits by itself.
+    later: boolean;
+  },
+) {
+  // A designer and a builder can have the same one, with the same model.
+  const once = new Map(
+    accounts.map((used) => [
+      [accountKey(used.ref), used.ref.model].join(" "),
+      used,
+    ]),
+  );
+  return [...once].flatMap(([key, { name, ref }]) => {
+    const over = overQuota(quotaOf(quotas, ref), limit, undefined, ref.model);
+    if (!over) return [];
+    const { group, kind, resetsAt, used } = over;
+    const text = [
+      `${name} used ${Math.floor(used)}% of its limit for the ${windowNames[kind].toLowerCase()}${group ? ` (${group})` : ""}, and planned work waits from ${limit}%.`,
+      later
+        ? "If this is still so when it can start, it waits for the reset."
+        : "The agent can stop before its work is done.",
+      resetsAt ? `The reset is ${whenText(resetsAt)}.` : silentNote(ref) + ".",
+    ].join(" ");
+    return { key, text };
+  });
+}

@@ -193,6 +193,9 @@ export function blockers(task: Task) {
   return count ? { open, unchecked, count } : undefined;
 }
 
+export const uncheckedNote = (count: number) =>
+  `Ducky could not check ${count} ${count === 1 ? "task" : "tasks"}.`;
+
 // Undefined when there is nothing to say, or when Ducky cannot tell.
 export function taskState(
   task: Task,

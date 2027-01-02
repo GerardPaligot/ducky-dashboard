@@ -23,7 +23,7 @@ A command of the owner says what it will do before it does it. The guide says [w
 - A code works once, for 15 minutes, for one action, one project and the same values. Two codes of one target, such as a task or a pull request, never both count.
 - A lost answer is looked up with `happened`, and never sent again. When it cannot tell, the end stays `unknown`.
 - An action with two steps names in `keeps` the IDs of what the first one saved, such as the text of an idea. If `happened` answers `saved`, nothing started: the next proposal uses these IDs again, so the text is not saved twice.
-- `shown` and `seen` never have what changes alone, such as an age, because each confirmation would then be `changed`.
+- `shown` and `seen` never have what changes alone, such as an age, because each confirmation would then be `changed`. A warning that does, such as how much an account used, goes in `passing`: the owner reads it, and no code depends on it.
 - A prompt stays only until its code ends. The record goes a day later.
 - `admit` in `server/access.ts` refuses a request of the command to every address of the page, so the code cannot be skipped. The list `ofCommand` has the few addresses that it can use.
 - A text from outside gives `page`. Never confirm it here.

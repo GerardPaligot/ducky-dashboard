@@ -47,6 +47,10 @@ export const startNotes = ({
     : []),
 ];
 
+// `work` is what its team continues, such as a repair.
+export const leftOutNote = (bots: { name: string }[], work = "task") =>
+  `${new Intl.ListFormat("en").format(bots.map((b) => b.name))} ${bots.length > 1 ? "are" : "is"} left out, because this ${work} has no design.`;
+
 // For an agent of such a tool that Ducky sent no work to.
 export const mayUseActive = (tool: OrchestratorId) =>
   `${orchestratorNames[tool]} may use its active account.`;

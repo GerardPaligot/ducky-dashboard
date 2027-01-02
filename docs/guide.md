@@ -2677,18 +2677,18 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 
 The command `ducky` asks Ducky from a terminal or a script, on the computer where Ducky runs. `npm run setup` installs it as `~/.local/bin/ducky`, and each start of Ducky renews it. [Updates](http://127.0.0.1:4179/#updates), under **Version**, says where it is and what is missing. If your terminal does not find it, add the line that Updates shows to the file that it names, `~/.zshrc` with zsh, or with bash `~/.bash_profile` on a Mac and `~/.bashrc` on Ubuntu, then run `npm run setup` again in a new terminal. Ducky knows only the `PATH` of the terminal of the last setup.
 
-| Command                              | What it does                                                                                                  |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `ducky status`                       | Says what needs you, what runs and what comes next                                                            |
-| `ducky needs`                        | Lists what waits for you, with the reason and since when                                                      |
-| `ducky tasks`                        | Lists the open tasks with their state                                                                         |
-| `ducky task 42`                      | Shows one task with its steps, its agents and its last report                                                 |
-| `ducky open 42`                      | Opens one task on the page, and prints its link                                                               |
-| `ducky start 42`, `ducky merge 42`   | [Starts, follows and finishes work](#start-follow-and-finish-work), after you confirm                         |
-| `ducky event deploy.failed "A text"` | [Tells a project that something happened](#receive-events-from-a-script)                                      |
-| `ducky pair use`, `ducky pair run`   | Prints a link that [pairs a computer](#pair-a-computer)                                                       |
-| `ducky join`, `ducky leave`          | Only in the folder of Ducky: [lets this computer run agents](#let-a-computer-join-with-a-link), and ends that |
-| `ducky help`, `ducky version`        | Every command with an example, and the version of the command                                                 |
+| Command                              | What it does                                                                                                            |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `ducky status`                       | Says what needs you, what runs and what comes next                                                                      |
+| `ducky needs`                        | Lists what waits for you, with the reason and since when. For the question of a final check, also what Ducky recommends |
+| `ducky tasks`                        | Lists the open tasks with their state                                                                                   |
+| `ducky task 42`                      | Shows one task with its steps, its agents, its last report, and what Ducky recommends for the question of a final check |
+| `ducky open 42`                      | Opens one task on the page, and prints its link                                                                         |
+| `ducky start 42`, `ducky merge 42`   | [Starts, follows and finishes work](#start-follow-and-finish-work), after you confirm                                   |
+| `ducky event deploy.failed "A text"` | [Tells a project that something happened](#receive-events-from-a-script)                                                |
+| `ducky pair use`, `ducky pair run`   | Prints a link that [pairs a computer](#pair-a-computer)                                                                 |
+| `ducky join`, `ducky leave`          | Only in the folder of Ducky: [lets this computer run agents](#let-a-computer-join-with-a-link), and ends that           |
+| `ducky help`, `ducky version`        | Every command with an example, and the version of the command                                                           |
 
 - **The project** is the one of your folder, also in a worktree. When Ducky does not know the folder, it looks at the repository. Choose another project with `--project <name>`, or all of them with `--all`. If several projects are in the folder, it lists them and you choose.
 - **It shows what Ducky read last**, and says how old it is and what is missing. It does not read GitHub or Asana again.
@@ -2699,25 +2699,25 @@ The command `ducky` asks Ducky from a terminal or a script, on the computer wher
 
 These commands do what the page does, with the same checks. The task is its number, or its ID as `ducky tasks --json` gives it.
 
-| Command                         | What it does                                                                                                    |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `ducky start 42`                | Starts an agent with what the page would choose. Also `--pull 7` for a pull request, or `--idea "A text"`       |
-| `ducky message 42 "A text"`     | Sends your text to the author after a final check. Without a text, sends what the page offers                   |
-| `ducky stop 42`                 | Stops the design, the split or the workflow, or else the agent                                                  |
-| `ducky resume 42`               | Continues a workflow that stopped                                                                               |
-| `ducky retry 42`                | Sends the findings without an answer again, or starts a sub task again                                          |
-| `ducky check 42`                | Asks for a new final check                                                                                      |
-| `ducky answer 42 "A text"`      | Answers the agent, or the questions before a split. Without a text, it shows the questions                      |
-| `ducky approve 42`              | Approves the design, the split, the plan or the rule that waits for you. `--prompts` prints the whole design    |
-| `ducky refuse 42 "A text"`      | Sends a design or a split back with your text, or refuses a plan or a rule                                      |
-| `ducky plan "A text"`           | Asks the Chief of Staff for a plan, in a new conversation                                                       |
-| `ducky pause`, `ducky continue` | Stops the planned starts of every project, and turns them on again. With `--project`, a service of this project |
-| `ducky merge 42`                | Merges the pull request of a task, with the way to merge that you used last. Also `--pull 7`                    |
-| `ducky complete 42`             | Completes a task that needed no pull request. A text becomes the comment on the task                            |
-| `ducky clean`                   | Removes the worktrees of the project that nobody needs any more, or only those that you name                    |
-| `ducky do`                      | Lists the less used actions, such as `ducky do tried 42`. With the name of one, does it                         |
+| Command                         | What it does                                                                                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ducky start 42`                | Starts an agent with what the page would choose. Also `--pull 7` for a pull request, or `--idea "A text"`                                             |
+| `ducky message 42 "A text"`     | Sends your text to the author after a final check. Without a text, shows its question with the recommended answer, or else sends what the page offers |
+| `ducky stop 42`                 | Stops the design, the split or the workflow, or else the agent                                                                                        |
+| `ducky resume 42`               | Continues a workflow that stopped                                                                                                                     |
+| `ducky retry 42`                | Sends the findings without an answer again, or starts a sub task again                                                                                |
+| `ducky check 42`                | Asks for a new final check                                                                                                                            |
+| `ducky answer 42 "A text"`      | Answers the agent, or the questions before a split. Without a text, it shows the questions                                                            |
+| `ducky approve 42`              | Approves the design, the split, the plan or the rule that waits for you. `--prompts` prints the whole design                                          |
+| `ducky refuse 42 "A text"`      | Sends a design or a split back with your text, or refuses a plan or a rule                                                                            |
+| `ducky plan "A text"`           | Asks the Chief of Staff for a plan, in a new conversation                                                                                             |
+| `ducky pause`, `ducky continue` | Stops the planned starts of every project, and turns them on again. With `--project`, a service of this project                                       |
+| `ducky merge 42`                | Merges the pull request of a task, with the way to merge that you used last. Also `--pull 7`                                                          |
+| `ducky complete 42`             | Completes a task that needed no pull request. A text becomes the comment on the task                                                                  |
+| `ducky clean`                   | Removes the worktrees of the project that nobody needs any more, or only those that you name                                                          |
+| `ducky do`                      | Lists the less used actions, such as `ducky do tried 42`. With the name of one, does it                                                               |
 
-`ducky help` has every option. With `ducky start`, each option changes one choice of the form, such as `--bot`, `--model`, `--design none`, `--after 41` or `--merge me`. `--prompts` also prints what the agents would read.
+`ducky help` has every option. With `ducky start`, each option changes one choice of the form, such as `--bot`, `--model`, `--design none`, `--after 41` or `--merge me`. `--prompts` also prints what the agents would read. For a task of your own list, the command also shows its text, because Ducky gives it to the agent.
 
 #### The code
 
@@ -2768,7 +2768,7 @@ With `--json`, `needs`, `tasks` and `task` print the answer of Ducky as it is. `
 
 | Command | The fields to know                                                                                       |
 | ------- | -------------------------------------------------------------------------------------------------------- |
-| `needs` | `count`, and `items` with `title`, `reason`, `since`, `taskId` and `projects`                            |
+| `needs` | `count`, and `items` with `title`, `reason`, `since`, `taskId`, `projects` and `recommend`               |
 | `tasks` | `projects` with their `tasks`, each with `id`, `name`, `title`, `state.label`, `next`                    |
 | `task`  | `state`, `needs`, `steps`, `agents`, `report`                                                            |
 | All     | `age` in seconds, `complete`, and `missing` with what Ducky could not read. A new version can add fields |

@@ -126,7 +126,7 @@ export async function setupOf(
   }
   const value: Setup = { ...setup, account: sent };
   return {
-    value,
+    ...{ value, account },
     line: setupLine(value, { account: account.name, model: modelName }),
   };
 }

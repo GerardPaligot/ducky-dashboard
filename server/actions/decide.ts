@@ -45,7 +45,7 @@ import {
   quoted,
   wrong,
 } from "./doing.ts";
-import { launchEnd, ofWork, workOf } from "./work-of.ts";
+import { launchEnd, ofWork, questionOf, workOf } from "./work-of.ts";
 
 const splits = "/api/splits";
 const designs = "/api/designs";
@@ -617,7 +617,8 @@ export const answer = define<z.infer<typeof answerInput>>({
     }
     if (!asking)
       throw wrong(
-        "No agent of this task waits for an answer. ducky needs lists what waits for you.",
+        questionOf(run) ??
+          "No agent of this task waits for an answer. ducky needs lists what waits for you.",
       );
     const { asks, block } = asking;
     const all = answersTo(asking, given);

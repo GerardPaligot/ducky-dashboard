@@ -196,6 +196,24 @@ export function planSummary(plan: Planned, overview: Snapshot) {
   }
 }
 
+// What warns of it before another agent starts on its task.
+export function plannedNote(plan: Planned, overview: Snapshot) {
+  const { detail, label } = planSummary(plan, overview);
+  const { state } = plan;
+  // A step already names the task that it waits for.
+  const title =
+    isStep(plan) || plan.afterOthers
+      ? undefined
+      : awaitedOf(plan, overview).title;
+  const asks = state.kind === "stopped" && state.asks;
+  const waits = state.kind === "waiting";
+  return [
+    `${label}${asks ? "" : " for this task"}.`,
+    `${detail.replace(/\.$/, "")}${waits && title ? ` (${title})` : ""}.`,
+    ...(waits && overview.plans?.paused ? ["Planned starts are paused."] : []),
+  ].join(" ");
+}
+
 export type Teammate =
   | { kind: "agent"; agent: Agent }
   | { kind: "plan"; plan: Planned }

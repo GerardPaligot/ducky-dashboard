@@ -33,7 +33,11 @@ function world({
   const now = { time: Date.parse("2026-01-02T10:00:00Z") };
   const asked: unknown[] = [];
   const changes: unknown[] = [];
-  const fact = { head: "one", fails: undefined as Error | undefined };
+  const fact = {
+    head: "one",
+    fails: undefined as Error | undefined,
+    passing: [] as string[],
+  };
   const store = memory();
   const confirmations = createConfirmations(store, () => now.time);
   const action = define<{ text: string }>({
@@ -47,6 +51,7 @@ function world({
         ...(more.keeps && { first: { path, request: { saves: id("text") } } }),
         request: { id: id("launch"), text },
         seen: { head: fact.head },
+        passing: fact.passing,
         shown: {
           ...{ title: "It does this.", lines: [], warnings: [] },
           prompts: [{ name: "Start", text: "Invented." }],
@@ -105,6 +110,17 @@ test("A code does what was shown once, and then gives its result again", async (
   // A prompt can have a text of the task.
   const { request, shown } = store.get(given)!;
   assert.deepEqual([request, shown.prompts], [undefined, undefined]);
+});
+
+test("A warning that changes alone is shown, and the code still counts", async () => {
+  const { ask, asked, confirm, confirmations, fact } = world();
+  fact.passing = ["It used 97%."];
+  const shown = await confirmations.propose(ask);
+  assert.ok(shown.state === "shown");
+  assert.deepEqual(shown.shown.warnings, ["It used 97%."]);
+  fact.passing = ["It used 98%."];
+  assert.equal((await confirm(shown.code)).state, "done");
+  assert.equal(asked.length, 1);
 });
 
 test("A code counts only for its action, its project and its values", async () => {

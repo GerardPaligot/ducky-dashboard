@@ -68,6 +68,18 @@ export const conditionOf = ({ files, lines }: Rule) =>
       : []),
   ].join(" and ");
 
+// When a reviewer reviews that does not always do it. `byLead` when the Chief of Staff decides.
+export const reviewsWhen = (
+  name: string,
+  { byLead, rule }: { byLead?: boolean; rule?: Rule },
+) =>
+  [
+    ...(rule ? [`${name} reviews only when ${conditionOf(rule)}.`] : []),
+    ...(byLead
+      ? [`${name} reviews only if the Chief of Staff says that it is needed.`]
+      : []),
+  ].join(" ");
+
 // The same in a few words, for a control that shows it.
 export const ruleState = (rule?: Rule) =>
   rule

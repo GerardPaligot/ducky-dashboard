@@ -22,6 +22,7 @@ import {
   isStep,
   nameOfPlan,
   namesFor,
+  plannedNote,
   plansAfter,
   plansOf,
   planSummary,
@@ -444,25 +445,11 @@ export function AlreadyPlanned({
   if (!plans.length) return null;
   return (
     <div className="already-planned" role="note">
-      {plans.map((plan) => {
-        const { label, detail } = planSummary(plan, data);
-        // A step already names the task that it waits for.
-        const title =
-          isStep(plan) || plan.afterOthers
-            ? undefined
-            : awaitedOf(plan, data).title;
-        const asks = plan.state.kind === "stopped" && plan.state.asks;
-        return (
-          <p key={plan.id} className="waiting">
-            {label}
-            {!asks && " for this task"}. {detail.replace(/\.$/, "")}
-            {plan.state.kind === "waiting" && title && ` (${title})`}.
-            {plan.state.kind === "waiting" &&
-              data.plans?.paused &&
-              " Planned starts are paused."}
-          </p>
-        );
-      })}
+      {plans.map((plan) => (
+        <p key={plan.id} className="waiting">
+          {plannedNote(plan, data)}
+        </p>
+      ))}
     </div>
   );
 }

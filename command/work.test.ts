@@ -33,6 +33,11 @@ test("message and check use the answer of the last final check", async (t) => {
   await refuses(act, ["check", "1"], /no answer of a final check/);
   await answer(w, question);
   await w.observe();
+  // What the page puts in the field of the answer.
+  const asks =
+    /asks you: Is this fine\? Recommended answer: Keep the old rows\. .*ducky message/;
+  await refuses(act, ["message", "1"], asks);
+  await refuses(act, ["answer", "1", "Yes."], asks);
   const { shown } = await twice(act, "message", "1", "Yes, rename it.");
   assert.ok(shown.lines.includes("Your text: Yes, rename it."));
   await w.observe();

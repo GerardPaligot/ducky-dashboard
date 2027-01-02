@@ -33,6 +33,8 @@ export type Draft = {
   // nothing.
   first?: { path: string; request: unknown };
   shown: ShownAction;
+  // Warnings that change alone, such as how much an account used. No code depends on them.
+  passing?: string[];
   // What else has to stay the same: the digest of a text, an account or a commit.
   seen: Record<string, string>;
   // What it changes, such as "pull <url>". Two codes of one target never both count.
@@ -328,7 +330,8 @@ export function createConfirmations(
         ids[name] = last.ids[name];
     const made = await draftOf(found, ids);
     if ("outcome" in made) return made.outcome;
-    const { done, first, path, request, seen, shown, target } = made.draft;
+    const { done, first, passing = [], path, request } = made.draft;
+    const { seen, shown, target } = made.draft;
     let code = newCode();
     while (store.get(code)) code = newCode();
     const record: Confirmation = {
@@ -339,7 +342,8 @@ export function createConfirmations(
     store.add(record);
     const { task } = idsOf(action, record);
     return {
-      ...{ state: "shown", code, shown, ...(task && { task }) },
+      ...{ state: "shown", code, ...(task && { task }) },
+      shown: { ...shown, warnings: [...shown.warnings, ...passing] },
       until: new Date(now() + codeTime).toISOString(),
       ...(last && {
         before:

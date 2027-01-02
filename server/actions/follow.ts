@@ -51,6 +51,7 @@ import {
   launchEnd,
   ofWork,
   onlyAgent,
+  questionOf,
   workOf,
   type WorkOf,
 } from "./work-of.ts";
@@ -464,6 +465,9 @@ export const message = define<z.infer<typeof withText>>({
         done: workflowNotices.reply,
       });
     }
+    // The page puts the answer first too. ducky do talk still starts a conversation.
+    const question = questionOf(run);
+    if (question) throw wrong(question);
     const draft =
       (await opinionOf(ducky, work, id("message"))) ??
       publishing(work, id("message")) ??

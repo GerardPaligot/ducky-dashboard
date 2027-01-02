@@ -6,6 +6,7 @@ import { commenter } from "../shared/schema/comments.ts";
 import { authorOffer } from "../shared/schema/conflicts.ts";
 import { known, projectPulls } from "../shared/schema/known.ts";
 import { launchModels } from "../shared/schema/launch.ts";
+import { quotas } from "../shared/schema/quotas.ts";
 import {
   snapshot as shownSnapshot,
   type Snapshot,
@@ -82,6 +83,8 @@ export function startFacts(ducky: Context) {
     commenter: (id: string) =>
       read("/api/projects/:id/commenter", commenter, { id }),
     base: (id: string) => read("/api/projects/:id/start", projectStart, { id }),
+    // What each account used. The form goes on without it too.
+    quotas: () => read("/api/quotas", quotas).catch(() => undefined),
     author: (id: string, number: number) =>
       read(...(["/api/projects/:id/author", authorOffer, { id }] as const), {
         pr: String(number),

@@ -11,6 +11,7 @@ import { promptsOf } from "../shared/start-prompts.ts";
 import { stable } from "../shared/team.ts";
 import { NotStarted } from "./refusal.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
+import { outsideIn, written } from "./outside.fixture.ts";
 import { studio } from "./designs.fixture.ts";
 import { onGitHub, uuid, world, type World } from "./workflows.fixture.ts";
 
@@ -225,4 +226,46 @@ test("Ducky saves the text of an idea only with the code, just before its agent"
     w.state.started.map(({ taskId }) => taskId),
     [started.ids.task, started.ids.task],
   );
+});
+
+test("ducky start warns about an account over its limit, as the form does", async (t) => {
+  const w = await world(t);
+  const at = new Date().toISOString();
+  const windows = [{ kind: "week" as const, used: 97 }];
+  w.state.quotas.paseo = [{ provider: "codex", account: "codex", at, windows }];
+  // Ducky asks for these numbers at most once a minute.
+  await w.restart();
+  // The record of the code leaves it out, because it changes alone.
+  const { body } = await w.post("confirmations/propose", {
+    ...{ action: "start", projectId: w.project.id },
+    input: { task: "1", bot: "Bot 1" },
+  });
+  const asked = body as Outcome;
+  assert.ok(asked.state === "shown", JSON.stringify(asked));
+  assert.match(
+    asked.shown.warnings.join(),
+    /used 97% of its limit for the week, .*The agent can stop before/,
+  );
+});
+
+test("A text that Ducky gives to the agent is shown, and a change of it needs a new code", async (t) => {
+  const w = await world(t);
+  const texts = outsideIn(w);
+  const given = (body: string) =>
+    written({ body, standing: "team", given: true });
+  texts.all = given("Show a map.");
+  const { confirm, propose } = commands(w);
+  const input = { task: "1", bot: "Bot 1" };
+  const first = await propose(input);
+  assert.ok(first.shown.lines.includes("Text of example/app#1: Show a map."));
+  assert.match(first.shown.prompts!.at(-1)!.text, /> Show a map\./);
+  texts.all = given("Show a list.");
+  const changed = await confirm(input, first.code);
+  assert.ok(changed.state === "changed", JSON.stringify(changed));
+  assert.ok(
+    changed.shown.lines.includes("Text of example/app#1: Show a list."),
+  );
+  assert.equal(w.state.started.length, 0);
+  assert.equal((await confirm(input, changed.code)).state, "done");
+  assert.match(w.state.started[0].prompt, /> Show a list\./);
 });

@@ -13,7 +13,8 @@ import { type Provider } from "../../shared/schema/tools.ts";
 import { mayUseActive } from "../../shared/start-notes.ts";
 import { ActiveAccountNote } from "./Accounts.tsx";
 import { startNotes } from "../../shared/start-notes.ts";
-import { QuotaWarnings, type UsedAccount } from "./Quotas.tsx";
+import { type UsedAccount } from "../../shared/quotas.ts";
+import { QuotaWarnings } from "./Quotas.tsx";
 
 // What the agent does about a branch whose checks failed.
 export const RepairNotice = ({ broken }: { broken?: Health }) =>

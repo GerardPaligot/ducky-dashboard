@@ -27,7 +27,7 @@ import { OutsideNotice, ReadInForm } from "./Outside.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
 import { LongPrompts, Prompts } from "./Prompts.tsx";
-import { usedAccounts } from "./Quotas.tsx";
+import { usedAccounts } from "../../shared/quotas.ts";
 import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
 import { runFrom, type RunPlace } from "./RunProject.tsx";
 import { AlreadyPlanned, AlreadyThere } from "./TaskPlans.tsx";

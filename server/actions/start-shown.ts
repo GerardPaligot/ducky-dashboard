@@ -9,15 +9,32 @@ import {
   type buildStart,
   type StartFacts,
 } from "../../shared/start-defaults.ts";
-import { readersInShort, startNotes } from "../../shared/start-notes.ts";
-import { plansOf, planSummary } from "../../shared/state/planned.ts";
-import { blockers } from "../../shared/state/work.ts";
+import { reviewsWhen } from "../../shared/rules.ts";
+import {
+  leftOutNote,
+  readersInShort,
+  startNotes,
+} from "../../shared/start-notes.ts";
+import { plannedNote, plansOf } from "../../shared/state/planned.ts";
+import { blockers, uncheckedNote } from "../../shared/state/work.ts";
+import { taskName } from "../../shared/tasks.ts";
 import { taskTitle } from "./common.ts";
 
 const byId = (bots: Bot[] = [], id?: string) => bots.find((b) => b.id === id);
 
 export const namesOf = (bots: Pick<Bot, "name">[]) =>
   bots.map((b) => b.name).join(", ");
+
+const shownLength = 300;
+
+// The text of a task that Ducky gives to the agent, because no command of the agent reads it.
+export function textLine({ body, taskId }: { body: string; taskId: string }) {
+  const text = body.trim();
+  if (!text) return [];
+  return text.length > shownLength
+    ? `Text of ${taskName(taskId)}: ${text.slice(0, shownLength).trim()}… --prompts prints all of it.`
+    : `Text of ${taskName(taskId)}: ${text}`;
+}
 
 type Team = ReturnType<typeof buildStart>["team"];
 
@@ -63,7 +80,7 @@ export function teamLines(
       .join(", then ")}.`,
     ...team.conditional
       .filter(({ bot }) => !team.always.includes(bot.id))
-      .map(({ bot }) => `${bot.name} reviews only when the change needs it.`),
+      .map(({ bot, ...when }) => reviewsWhen(bot.name, when)),
     ...(team.posting && comments
       ? [
           `The reviews are posted on ${codeName()} as ${comments.account}, and ${readersInShort[comments.audience]}.`,
@@ -96,21 +113,17 @@ export function warningsOf(
   return [
     ...(blocked
       ? [
-          blocked.open.length
-            ? `This task waits for ${blocked.open.map(taskTitle).join(", ")}.`
-            : "This task waits for another one that Ducky could not read.",
+          [
+            ...(blocked.open.length
+              ? [`Blocked by ${blocked.open.map(taskTitle).join(", ")}.`]
+              : ["This task may be blocked."]),
+            ...(blocked.unchecked ? [uncheckedNote(blocked.unchecked)] : []),
+          ].join(" "),
         ]
       : []),
-    ...planned.map((plan) => {
-      const { detail, label } = planSummary(plan, overview);
-      return `${label} for this task. ${detail.replace(/\.$/, "")}.`;
-    }),
+    ...planned.map((plan) => plannedNote(plan, overview)),
     ...startNotes({ evaluated, profile, shared }),
     ...(undesigned ? ["This task starts without a design."] : []),
-    ...(team.withoutDesign.length
-      ? [
-          `${namesOf(team.withoutDesign)} ${team.withoutDesign.length > 1 ? "are" : "is"} left out, because there is no design.`,
-        ]
-      : []),
+    ...(team.withoutDesign.length ? [leftOutNote(team.withoutDesign)] : []),
   ];
 }
