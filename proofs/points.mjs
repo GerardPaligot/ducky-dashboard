@@ -43,7 +43,7 @@ await prove(async ({ page, base, map, button, shot, narrow, wide, fits }) => {
   }
 
   // Refresh says it too, and still reads the rest.
-  const asked = page.waitForRequest("**/api/snapshot?now");
+  const asked = page.waitForRequest("**/api/page/overview?now=1");
   await button("Refresh").click();
   await asked;
   await page

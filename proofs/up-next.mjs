@@ -96,7 +96,7 @@ await prove(async ({ page, map, base, shot }) => {
   // The list of a project that is not open can be old, and Up next says it.
   const hours = new Date(Date.now() - 3 * 3_600_000 - 60_000).toISOString();
   synthetic.known = "1";
-  await page.route("**/api/known", (route) =>
+  await page.route("**/api/page/known", (route) =>
     route.fulfill({
       json: {
         ...{ version: "1", projects: [], sources: [], unavailable: [] },

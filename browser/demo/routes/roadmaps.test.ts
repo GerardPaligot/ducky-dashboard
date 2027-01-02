@@ -9,7 +9,7 @@ import { advance } from "./roadmaps.ts";
 const send = async (value: unknown, path = "/api/roadmaps") =>
   (await answer(path, { method: "POST", body: JSON.stringify(value) })).status;
 const overview = async (): Promise<Snapshot> =>
-  (await answer("/api/snapshot")).json();
+  (await answer("/api/page/overview")).json();
 const planOf = async (projectId: string) =>
   (await overview()).roadmaps!.find((r) => r.projectId === projectId)!;
 const states = async (projectId: string) =>

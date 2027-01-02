@@ -172,7 +172,7 @@ for (const size of ["wide", "narrow"])
         taskLinks: [{ taskId, via: "agent" }],
       },
     ];
-    await page.route(/\/api\/(snapshot|projects\/[^/]+$)/, async (route) => {
+    await page.route(/\/api\/page\/(overview|project)\b/, async (route) => {
       const known = {
         ...{ prs: [], errors: {}, agents, outside: shown },
         ...{ tasks: [{ ...task, ...label }], bots: server.bots },
@@ -196,7 +196,7 @@ for (const size of ["wide", "narrow"])
     });
     const sent = [];
     const silent = "Ducky could not read who wrote this task. Try again.";
-    await page.route("**/api/outside*", async (route) => {
+    await page.route(/\/api\/page\/(confirm-)?outside/, async (route) => {
       const request = route.request();
       if (request.method() === "GET" && unread)
         return route.fulfill({ status: 502, json: { error: silent } });

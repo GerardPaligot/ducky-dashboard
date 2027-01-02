@@ -1,0 +1,70 @@
+// Where each call of the page goes in the service, and the command that does the same. A new
+// call needs both, or a reason to be only for the page.
+import {
+  callsPath,
+  pageCalls,
+  type Call,
+  type PageCall,
+} from "../../shared/page-calls.ts";
+import { type Find } from "./serve.ts";
+
+type Address = { path: string } & ({ command: string } | { why: string });
+
+export const addresses: Record<PageCall, Address> = {
+  overview: { path: "/api/snapshot", command: "status" },
+  known: { path: "/api/known", command: "tasks" },
+  history: { path: "/api/history", command: "show history" },
+  project: { path: "/api/projects/:id", command: "tasks" },
+  task: { path: "/api/projects/:id/tasks/:task", command: "task" },
+  pulls: { path: "/api/projects/:id/pulls", command: "tasks" },
+  update: { path: "/api/update", command: "update" },
+  "install-update": { path: "/api/update", command: "update" },
+  "change-repository": { path: "/api/update/repository", command: "update" },
+  pair: { path: "/api/pair", command: "device" },
+  devices: { path: "/api/devices", command: "device" },
+  "pairing-key": { path: "/api/devices/key", command: "device" },
+  "remove-device": { path: "/api/devices/remove", command: "device" },
+  notifications: { path: "/api/notifications", command: "device" },
+  "change-notifications": { path: "/api/notifications", command: "device" },
+  outside: {
+    path: "/api/outside",
+    why: "Only a click confirms a text from outside.",
+  },
+  "confirm-outside": {
+    path: "/api/outside",
+    why: "Only a click confirms a text from outside.",
+  },
+  screenshot: { path: "/api/screenshots/:id", command: "show image" },
+};
+
+const isCall = (name: string): name is PageCall =>
+  Object.hasOwn(pageCalls, name);
+
+export const findCall: Find = ({ method, url: { pathname, searchParams } }) => {
+  if (!pathname.startsWith(callsPath)) return;
+  const name = pathname.slice(callsPath.length);
+  if (!isCall(name)) return;
+  const { params = [], query = [], ...call }: Call = pageCalls[name];
+  const given = [...searchParams.keys()];
+  if (
+    call.method !== method ||
+    given.some((key) => ![...params, ...query].includes(key)) ||
+    // One of these would lead to another address.
+    params.some((key) => /^\.{0,2}$/.test(searchParams.get(key) ?? ""))
+  )
+    return;
+  const path = params.reduce(
+    (path, key) =>
+      path.replace(":" + key, () => encodeURIComponent(searchParams.get(key)!)),
+    addresses[name].path,
+  );
+  const rest = new URLSearchParams(
+    [...searchParams].filter(([key]) => query.includes(key)),
+  );
+  return {
+    path: path + (rest.size ? "?" + rest : ""),
+    isPairing: name === "pair",
+    // An older page learns there that it has to load itself again.
+    isForAnyPage: name === "update",
+  };
+};

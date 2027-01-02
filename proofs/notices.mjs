@@ -78,7 +78,7 @@ await prove(async ({ page, base, map, dialog, button }) => {
   await dialog.getByLabel("Name").fill("Author");
   assert.equal(await toast.innerText(), "Limit saved");
   await page.evaluate(() => window.hold());
-  const reread = page.waitForRequest("**/api/snapshot");
+  const reread = page.waitForRequest("**/api/page/overview");
   await button("Save bot").click();
   // The page asked for the message just before it reads the overview again.
   await reread;
@@ -115,7 +115,7 @@ await prove(async ({ page, base, map, dialog, button }) => {
       );
     await page.evaluate(() => window.hold());
     const sent = page.waitForRequest("**/api/bots");
-    const again = page.waitForRequest("**/api/snapshot");
+    const again = page.waitForRequest("**/api/page/overview");
     await button("Save bot").click();
     await sent;
     if (endsFirst) {

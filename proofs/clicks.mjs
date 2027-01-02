@@ -195,7 +195,7 @@ async function serverOf(page) {
       others: { prs: [], tasks: [] },
     },
   ];
-  await page.route("**/tasks/work*", (route) =>
+  await page.route("**/api/page/task?*task=work*", (route) =>
     route.fulfill({ json: { task: work, prs: [] } }),
   );
   const posts = [];
@@ -259,7 +259,7 @@ const words = prove(async (proof) => {
     await goTo(page, project + "/tasks");
     await card.getByText("Approving…", { exact: true }).waitFor();
     // An answer from before it does not bring the old state back.
-    const reread = page.waitForResponse("**/api/snapshot");
+    const reread = page.waitForResponse("**/api/page/overview");
     await page.clock.runFor(16_000);
     await reread;
     await card.getByText("Approving…", { exact: true }).waitFor();
@@ -371,7 +371,7 @@ const failures = prove(async (proof) => {
   await card.getByText("Approving…", { exact: true }).waitFor();
   const held = Promise.withResolvers();
   let holds = true;
-  await page.route("**/api/snapshot*", async (route) => {
+  await page.route("**/api/page/overview*", async (route) => {
     if (holds) await held.promise;
     return route.fallback();
   });
@@ -548,7 +548,7 @@ const rows = prove(async (proof) => {
   // confirmation ends the refusal.
   confirm = "456";
   const text = { taskId: "456", title: "Second task", body: "Show the map." };
-  await page.route("**/api/outside*", (route) =>
+  await page.route("**/api/page/outside?*", (route) =>
     route.fulfill({
       json: {
         ...{ ...text, author: "sample-visitor", digest: "now" },

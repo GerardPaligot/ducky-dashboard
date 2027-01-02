@@ -25,7 +25,7 @@ const send = async (path: string, value: unknown) => {
 const ask = (value: unknown) => send("/api/garden", value);
 
 const read = async (): Promise<Snapshot> =>
-  (await answer("/api/snapshot")).json();
+  (await answer("/api/page/overview")).json();
 
 const shown = async () => (await read()).garden!;
 

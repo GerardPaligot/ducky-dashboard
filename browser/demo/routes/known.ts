@@ -46,4 +46,4 @@ function answer(): Known {
   };
 }
 
-export const known: Route[] = [{ method: "GET", path: "/api/known", answer }];
+export const known: Route[] = [{ call: "known", answer }];

@@ -234,7 +234,7 @@ await prove(async (tools) => {
   assert.deepEqual(await inSidebar(), [other.name]);
   assert.deepEqual(synthetic.starred, undefined);
   answer.resolve({ status: 200 });
-  await page.waitForResponse("**/api/snapshot");
+  await page.waitForResponse("**/api/page/overview");
   assert.deepEqual(synthetic.starred, [other.id]);
   assert.deepEqual(await inSidebar(), [other.name]);
   assert.equal(await toast.count(), 0);
@@ -251,7 +251,7 @@ await prove(async (tools) => {
   );
   answer.resolve({ status: 200 });
   await second;
-  await page.waitForResponse("**/api/snapshot");
+  await page.waitForResponse("**/api/page/overview");
   assert.deepEqual(asked, [false, true]);
   assert.deepEqual(synthetic.starred, [other.id]);
   assert.deepEqual(await inSidebar(), [other.name]);

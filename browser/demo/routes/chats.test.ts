@@ -11,7 +11,7 @@ const post = async (path: string, value: unknown) =>
   (await answer(path, { method: "POST", body: JSON.stringify(value) })).status;
 const chats = (value: unknown) => post("/api/chats", value);
 const overview = async (): Promise<Snapshot> =>
-  (await answer("/api/snapshot")).json();
+  (await answer("/api/page/overview")).json();
 const chatOf = async (projectId: string, botId?: string) =>
   (await overview()).chats!.find(
     (c) => c.projectId === projectId && c.botId === botId,

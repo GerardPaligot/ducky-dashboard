@@ -11,3 +11,5 @@ export type From = (typeof froms)[number];
 
 // What the dashboard and its page say to each other: the token that each change needs.
 export const tokenHeader = "X-Ducky-Token";
+// The path of the script that the page runs, which is another one after an update.
+export const pageHeader = "X-Ducky-Page";

@@ -6,8 +6,7 @@ import { projectOf, tasksOf } from "./projects.ts";
 
 export const tasks: Route[] = [
   {
-    method: "GET",
-    path: "/api/projects/:id/tasks/:task",
+    call: "task",
     answer({ params }) {
       const id = taskFromPath(params.task);
       const task = tasksOf(projectOf(params.id)).find((t) => t.id === id);

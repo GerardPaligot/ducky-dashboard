@@ -441,9 +441,9 @@ await prove(async (tools) => {
       return route.fulfill({
         json: { account: "sample-owner", audience: "private" },
       });
-    if (pathname.includes("/tasks/"))
+    if (pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs: server.prs } });
-    if (pathname === "/api/snapshot") server.snapshots++;
+    if (pathname === "/api/page/overview") server.snapshots++;
     return route.fulfill({ json: overview() });
   };
   await page.route("**/api/**", answer);

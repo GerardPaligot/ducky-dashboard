@@ -35,11 +35,11 @@ const about = (pull: number) => ({
 test("the demo shows one task for each end of a final check, with an answer for each", async () => {
   const states = [96, 97, 98, 99].map((n) => checkState(last(n)).kind);
   assert.deepEqual(states, ["sent", "asks", "merged", "merge"]);
-  const response = await answer("/api/snapshot", {});
+  const response = await answer("/api/page/overview", {});
   const { projects }: Snapshot = await response.json();
   const own = projects!.find((p) => p.sourceId === sourceId)!;
   const { answers }: History = await (
-    await answer("/api/history?of=" + own.id, {})
+    await answer("/api/page/history?of=" + own.id, {})
   ).json();
   const history = answers!;
   assert.equal(history.last.length, 10);
@@ -96,7 +96,7 @@ test("the task that the owner merges alone stays ready after another check", asy
 
 test("a designer that got its answers writes the design again", async () => {
   const designs = async () => {
-    const response = await answer("/api/snapshot", {});
+    const response = await answer("/api/page/overview", {});
     return ((await response.json()) as Snapshot).designs!;
   };
   const asks = (await designs()).find((d) => d.state.kind === "missing")!;

@@ -1,0 +1,71 @@
+// What the page asks the dashboard, by name. Each parameter is a value of the address, and the
+// body and the answer are those of the service. Only the dashboard knows where each one goes:
+// see `command/dashboard/addresses.ts`.
+export type Call = {
+  method: "GET" | "POST";
+  // Always there. They are a part of the address of the service.
+  params?: readonly string[];
+  // The others.
+  query?: readonly string[];
+};
+
+const read = { method: "GET" } as const;
+const change = { method: "POST" } as const;
+
+export const pageCalls = {
+  // The frame
+  overview: { ...read, query: ["now"] },
+  known: read,
+  history: { ...read, query: ["of"] },
+  project: { ...read, params: ["id"], query: ["now"] },
+  task: { ...read, params: ["id", "task"] },
+  pulls: { ...read, params: ["id"], query: ["now"] },
+  update: read,
+  "install-update": change,
+  "change-repository": change,
+  pair: change,
+  devices: read,
+  "pairing-key": change,
+  "remove-device": change,
+  notifications: read,
+  "change-notifications": change,
+  outside: { ...read, query: ["task"] },
+  "confirm-outside": change,
+  screenshot: { ...read, params: ["id"] },
+} as const satisfies Record<string, Call>;
+
+type Calls = typeof pageCalls;
+export type PageCall = keyof Calls;
+
+type Of<Method> = {
+  [Name in PageCall]: Calls[Name] extends { method: Method } ? Name : never;
+}[PageCall];
+export type PageRead = Of<"GET">;
+export type PageChange = Of<"POST">;
+
+type Listed<Of, Key extends string> =
+  Of extends Record<Key, readonly (infer Name extends string)[]> ? Name : never;
+// Without a value, or with `false`, the page does not say it.
+export type Values<Name extends PageCall> = Record<
+  Listed<Calls[Name], "params">,
+  string
+> &
+  Partial<Record<Listed<Calls[Name], "query">, string | boolean>>;
+
+export const callsPath = "/api/page/";
+
+export function addressOf<Name extends PageCall>(
+  name: Name,
+  values?: Values<Name>,
+) {
+  const said = Object.entries<string | boolean | undefined>(
+    values ?? {},
+  ).flatMap(([key, value]) =>
+    value === undefined || value === false
+      ? []
+      : [[key, value === true ? "1" : value]],
+  );
+  return (
+    callsPath + name + (said.length ? "?" : "") + new URLSearchParams(said)
+  );
+}

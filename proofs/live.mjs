@@ -26,7 +26,7 @@ try {
       : route.abort();
   });
   const snapshot = live.waitForResponse(
-    (r) => r.url() === base + "/api/snapshot",
+    (r) => r.url() === base + "/api/page/overview",
     { timeout: 90000 },
   );
   await live.goto(base);
@@ -42,14 +42,17 @@ try {
   }
   if (initialData.projects?.length) {
     const linked = initialData.projects[0];
-    const root = base + "/api/projects/" + linked.id;
-    const projectResponse = live.waitForResponse(root, { timeout: 90000 });
+    const calls = base + "/api/page/";
+    const projectResponse = live.waitForResponse(
+      calls + "project?id=" + linked.id,
+      { timeout: 90000 },
+    );
     await live.goto(base + "/#projects/" + linked.id);
     const projectData = await (await projectResponse).json();
     const task = projectData.tasks.find((t) => !t.linkedOnly);
     if (task) {
       const taskResponse = live.waitForResponse(
-        root + "/tasks/" + encodeURIComponent(task.id),
+        calls + "task?" + new URLSearchParams({ id: linked.id, task: task.id }),
         { timeout: 90000 },
       );
       await live.goto(

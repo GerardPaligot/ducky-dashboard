@@ -302,6 +302,8 @@ function asked(given: Given, tools: Own, values: string[]): Asked {
   };
 }
 
+export const shownNames = rows.map((row) => row.name);
+
 export const showCommand: Command = {
   name: "show",
   usage: "ducky show [what] [value] [--project <name>] [--json]",

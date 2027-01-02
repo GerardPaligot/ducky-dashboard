@@ -2,6 +2,7 @@ import "../../testing/setup.ts";
 import { fakeServices } from "../../server/services.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { addresses } from "../../command/dashboard/addresses.ts";
 import { createDucky } from "../../server/server.ts";
 import { approvePath } from "../../shared/approval.ts";
 import { blockPath } from "../../shared/blocked.ts";
@@ -17,8 +18,10 @@ import { fixesPath, reviewPath } from "../../shared/local.ts";
 import { lessonPath } from "../../shared/lessons.ts";
 import { choicePath } from "../../shared/reviewer-choice.ts";
 import { splitPath } from "../../shared/splitting.ts";
+import { pageCalls } from "../../shared/page-calls.ts";
 import { screenshotPath } from "../../shared/screenshots.ts";
 import { withSubtasks } from "./routes/projects.ts";
+import { type Route } from "./route.ts";
 import { answer, routes } from "./server.ts";
 import { change } from "./state.ts";
 
@@ -31,8 +34,16 @@ const ask = async (path: string, value?: unknown) => {
 };
 
 test("the demo answers the same requests as the server", () => {
-  const names = (list: { method: string; path: string }[]) =>
-    list.map(({ method, path }) => method + " " + path).sort();
+  const names = (list: (Route | (typeof ducky.routes)[number])[]) =>
+    list
+      .map((one) => {
+        const { method, path } =
+          "call" in one
+            ? { ...pageCalls[one.call], ...addresses[one.call] }
+            : one;
+        return method + " " + path;
+      })
+      .sort();
   const ducky = createDucky(fakeServices);
   assert.ok(ducky.routes.length > 1);
   // Only an agent asks the first ones, never the page. The browser loads an image from the
@@ -76,9 +87,9 @@ test("the demo remembers a change and refuses what it cannot do", async () => {
     status: 200,
     body: { ok: true },
   });
-  const { body } = await ask("/api/snapshot");
+  const { body } = await ask("/api/page/overview");
   assert.equal(body.plans.paused, true);
-  const refused = await ask("/api/projects/missing");
+  const refused = await ask("/api/page/project?id=missing");
   assert.equal(refused.status, 404);
   assert.equal(typeof refused.body.error, "string");
 });
@@ -99,7 +110,7 @@ test("the switch of the demo removes the reason of a pause, and nothing else doe
   }));
   const after = async (request: unknown) => {
     await ask("/api/plans", request);
-    const { paused, reason } = (await ask("/api/snapshot")).body.plans;
+    const { paused, reason } = (await ask("/api/page/overview")).body.plans;
     return { paused, reason };
   };
   const id = crypto.randomUUID();
@@ -115,7 +126,7 @@ test("the switch of the demo removes the reason of a pause, and nothing else doe
 
 test("the demo changes and pauses the services of a project", async () => {
   const project = async (name: string) =>
-    (await ask("/api/snapshot")).body.projects.find(
+    (await ask("/api/page/overview")).body.projects.find(
       (p: { name: string }) => p.name === name,
     );
   const { id, tasks } = await project("Browser");

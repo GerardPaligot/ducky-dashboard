@@ -952,7 +952,7 @@ await prove(async (demo) => {
 
   answer = undefined;
   reads = 0;
-  const refreshed = page.waitForResponse(/\/api\/projects\/[^/]+$/);
+  const refreshed = page.waitForResponse(/\/api\/page\/project\?/);
   await button("Refresh").click();
   await refreshed;
   assert.equal(reads, 0);

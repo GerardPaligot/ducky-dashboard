@@ -191,13 +191,13 @@ try {
   await page.getByLabel("Show titles").click();
   await page.waitForFunction(
     async () =>
-      (await (await fetch("/api/notifications")).json()).choices.titles,
+      (await (await fetch("/api/page/notifications")).json()).choices.titles,
   );
   await shot(page, "devices");
 
   // The owner hears of their pull request while its project is open, as on their Mac.
   const openProject = async () => {
-    const path = `/api/projects/${project.id}?now=1`;
+    const path = `/api/page/project?id=${project.id}&now=1`;
     assert.equal((await fetch(mac + path)).status, 200);
   };
   await openProject();
@@ -273,7 +273,7 @@ try {
 
   // Removing a project also hides what its agents did.
   const history = async () =>
-    (await (await fetch(mac + "/api/snapshot")).json()).activity.map(
+    (await (await fetch(mac + "/api/page/overview")).json()).activity.map(
       (a) => a.item,
     );
   phoneAgent.status = "waiting";

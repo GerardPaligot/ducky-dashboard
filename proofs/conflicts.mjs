@@ -300,7 +300,7 @@ async function live() {
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });
-    if (!["/api/snapshot", "/api/projects/" + id].includes(url.pathname))
+    if (!["/api/page/overview", "/api/page/project"].includes(url.pathname))
       return route.fulfill({ status: 404, json: { error: "Proof" } });
     return route.fulfill({
       json: {

@@ -209,8 +209,8 @@ await prove(async ({ page, base, map, button, shot }) => {
       await held.promise;
       return route.abort();
     });
-  await hold("**/api/devices");
-  await hold("**/api/update");
+  await hold("**/api/page/devices");
+  await hold("**/api/page/update");
   await page.goto(base + "/#devices");
   await map.getByText("Reading the paired devices").waitFor();
   await button("Updates").click();
@@ -228,7 +228,7 @@ await prove(async ({ page, base, map, button, shot }) => {
   assert(asked.length >= 4, "It asked only " + asked.length + " times.");
   await shot("devices-failed");
   const pairedAt = new Date().toISOString();
-  await page.route("**/api/devices", (route) =>
+  await page.route("**/api/page/devices", (route) =>
     route.fulfill({
       json: {
         origin: "https://ducky.example.com",
@@ -271,10 +271,10 @@ await prove(async ({ page, base, map, shot }) => {
   let choices = { agents: true, prs: true, titles: false };
   const posts = [];
   const waiting = [];
-  await page.route("**/api/devices", (route) =>
+  await page.route("**/api/page/devices", (route) =>
     route.fulfill({ json: { devices: [] } }),
   );
-  await page.route("**/api/notifications", async (route) => {
+  await page.route(/\/api\/page\/(change-)?notifications$/, async (route) => {
     const request = route.request();
     if (request.method() !== "POST")
       return route.fulfill({ json: { key: "AAAA", choices } });

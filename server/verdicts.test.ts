@@ -176,7 +176,7 @@ test("The check starts in the worktree of the work, and says what it is about", 
   const w = await checking(t);
   const [{ prompt }] = checkers(w);
   assert.ok(prompt.includes(w.state.pull!.headRefOid!));
-  assert.match(prompt, /ask \/api\/check`/);
+  assert.match(prompt, / ask \/api\/check /);
   assert.doesNotMatch(prompt, /<(key|address|commit|number)[^>]*>/);
   assert.match(prompt, /Run no test, proof, build/);
   assert.doesNotMatch(prompt, /temporary copy/);

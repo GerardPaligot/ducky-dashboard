@@ -16,7 +16,9 @@ const post = async (path: string, value: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 const find = async (id: string) => {
-  const { projects }: Snapshot = await (await answer("/api/snapshot")).json();
+  const { projects }: Snapshot = await (
+    await answer("/api/page/overview")
+  ).json();
   return projects!.find((p) => p.id === id)!;
 };
 const check = async (id: string): Promise<FolderCheck> =>

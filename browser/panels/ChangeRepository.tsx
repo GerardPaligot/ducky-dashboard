@@ -17,8 +17,7 @@ function ChangeRepository() {
   const wanted = name.trim();
   const valid = !wanted || repositoryName.safeParse(wanted).success;
   const request = useMutation({
-    mutationFn: (value: RepositoryRequest) =>
-      send("/api/update/repository", value),
+    mutationFn: (value: RepositoryRequest) => send("change-repository", value),
     async onSuccess() {
       await update.refresh();
       if (!gone.current) close();

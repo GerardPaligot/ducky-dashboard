@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { routes as shown } from "../../browser/demo/server.ts";
 import { proposed } from "../../browser/demo/data/compass.ts";
 import { read } from "../../browser/demo/state.ts";
+import { addresses } from "../../command/dashboard/addresses.ts";
+import { pageCalls } from "../../shared/page-calls.ts";
 import { type CompassView } from "../../shared/schema/compass.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
@@ -45,7 +47,11 @@ function shows(
   const key = JSON.stringify([path, query, params]);
   const known = answers.get(key);
   if (known) return known;
-  const route = shown.find((r) => r.method === "GET" && r.path === path)!;
+  const route = shown.find((r) => {
+    const one =
+      "call" in r ? { ...pageCalls[r.call], ...addresses[r.call] } : r;
+    return one.method === "GET" && one.path === path;
+  })!;
   const given = { params, query: new URLSearchParams(query), value: undefined };
   const answer = real(route.answer(given) as Snapshot);
   // The lessons of a team have no such ID either, and no action here reads them.

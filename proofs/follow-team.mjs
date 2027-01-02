@@ -452,7 +452,8 @@ async function serve(page) {
       return answer([
         { id: "sample-model", model: "Sample", thinkingOptionIds: ["low"] },
       ]);
-    if (server.silent && pathname === "/api/snapshot") return route.abort();
+    if (server.silent && pathname === "/api/page/overview")
+      return route.abort();
     if (/costs|results/.test(pathname)) return route.abort();
     return answer(overview);
   });

@@ -38,7 +38,10 @@ function both(t: TestContext, more: Partial<Services> = {}) {
   async function dashboard() {
     const { local, token } = createDashboard({
       ...{ socket: doors.dashboard, isOwn: async () => true },
-      find: ({ url }) => ({ path: url.pathname + url.search }),
+      find: ({ url }) => ({
+        path: url.pathname + url.search,
+        isForAnyPage: true,
+      }),
     });
     local.listen(0, "127.0.0.1");
     const close = () => (local.closeAllConnections(), local.close());

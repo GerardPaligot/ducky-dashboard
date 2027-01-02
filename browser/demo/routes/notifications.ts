@@ -5,13 +5,11 @@ let choices: NotificationChoices | undefined;
 
 export const notifications: Route[] = [
   {
-    method: "GET",
-    path: "/api/notifications",
+    call: "notifications",
     answer: () => ({ key: "", choices }),
   },
   {
-    method: "POST",
-    path: "/api/notifications",
+    call: "change-notifications",
     answer({ value }: Call<{ choices: NotificationChoices } | null>) {
       choices = value?.choices && { ...choices, ...value.choices };
     },

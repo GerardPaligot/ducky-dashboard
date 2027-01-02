@@ -126,14 +126,14 @@ try {
       return route.fulfill({
         json: { accounts: [{ id: "one", name: "One", usable: true }] },
       });
-    if (url.pathname.includes("/tasks/")) {
-      opened.push(url.pathname);
+    if (url.pathname === "/api/page/task") {
+      opened.push(url.searchParams.get("task"));
       return route.fulfill({
         json: { task: mine, prs: [{ ...pull("example/notes") }] },
       });
     }
     return route.fulfill({
-      json: url.pathname === "/api/snapshot" ? snapshot : detail,
+      json: url.pathname === "/api/page/overview" ? snapshot : detail,
     });
   });
   const main = page.getByRole("main");
@@ -158,10 +158,7 @@ try {
   // Ducky could not count the comments, which is not the same as none.
   const pulls = await openLine(dialog, "Pull requests");
   await pulls.getByText("Comments not read", { exact: true }).waitFor();
-  assert.deepEqual(
-    [...new Set(opened)],
-    ["/api/projects/" + notes.id + "/tasks/example%2Fnotes%2312"],
-  );
+  assert.deepEqual([...new Set(opened)], ["example/notes#12"]);
   await openMore(dialog);
   await button("New agent").click();
   await button("Start Builder").click();

@@ -47,14 +47,12 @@ export function useUpdate(report: (text: string) => void) {
     refetchInterval: ({ state: { data } }) =>
       data?.run?.active ? 1000 : data?.preparing ? 5000 : 60000,
     queryFn: ({ signal }) =>
-      read("/api/update", updateStatus.nullable(), { signal }).catch(
-        (error) => {
-          // A release older than updates went live, and has its own page.
-          const older = error instanceof Refused && error.status === 404;
-          if (older && first.current && !filling()) reload();
-          throw error;
-        },
-      ),
+      read("update", updateStatus.nullable(), { signal }).catch((error) => {
+        // A release older than updates went live, and has its own page.
+        const older = error instanceof Refused && error.status === 404;
+        if (older && first.current && !filling()) reload();
+        throw error;
+      }),
   });
   const { active, step } = live.data?.run ?? {};
   // The page can miss the last step, because Ducky stops soon after it.

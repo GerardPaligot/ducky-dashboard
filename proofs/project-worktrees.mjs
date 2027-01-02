@@ -54,13 +54,16 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   let errors = [];
   // The last removal. The proof moves it forward.
   let run = null;
-  await page.route("**/api/projects/**", (route) => {
-    const [, id, more] =
-      new URL(route.request().url()).pathname.match(
-        /^\/api\/projects\/([^/]+)(\/worktrees)?$/,
-      ) ?? [];
+  await page.route("**/api/page/project?*", (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const asked = synthetic.projects.find(
+      (p) => p.id === searchParams.get("id"),
+    );
+    return route.fulfill({ json: { ...scoped, projects: [asked] } });
+  });
+  await page.route("**/api/projects/*/worktrees", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
     const asked = synthetic.projects.find((p) => p.id === id);
-    if (!more) return route.fulfill({ json: { ...scoped, projects: [asked] } });
     reads.push(id);
     const answer = () =>
       failure
@@ -450,7 +453,7 @@ await prove(async (tools) => {
   await dialog.getByRole("heading", { name: "Second task" }).waitFor();
   await leadsTo("/#worktrees/task/456", "Topic second-away");
   // One that is too old for the lists of the project.
-  await page.route("**/api/projects/*/tasks/999", (route) =>
+  await page.route("**/api/page/task?*task=999", (route) =>
     route.fulfill({
       json: {
         task: { id: "999", title: "Old task", url: "", completed: true },

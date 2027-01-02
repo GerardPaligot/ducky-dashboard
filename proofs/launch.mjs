@@ -144,7 +144,7 @@ try {
             status: 502,
             json: { error: "Ducky could not read your GitHub account." },
           });
-    if (url.pathname.includes("/tasks/"))
+    if (url.pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs } });
     return route.fulfill({
       json: {

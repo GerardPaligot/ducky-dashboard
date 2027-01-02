@@ -319,7 +319,7 @@ await prove(async (proof) => {
   // The button of the board has no count before the project answers, or without it.
   let answer;
   const answered = new Promise((resolve) => (answer = resolve));
-  const path = "**/api/projects/" + projectId;
+  const path = "**/api/page/project?id=" + projectId;
   await page.route(path, async (route) => {
     await answered;
     return route.abort();

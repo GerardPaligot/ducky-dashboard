@@ -4,6 +4,11 @@ import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { matchPath } from "../../shared/paths.ts";
+import { commands } from "../commands.ts";
+import { shownNames } from "../show.ts";
+import { actions } from "../../server/actions/index.ts";
+import { addresses, findCall } from "./addresses.ts";
+import { addressOf, callsPath } from "../../shared/page-calls.ts";
 import { direct } from "./direct.ts";
 
 // There is one door to the service: the code of the command.
@@ -19,7 +24,7 @@ const page = files("browser/**/*.{ts,tsx}").filter(
 );
 
 // It only gets shorter. Lower this number with it.
-const still = 119;
+const still = 101;
 
 test("The page calls directly only the addresses of the list, which gets shorter", () => {
   assert.equal(direct.length, still);
@@ -40,6 +45,41 @@ test("The page calls directly only the addresses of the list, which gets shorter
         `${file} has ${whole}`,
       );
     }
+});
+
+const find = (method: string, address: string) =>
+  findCall({ method, url: new URL(address, "http://127.0.0.1") })?.path;
+
+test("Each call of the page goes to its address, and to no other one", () => {
+  const values = { id: "a/b", task: "owner/app#7" };
+  assert.equal(
+    find("GET", addressOf("task", values)),
+    "/api/projects/a%2Fb/tasks/owner%2Fapp%237",
+  );
+  assert.equal(
+    find("GET", addressOf("project", { id: "1", now: true })),
+    "/api/projects/1?now=1",
+  );
+  for (const id of ["", ".", ".."])
+    assert.equal(find("GET", addressOf("task", { id, task: "x" })), undefined);
+  for (const wrong of ["task?id=1", "known?more=1", "toString", "", "x"])
+    assert.equal(find("GET", callsPath + wrong), undefined, wrong);
+  assert.equal(find("POST", addressOf("known")), undefined);
+});
+
+test("Each call of the page has a command that exists, or a reason", () => {
+  const done = new Set(actions.map((a) => a.name));
+  for (const [call, address] of Object.entries(addresses)) {
+    if ("why" in address) continue;
+    const [name, what] = address.command.split(" ");
+    assert.ok(
+      commands.some((c) => c.name === name),
+      call,
+    );
+    if (name === "show") assert.ok(shownNames.includes(what), call);
+    else if (name === "do") assert.ok(done.has(what), call);
+    else assert.equal(what, undefined, call);
+  }
 });
 
 // The service writes each prompt, and the page shows it. The demo stands in for the service.

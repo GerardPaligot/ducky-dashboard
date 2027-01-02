@@ -8,7 +8,7 @@ import { answer } from "../server.ts";
 const project = "browser";
 
 const read = async (): Promise<Snapshot> =>
-  (await answer("/api/snapshot")).json();
+  (await answer("/api/page/overview")).json();
 
 const reviewer = (await read()).bots!.find(
   (b) => b.name === "Reviewer" && !b.deleted,

@@ -225,7 +225,7 @@ await prove(async (live) => {
   const unread = dialog.getByText("Ducky could not read this project.");
   const fail = (route) =>
     route.fulfill({ status: 502, json: { error: "No." } });
-  const scope = "**/api/projects/" + projectId;
+  const scope = "**/api/page/project?id=" + projectId;
   await page.route(scope, fail);
   await later(unread, { within: 40000 });
   await dialog.getByRole("heading", { name: "Example task" }).waitFor();

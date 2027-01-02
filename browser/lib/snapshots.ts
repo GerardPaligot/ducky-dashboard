@@ -209,13 +209,10 @@ export function useSnapshots(
       const asked = clicks.asked();
       const answer = {
         ...withPaths(
-          await read(
-            "/api/projects/" +
-              encodeURIComponent(project!.id) +
-              (now ? "?now" : ""),
-            snapshot,
-            { signal },
-          ),
+          await read(...(["project", snapshot] as const), {
+            values: { id: project!.id, now },
+            signal,
+          }),
         ),
         asked,
       };

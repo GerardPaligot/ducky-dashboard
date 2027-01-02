@@ -381,7 +381,7 @@ await prove(async (tools) => {
               ? { account: "sample-owner", audience: "private" }
               : pathname.endsWith("/start")
                 ? { commit: "a".repeat(40), latest: true, base: "trunk" }
-                : pathname.includes("/tasks/")
+                : pathname === "/api/page/task"
                   ? { task, prs: [] }
                   : overview();
     return route.fulfill({ json });

@@ -26,7 +26,7 @@ const ask = async (value: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 
-const read = (): Promise<Snapshot> => get("/api/snapshot");
+const read = (): Promise<Snapshot> => get("/api/page/overview");
 
 // The projects of the demo have a name as their ID.
 const real = <T extends { projectId: string }>(list: T[]) =>

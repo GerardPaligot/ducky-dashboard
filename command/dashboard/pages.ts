@@ -42,3 +42,12 @@ export async function readPage(folder: string, address: string) {
   // The build puts a digest of the content in the name of these files.
   return content && { type, content, lasts: path.startsWith("/assets/") };
 }
+
+// The script that the page of now runs. Its name has a digest of its content.
+export async function entryOf(folder: string) {
+  const page = await readPage(folder, "/");
+  return (
+    page &&
+    /<script type="module"[^>]* src="([^"]+)"/.exec(String(page.content))?.[1]
+  );
+}

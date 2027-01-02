@@ -13,10 +13,10 @@ const read = async (path: string): Promise<Snapshot> =>
   withPaths(await (await answer(path)).json());
 
 test("A list gets the same state of each task, without the lines", async () => {
-  const overview = await read("/api/snapshot");
+  const overview = await read("/api/page/overview");
   let count = 0;
   for (const project of overview.projects!) {
-    const listed = await read("/api/projects/" + project.id);
+    const listed = await read("/api/page/project?id=" + project.id);
     const view = pageOf(overview, listed, project.id);
     const from = {
       ...{ view, overview, project, busy: busyTasks(overview, view) },

@@ -1,3 +1,5 @@
+import { type PageCall } from "../../shared/page-calls.ts";
+
 export interface Call<Value = unknown> {
   // The parts that the path names, such as ":id", still encoded.
   params: Record<string, string>;
@@ -6,13 +8,13 @@ export interface Call<Value = unknown> {
   value: Value;
 }
 
-// An address that Ducky answers, and what the demo answers there.
-export interface Route {
-  method: "GET" | "POST";
-  path: string;
+// A call of the page, or an address of the service, and what the demo answers there.
+export type Route = (
+  { call: PageCall } | { method: "GET" | "POST"; path: string }
+) & {
   // Without a result, the page reads that the change was made.
   answer(call: Call<any>): unknown;
-}
+};
 
 export class Refusal extends Error {
   status: number;

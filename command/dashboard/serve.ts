@@ -7,14 +7,16 @@ import {
   type ServerResponse,
 } from "node:http";
 import { type AddressInfo } from "node:net";
-import { asAgent, isOldUpdate } from "../../before/requests.ts";
+import { asAgent, isOldPage, isOldUpdate } from "../../before/requests.ts";
 import { addressHeader } from "../../shared/command-version.ts";
 import {
   deviceHeader,
   fromHeader,
+  pageHeader,
   rememberHeader,
   tokenHeader,
 } from "../../shared/dashboard-headers.ts";
+import { callsPath } from "../../shared/page-calls.ts";
 import { giver } from "../../shared/give.ts";
 import { beside } from "../doors.ts";
 import { askSocket, pass, type Away } from "../service.ts";
@@ -27,13 +29,16 @@ import {
   signedIn,
   type Listener,
 } from "./guard.ts";
-import { builtPage, pageHeaders, readPage } from "./pages.ts";
+import { builtPage, entryOf, pageHeaders, readPage } from "./pages.ts";
 
 // The address of the service for a request of the page, or nothing when there is none.
-export type Find = (asked: {
-  method: string;
-  url: URL;
-}) => { path: string; isPairing?: boolean } | undefined;
+export type Find = (asked: { method: string; url: URL }) => Found | undefined;
+type Found = {
+  path: string;
+  isPairing?: boolean;
+  // Also for a page of another version.
+  isForAnyPage?: boolean;
+};
 
 // All that a browser can say to the service. The name of the browser is only for the name of a
 // device that pairs.
@@ -47,6 +52,8 @@ const notForPage = [rememberHeader, addressHeader].map((name) =>
 );
 
 const notHere = refuse(503, "The service of Ducky does not answer.");
+
+const isOlder = refuse(409, "Ducky was updated. Load this page again.");
 
 const away = (kind: Away, isRead: boolean) =>
   isRead
@@ -129,9 +136,24 @@ export function createDashboard({
       return give(file);
     }
     const asker = askerOf(req, listener);
-    const found = find({ method: req.method!, url });
-    const { isPairing = false, path } = found ?? {};
-    if (!path) return json(refuse(404, "Not found."));
+    const found: Found | undefined = isOldPage(req)
+      ? { path: url.pathname, isForAnyPage: true }
+      : find({ method: req.method!, url });
+    if (!found)
+      return json(
+        url.pathname.startsWith(callsPath)
+          ? refuse(404, "Not found.")
+          : isOlder,
+      );
+    const { isForAnyPage, isPairing = false, path } = found;
+    // An image, or a script that only reads, does not say from which page it asks.
+    const entry = req.headers[pageHeader.toLowerCase()];
+    if (
+      !isForAnyPage &&
+      !(isRead && entry === undefined) &&
+      entry !== (await entryOf(pages))
+    )
+      return json(isOlder);
     if (!isRead) {
       const wrong = mayChange(req, {
         ...{ from: asker.from, isPairing, origin, token },

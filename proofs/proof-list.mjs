@@ -240,7 +240,7 @@ await prove(async (demo) => {
         : { status: 500, json: { error: "Ducky could not read them." } },
     ),
   );
-  await page.route("**/api/screenshots/*", (route) =>
+  await page.route("**/api/page/screenshot?*", (route) =>
     route.fulfill({ status: 404, json: { error: "Proof" } }),
   );
   await page.route("**/api/merge?*", (route) =>

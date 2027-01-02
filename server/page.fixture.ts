@@ -2,6 +2,7 @@
 // of the service, which a browser cannot do.
 import { type AddressInfo } from "node:net";
 import { join } from "node:path";
+import { findCall } from "../command/dashboard/addresses.ts";
 import { createDashboard } from "../command/dashboard/serve.ts";
 import { beside } from "../command/doors.ts";
 import { folder } from "../testing/folder.ts";
@@ -13,10 +14,14 @@ export function openPage(services: Services, publicOrigin?: string) {
   const doors = beside(join(folder("d"), "any"));
   const { local, remote, token } = createDashboard({
     ...{ publicOrigin, socket: doors.dashboard },
-    find: ({ url: { pathname, search } }) => ({
-      path: pathname + search,
-      isPairing: pathname === "/api/pair",
-    }),
+    find: (asked) =>
+      findCall(asked) ?? {
+        path: asked.url.pathname + asked.url.search,
+        ...{
+          isForAnyPage: true,
+          isPairing: asked.url.pathname === "/api/pair",
+        },
+      },
     // `fetch` of Node.js does not say from where it asks.
     isUpdate: () => false,
     // Its own test asks the system.

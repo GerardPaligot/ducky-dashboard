@@ -330,11 +330,11 @@ await prove(async ({ page, base, dialog, shot }) => {
   const panel = panelOf(page);
   const nothing = panel.getByText("Nothing needs you now.");
   const down = (route) => route.abort();
-  await page.route("**/api/snapshot*", down);
+  await page.route("**/api/page/overview*", down);
   await page.goto(base);
   await panel.getByText("Ducky does not answer.").waitFor();
   assert.equal(await toggle(page).getAttribute("aria-label"), "Needs you");
-  await page.unroute("**/api/snapshot*", down);
+  await page.unroute("**/api/page/overview*", down);
   const news = page
     .locator("[aria-live=polite]")
     .filter({ hasText: "Needs you" });
@@ -390,7 +390,7 @@ await prove(async ({ page, base, dialog, shot }) => {
   synthetic.held[0].prs = [theirs.url];
   synthetic.held[0].others.prs = [theirs];
   const answer = Promise.withResolvers();
-  await page.route("**/api/projects/**", async (route) => {
+  await page.route("**/api/page/project?*", async (route) => {
     await answer.promise;
     return route.fallback();
   });
@@ -488,7 +488,7 @@ await prove(async ({ page, base, dialog, shot }) => {
   await shot("old-branch");
   synthetic.health = [];
   // Without Ducky, the last items stay.
-  await page.route("**/api/snapshot*", (route) => route.abort());
+  await page.route("**/api/page/overview*", (route) => route.abort());
   await later(panel.getByText("Ducky does not answer. This can be old."), {
     within: 40000,
   });

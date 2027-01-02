@@ -402,6 +402,9 @@ async function start(commit, service) {
   for (const label of names) await manager.start(label);
   const port = portOf(service);
   const page = readFileSync(join(live, "current/dist/index.html"), "utf8");
+  const overview = hasDashboard(commit)
+    ? "/api/page/overview"
+    : "/api/snapshot";
   const began = Date.now();
   let until;
   let request;
@@ -441,7 +444,7 @@ async function start(commit, service) {
     try {
       const shown = await read("/");
       if (shown.text !== page) request = "GET / answered with another version";
-      else if ((await read("/api/snapshot")).ok) return;
+      else if ((await read(overview)).ok) return;
     } catch {
       // It is still starting.
     }

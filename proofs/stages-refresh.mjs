@@ -71,15 +71,17 @@ await prove(async (tools) => {
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
     const [kind] =
-      pathname.match(/^\/api\/(costs|results|screenshots)\b/) ?? [];
-    if (kind) asked.add(kind.slice("/api/".length));
+      pathname.match(
+        /(?<=^\/api\/|^\/api\/page\/)(costs|results|screenshot)\b/,
+      ) ?? [];
+    if (kind) asked.add(kind);
   });
 
   // Only an open line reads its images, its costs and its results.
   await page.goto(`${base}/#projects/${projectId}/tasks/123`);
   await now.getByText(question).waitFor();
   await dialog.getByText("2 images", { exact: true }).waitFor();
-  const again = page.waitForResponse("**/api/snapshot*");
+  const again = page.waitForResponse("**/api/page/overview*");
   await page.clock.runFor(15_000);
   await again;
   assert.deepEqual([...asked], []);
@@ -88,7 +90,7 @@ await prove(async (tools) => {
   await openLine("Cost and results");
   await Promise.all([costs, results]);
   assert.deepEqual([...asked].sort(), ["costs", "results"]);
-  const images = page.waitForRequest("**/api/screenshots/*");
+  const images = page.waitForRequest("**/api/page/screenshot?*");
   await openLine("Screens");
   await images;
 

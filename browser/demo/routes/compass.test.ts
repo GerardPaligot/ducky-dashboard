@@ -24,9 +24,9 @@ const ask = async (value: unknown) =>
   ).status;
 
 const head = async () =>
-  ((await (await answer("/api/snapshot")).json()) as Snapshot).compass!.find(
-    (c) => c.projectId === projectId,
-  )!;
+  (
+    (await (await answer("/api/page/overview")).json()) as Snapshot
+  ).compass!.find((c) => c.projectId === projectId)!;
 
 test("the demo proposes what Ducky would take, and tests it with two agents", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });

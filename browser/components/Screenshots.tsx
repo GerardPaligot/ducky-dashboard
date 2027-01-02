@@ -9,6 +9,7 @@ import {
 } from "../../shared/schema/screenshots.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { imagesKey, screenshotsOf, titleOf } from "../../shared/screenshots.ts";
+import { sourceOf } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pullLabel } from "../../shared/state/work.ts";
 
@@ -38,7 +39,7 @@ function Picture({
   if (image && !failed)
     return (
       <img
-        src={image.src}
+        src={sourceOf(image.src)}
         width={image.width}
         height={image.height}
         alt={`${sideNames[side]}: ${pair.title}, ${sizes[pair.size].label}`}
@@ -191,7 +192,7 @@ function Film({ video, of }: { video: Video; of?: string }) {
       ) : (
         <video
           key={src}
-          src={src}
+          src={sourceOf(src)}
           controls
           playsInline
           preload="metadata"

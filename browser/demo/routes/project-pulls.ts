@@ -5,8 +5,7 @@ import { projectOf } from "./projects.ts";
 
 export const projectPulls: Route[] = [
   {
-    method: "GET",
-    path: "/api/projects/:id/pulls",
+    call: "pulls",
     answer({ params }) {
       const repository = projectOf(params.id).repository.toLowerCase();
       return {

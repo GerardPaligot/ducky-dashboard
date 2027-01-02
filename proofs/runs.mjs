@@ -73,7 +73,7 @@ await prove(async (tools) => {
   const { model, reasoning, adjust, readPrompt } = tools;
   await page.goto(base);
   await page.getByRole("alert").waitFor();
-  assert(requests.some((r) => r.endsWith("/api/snapshot")));
+  assert(requests.some((r) => r.endsWith("/api/page/overview")));
   await answerOverview(page);
   const mutations = [];
   await page.route("**/api/**", (route) => {

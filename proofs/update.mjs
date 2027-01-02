@@ -73,8 +73,8 @@ try {
         return route.fulfill({ status: 409, json: { error: refusal } });
       return route.fulfill({ json: { ok: true } });
     }
-    if (url.pathname === "/api/update") checks++;
-    if (url.pathname === "/api/update")
+    if (url.pathname === "/api/page/update") checks++;
+    if (url.pathname === "/api/page/update")
       return route.fulfill(
         status ? { json: status } : { status: 404, json: {} },
       );
@@ -98,7 +98,7 @@ try {
       return route.fulfill({ json: removing });
     if (url.pathname === "/api/worktrees")
       return route.fulfill({ json: { worktrees: [], errors: [] } });
-    if (url.pathname === "/api/devices")
+    if (url.pathname === "/api/page/devices")
       return route.fulfill({ json: { devices: [] } });
     return route.fulfill({
       json: {
@@ -151,7 +151,7 @@ try {
   await page.clock.runFor(1500);
   await see("Building");
   assert.deepEqual(sent, [
-    ["/api/update", { type: "update", commit: offer.commit }],
+    ["/api/page/install-update", { type: "update", commit: offer.commit }],
   ]);
   assert.equal(await button("Update").count(), 0);
   await shot("running");
@@ -390,7 +390,7 @@ try {
   };
   await button("Change repository").click();
   await dialog.waitFor({ state: "detached" });
-  const asked = ["/api/update/repository", { repository: "sample/ducky" }];
+  const asked = ["/api/page/change-repository", { repository: "sample/ducky" }];
   assert.deepEqual(sent.splice(-2), [asked, asked]);
   await comesFrom("sample/ducky");
   await see("The first version from sample/ducky");
@@ -413,7 +413,7 @@ try {
   await button("Confirm update").click();
   await dialog.waitFor({ state: "detached" });
   assert.deepEqual(sent.pop(), [
-    "/api/update",
+    "/api/page/install-update",
     { type: "update", commit: offer.commit, repository: "sample/ducky" },
   ]);
   // A paired device can confirm it, and not choose the repository.
@@ -422,7 +422,7 @@ try {
     const { pathname } = new URL(route.request().url());
     return route.fulfill({
       json:
-        pathname === "/api/update"
+        pathname === "/api/page/update"
           ? status
           : {
               ...{ agents: [], prs: [], tasks: [], projects: [] },
@@ -466,7 +466,10 @@ try {
   // The demo sent nothing. The last one is the result of the removal, which the owner left.
   assert.deepEqual(
     sent.map(([path]) => path),
-    ["/api/update", "/api/update", "/api/worktrees/dismiss"],
+    [
+      ...["/api/page/install-update", "/api/page/install-update"],
+      "/api/worktrees/dismiss",
+    ],
   );
   console.log("an update asks first, reloads the page and explains a failure");
 } catch (error) {

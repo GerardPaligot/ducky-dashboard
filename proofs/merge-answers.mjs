@@ -112,7 +112,7 @@ await prove(async (tools) => {
     return route.fulfill({ status: 409, json: { error: changed } });
   });
   await dialog.getByLabel("Rebase and merge").check();
-  const reread = page.waitForRequest("**/api/snapshot");
+  const reread = page.waitForRequest("**/api/page/overview");
   await button("Merge").click();
   await closed(dialog);
   // Its row says why, and the form that comes back has read the new commit.

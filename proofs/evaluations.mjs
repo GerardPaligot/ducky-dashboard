@@ -377,7 +377,7 @@ const builds = prove(async (proof) => {
     },
   ];
   let fails = true;
-  await page.route("**/tasks/work*", (route) =>
+  await page.route("**/api/page/task?*task=work*", (route) =>
     fails
       ? route.fulfill({ status: 502, json: { error: "Not now." } })
       : route.fulfill({

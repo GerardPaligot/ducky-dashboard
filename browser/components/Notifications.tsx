@@ -11,8 +11,6 @@ import { browser } from "../lib/push.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { ActButton, Reason } from "./ui.tsx";
 
-const path = "/api/notifications";
-
 const initial: NotificationChoices = { agents: true, prs: true, titles: false };
 
 const options: [keyof NotificationChoices, string][] = [
@@ -51,9 +49,13 @@ export function Notifications() {
     queryKey: ["notifications"],
     enabled: supported,
     queryFn: async ({ signal }) => {
-      const { key, choices } = await read(path, notificationSettings, {
-        signal,
-      });
+      const { key, choices } = await read(
+        "notifications",
+        notificationSettings,
+        {
+          signal,
+        },
+      );
       // The browser can drop its side without telling the Mac.
       return {
         key,

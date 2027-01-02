@@ -15,14 +15,15 @@ export async function answerPrompts(page) {
     if (!ok) throw Error(body.error);
     return body;
   }
-  const of = (id) => "/api/projects/" + id;
+  const of = (name, values) =>
+    `/api/page/${name}?${new URLSearchParams(values)}`;
   const reads = {
-    overview: () => read("/api/snapshot"),
-    project: async (id, overview) => pageOf(overview, await read(of(id)), id),
-    task: async (id, task) =>
-      (await read(of(id) + "/tasks/" + encodeURIComponent(task))).task,
+    overview: () => read("/api/page/overview"),
+    project: async (id, overview) =>
+      pageOf(overview, await read(of("project", { id })), id),
+    task: async (id, task) => (await read(of("task", { id, task }))).task,
     pull: async () => undefined,
-    base: async (id) => (await read(of(id) + "/start")).base,
+    base: async (id) => (await read(`/api/projects/${id}/start`)).base,
     accepted: async (view) => view,
   };
   async function answer(route) {

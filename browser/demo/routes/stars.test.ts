@@ -9,7 +9,7 @@ const post = async (path: string, value: unknown) =>
 const star = (projectId: string, starred: boolean) =>
   post("/api/stars", { projectId, starred });
 const snapshot = async (): Promise<Snapshot> =>
-  (await answer("/api/snapshot")).json();
+  (await answer("/api/page/overview")).json();
 
 test("the demo adds and removes a star, and a folder takes its own", async () => {
   assert.deepEqual((await snapshot()).starred, ["notes"]);

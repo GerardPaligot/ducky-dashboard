@@ -87,8 +87,8 @@ const proveOn = (size) =>
       ],
     ]);
     const asked = [];
-    await page.route("**/api/projects/*/tasks/*", (route) => {
-      const id = decodeURIComponent(route.request().url().split("/").at(-1));
+    await page.route("**/api/page/task?*", (route) => {
+      const id = new URL(route.request().url()).searchParams.get("task");
       asked.push(id);
       return route.fulfill(alone.get(id)());
     });
@@ -162,7 +162,7 @@ const proveOn = (size) =>
       });
     });
     const reread = page.waitForResponse((r) =>
-      r.url().endsWith("/api/projects/" + projectId),
+      r.url().endsWith("/api/page/project?id=" + projectId),
     );
     await button("Merge").click();
     await reread;

@@ -28,10 +28,6 @@ export const direct = [
   "GET /api/costs/project",
   "GET /api/designs/:id",
   "POST /api/designs",
-  "GET /api/devices",
-  "POST /api/devices/key",
-  "POST /api/devices/remove",
-  "POST /api/pair",
   "GET /api/events",
   "POST /api/finished",
   "GET /api/folder",
@@ -44,8 +40,6 @@ export const direct = [
   "GET /api/harness/check",
   "POST /api/harness",
   "POST /api/health/rerun",
-  "GET /api/history",
-  "GET /api/known",
   "GET /api/models",
   "POST /api/launch",
   "POST /api/lessons",
@@ -56,10 +50,6 @@ export const direct = [
   "POST /api/limits",
   "GET /api/merge",
   "POST /api/merge",
-  "GET /api/notifications",
-  "POST /api/notifications",
-  "GET /api/outside",
-  "POST /api/outside",
   "GET /api/own-bots",
   "GET /api/own-bots/skills",
   "GET /api/own-bots/try",
@@ -67,9 +57,7 @@ export const direct = [
   "GET /api/task-places",
   "POST /api/task-places",
   "POST /api/plans",
-  "GET /api/projects/:id/pulls",
   "GET /api/task-lists",
-  "GET /api/projects/:id",
   "POST /api/projects",
   "POST /api/projects/pause",
   "POST /api/projects/remove",
@@ -89,9 +77,7 @@ export const direct = [
   "GET /api/roadmaps/:id/prompts",
   "POST /api/roadmaps",
   "POST /api/action",
-  "GET /api/screenshots/:id",
   "GET /api/setups",
-  "GET /api/snapshot",
   "POST /api/splits",
   "GET /api/stacks",
   "GET /api/stand-ins",
@@ -102,13 +88,9 @@ export const direct = [
   "POST /api/task-commands",
   "POST /api/task-commands/try",
   "POST /api/task-ends",
-  "GET /api/projects/:id/tasks/:task",
   "POST /api/team",
   "GET /api/tools",
   "POST /api/tools",
-  "GET /api/update",
-  "POST /api/update",
-  "POST /api/update/repository",
   "GET /api/projects/:id/merged",
   "GET /api/workflows/:id/findings",
   "POST /api/workflows/folder",
@@ -125,14 +107,10 @@ export const direct = [
   "POST /api/written/done",
 ];
 
-const pairing = "POST /api/pair";
-
 export const findDirect: Find = ({ method, url }) => {
-  const found = direct.find((one) => {
+  const isKnown = direct.some((one) => {
     const [known, path] = one.split(" ");
     return known === method && matchPath(path, url.pathname);
   });
-  return found === undefined
-    ? undefined
-    : { path: url.pathname + url.search, isPairing: found === pairing };
+  return isKnown ? { path: url.pathname + url.search } : undefined;
 };

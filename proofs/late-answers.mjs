@@ -54,7 +54,7 @@ await prove(async (tools) => {
   await launch.asked;
   await leave("#agents");
   await dialog.waitFor({ state: "hidden" });
-  const reread = page.waitForRequest("**/api/snapshot");
+  const reread = page.waitForRequest("**/api/page/overview");
   launch.release();
   await toast.getByText("Agent launched").waitFor();
   await reread;
@@ -120,8 +120,8 @@ await prove(async (tools) => {
   await dialog.getByText("Choose what the start waits for.").waitFor();
   page.off("request", note);
   const count = (path) => reads.filter((read) => read === path).length;
-  assert.equal(count("/api/projects/" + projectId), 1);
-  assert.equal(count("/api/snapshot"), 0);
+  assert.equal(count("/api/page/project"), 1);
+  assert.equal(count("/api/page/overview"), 0);
   await button("Cancel").click();
   await map.getByText("Sample plan").click();
   await dialog.getByText("Approved prompt").waitFor();

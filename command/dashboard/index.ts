@@ -3,6 +3,7 @@ import { type Server } from "node:http";
 import { isPublicOrigin, wrongOrigin } from "../../shared/public-origin.ts";
 import { beside } from "../doors.ts";
 import { Failed, where } from "../service.ts";
+import { findCall } from "./addresses.ts";
 import { findDirect } from "./direct.ts";
 import { createDashboard } from "./serve.ts";
 
@@ -30,7 +31,8 @@ const publicOrigin = env.DUCKY_PUBLIC_ORIGIN || undefined;
 if (publicOrigin && !isPublicOrigin(publicOrigin)) stop(wrongOrigin);
 
 const { local, remote } = createDashboard({
-  ...{ find: findDirect, publicOrigin, socket: socketHere() },
+  ...{ publicOrigin, socket: socketHere() },
+  find: (asked) => findCall(asked) ?? findDirect(asked),
 });
 
 const listen = (server: Server, at: number, says: string) =>

@@ -14,9 +14,7 @@ export const useOutsideText = (taskId: string) =>
   useQuery({
     queryKey: ["outside", taskId],
     queryFn: ({ signal }) =>
-      read("/api/outside?task=" + encodeURIComponent(taskId), outsideText, {
-        signal,
-      }),
+      read("outside", outsideText, { values: { task: taskId }, signal }),
     // Always the text of now. It must not change while the owner reads it.
     ...{ gcTime: 0, retry: false, staleTime: Infinity },
     ...{ refetchOnReconnect: false, refetchOnWindowFocus: false },
@@ -27,7 +25,7 @@ export function useConfirmation({ done }: { done: () => void }) {
   const { mutate, error, isPending } = useMutation({
     mutationKey: holding("outside"),
     async mutationFn(request: ConfirmRequest) {
-      await send("/api/outside", request, "The text was not confirmed.");
+      await send("confirm-outside", request, "The text was not confirmed.");
       // The form that waits for it reads what is confirmed from there.
       await refresh();
     },

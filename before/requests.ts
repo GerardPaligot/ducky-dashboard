@@ -38,3 +38,7 @@ export const isOldUpdate = ({ headers, method, url }: IncomingMessage) =>
   ["sec-fetch-site", "origin", "cookie", "authorization"].every(
     (name) => headers[name] === undefined,
   );
+
+// A page from before the calls had names asks this to know when to load itself again.
+export const isOldPage = ({ method, url }: IncomingMessage) =>
+  method === "GET" && url === "/api/update";

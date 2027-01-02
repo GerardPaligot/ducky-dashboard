@@ -277,7 +277,7 @@ await prove(async (tools) => {
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     synthetic.overlaps = overlaps;
-    const answer = page.waitForResponse("**/api/snapshot*");
+    const answer = page.waitForResponse("**/api/page/overview*");
     await button("Refresh").click();
     await answer;
     await task.click();

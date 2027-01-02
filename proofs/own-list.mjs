@@ -92,7 +92,7 @@ async function answer(page) {
         tools: [{ id: "paseo", known: true }],
         ...{ workspaces: [], links: [] },
       });
-    if (pathname.includes("/tasks/")) return reply({ task, prs: [] });
+    if (pathname === "/api/page/task") return reply({ task, prs: [] });
     return reply(overview);
   });
   return server;

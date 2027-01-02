@@ -137,7 +137,7 @@ try {
     }
     if (url.pathname === "/api/changes")
       return route.fulfill({ json: { base: "main", files: [], hidden: 0 } });
-    if (url.pathname.includes("/tasks/"))
+    if (url.pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs: [] } });
     return route.fulfill({
       json: {
@@ -467,11 +467,11 @@ await prove(async (demo) => {
       return route.fulfill({ json: { state: "missing", problem } });
     if (url.pathname === "/api/changes")
       return route.fulfill({ json: { base: "main", files: [], hidden: 0 } });
-    if (url.pathname.includes("/tasks/"))
+    if (url.pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs: [] } });
     if (
-      url.pathname !== "/api/snapshot" &&
-      !/^.api.projects/.test(url.pathname)
+      !["/api/page/overview", "/api/page/project"].includes(url.pathname) &&
+      !url.pathname.startsWith("/api/projects/")
     )
       return route.fulfill({ status: 404, json: { error: "Not here." } });
     return route.fulfill({

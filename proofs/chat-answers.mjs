@@ -145,7 +145,9 @@ await prove(async (tools) => {
   // Its row says it at once, and a refresh changes nothing.
   await dialog.waitFor({ state: "hidden" });
   await groups.getByText("Starting…").waitFor();
-  const read = page.waitForResponse((r) => r.url().includes("/api/snapshot"));
+  const read = page.waitForResponse((r) =>
+    r.url().includes("/api/page/overview"),
+  );
   await page.clock.runFor(16000);
   await read;
   await groups.getByText("Starting…").waitFor();

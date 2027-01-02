@@ -46,7 +46,7 @@ export async function answerOverview(page) {
   };
   await page.route("**/api/**", (route) => {
     const req = route.request();
-    if (new URL(req.url()).pathname === "/api/snapshot")
+    if (new URL(req.url()).pathname === "/api/page/overview")
       return route.fulfill({ json: synthetic, headers: withToken });
     if (req.url().includes("/api/accounts?"))
       return route.fulfill({
@@ -146,9 +146,10 @@ export async function answerProject(page) {
   };
   // Both list the same agents, as the server does.
   synthetic.agents = scoped.agents;
-  await page.route("**/api/projects/**", (route) =>
+  const ofProject = /\/api\/(projects\/|page\/(project|pulls|task)\?)/;
+  await page.route(ofProject, (route) =>
     route.fulfill({
-      json: route.request().url().endsWith("/tasks/123")
+      json: route.request().url().endsWith("&task=123")
         ? {
             task: {
               ...scoped.tasks[1],
@@ -243,7 +244,7 @@ export async function answerTask(page) {
         : route.fulfill({
             json: { commit: "a".repeat(40), latest: true, base: "trunk" },
           });
-    if (pathname.includes("/tasks/"))
+    if (pathname === "/api/page/task")
       return route.fulfill({ json: { task, prs: [] } });
     return route.fulfill({ json: overview() });
   });

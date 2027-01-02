@@ -20,7 +20,7 @@ const send = async (path: string, value: unknown) => {
 const ask = (value: unknown) => send("/api/lessons", value);
 
 const read = async (): Promise<Snapshot> =>
-  (await answer("/api/snapshot")).json();
+  (await answer("/api/page/overview")).json();
 
 const shown = async () =>
   (await read()).lessons!.list.find((l) => l.projectId === projectId);

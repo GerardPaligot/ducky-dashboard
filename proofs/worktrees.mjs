@@ -161,7 +161,7 @@ await prove(async ({ page, base, shot }) => {
           },
         });
       }
-      if (pathname === "/api/update")
+      if (pathname === "/api/page/update")
         return route.fulfill({ status: 404, json: {} });
       return route.fulfill({ json: snapshot });
     });

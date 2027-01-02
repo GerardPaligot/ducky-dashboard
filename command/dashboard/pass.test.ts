@@ -28,7 +28,7 @@ async function open(t: TestContext, answer: RequestListener) {
   const { local, remote, token } = createDashboard({
     ...{ publicOrigin, socket, isOwn: async () => true },
     find: ({ url }) => ({
-      path: url.pathname + url.search,
+      ...{ path: url.pathname + url.search, isForAnyPage: true },
       isPairing: url.pathname === "/api/pair",
     }),
   });

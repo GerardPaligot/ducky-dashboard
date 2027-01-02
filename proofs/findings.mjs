@@ -173,7 +173,7 @@ await prove(async (tools) => {
         ? route.fulfill({ json: written })
         : route.fulfill({ status: 502, json: { error: "Proof" } });
     }
-    return ["/api/snapshot", "/api/projects/" + id].includes(pathname)
+    return ["/api/page/overview", "/api/page/project"].includes(pathname)
       ? route.fulfill({ json: snapshot(), headers: withToken })
       : route.fulfill({ status: 404, json: { error: "Proof" } });
   });
