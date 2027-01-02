@@ -1,6 +1,12 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
-import { mkdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, request } from "node:http";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -84,8 +90,11 @@ test("A second service stops, and the file of one that is gone does not", async 
   assert.equal(await ask(left.dashboard), "new dashboard");
 });
 
-test("One more socket opens alone, with the same rules", async (t) => {
-  const path = devicesBeside(doorsHere().dashboard);
+test("One more socket opens alone, with the same rules, also in a folder of its own", async (t) => {
+  // SSH would replace this variable, so its folder is not the one of the others.
+  const { dashboard } = beside(join(folder("d"), "${HOME}-door", "any"));
+  const path = devicesBeside(dashboard);
+  t.after(() => rmSync(join(path, ".."), { recursive: true }));
   const openOne = async (says: string) => {
     const server = createServer((_, res) => res.end(says));
     t.after(() => server.close());

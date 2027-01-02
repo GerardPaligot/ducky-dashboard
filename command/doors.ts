@@ -19,6 +19,13 @@ const inFolder = (folder: string): Doors => ({
   dashboard: join(folder, "dashboard.sock"),
 });
 
+// The folder in the place of one whose path cannot be used.
+function shortFolder(path: string) {
+  const hash = createHash("sha256").update(path).digest("hex").slice(0, 16);
+  // Not the folder of TMPDIR, which a terminal and a service can have different.
+  return `/tmp/ducky-${process.getuid!()}-${hash}`;
+}
+
 // `database` can begin with `~/`, as in the settings of the service.
 export function doorsOf(
   database = "~/.ducky/projects.sqlite",
@@ -27,17 +34,21 @@ export function doorsOf(
   const path = resolve(database.replace(/^~\//, () => home + "/"));
   const doors = inFolder(path + "-door");
   if (Buffer.byteLength(doors.dashboard) <= longest) return doors;
-  const hash = createHash("sha256").update(path).digest("hex").slice(0, 16);
-  // Not the folder of TMPDIR, which a terminal and a service can have different.
-  return inFolder(`/tmp/ducky-${process.getuid!()}-${hash}`);
+  return inFolder(shortFolder(path));
 }
 
 export const beside = (door: string) => inFolder(dirname(door));
 
 // The one of the dashboard for the paired devices. It is not in `Doors`, because the service
-// opens all of those.
-export const devicesBeside = (door: string) =>
-  join(dirname(door), "devices.sock");
+// opens all of those. SSH replaces `${NAME}` in its path, and has no sign to prevent it. The
+// other sockets stay where an older version looks for them.
+export function devicesBeside(door: string) {
+  const folder = dirname(door);
+  return join(
+    folder.includes("${") ? shortFolder(folder) : folder,
+    "devices.sock",
+  );
+}
 
 const folderOf = (door: string) =>
   lstatSync(dirname(door), { throwIfNoEntry: false });

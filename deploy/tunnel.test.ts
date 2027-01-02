@@ -44,10 +44,12 @@ test("The tunnel ends at what the version opens", () => {
   ] as const)
     assert.equal(endFor(version, env), end);
   const at = (DUCKY_DB: string) => endFor(now, { DUCKY_DB });
-  assert.match(
-    at("/" + "a".repeat(100)),
-    /^\/tmp\/ducky-\d+-[0-9a-f]{16}\/devices\.sock$/,
-  );
+  const short = /^\/tmp\/ducky-\d+-[0-9a-f]{16}\/devices\.sock$/;
+  assert.match(at("/" + "a".repeat(100)), short);
+  // SSH would replace this variable.
+  assert.match(at("/data/${HOME}/a"), short);
+  assert.notEqual(at("/data/${HOME}/a"), at("/data/${HOME}/b"));
+  assert.equal(at("/data/$HOME/{a}"), "/data/$HOME/{a}-door/devices.sock");
   // As SSH has to read it.
   assert.equal(
     at("/my data/a:b%h\\c"),

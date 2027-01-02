@@ -59,7 +59,7 @@ When the two differ, the status has `other`, and the offer is the first version 
 
 ## The tunnel
 
-The tunnel of the paired devices ends at `devices.sock`, beside the sockets of the service. A version from before this socket opens a port instead. `deploy/tunnel.mjs` has all that knows the tunnel.
+The tunnel of the paired devices ends at `devices.sock`, beside the sockets of the service. If that path has `${`, which SSH replaces, it is in a short folder in `/tmp`, as for a path that is too long. A version from before this socket opens a port instead. `deploy/tunnel.mjs` has all that knows the tunnel.
 
 - **A version has the socket if it has `command/dashboard/devices.ts`.** So this file must not move.
 - **When it follows.** `change` in `release.mjs` calls `followTunnel` once the version answers, before the step `done`. This is also true for a return. A version that fails never moves it. If the tunnel cannot change, it stays stopped, because another account could open its old port and get the cookies of the devices. The update still counts, and `message` in `update.json` says what to do.
