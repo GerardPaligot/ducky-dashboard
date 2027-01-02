@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process";
 import {
   accessSync,
   constants,
+  existsSync,
   mkdirSync,
+  readdirSync,
   realpathSync,
   symlinkSync,
   writeFileSync,
@@ -186,3 +188,14 @@ export const pretendLinux = (t: TestContext) => pretend(t, linux);
 
 export const skip =
   process.platform !== "linux" && "systemd exists only on Linux";
+
+type Installed = { home: string };
+
+const units = (f: Installed) => join(f.home, ".config/systemd/user");
+export const wants = (f: Installed) => join(units(f), "default.target.wants");
+
+// What the folders of systemd have of Ducky, also a link whose file is gone.
+export const left = (f: Installed) =>
+  [units(f), wants(f)]
+    .flatMap((path) => (existsSync(path) ? readdirSync(path) : []))
+    .filter((name) => name.startsWith("local.ducky."));

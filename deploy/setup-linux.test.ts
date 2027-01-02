@@ -17,9 +17,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { doorsOf } from "../command/doors.ts";
-import { pretendLinux, skip } from "./linux.fixture.ts";
+import { left, pretendLinux, skip, wants } from "./linux.fixture.ts";
 import { freePort, newcomer } from "./setup.fixture.ts";
-import { goesBackWithBoth, updatesFromOlder } from "./two-services.fixture.ts";
 
 type Newcomer = Awaited<ReturnType<typeof newcomer>>;
 
@@ -27,15 +26,6 @@ const server = "local.ducky.server";
 const dashboard = "local.ducky.dashboard";
 const broken = 'throw Error("broken");';
 const picky = 'if (env.DUCKY_ASANA_WORKSPACE === "bad") throw Error("broken");';
-
-const units = (f: Newcomer) => join(f.home, ".config/systemd/user");
-const wants = (f: Newcomer) => join(units(f), "default.target.wants");
-
-// What the folders of systemd have of Ducky, also a link whose file is gone.
-const left = (f: Newcomer) =>
-  [units(f), wants(f)]
-    .flatMap((path) => (existsSync(path) ? readdirSync(path) : []))
-    .filter((name) => name.startsWith("local.ducky."));
 
 function note(db: string, value?: string) {
   const open = new DatabaseSync(db);
@@ -175,15 +165,6 @@ describe("setup on Linux", { concurrency: 6, skip }, () => {
     assert.ok(back.ok, back.text);
     assert.deepEqual([await f.page(), f.current()], ["one", f.one]);
   });
-
-  test("An older version updates to one with a dashboard, and comes back", async (t) => {
-    const f = await updatesFromOlder(t, pretendLinux);
-    // The unit of the server, and its start with the computer.
-    assert.equal(left(f).length, 2);
-  });
-
-  test("A version whose page does not start goes back with both services", (t) =>
-    goesBackWithBoth(t, pretendLinux));
 
   test("What a release prints and saves has no word of a Mac", async (t) => {
     const f = await installed(t);

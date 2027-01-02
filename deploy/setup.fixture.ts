@@ -1,5 +1,5 @@
 import "../testing/setup.ts";
-import { folder, temporary, temporaryName } from "../testing/folder.ts";
+import { folder, shortFolder, temporaryName } from "../testing/folder.ts";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -158,14 +158,15 @@ export async function pretend(
   script("git", 'echo "git version 2.50.0"');
   script("claude", "exit 0");
   script("paseo", "exit 0");
+  const short = shortFolder();
   const env: NodeJS.ProcessEnv = {
     HOME: home,
     PATH: system.path(bin),
     DUCKY_PORT: String(await freePort()),
     DUCKY_RELEASE_SECONDS: "20",
     DUCKY_RELEASE_WAIT_SECONDS: "1",
-    // What it makes there goes with the tests.
-    [temporaryName]: temporary,
+    // `tsx` opens a socket there.
+    [temporaryName]: short.path,
     ...system.env?.(root),
   };
   const children: { stop(): void; ended: Promise<unknown> }[] = [];
@@ -186,6 +187,7 @@ export async function pretend(
         ...{ recursive: true, force: true },
       });
     rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    short.close();
   });
   const live = join(home, ".ducky");
   const plist = (name: Name) => system.file(home, name);
