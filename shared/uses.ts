@@ -1,10 +1,10 @@
-import { evaluatesIdea } from "../../shared/evaluations.ts";
-import { designs } from "../../shared/designs.ts";
-import { canFixFeedback } from "../../shared/launch.ts";
-import { usesAt, type KindId, type Place } from "../../shared/schema/kinds.ts";
-import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { refusesFork } from "../../shared/testing.ts";
+import { evaluatesIdea } from "./evaluations.ts";
+import { designs } from "./designs.ts";
+import { canFixFeedback } from "./launch.ts";
+import { usesAt, type KindId, type Place } from "./schema/kinds.ts";
+import { profileOf, type ProfileId } from "./schema/profiles.ts";
+import { type PR } from "./schema/pulls.ts";
+import { refusesFork } from "./testing.ts";
 
 // What a bot of this kind can do here, the most useful first.
 export const usesHere = (

@@ -1,5 +1,4 @@
 {
-  "browser/components/NewAgent.tsx": { "lines": 835, "why": "Longer than the limit when it came." },
   "shared/state/stage.test.ts": { "lines": 1044, "why": "Longer than the limit when it came." },
   "shared/state/work.test.ts": { "lines": 1599, "why": "Longer than the limit when it came." },
   "shared/state/work.ts": { "lines": 1028, "why": "Longer than the limit when it came." },

@@ -5,9 +5,16 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type AnswererChoice, type Reply } from "../shared/schema/blocks.ts";
 import { teamId } from "../shared/schema/team.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
-import { ask as askWith, checkers, keyOf, mergeable } from "./final.fixture.ts";
+import {
+  answer as answerCheck,
+  ask as askWith,
+  back,
+  checkers,
+  keyOf,
+  mergeable,
+} from "./final.fixture.ts";
 import { leadWorld, step } from "./roadmaps.fixture.ts";
-import { type World } from "./workflows.fixture.ts";
+import { lead, type World } from "./workflows.fixture.ts";
 
 export const question = "Two tests fail at random. Must I run them again?";
 
@@ -152,4 +159,21 @@ export async function sentBack(l: Planned) {
   await l.look();
   assert.equal(checkers(w).length, 1, JSON.stringify((await l.task()).state));
   return w;
+}
+
+// The author got the work back, ended without a commit, and the Chief of Staff looks.
+export async function leftNothing(t: TestContext) {
+  const l = await planned(t, { settings: { final: lead } });
+  const w = await sentBack(l);
+  await answerCheck(w, { ...back, reason: "A message is missing." });
+  await l.look();
+  assert.match(
+    w.state.sent.findLast((s) => s.id === l.author)!.prompt,
+    /A new commit is expected\./,
+  );
+  l.stops("It is there already.");
+  w.pass(3);
+  await l.look();
+  assert.equal(looks(w).length, 1, JSON.stringify(await l.at()));
+  return l;
 }

@@ -1,5 +1,5 @@
 import { agentProblem } from "../../shared/state/computers.ts";
-import { mayUseActive } from "./Accounts.tsx";
+import { mayUseActive } from "../../shared/start-notes.ts";
 import { codeName, toolOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Send } from "lucide-react";

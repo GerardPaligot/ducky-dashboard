@@ -1,15 +1,31 @@
 import { Failed } from "./service.ts";
 
-const flags = ["all", "json", "send", "stdin"] as const;
-const named = ["key", "project"] as const;
+const flags = [
+  "all",
+  "json",
+  "prompts",
+  "refine",
+  "related",
+  "send",
+  "stdin",
+  "wait",
+] as const;
+const named = [
+  ...["account", "after", "bot", "computer", "confirm", "design", "idea"],
+  ...["key", "merge", "model", "note", "project", "pull", "reasoning"],
+  ...["tool", "use"],
+] as const;
+// Each of them can be given several times.
+const lists = ["with", "without"] as const;
 
 type Flag = (typeof flags)[number];
 type Named = (typeof named)[number];
-export type Option = Flag | Named;
+type List = (typeof lists)[number];
+export type Option = Flag | Named | List;
 
 // What the owner wrote after the name of a command.
 export type Given = { values: string[] } & Partial<
-  Record<Flag, true> & Record<Named, string>
+  Record<Flag, true> & Record<Named, string> & Record<List, string[]>
 >;
 
 const isOne = <T extends string>(all: readonly T[], name: string): name is T =>
@@ -44,7 +60,8 @@ export function readArguments(
       throw wrong(
         "This command does not have one of these options. ducky help lists them.",
       );
-    if (given[name] !== undefined) throw wrong(`Give --${name} only once.`);
+    if (!isOne(lists, name) && given[name] !== undefined)
+      throw wrong(`Give --${name} only once.`);
     if (isOne(flags, name)) {
       if (value !== undefined) throw wrong(`--${name} takes no value.`);
       given[name] = true;
@@ -53,7 +70,8 @@ export function readArguments(
     const next = value ?? args[++i];
     if (!next || (value === undefined && next.startsWith("--")))
       throw wrong(`Give a value after --${name}.`);
-    given[name] = next;
+    if (isOne(lists, name)) (given[name] ??= []).push(next);
+    else given[name] = next;
   }
   return given;
 }

@@ -299,6 +299,15 @@ export function openWorkflows(path: At) {
     open: (): Run[] => keptOpen(),
     // What `runs` gives for these tasks, without the other finished ones.
     shown: (taskIds: string[]): Run[] => keptShown(JSON.stringify(taskIds)),
+    // Every one of this task in the project, also the dismissed ones, the oldest first.
+    ofTask: (projectId: string, taskId: string): Run[] =>
+      db
+        .prepare(
+          `SELECT record FROM workflowRuns WHERE record ->> '$.taskId'=?
+            AND record ->> '$.projectId'=? ORDER BY rowid`,
+        )
+        .all(taskId, projectId)
+        .map(toRun),
     // Every one since this time, also those that `runs` leaves out, the oldest first.
     since: (at: string): Run[] =>
       db

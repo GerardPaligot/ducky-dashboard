@@ -1,5 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { type Signs } from "../shared/caller.ts";
+import { createInterface } from "node:readline";
+import { setTimeout as pause } from "node:timers/promises";
 import { run, type Tools } from "./commands.ts";
 import { Failed, openService } from "./service.ts";
 
@@ -22,6 +24,18 @@ const tools: Omit<Tools, "signs"> = {
     child.on("error", () => {});
     child.unref();
   },
+  terminal: !!process.stdin.isTTY && !!process.stdout.isTTY,
+  say: (text) => void process.stdout.write(text + "\n"),
+  ask: (question) =>
+    new Promise((resolve) => {
+      const lines = createInterface(process.stdin, process.stdout);
+      lines.question(question, (answer) => {
+        resolve(answer);
+        lines.close();
+      });
+      lines.on("close", () => resolve(undefined));
+    }),
+  pause: async (milliseconds) => void (await pause(milliseconds)),
   async input(most) {
     const parts: Buffer[] = [];
     let size = 0;

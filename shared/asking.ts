@@ -66,6 +66,14 @@ export const asksOnly =
 // an earlier text of the owner.
 export type Advice = (Recommendation & { own?: true }) | { do: "check" };
 
+// The same in a terminal, where the owner writes the answer with `ducky message`.
+export const adviceText = (advice: Advice) =>
+  advice.do === "send"
+    ? `${advice.own ? "Your last text" : "Recommended answer"}: ${advice.message}`
+    : advice.do === "merge"
+      ? "Recommended: merge it."
+      : "Recommended: a new final check.";
+
 // Undefined without a question, and when a secret in the review waits for the owner, who can
 // then not merge.
 export function recommendationOf(

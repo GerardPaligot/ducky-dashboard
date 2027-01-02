@@ -1,7 +1,8 @@
 import { toolOf } from "../../services/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode } from "react";
-import { accountFor } from "../../shared/launch.ts";
+import { alsoActive } from "../../shared/start-notes.ts";
+import { accountThere, whyNoAccount } from "../../shared/start-build.ts";
 import { accountChoices } from "../../shared/schema/accounts.ts";
 import { type AccountRef } from "../../shared/schema/quotas.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -113,41 +114,16 @@ export function useAccount({
           data,
         ),
   });
-  const { accounts, preferred, there } = query.data ?? { accounts: [] };
-  // Ducky takes no account of another computer by itself, also when it is the only one.
-  const asks = place.computer && !chosen && !preferred;
   return {
     ...{ scope, orchestrator, provider, query, wanted },
     // The one that the form was filled with, or that the user chose.
     picked: chosen,
-    account:
-      wanted && !chosen
-        ? // Never another one that is there.
-          accounts.find((a) => a.id === there?.account)
-        : query.isSuccess && !asks
-          ? accountFor(query.data, chosen)
-          : undefined,
+    account: accountThere(wanted || query.isSuccess ? query.data : undefined, {
+      ...{ bots: wanted?.account, chosen, computer: place.computer },
+    }),
     pick,
   };
 }
-
-// For a tool with one active account.
-export const ActiveAccountNote = ({
-  orchestrator,
-  provider,
-}: {
-  orchestrator: OrchestratorId;
-  provider: Provider;
-}) => (
-  <small>
-    {orchestratorNames[orchestrator]} also uses this account for the next{" "}
-    {toolName({ orchestrator, provider })} agents that you start there by hand.
-  </small>
-);
-
-// For an agent of such a tool that Ducky sent no work to.
-export const mayUseActive = (tool: OrchestratorId) =>
-  `${orchestratorNames[tool]} may use its active account.`;
 
 // What to say about the account that a form cannot use.
 export function accountProblem({
@@ -159,27 +135,7 @@ export function accountProblem({
 }: ReturnType<typeof useAccount>) {
   if (query.isPending || account) return;
   if (query.isError) return query.error.message;
-  const tool = orchestratorNames[orchestrator];
-  const { accounts, preferred, there } = query.data;
-  if (there?.problem) return there.problem;
-  const wanted = picked ?? preferred;
-  const known = accounts.find((a) => a.id === wanted);
-  if (!accounts.length)
-    return `${tool} has no ${toolName({ orchestrator, provider })} account.`;
-  if (!wanted)
-    return accounts.length > 1 || accounts[0].usable
-      ? "Choose an account."
-      : `The ${toolName({ orchestrator, provider })} account is signed out in ${tool}.`;
-  return [
-    (picked ? "The selected account" : "The default account of this project") +
-      (known ? `, ${known.name},` : ""),
-    !known
-      ? "was removed"
-      : known.unread
-        ? "could not be checked"
-        : "was signed out",
-    `in ${tool}. Choose another account.`,
-  ].join(" ");
+  return whyNoAccount({ orchestrator, provider }, query.data, picked);
 }
 
 export function AccountField({
@@ -270,7 +226,7 @@ export function AccountField({
         </small>
       )}
       {toolOf(orchestrator).activeAccount && (
-        <ActiveAccountNote {...{ orchestrator, provider }} />
+        <small>{alsoActive({ orchestrator, provider })}</small>
       )}
       {query.data.sourceId && (
         <div className="defaults">

@@ -1,12 +1,16 @@
 import { ArrowUpRight, Check, RotateCcw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { tasksOf } from "../../services/index.ts";
-import { isOver } from "../../shared/completions.ts";
 import { type ShownTaskEnd } from "../../shared/schema/task-ends.ts";
 import { useClick, useOff } from "../lib/clicking.ts";
 import { remote } from "../lib/connection.ts";
-import { live, type Subject } from "../../shared/state/stage-subject.ts";
-import { describeEnd, endEntry, endOf } from "../../shared/state/task-ends.ts";
+import { type Subject } from "../../shared/state/stage-subject.ts";
+import {
+  describeEnd,
+  endEntry,
+  markNote,
+  mayMark,
+} from "../../shared/state/task-ends.ts";
 import { ago, key, taskEntry } from "../../shared/state/work.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { ActButton, Reason, Status } from "./ui.tsx";
@@ -142,21 +146,7 @@ export function TaskEndCard({ end }: { end: ShownTaskEnd }) {
   );
 }
 
-// Whether the owner can mark a task as done alone. A workflow or a result that goes on says
-// when its work is over.
-export const canMark = (subject: Subject) => {
-  const { completion, overview, project, task } = subject;
-  return (
-    !remote &&
-    !!project &&
-    !!task &&
-    !task.completed &&
-    !!tasksOf(task.id).commands &&
-    !endOf(task.id, overview) &&
-    !live(subject) &&
-    !(completion && !isOver(completion))
-  );
-};
+export const canMark = (subject: Subject) => !remote && mayMark(subject);
 
 export function MarkDone({ subject }: { subject: Subject }) {
   const act = useClick();
@@ -167,7 +157,7 @@ export function MarkDone({ subject }: { subject: Subject }) {
   return (
     <>
       <AskFirst
-        question="Mark this task as done in your list? Ducky runs your command for it, once."
+        question={"Mark this task as done in your list? " + markNote}
         label="Mark as done"
         off={off}
         onSure={() =>

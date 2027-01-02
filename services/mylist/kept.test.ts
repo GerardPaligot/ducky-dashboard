@@ -353,5 +353,8 @@ test("Who writes in the list decides who the author is", async (t) => {
     assert.equal(await tasks.wrote(id), isOwner);
     const [first] = tasks.last(home)!;
     assert.equal(!!first.outside, writers === "others");
+    // A task that left its list is judged the same way.
+    for (const task of [id, `mylist:${list}:gone`])
+      assert.equal(await tasks.hasOutside(task), writers === "others");
   }
 });

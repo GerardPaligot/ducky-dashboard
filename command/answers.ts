@@ -13,9 +13,27 @@ const base = {
   missing: z.array(z.object({ name: text, reason: text })),
 };
 
+// What Ducky recommends for the question of a final check.
+const recommend = z
+  .union([
+    z.object({
+      do: z.literal("send"),
+      message: text,
+      own: z.literal(true).optional(),
+    }),
+    z.object({ do: z.enum(["check", "merge"]) }),
+  ])
+  .optional()
+  // A newer Ducky can recommend something else.
+  .catch(undefined);
+
 const need = z.object({
+  id: text.optional(),
   title: text,
   reason: text,
+  // The question, when something is recommended.
+  detail: text.optional(),
+  recommend,
   since: text.optional(),
   taskId: text.optional(),
   projects: z.array(named),
@@ -60,7 +78,8 @@ export const workAnswer = z.object({
 export const taskAnswer = z.object({
   ...{ ...base, ...work },
   project: named.optional(),
-  needs: z.array(z.object({ reason: text })),
+  needsYou: z.boolean(),
+  needs: z.array(z.object({ reason: text, recommend })),
   steps: z.array(z.object({ name: text, state: text, bot: text.optional() })),
   agents: z.array(z.object({ title: text, tool: text, state: text })),
   report: z

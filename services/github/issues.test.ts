@@ -1,7 +1,7 @@
 import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFindIssue } from "./issues.ts";
+import { createFindIssue, readLinkedPulls } from "./issues.ts";
 
 test("Issues that are wanted together share a request, and a missing one does not hide the others", async () => {
   let requests = 0;
@@ -35,4 +35,47 @@ test("Issues that are wanted together share a request, and a missing one does no
   assert.equal(one?.title, "Invented");
   assert.equal(two, undefined);
   assert.equal(requests, 1);
+});
+
+test("Every pull request of an issue is read, in any state and on every page", async () => {
+  const queries: string[] = [];
+  const url = (number: number) =>
+    `https://github.com/example/app/pull/${number}`;
+  const answers = (issueUrl: string) => {
+    const pages = [[1, 2], [3]];
+    return async (_: string, args: string[]) => {
+      queries.push(args.at(-1)!);
+      const nodes = pages.shift()!.map((number) => ({ url: url(number) }));
+      const pageInfo = {
+        hasNextPage: pages.length > 0,
+        endCursor: pages.length ? "next" : null,
+      };
+      const issue = { url: issueUrl, linked: { nodes, pageInfo } };
+      return { data: { repository: { issue } } };
+    };
+  };
+  const own = "https://github.com/example/app/issues/12";
+  assert.deepEqual(
+    await readLinkedPulls(answers(own), "example/app#12"),
+    [1, 2, 3].map(url),
+  );
+  // GitHub gives the closed ones only with it.
+  for (const query of queries) assert.match(query, /includeClosedPrs: true/);
+  assert.match(queries[1], /after: "next"/);
+  // A moved issue answers with its new address.
+  await assert.rejects(
+    readLinkedPulls(answers(own.replace("app", "other")), "example/app#12"),
+  );
+  const asked = queries.length;
+  for (const id of ["example/app#1)", "example#12", "example/app"])
+    await assert.rejects(readLinkedPulls(answers(own), id), /Invalid issue/);
+  assert.equal(queries.length, asked);
+  // Without the place of the next page, the list is not whole.
+  const pages = [true, false].map((hasNextPage) => ({
+    ...{ nodes: [], pageInfo: { hasNextPage, endCursor: null } },
+  }));
+  const cut = async () => ({
+    data: { repository: { issue: { url: own, linked: pages.shift() } } },
+  });
+  await assert.rejects(readLinkedPulls(cut, "example/app#12"), /Incomplete/);
 });

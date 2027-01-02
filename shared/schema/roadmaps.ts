@@ -285,25 +285,23 @@ export type RoadmapPrompts = z.infer<typeof roadmapPrompts>;
 
 const seen = { id: z.uuid(), version: text.min(1).max(100) };
 
+// The steps as the owner wants them.
+export const changedSteps = z
+  .array(
+    proposedStep.pick({
+      ...{ key: true, botId: true, use: true, direction: true },
+      ...{ after: true, without: true, afterPlans: true },
+    }),
+  )
+  .min(1)
+  .max(stepLimit);
+
 export const roadmapRequest = z.discriminatedUnion("type", [
   // The steps as the owner wants them. One that is missing is removed.
   z.strictObject({
     type: z.literal("edit"),
     ...seen,
-    steps: z
-      .array(
-        proposedStep.pick({
-          key: true,
-          botId: true,
-          use: true,
-          direction: true,
-          after: true,
-          without: true,
-          afterPlans: true,
-        }),
-      )
-      .min(1)
-      .max(stepLimit),
+    steps: changedSteps,
     // Keeps the message.
     message: z.boolean(),
   }),

@@ -38,6 +38,7 @@ import {
   listProblem,
   openLimit,
   readLogin,
+  readLinkedPulls,
   requireIssues,
   toTask,
 } from "./issues.ts";
@@ -323,6 +324,8 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       );
     },
     wrote: writers.wroteIssue,
+    hasOutside: writers.issueHasOutside,
+    linkedPulls: (id) => readLinkedPulls(readIssue, id),
     origin,
     settle,
     completes: createClosings(readIssue),
@@ -417,6 +420,7 @@ function create({ gate, linked, pace, read, watched }: Tools) {
       readOutcomes(...wanted),
     rerunChecks: health.rerunChecks,
     wrotePull: writers.wrotePull,
+    pullHasOutside: writers.pullHasOutside,
     // After a merge, the next decision reads what it changed. The answer to the page
     // does not wait for that.
     settleMerge(repository: string, url: string) {

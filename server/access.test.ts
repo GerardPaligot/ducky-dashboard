@@ -10,6 +10,8 @@ import {
   promptLimit,
   type ApprovedLaunch,
 } from "../shared/schema/launch.ts";
+import { callerHeader } from "../shared/caller.ts";
+import { commandVersion, versionHeader } from "../shared/command-version.ts";
 import { admit } from "./access.ts";
 import { ok, type Route } from "./route.ts";
 import { createDucky } from "./server.ts";
@@ -193,6 +195,28 @@ test("Every change needs the page token, except pairing", async (t) => {
   }
 });
 
+test("The command reaches only its own changes, and never one of the page", async (t) => {
+  const { send, token, routes } = await start(t);
+  const headers = {
+    ...token,
+    [versionHeader]: String(commandVersion),
+    // No agent runs it.
+    [callerHeader]: "none",
+  };
+  const reached = new Set<string>();
+  for (const route of routes.filter(isChange)) {
+    if (needsKey(route) || onlyDevices.includes(route.path)) continue;
+    const { status, error } = await send("mac", route, headers);
+    if (error !== "The command cannot use this address. Use ducky help.")
+      reached.add(route.path);
+    else assert.equal(status, 403, name(route));
+  }
+  assert.deepEqual([...reached].sort(), [
+    ...["/api/actions", "/api/confirmations/confirm"],
+    ...["/api/confirmations/propose", "/api/events", "/api/relay/link"],
+  ]);
+});
+
 test("Every route checks the address and the origin, and every change its body", async (t) => {
   const { send, token, pair, routes } = await start(t);
   const headers = { ...token, ...(await pair()) };
@@ -323,6 +347,10 @@ test("Only these routes have rules of their own", async (t) => {
       "GET /api/check": "check",
       "POST /api/check": "check",
       "GET /api/check/screenshots/:id": "check",
+      "GET /api/actions": "mac",
+      "POST /api/actions": "mac",
+      "POST /api/confirmations/confirm": "mac",
+      "POST /api/confirmations/propose": "mac",
       "POST /api/computers": "mac",
       "POST /api/computers/check": "mac",
       "POST /api/computers/clone": "mac",

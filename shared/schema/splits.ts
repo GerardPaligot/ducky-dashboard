@@ -238,6 +238,12 @@ export type ShownSplit = z.infer<typeof shownSplit>;
 
 const seen = { id: z.uuid(), version: z.int().positive() };
 
+// What the owner can change about a part.
+export const partChange = {
+  ...{ title, goal, criteria: partCriteria, notIncluded },
+  design: z.boolean(),
+};
+
 export const splitRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("start"),
@@ -252,8 +258,7 @@ export const splitRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("goal"), ...seen, goal }),
   z.strictObject({
     type: z.literal("edit"),
-    ...{ ...seen, key: stepKey, title, goal },
-    ...{ criteria: partCriteria, notIncluded, design: z.boolean() },
+    ...{ ...seen, key: stepKey, ...partChange },
   }),
   // With the part after it.
   z.strictObject({ type: z.literal("merge"), ...seen, key: stepKey }),

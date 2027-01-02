@@ -1,5 +1,5 @@
 import { botOf } from "../bots.ts";
-import { assignedTaskIds, linksTask, repositoryOf } from "../links.ts";
+import { assignedTaskIds, linksTask, repositoryOf, taskIds } from "../links.ts";
 import { nobodyThere } from "../plans.ts";
 import { needsOwner, progressOf } from "../progress.ts";
 import { type Agent } from "../schema/agents.ts";
@@ -89,6 +89,22 @@ export const stepsOf = (
             : [];
         }),
   );
+
+// What is planned on a task, before another agent starts there.
+export function plannedOn(
+  task: Pick<Task, "id" | "prUrls"> | undefined,
+  overview: Snapshot,
+  pulls: PR[],
+): Planned[] {
+  if (!task) return [];
+  const agents = overview.agents.filter((a) =>
+    taskIds(a, overview).includes(task.id),
+  );
+  return [
+    ...plansOf(task, agents, overview, pulls),
+    ...stepsOf(task, agents, overview),
+  ];
+}
 
 // The other steps of its plan have only a title here, because no number is on screen.
 export const namesFor = ({ roadmap }: PlannedStep) =>
@@ -194,6 +210,24 @@ export function planSummary(plan: Planned, overview: Snapshot) {
         detail: tool ? `Check ${orchestratorNames[tool]}` : state.reason,
       };
   }
+}
+
+// What warns of it before another agent starts on its task.
+export function plannedNote(plan: Planned, overview: Snapshot) {
+  const { detail, label } = planSummary(plan, overview);
+  const { state } = plan;
+  // A step already names the task that it waits for.
+  const title =
+    isStep(plan) || plan.afterOthers
+      ? undefined
+      : awaitedOf(plan, overview).title;
+  const asks = state.kind === "stopped" && state.asks;
+  const waits = state.kind === "waiting";
+  return [
+    `${label}${asks ? "" : " for this task"}.`,
+    `${detail.replace(/\.$/, "")}${waits && title ? ` (${title})` : ""}.`,
+    ...(waits && overview.plans?.paused ? ["Planned starts are paused."] : []),
+  ].join(" ");
 }
 
 export type Teammate =

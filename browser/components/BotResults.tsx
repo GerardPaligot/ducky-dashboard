@@ -29,7 +29,7 @@ import {
 } from "../lib/results.ts";
 import { counted } from "../../shared/state/stage-line.ts";
 import { timeText } from "../../shared/state/times.ts";
-import { whenText } from "../lib/quotas.ts";
+import { whenText } from "../../shared/when.ts";
 import {
   Behind,
   Fact,

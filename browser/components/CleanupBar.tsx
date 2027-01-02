@@ -1,17 +1,11 @@
-import { toolNames } from "../../services/index.ts";
 import { Check, Trash2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
   type Worktree,
   type WorktreeSizes,
 } from "../../shared/schema/worktrees.ts";
-import {
-  are,
-  plural,
-  resultText,
-  sizeText,
-  type Result,
-} from "../lib/worktrees.ts";
+import { resultText, sizeText, type Result } from "../lib/worktrees.ts";
+import { are, plural, lossNotes } from "../../shared/state/worktrees.ts";
 import { ClickNote } from "./ClickNotes.tsx";
 import { Reason } from "./ui.tsx";
 
@@ -24,9 +18,6 @@ function explain(selected: Worktree[], hidden: number, sizes: Sizes) {
   const recent = selected.filter((w) => w.group === "recent").length;
   const known = folders.flatMap((w) => sizes[w.id] ?? []);
   const unknown = folders.length - known.length;
-  const talks = folders.flatMap((w) =>
-    w.agents.filter((a) => a.talk !== undefined),
-  ).length;
   const notes = [
     hidden > 0 && `The filter hides ${hidden} of them.`,
     recent > 0 &&
@@ -36,12 +27,7 @@ function explain(selected: Worktree[], hidden: number, sizes: Sizes) {
         " used in the last 7 days.",
     unknown > 0 &&
       `The total is partial, because ${are(unknown, "size")} not known.`,
-    folders.length > 0 &&
-      `Everything in ${folders.length === 1 ? "this folder" : "these folders"} is deleted, with the files that Git ignores, such as local settings.`,
-    folders.some((w) => w.manager) &&
-      toolNames("and") + " close the agents and terminals there.",
-    talks > 0 &&
-      `${talks === 1 ? "A conversation" : `${talks} conversations`} with the Chief of Staff ${talks === 1 ? "goes" : "go"} away with ${folders.length === 1 ? "it" : "them"}, and nobody can read ${talks === 1 ? "it" : "them"} any more.`,
+    ...lossNotes(folders),
     missing > 0 &&
       `Git forgets the ${missing === 1 ? "one" : missing} whose folder is missing.`,
     "The branches stay.",

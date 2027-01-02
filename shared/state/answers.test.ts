@@ -314,6 +314,19 @@ test("The service says of one task what its panel says", async () => {
   assert.ok(count > 50, `${count} tasks`);
 });
 
+test("A question of a final check has what Ducky recommends, in the needs and on its task", async () => {
+  const asked = got(needsAnswer(saved)).items.filter((i) => i.recommend);
+  assert.ok(asked.some((i) => i.recommend?.do === "send"));
+  for (const { detail, projects, recommend, taskId } of asked) {
+    assert.ok(detail);
+    const task = got(await taskAnswer(saved, taskId!, projects[0].id));
+    assert.deepEqual(
+      task.needs.flatMap((n) => n.recommend ?? []),
+      [recommend],
+    );
+  }
+});
+
 test("The report of a task is the last one of its workflow, without what is private", async () => {
   const run = whole.workflows!.runs.find((r) =>
     got(workAnswer(saved)).projects.some((p) =>

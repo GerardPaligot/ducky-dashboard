@@ -921,7 +921,7 @@ export function createDesigns(
     async start(value: ApprovedLaunch, catalog: Catalog, how: Planning = {}) {
       const { designer: request, ...build } = value;
       if (!request) return start(build, catalog, how);
-      if (!how.check) {
+      if (!how.check && !how.look) {
         const { always, byHand, ...others } = how;
         return alone("design " + request.taskId, () =>
           begin({ type: "start", request, build, always, byHand }, others),

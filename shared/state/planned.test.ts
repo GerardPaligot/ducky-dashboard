@@ -12,6 +12,7 @@ import { type Task } from "../schema/tasks.ts";
 import {
   awaitedOf,
   plansAfter,
+  plannedNote,
   plansOf,
   planSummary,
   reviewedOtherwise,
@@ -215,6 +216,16 @@ test("The list says what a planned agent waits for", () => {
     detail: "Check Paseo",
   });
   assert.equal(awaitedOf(plan("p", {}), data).title, "Another title");
+  const plans = { list: [], paused: true };
+  assert.equal(
+    plannedNote(plan("p", {}), { ...data, plans }),
+    "Cook is planned for this task. Starts when #31 is merged (Another title). Planned starts are paused.",
+  );
+  const asks = { kind: "stopped", asks: true, reason } as const;
+  assert.equal(
+    plannedNote(plan("p", { state: asks }), { ...data, plans }),
+    "Cook needs your choice. " + reason,
+  );
 });
 
 const step = (key: string, more: Partial<ShownStep> = {}): ShownStep => ({

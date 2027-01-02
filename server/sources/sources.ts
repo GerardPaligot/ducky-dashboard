@@ -18,6 +18,7 @@ import { createTaskReads } from "./sources-tasks.ts";
 // address, or are only for this file.
 const repositoryReads = [
   "mergePull",
+  "pullHasOutside",
   "pullsReadAt",
   "readAftermath",
   "readAssignedPR",
@@ -216,6 +217,9 @@ export function createSources(
       readsOf(taskServices().find((s) => s.commands)!).tryList!(command),
     // Whether the owner wrote everything that an agent reads there.
     wroteTask: (id: string) => readsFor(id).wrote(id),
+    // Whether somebody outside of the project wrote a part of what is there.
+    taskHasOutside: async (id: string) => readsFor(id).hasOutside(id),
+    linkedPulls: async (id: string) => readsFor(id).linkedPulls(id),
   };
 }
 

@@ -23,14 +23,19 @@ const review = (...comments: object[]) => ({
 });
 
 // GitHub gives these answers, one after the other.
-function github(...answers: object[]) {
+const github = (...answers: object[]) => hub("PUBLIC", ...answers);
+
+function hub(visibility: string, ...answers: object[]) {
   const queries: string[] = [];
   const sources = sourcesOf(async (_, args) => {
     queries.push(args.at(-1)!);
     const about = answers.shift();
     if (!about) throw Error("private");
     return {
-      data: { viewer: { login: "Sample-Owner" }, repository: { about } },
+      data: {
+        viewer: { login: "Sample-Owner" },
+        repository: { visibility, about },
+      },
     };
   });
   return { queries, ...sources };
@@ -61,6 +66,76 @@ test("Everything on a pull request is from the owner, or somebody else wrote the
   ];
   for (const [name, more, own] of cases)
     assert.equal(await github(pull(more)).wrotePull(repository, 7), own, name);
+});
+
+const by = (login: string, association: string, type = "User") => ({
+  ...foreign,
+  ...{ author: { __typename: type, login }, authorAssociation: association },
+});
+const owner = { ...by("Sample-Owner", "OWNER"), viewerDidAuthor: true };
+const member = by("ada", "MEMBER");
+const stranger = by("eve", "NONE");
+const changedBy = (text: object, login?: string, type = "User") => ({
+  ...{ ...text, lastEditedAt: "2026-01-01T00:00:00Z" },
+  editor: login ? { __typename: type, login } : null,
+});
+
+test("A text of somebody outside of the project is found wherever it is", async () => {
+  const of = (...comments: object[]) => ({ comments: page(comments) });
+  const cases: [string, object, boolean][] = [
+    ["only the owner and the team", of(owner, member), false],
+    ["a stranger", of(stranger), true],
+    ["a contributor", of(by("eve", "CONTRIBUTOR")), true],
+    ["a bot", of(by("helper", "MEMBER", "Bot")), true],
+    ["a deleted author", of({ ...member, author: null }), true],
+    [
+      "an author without a role",
+      of({ ...member, authorAssociation: null }),
+      true,
+    ],
+    ["a change of the owner", of(changedBy(member, "sample-owner")), false],
+    [
+      "a change of the owner, who wrote nothing",
+      changedBy(member, "sample-owner"),
+      false,
+    ],
+    ["a change of its author", of(changedBy(member, "ada")), false],
+    ["a change of a known member", of(changedBy(owner, "Ada"), member), false],
+    ["a change of somebody unknown", of(changedBy(owner, "bob")), true],
+    ["a change of a bot", of(member, changedBy(owner, "ada", "Bot")), true],
+    ["a change of a deleted account", of(changedBy(owner)), true],
+    ["its description", stranger, true],
+    ["a review", { reviews: page([{ ...review(), ...stranger }]) }, true],
+    [
+      "a comment of a review",
+      { reviews: page([{ ...review(stranger), ...owner }]) },
+      true,
+    ],
+  ];
+  const all = (more: object) => ({ ...pull(), ...owner, ...more });
+  for (const [name, more, found] of cases) {
+    const isOutside = (visibility: string) =>
+      hub(visibility, all(more)).pullHasOutside(repository, 7);
+    assert.equal(await isOutside("PUBLIC"), found, name);
+    assert.equal(await isOutside("PRIVATE"), false, name);
+  }
+});
+
+test("Who is outside is asked on every page, or nobody can tell", async () => {
+  const issue = (comments: object) => ({ ...owner, comments });
+  const two = github(issue(page([owner], "next")), issue(page([stranger])));
+  assert.equal(await two.taskHasOutside("example/app#12"), true);
+  assert.match(two.queries[1], /after: "next"/);
+  const cut = github(issue(page([owner], "next")));
+  await assert.rejects(cut.taskHasOutside("example/app#12"));
+  const many = { totalCount: 101, nodes: [owner] };
+  const long = {
+    ...pull(),
+    ...owner,
+    reviews: page([{ ...owner, comments: many }]),
+  };
+  await assert.rejects(github(long).pullHasOutside(repository, 7));
+  await assert.rejects(github().pullHasOutside(repository, 7));
 });
 
 test("An issue is from the owner with all its comments, or it is not", async () => {

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { accountFor } from "../../shared/launch.ts";
 import { accountOn, computerOf, idOf } from "../../shared/places.ts";
+import { accountSent } from "../../shared/start-build.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
 import {
   orchestratorNames,
@@ -15,7 +16,7 @@ import {
 } from "../../shared/state/computers.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { sameSettings, type Settings, type Setup } from "../lib/setup.ts";
+import { sameSettings, type Settings } from "../lib/setup.ts";
 import { toolProblem, useTools } from "../lib/tools.ts";
 import { removedTool } from "../../shared/state/work.ts";
 import {
@@ -31,6 +32,7 @@ import {
   defaultOrchestrator,
   missingTool,
 } from "./OrchestratorSelect.tsx";
+import { type Setup } from "../../shared/start-build.ts";
 
 // The fields that the user can change, and what filled them.
 interface Form {
@@ -180,11 +182,9 @@ export function useAgentChoice({
       })),
     value: {
       ...{ ...settings, orchestrator },
-      // The account of the bot, whose place Ducky finds there, unless the owner chose one there.
-      account:
-        wanted && !(picked && account)
-          ? wanted.account
-          : account && accountOn(computer, account.id),
+      account: accountSent(account?.id, {
+        ...{ bots: wanted?.account, chosen: picked, computer },
+      }),
     } as Setup,
     // The short reason why it cannot start, also while Ducky still reads.
     blocked: !isTool

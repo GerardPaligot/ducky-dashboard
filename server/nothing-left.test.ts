@@ -1,6 +1,6 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import { type Block } from "../shared/schema/blocks.ts";
 import { type Check, type CheckEvent } from "../shared/schema/checks.ts";
 import { type Run } from "../shared/schema/workflows.ts";
@@ -23,14 +23,12 @@ import {
   ask as askBlocked,
   asks,
   go,
+  leftNothing,
   looking,
   looks,
-  planned,
-  sentBack,
   setAnswerer,
   type Planned,
 } from "./unblock.fixture.ts";
-import { lead } from "./workflows.fixture.ts";
 
 const sent = ({ w, author }: Planned) =>
   w.state.sent.filter((s) => s.id === author).map((s) => s.prompt);
@@ -118,20 +116,6 @@ test("An agent that fails did not do what needs no commit", async (t) => {
   assert.equal(checkers(w).length, 1);
   assert.match(await lastState(w), /^asks: .*pushed nothing/);
 });
-
-// The author got the work back, ended without a commit, and the Chief of Staff looks.
-async function leftNothing(t: TestContext) {
-  const l = await planned(t, { settings: { final: lead } });
-  const w = await sentBack(l);
-  await answer(w, { ...back, reason: "A message is missing." });
-  await l.look();
-  assert.match(sent(l).at(-1)!, /A new commit is expected\./);
-  l.stops("It is there already.");
-  w.pass(3);
-  await l.look();
-  assert.equal(looks(w).length, 1, JSON.stringify(await l.at()));
-  return l;
-}
 
 const nothingLeft = { nothingLeft: "The message was there already." };
 

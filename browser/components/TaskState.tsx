@@ -5,7 +5,12 @@ import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { tasksOf } from "../../services/index.ts";
 import { unknownBlocks } from "../../shared/tasks.ts";
 import { type Open } from "../lib/navigation.ts";
-import { blockers, taskEntry, taskNote } from "../../shared/state/work.ts";
+import {
+  blockers,
+  taskEntry,
+  taskNote,
+  uncheckedNote,
+} from "../../shared/state/work.ts";
 
 // The tasks with a working agent. A project's own data leaves out the agents
 // that were started outside its workspace.
@@ -19,9 +24,6 @@ export function TaskState({ task, data }: { task: Task; data: Snapshot }) {
     <small className={"task-state " + (note?.tone ?? "idle")}>{text}</small>
   );
 }
-
-const uncheckedNote = (count: number) =>
-  `Ducky could not check ${count} ${count === 1 ? "task" : "tasks"}.`;
 
 // What a form says before it starts an agent on a task.
 export function BlockedBy({ task }: { task: Task }) {

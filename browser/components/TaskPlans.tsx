@@ -1,14 +1,10 @@
 import { ListChecks, User } from "lucide-react";
 import { type ReactNode } from "react";
-import { linksTask, taskIds } from "../../shared/links.ts";
-import { whoIsOn } from "../../shared/occupied.ts";
+import { thereNote } from "../../shared/occupied.ts";
 import { approvers } from "../../shared/later.ts";
 import { nobodyThere, pausedNote } from "../../shared/plans.ts";
 import { type NextSteps } from "../../shared/schema/launch.ts";
-import { type Condition, type Plan } from "../../shared/schema/plans.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Plan } from "../../shared/schema/plans.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { toolName } from "../../shared/tool-names.ts";
@@ -22,15 +18,16 @@ import {
   isStep,
   nameOfPlan,
   namesFor,
+  plannedNote,
   plansAfter,
-  plansOf,
+  plannedOn,
   planSummary,
   pullFor,
-  stepsOf,
   toolOfPlan,
   type Planned,
   type PlannedStep,
 } from "../../shared/state/planned.ts";
+import { pausedStarts } from "../../shared/state/merging.ts";
 import { waitsBetween, waitsUntil } from "../../shared/state/steps.ts";
 import {
   agentEntry,
@@ -47,18 +44,6 @@ import { GoesOn } from "./Quotas.tsx";
 import { ducky, you, type Mate } from "./Team.tsx";
 import { ToolLogo } from "./ToolLogo.tsx";
 import { ServicesLink } from "./ui.tsx";
-
-// The planned agents of a task, with the steps of the plans that run. `view` has the
-// agents that the page shows with it.
-function usePlansOf(task: Task | undefined, view: Snapshot): Planned[] {
-  const { data, pulls } = useDucky();
-  if (!task) return [];
-  const agents = view.agents.filter((a) => taskIds(a, view).includes(task.id));
-  return [
-    ...plansOf(task, agents, data, pulls),
-    ...stepsOf(task, agents, data),
-  ];
-}
 
 // What a task says when it has a planned agent, and no other one.
 export const nobodyYet = (plans: Planned[]) =>
@@ -422,95 +407,39 @@ export function StartsAfter({
           after this.
         </p>
       ))}
-      {data.plans?.paused && (
-        <p className="waiting">
-          Planned starts are paused, so nothing starts by itself.
-        </p>
-      )}
+      {data.plans?.paused && <p className="waiting">{pausedStarts}</p>}
     </div>
   );
 }
+
+const Warnings = ({ notes }: { notes: string[] }) =>
+  notes.length > 0 && (
+    <div className="already-planned" role="note">
+      {notes.map((note, i) => (
+        <p key={i} className="waiting">
+          {note}
+        </p>
+      ))}
+    </div>
+  );
 
 // Warns before a second agent starts on a task by mistake.
 export function AlreadyPlanned({
   task,
-  view,
   except,
 }: {
   task?: Task;
-  view: Snapshot;
   // The plan that the form changes.
   except?: Plan;
 }) {
-  const { data } = useDucky();
-  const plans = usePlansOf(task, view).filter((p) => p.id !== except?.id);
-  if (!plans.length) return null;
-  return (
-    <div className="already-planned" role="note">
-      {plans.map((plan) => {
-        const { label, detail } = planSummary(plan, data);
-        // A step already names the task that it waits for.
-        const title =
-          isStep(plan) || plan.afterOthers
-            ? undefined
-            : awaitedOf(plan, data).title;
-        const asks = plan.state.kind === "stopped" && plan.state.asks;
-        return (
-          <p key={plan.id} className="waiting">
-            {label}
-            {!asks && " for this task"}. {detail.replace(/\.$/, "")}
-            {plan.state.kind === "waiting" && title && ` (${title})`}.
-            {plan.state.kind === "waiting" &&
-              data.plans?.paused &&
-              " Planned starts are paused."}
-          </p>
-        );
-      })}
-    </div>
-  );
+  const { data, pulls } = useDucky();
+  const plans = plannedOn(task, data, pulls).filter((p) => p.id !== except?.id);
+  return <Warnings notes={plans.map((plan) => plannedNote(plan, data))} />;
 }
 
 // Says that somebody works where the owner plans an agent, because Ducky asks then.
-export function AlreadyThere({
-  project,
-  task,
-  pr,
-  condition,
-}: {
-  project: DuckyProject;
-  task?: Task;
-  pr?: PR;
-  // What the planned agent waits for, once the owner chose it.
-  condition?: Condition;
-}) {
+export function AlreadyThere(about: Parameters<typeof thereNote>[0]) {
   const { data, pulls } = useDucky();
-  const reason = whoIsOn(
-    {
-      id: "",
-      condition,
-      request: {
-        projectId: project.id,
-        prNumber: pr?.number,
-        taskId: task?.id,
-      },
-      taskIds:
-        pr && data.tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
-    },
-    {
-      ...{ agents: data.agents, prs: pulls, tasks: data.tasks },
-      assignments: data.assignments ?? [],
-      bots: data.bots ?? [],
-      projects: data.projects ?? [],
-      runs: data.workflows?.runs ?? [],
-    },
-  );
-  if (!reason) return null;
-  return (
-    <div className="already-planned" role="note">
-      <p className="waiting">
-        {reason} Ducky asks you again when it is time to start, if this is still
-        true.
-      </p>
-    </div>
-  );
+  const note = thereNote(about, data, pulls);
+  return <Warnings notes={note ? [note] : []} />;
 }

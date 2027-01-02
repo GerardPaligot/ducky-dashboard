@@ -13,7 +13,7 @@ import { BotForm } from "./BotForm.tsx";
 import { Cards, taskUses, workCards } from "./Cards.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
 import { RefineFirst, useRefineFirst } from "./RefineFirst.tsx";
-import { designJob, DesignStep, useDesignStep } from "./DesignStep.tsx";
+import { DesignStep, useDesignStep } from "./DesignStep.tsx";
 import { useExistingAgent } from "./ExistingAgent.tsx";
 import { ChosenAccount, LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
 import { SkillNotes, useSkills } from "./HarnessNotes.tsx";
@@ -26,8 +26,8 @@ import { useNextSteps } from "./NextSteps.tsx";
 import { OutsideNotice, ReadInForm } from "./Outside.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
-import { LongPrompts, Prompts, promptsOf } from "./Prompts.tsx";
-import { usedAccounts } from "./Quotas.tsx";
+import { LongPrompts, Prompts } from "./Prompts.tsx";
+import { usedAccounts } from "../../shared/quotas.ts";
 import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
 import { runFrom, type RunPlace } from "./RunProject.tsx";
 import { AlreadyPlanned, AlreadyThere } from "./TaskPlans.tsx";
@@ -42,7 +42,18 @@ import { repairProblem } from "../lib/health.ts";
 import { lessonProblem } from "../../shared/state/lessons.ts";
 import { type Awaited } from "../lib/plans.ts";
 import { useTask } from "../lib/task.ts";
-import { mostUseful, usesHere, withoutDesign } from "../lib/uses.ts";
+import { designJob } from "../../shared/designs.ts";
+import {
+  finalOf,
+  firstBot,
+  firstSteps,
+  offeredBots,
+  requestOf,
+  reviewGoes,
+  usesFor,
+} from "../../shared/start-build.ts";
+import { promptsOf } from "../../shared/start-prompts.ts";
+import { mostUseful } from "../../shared/uses.ts";
 import {
   blockers,
   linkedTasks,
@@ -50,17 +61,12 @@ import {
   type Entry,
 } from "../../shared/state/work.ts";
 import { criteriaOf } from "../../shared/criteria.ts";
-import { repairUses } from "../../shared/health.ts";
 import {
   canFixFeedback,
   globalPrompt,
   lacksInstructions,
-  launchPrompt,
   taskWriters,
-  longestPrompt,
 } from "../../shared/launch.ts";
-import { applyUses } from "../../shared/lessons.ts";
-import { reviewedHere } from "../../shared/local.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { canPlan } from "../../shared/plans.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -68,20 +74,9 @@ import {
   instructionLimit,
   promptLimit,
   type ApprovedLaunch,
-  type LaunchRequest,
 } from "../../shared/schema/launch.ts";
-import {
-  hasUse,
-  kindFor,
-  kinds,
-  type KindId,
-} from "../../shared/schema/kinds.ts";
-import {
-  canPost,
-  profileOf,
-  type ProfileId,
-} from "../../shared/schema/profiles.ts";
-import { botsOf } from "../../shared/bots.ts";
+import { kindFor, kinds, type KindId } from "../../shared/schema/kinds.ts";
+import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Action } from "../../shared/schema/runs.ts";
@@ -90,7 +85,6 @@ import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { refusesFork } from "../../shared/testing.ts";
 import { twoTools } from "../../shared/workflows-bots.ts";
-import { canFollow } from "../../shared/workflows-steps.ts";
 
 // A launch, and what the owner chose about its reviewers.
 export type Sent = { request: ApprovedLaunch } & Choices;
@@ -197,20 +191,12 @@ export function NewAgent(props: AgentProps) {
     sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
   ).filter(ofProject);
   const pr = prs.find((p) => p.number === number);
-  // From a task of a project, the switch starts a design, before the work chosen here.
-  const switched = !!project && !number && !reuse;
-  // What a bot of a kind can do here.
-  function usesFor(kind: KindId): readonly ProfileId[] {
-    if (broken) return repairUses.filter((use) => hasUse(kind, use));
-    if (learned) return applyUses.filter((use) => hasUse(kind, use));
-    if (wanted) return hasUse(kind, wanted) ? [wanted] : [];
-    const place = !project ? "outside" : number ? "pull" : "task";
-    const uses = usesHere(kind, place, pr);
-    return switched ? withoutDesign(uses) : uses;
-  }
-  const offered = botsOf(overview.bots, home?.sourceId).filter(
-    (b) => usesFor(b.kind).length,
-  );
+  const opened = {
+    ...{ project, number, pr, reuse, wanted },
+    ...{ repairs: !!broken, applies: !!learned },
+  };
+  const usesOf = (kind: KindId) => usesFor(kind, opened);
+  const offered = offeredBots(overview, home?.sourceId, opened);
   const chosen = useBotChoice({
     name: "bot",
     ...{ sourceId: home?.sourceId, place: accountsAt, tools },
@@ -218,9 +204,9 @@ export function NewAgent(props: AgentProps) {
     // The owner chooses between several, except for conflicts.
     initial: plan
       ? plannedBot(plan.request, overview.bots)
-      : fixing || offered.length === 1
+      : fixing
         ? offered[0]
-        : undefined,
+        : firstBot(offered),
   });
   const { picked } = chosen;
   // What the owner chose, which another bot may not be able to do.
@@ -232,7 +218,7 @@ export function NewAgent(props: AgentProps) {
           ...new Set([
             // A plan keeps what it had, also when no bot can start it any more.
             ...(plan && picked.planned ? [plan.request.profile] : []),
-            ...usesFor(picked.kind),
+            ...usesOf(picked.kind),
           ]),
         ];
   const planned = picked?.planned && plan?.request.profile;
@@ -288,9 +274,10 @@ export function NewAgent(props: AgentProps) {
   const others = data.tasks.filter(
     (t) => !t.completed && t.id !== taskId && !open.some((o) => o.id === t.id),
   );
+  const can = firstSteps(opened, { profile, task });
   const design = useDesignStep({
     ...{ project, computer, tools, planned: plan?.request },
-    offered: switched && !!profile && canFollow({ profile, taskId: task?.id }),
+    offered: can.design,
   });
   const plannable =
     !!project &&
@@ -307,7 +294,7 @@ export function NewAgent(props: AgentProps) {
   });
   const refine = useRefineFirst({
     ...{ project, profile, later: schedule.planning || !!plan },
-    offered: switched && plannable && !!task,
+    offered: can.refine && plannable,
     task: work ? { criteria: criteriaOf(work.text) } : detail.data?.task,
   });
   const worktree = useWorktree({
@@ -317,17 +304,15 @@ export function NewAgent(props: AgentProps) {
     ready: !existing.checking,
     separate: !!plan?.request.prNumber && !plan.request.worktreeId,
   });
-  const reviewing = !!project && !!profile && canPost(profile);
-  // The bots of its task review in Ducky, so this review goes there too.
-  const inDucky = reviewing && !!pr && !!reviewedHere(pr.url, overview);
-  const posting = reviewing && !inDucky && chosen.posting;
+  const goes = project && reviewGoes(profile, pr, overview);
+  const posting = goes === "pull" && chosen.posting;
   const commenting = useCommenter(project?.id, posting);
   const { comments, poster } = commenting;
+  const setup = agent
+    ? { provider: agent.provider, orchestrator: agent.orchestrator }
+    : choice.value;
   const common = {
-    requestId,
-    ...(agent
-      ? { provider: agent.provider, orchestrator: agent.orchestrator }
-      : choice.value),
+    ...{ requestId, ...setup },
     profile: profile ?? "auto",
     bot: alone ? undefined : chosen.bot,
     instructions,
@@ -336,58 +321,46 @@ export function NewAgent(props: AgentProps) {
     ...common,
     taskId: entry?.kind === "Task" ? entry.value.id : undefined,
   };
-  const request = project &&
+  const request =
+    project &&
     profile &&
     (task || sourcePR || noTask) &&
     (!sourcePR || (pr && !unsafePR)) &&
-    (!reuse || agent) && {
-      ...{ ...common, ...at.where },
-      // The design holds what the owner has to say.
-      ...(design.on && {
-        design: { kind: "follow" as const },
-        instructions: "",
-      }),
-      ...(challenge && {
-        design: { kind: "challenge" as const, version: challenge.version },
-      }),
-      projectId: project.id,
-      taskId: task?.id,
-      repair: broken?.commit,
-      lessons: learned?.id,
-      cleanup: draft?.cleanup,
-      existingAgentId: agent?.id,
-      worktreeId: worktree.id,
-      includeRelated,
-      prNumber: pr?.number,
-      revision: pr?.headRefOid,
-      comments,
-    };
+    (!reuse || agent) &&
+    requestOf(
+      {
+        ...{ requestId, profile, bot: common.bot, setup, instructions },
+        ...{ computer, includeRelated, comments, worktreeId: worktree.id },
+        design: design.on ? "first" : challenge,
+        ...{ repair: broken?.commit, lessons: learned?.id },
+        ...{ cleanup: draft?.cleanup, existingAgentId: agent?.id },
+      },
+      { project, task, pr },
+    );
   const next = useNextSteps(
     ...([project, request || undefined, design.on, plan] as const),
     task && [task],
   );
-  const promptOf = (launch?: LaunchRequest | false) =>
-    project && launch
-      ? launchPrompt(launch, {
-          ...data,
-          ...{ projects: [project], prs, workflows: overview.workflows },
-        })
-      : "";
-  const prompt = project
-    ? promptOf(request)
-    : globalPrompt(global, computer, from.id);
+  const { designer, undesigned } = design;
   const designing = request ? design.requestFor(request) : undefined;
-  const designPrompt = promptOf(designing);
-  const prompts = promptsOf(
-    prompt,
-    project
-      ? longestPrompt({ ...request, taskId: target?.id })
-      : promptLimit.global,
-    next.steps,
-    overview.bots,
-    design.on ? designPrompt : undefined,
-  );
-  const { designer } = design;
+  const final =
+    project &&
+    request &&
+    finalOf(
+      {
+        ...{ request, designing, undesigned, designs: design.on },
+        workflow: next.steps,
+      },
+      { view: data, overview, project, prs },
+    );
+  // Nothing to read yet in a project. Outside one, there is only the prompt of the run.
+  const prompt = project ? "" : globalPrompt(global, computer, from.id);
+  const prompts = final
+    ? final.prompts
+    : promptsOf(
+        ...([prompt, promptLimit.global, undefined, undefined] as const),
+        design.on ? "" : undefined,
+      );
   const skills = useSkills({
     ...{ ...at.where, sourceId: home?.sourceId ?? from.id },
     designer: design.on && { ...designer, start: designing },
@@ -504,15 +477,9 @@ export function NewAgent(props: AgentProps) {
   const reading = useReading(() => leaveTo("outside"));
   function submit() {
     if ("project" in props) {
-      if (!request) return;
-      const launch = {
-        request: {
-          ...{ ...request, prompt, workflow: next.steps },
-          undesigned: design.undesigned,
-        },
-        ...next.choices,
-      };
-      const designer = designing && { ...designing, prompt: designPrompt };
+      if (!final) return;
+      const { designer } = final;
+      const launch = { request: final.launch, ...next.choices };
       // A plan holds both starts. Now, the first one opens its design.
       if (designer && !schedule.awaited && !refine.on)
         props.submitDesign(designer, launch);
@@ -556,7 +523,7 @@ export function NewAgent(props: AgentProps) {
       {target && unconfirmed && (
         <OutsideNotice task={target} read={() => reading.read(target.id)} />
       )}
-      <AlreadyPlanned task={target} view={data} except={plan} />
+      <AlreadyPlanned task={target} except={plan} />
       {project && schedule.planning && (
         <AlreadyThere
           project={project}
@@ -631,7 +598,7 @@ export function NewAgent(props: AgentProps) {
           !number &&
           !reuse &&
           offered.some((b) =>
-            taskWriters.some((p) => usesFor(b.kind).includes(p.id)),
+            taskWriters.some((p) => usesOf(b.kind).includes(p.id)),
           ) && (
             <p className="muted">
               Choose a teammate to see who continues the work.
@@ -655,7 +622,7 @@ export function NewAgent(props: AgentProps) {
           </p>
         )}
         {posting && <CommenterNote {...commenting} short />}
-        {inDucky && (
+        {goes === "ducky" && (
           <p>
             The bots of this task review in Ducky. This review also writes
             there, and nothing on {codeName()}.
@@ -695,7 +662,7 @@ export function NewAgent(props: AgentProps) {
           agent={agent}
           worktree={worktree}
           schedule={project && schedule}
-          postable={reviewing && !!picked && !inDucky}
+          postable={goes === "pull" && !!picked}
           place={
             challenge
               ? "It works in the worktree of the design."
@@ -766,7 +733,7 @@ export function NewAgent(props: AgentProps) {
 
   const creatable = kinds
     .map((k) => k.id)
-    .filter((id) => usesFor(id).length > 0);
+    .filter((id) => usesOf(id).length > 0);
   // The form stays on the page meanwhile, so it keeps what the owner wrote.
   return (
     <>

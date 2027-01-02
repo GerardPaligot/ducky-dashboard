@@ -1,5 +1,8 @@
+import { tasksOf } from "../../services/index.ts";
+import { isOver } from "../completions.ts";
 import { type ShownTaskEnd, type TaskEndRequest } from "../schema/task-ends.ts";
 import { type Snapshot } from "../schema/snapshot.ts";
+import { live, type Subject } from "./stage-subject.ts";
 import { type Entry, type QueueItem } from "./work.ts";
 
 // What the page says about the end of a task whose list the owner reads with a command.
@@ -41,6 +44,23 @@ export const endOf = (
   taskId: string | undefined,
   { taskEnds }: Pick<Snapshot, "taskEnds">,
 ) => taskEnds?.find((e) => e.taskId === taskId);
+
+// Whether the owner can mark a task as done alone. A workflow or a result that goes on says
+// when its work is over.
+export function mayMark(subject: Subject) {
+  const { completion, overview, project, task } = subject;
+  return (
+    !!project &&
+    !!task &&
+    !task.completed &&
+    !!tasksOf(task.id).commands &&
+    !endOf(task.id, overview) &&
+    !live(subject) &&
+    !(completion && !isOver(completion))
+  );
+}
+
+export const markNote = "Ducky runs your command for it, once.";
 
 export const queueOfEnds = ({
   taskEnds = [],
