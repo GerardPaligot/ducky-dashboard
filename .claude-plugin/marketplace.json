@@ -1,0 +1,12 @@
+{
+  "name": "ducky",
+  "description": "Use Ducky from your own conversations.",
+  "owner": { "name": "The Ducky authors" },
+  "plugins": [
+    {
+      "name": "ducky",
+      "source": "./plugin",
+      "description": "See what needs you, and start, follow and finish work with Ducky."
+    }
+  ]
+}

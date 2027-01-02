@@ -77,6 +77,10 @@ After a change of `lessonMethod` in `shared/lessons.ts`, or of `howToFollow` in 
 
 After a change of `teamHow` in `server/team-lessons.ts`, or of `lessonMethod`, run `node evals/team-lessons.mjs`, and give its answers in the pull request. It gives a real agent a rule of an invented project, and two rules of other projects: one about the same mistake and one that only looks like it. It takes about a minute. It uses a subscription too, so CI does not run it.
 
+After a change in `plugin/`, in `.claude-plugin/marketplace.json` or of `withoutOwnPlugin` in `shared/harness.ts`, run `node evals/plugin-install.mjs`. It installs [the plugin of the owner](flows/plugin.md) in an empty home with the real Claude Code and Codex, and checks what each one sends to a false model. It takes a few seconds and uses no subscription, but CI does not have these tools.
+
+After a change of the rules in `plugin/skills/ducky/SKILL.md`, run `node evals/plugin.mjs` too, and give its table in the pull request. It gives a real Claude Code ten requests of an owner, with an invented `ducky`, and looks at what it ran before a yes. It takes a few minutes and uses a subscription, so CI does not run it.
+
 `evals/agent.mjs` has what they share: the agent, its folder and the server that plays Ducky.
 
 ### How to add a state

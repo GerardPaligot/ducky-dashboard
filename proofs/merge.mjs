@@ -392,6 +392,7 @@ await proveDemo(async (demo) => {
   await both.waitFor();
   await page.reload();
   await both.waitFor();
+  await map.locator(".worktree b").first().waitFor();
   assert.equal(await map.locator(".worktree b").count(), 2);
   await page.goBack();
   await inTasks();

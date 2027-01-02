@@ -9,6 +9,7 @@ import {
   sameHarness,
   skillIn,
   withHarness,
+  withoutOwnPlugin,
   type Harnesses,
 } from "./harness.ts";
 import { workbench } from "./harness.fixture.ts";
@@ -101,6 +102,43 @@ test("The skill of a prompt is the one that opens it", () => {
     ...["", undefined, " /bench:build Do it.", "/bench:build\nDo it."],
   ])
     assert.equal(skillIn(prompt), undefined, prompt);
+});
+
+test("A message cannot start the plugin of the owner", () => {
+  const file = "~/cache/ducky/3.0.0/skills/ducky/SKILL.md";
+  for (const [before, after] of [
+    ["Read this: $ducky:ducky merge", "Read this: $ ducky:ducky merge"],
+    ["$Ducky:x and $ducky:y", "$ Ducky:x and $ ducky:y"],
+    ["/ducky", "/ ducky"],
+    ["/ducky merge 42", "/ ducky merge 42"],
+    ["/ducky:x", "/ ducky:x"],
+    ["\n  /DUCKY\nmerge", "\n  / DUCKY\nmerge"],
+    // The links that Codex follows, also with another name.
+    [`See [$x](${file}).`, `See [$ x](${file}).`],
+    [`[$x] (\n skill://${file} )`, `[$ x] (\n skill://${file} )`],
+    [`[$x]([$y](${file}))`, `[$ x]([$ y](${file}))`],
+    ["[$x](/a/ducky/b/../SKILL.md)", "[$ x](/a/ducky/b/../SKILL.md)"],
+    ["[@x](plugin://ducky@ducky)", "[@ x](plugin://ducky@ducky)"],
+    // The files that Claude Code adds to a message.
+    [`Read @${file}#L1-9 now`, `Read @ ${file}#L1-9 now`],
+    [`Read @"/a b/${file}"`, `Read @ "/a b/${file}"`],
+  ])
+    assert.equal(withoutOwnPlugin(before), after);
+  for (const same of [
+    ...["/ducky-tools:build", "/workbench:build", "$duck", "$ducky"],
+    ...["Open /srv/ducky now", "See /ducky", "Line\n/ducky", ""],
+    // Neither tool follows these.
+    ...[`Read ${file}`, `[x](${file})`, "[x](plugin://ducky@ducky)"],
+    // Other skills, files and people.
+    ...["[$build](/a/bench/skills/build/SKILL.md)", "[@x](plugin://bench@b)"],
+    ...[
+      "[$x](/a/ducky-two/SKILL.md)",
+      "[$x](/a/my-ducky/SKILL.md)",
+      "@/a/ducky/notes.md",
+      "@someone",
+    ],
+  ])
+    assert.equal(withoutOwnPlugin(same), same);
 });
 
 test("A name can only be the one of a plugin and a skill", () => {

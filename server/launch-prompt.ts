@@ -2,7 +2,11 @@ import { asCommand } from "../before/prompts.ts";
 import { launchPrompt, unreadCommenter } from "../shared/launch.ts";
 import { withoutSkill } from "../shared/launch-methods.ts";
 import { reviewedHere } from "../shared/local.ts";
-import { asBefore, beforeHelpers } from "../shared/project-first.ts";
+import {
+  asBefore,
+  beforeHelpers,
+  beforeSharing,
+} from "../shared/project-first.ts";
 import { canPost } from "../shared/schema/profiles.ts";
 import { codeName } from "../services/index.ts";
 import { showRun } from "../shared/workflows-runs.ts";
@@ -11,11 +15,16 @@ import { error, type Launching } from "./launch-planning.ts";
 import { type Subject } from "./launch-subject.ts";
 import { explain } from "./sources/problems.ts";
 
-// The prompt as an owner could approve it before a builder with a design had its helpers,
-// before the project came first, and before such a builder had its skill.
+// The prompt as an owner could approve it when the helpers of a builder only read, before it
+// had helpers, before the project came first, and before a builder with a design had its skill.
 const olderForms = (expected: string) => {
   const before = asBefore(expected);
-  return [beforeHelpers(expected), before, withoutSkill(before)];
+  return [
+    beforeSharing(expected),
+    beforeHelpers(expected),
+    before,
+    withoutSkill(before),
+  ];
 };
 
 // Compares the approved prompt with the one that the page would show now.

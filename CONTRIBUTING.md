@@ -34,6 +34,7 @@ relay/              The program on a server that joins Ducky and the paired comp
 command/            The `ducky` command, and the service of a computer that joined
   dashboard/          Serves the page on its ports, and passes what it asks to the service
 before/             What agents, plans and pages from before a change still need
+plugin/             The plugin for the own conversations of the owner in Claude Code and Codex
 proofs/             Browser checks with sample data, one file for each topic
 evals/              Answers of a real agent to invented work, run by hand
 deploy/             Services, releases and access from other devices

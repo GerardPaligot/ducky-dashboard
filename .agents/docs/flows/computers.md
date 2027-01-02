@@ -9,7 +9,7 @@ The agents of a project can work on another computer. Ducky stays on the Mac and
 - A folder elsewhere is `computer-1a2b3c4d:/path`, an agent is `computer-1a2b3c4d_<ID>`. `join`, `dirname` and `basename` work on a place. `isAbsolute` does not: use `isFolder`.
 - `sourceId` is the first folder of a project, its **home**. It stays the key of the settings, the limits, the history and `enabled()`.
 - `root` is its folder on the computer of the work. Git, the files, `catalog.sources` and the tools need this one. `located` and `rootAt` in `server/located.ts` give it. `server/located.test.ts` refuses a question to Git with a `sourceId`.
-- `computer` in a launch is the only place that says where a task works. A workflow, a design or a result reads it from the launch with its ID (`whereOfWork`). What follows a launch copies it, and `server/launch.ts` refuses another one. Without a launch, the project **Runs on** the checkout with `runs`, or on this Mac.
+- `computer` in a launch is the only place that says where a task works. A workflow, a design or a result reads it from the launch with its ID (`whereOfWork`). What follows a launch copies it, and `server/launch.ts` refuses another one. A message to an agent needs none: `server/launch.ts` takes the computer from the ID of the agent. Without a launch, the project **Runs on** the checkout with `runs`, or on this Mac.
 
 ## The connection
 

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { asCommand } from "../before/prompts.ts";
 import { giveCommand } from "../shared/call.ts";
+import { withoutOwnPlugin } from "../shared/harness.ts";
 import { computerOf, type ComputerId } from "../shared/places.ts";
 import { type DuckyCommand } from "./command.ts";
 import { ComputerAway } from "./computers/away.ts";
@@ -119,6 +120,7 @@ export function openKeyFiles(
     call: (prompt: string) => Promise<T>,
     args: (prompt: string) => unknown[],
   ) {
+    prompt = withoutOwnPlugin(prompt);
     const keys = [...fresh].filter((key) => prompt.includes(key));
     if (!keys.length) return call(prompt);
     const written: string[] = [];
@@ -206,7 +208,18 @@ export function openKeyFiles(
             ...args: Parameters<NonNullable<Orchestrator["reply"]>>
           ) => {
             if (keysIn(args).length) throw new NotStarted(inAnotherForm);
-            return target.reply!(...args);
+            const [agentId, questionId, answers] = args;
+            // The tool finds the question with the IDs and the names, so they stay.
+            return target.reply!(
+              agentId,
+              questionId,
+              Object.fromEntries(
+                Object.entries(answers).map(([name, text]) => [
+                  name,
+                  withoutOwnPlugin(text),
+                ]),
+              ),
+            );
           };
         return Reflect.get(target, name, receiver);
       },
